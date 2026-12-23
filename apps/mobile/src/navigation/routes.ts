@@ -94,7 +94,7 @@ export interface Navigation {
 
 export const TAB_ROOTS: Record<TabId, Route> = {
   home: { name: 'Home' },
-  learn: { name: 'CourseCatalog' },
+  learn: { name: 'LearningPath' },
   tutor: { name: 'TutorHome' },
   progress: { name: 'ProgressOverview' },
   profile: { name: 'ProfileOverview' },

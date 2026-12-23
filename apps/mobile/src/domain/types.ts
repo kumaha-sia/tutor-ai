@@ -297,7 +297,14 @@ export interface PrivacyPrefs {
 export interface ProgressState {
   xp: number;
   xpGoal: number;
+  gems: number;
   streakDays: number;
+  speakingMinutes: number;
+  speakingGrowthPercent: number;
+  weeklySpeakingMinutes: { day: string; minutes: number }[];
+  sessionsThisWeek: number;
+  wordsLearned: number;
+  avgScore: number;
   minutesToday: number;
   weeklyMinutes: { day: string; minutes: number }[];
   monthlyMinutes: { week: string; minutes: number }[];
