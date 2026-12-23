@@ -373,16 +373,16 @@ export function BrandSymbol({ size = 56 }: { size?: number }) {
     <Svg width={size} height={size} viewBox="0 0 240 240" accessibilityLabel="LERIVO logo">
       <Defs>
         <SvgLinearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#6D28D9" />
-          <Stop offset="0.38" stopColor="#B14BF4" />
-          <Stop offset="0.76" stopColor="#F0527A" />
+          <Stop offset="0" stopColor="#7C3AED" />
+          <Stop offset="0.45" stopColor="#B14BF4" />
+          <Stop offset="0.78" stopColor="#F0527A" />
           <Stop offset="1" stopColor="#FF7A59" />
         </SvgLinearGradient>
       </Defs>
-      <Path fill={`url(#${gid})`} d="M82 14 H148 C194 14 226 46 226 94 V130 C226 172 196 196 148 196 H96 C78 196 58 208 40 220 C30 227 19 223 19 210 V88 C19 45 42 14 82 14 Z" />
-      <Path fill="#FFFFFF" d="M122 53 C98 53 77 68 70 96 C66 122 63 146 63 160 C63 172 69 179 82 179 H146 C170 179 192 163 196 143 C197 134 190 129 178 129 H112 C107 129 103 130 100 131 C113 107 121 82 122 53 Z" />
-      <Path d="M149 76 Q160 95 144 114" fill="none" stroke="#FFFFFF" strokeWidth="14" strokeLinecap="round" />
-      <Path d="M176 62 Q193 95 170 128" fill="none" stroke="#FFFFFF" strokeWidth="15" strokeLinecap="round" />
+      <Path fill={`url(#${gid})`} d="M78 12 H156 Q228 12 228 84 V136 Q228 208 150 208 H104 Q84 208 58 224 L24 244 Q12 250 14 234 V84 Q14 12 78 12 Z" />
+      <Path fill="#FFFFFF" d="M84 58 Q112 48 128 54 Q130 104 118 132 Q112 146 100 154 L176 154 Q190 154 188 166 Q184 190 148 190 H74 Q60 190 61 176 L70 92 Q72 66 84 58 Z" />
+      <Path d="M150 84 Q162 102 150 122" fill="none" stroke="#FFFFFF" strokeWidth="15" strokeLinecap="round" />
+      <Path d="M178 66 Q198 102 178 140" fill="none" stroke="#FFFFFF" strokeWidth="16" strokeLinecap="round" />
     </Svg>
   );
 }
