@@ -4,8 +4,8 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import {
-  AppText, Badge, Banner, Button, Card, ChoiceRow, CircularProgress, Dialog,
-  ErrorState, Field, HeroCard, ListRow, LoadingList, Mascot, Page, ProgressBar,
+  AchievementBadge, AppText, Badge, Banner, Button, Card, ChoiceRow, CircularProgress, Confetti, Dialog,
+  ErrorState, Field, HeroCard, ListRow, LoadingList, Illustration, Page, ProgressBar,
   ScreenHeader, SectionHeader, VoiceOrb,
 } from '../components/ui';
 import { useApp, useAsync } from '../state/AppContext';
@@ -20,9 +20,17 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
   return (
     <Page>
       <ScreenHeader title="Plans" subtitle="Choose the practice level that fits you." onBack={nav.goBack} eyebrow="GO FURTHER" />
-      <HeroCard eyebrow="LERIVO PRO" mascot bubble
+      <HeroCard eyebrow="LERIVO PRO" illustration="celebrate" bubble="Go Pro!"
         title="Speak more, grow faster"
         subtitle="Full voice sessions, every course, and deep progress insights." />
+      <Card>
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          <AchievementBadge icon="mic" label="300 Voice Min" />
+          <AchievementBadge icon="book" label="All Courses" />
+          <AchievementBadge icon="stats-chart" label="Deep Insights" />
+          <AchievementBadge icon="trophy" label="Pro Badge" />
+        </View>
+      </Card>
       <Banner tone="info" icon="pricetag-outline" title="Demo pricing" body={DEMO_PRICE_NOTE} />
       {plans.loading ? <LoadingList />
         : plans.error ? <ErrorState message={plans.error} onRetry={plans.retry} />
@@ -71,7 +79,7 @@ export function PlanComparisonScreen({ nav }: ScreenProps) {
     <Page>
       <ScreenHeader title="Compare plans" subtitle="Meaningful limits, no vague “unlimited”." onBack={nav.goBack} eyebrow="SIDE BY SIDE" />
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Mascot size={58} bubble="Honest limits" />
+        <Illustration variant="cloud" width={92} height={68} radius={20} bubble="Honest limits" />
         <AppText color="secondary" style={{ flex: 1 }}>Every limit below is a real number — pick the practice level you will actually use.</AppText>
       </Card>
       {plans.loading ? <LoadingList />
@@ -133,7 +141,7 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
         })} />
     )}>
       <ScreenHeader title="Checkout confirmation" subtitle="Review everything before confirming." onBack={nav.goBack} eyebrow="ALMOST THERE" />
-      <HeroCard eyebrow={plan.name.toUpperCase()} mascot bubble
+      <HeroCard eyebrow={plan.name.toUpperCase()} illustration="cloud" bubble
         title={`${money(plan.amountMinor + tax)} today (demo)`}
         subtitle={`${plan.tagline} · ${plan.priceLabel}/${plan.interval}, cancel any time.`} />
       <Banner tone="warning" icon="shield-checkmark-outline" title="Demo checkout"
@@ -203,7 +211,8 @@ export function PaymentProcessingScreen({ nav, planId, outcome }:
             onPress={() => nav.replace({ name: 'SubscriptionManage' })} />
         </View>
       )}>
-        <HeroCard eyebrow="CONFIRMED (DEMO)" mascot bubble="Welcome to Pro!"
+        <Confetti />
+        <HeroCard eyebrow="CONFIRMED (DEMO)" illustration="celebrate" bubble="Welcome to Pro!"
           title={`${plan?.name ?? 'Pro'} is active 🎉`}
           subtitle="All courses, full voice sessions, and 300 tutor minutes are unlocked in this demo. No real payment was processed." />
       </Page>
@@ -219,7 +228,7 @@ export function PaymentProcessingScreen({ nav, planId, outcome }:
       )}>
         <ScreenHeader title="Payment failed" onBack={() => nav.replace({ name: 'PlanOverview' })} eyebrow="NO CHARGE MADE" />
         <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Mascot size={62} bubble="Try again" />
+          <Illustration variant="cloud" width={92} height={68} radius={20} bubble="Try again" />
           <AppText color="secondary" style={{ flex: 1 }}>Your plan did not change and Free features stay fully available.</AppText>
         </Card>
         <Banner tone="danger" icon="card-outline" title="Your card was declined (simulated)"
@@ -237,7 +246,7 @@ export function PaymentProcessingScreen({ nav, planId, outcome }:
     <Page footer={<Button title="Back to plans" onPress={() => nav.replace({ name: 'PlanOverview' })} />}>
       <ScreenHeader title="Checkout cancelled" onBack={() => nav.replace({ name: 'PlanOverview' })} eyebrow="ALL GOOD" />
       <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 26 }}>
-        <Mascot size={92} bubble />
+        <Illustration variant="cloud" width={210} height={150} radius={26} bubble />
         <AppText variant="h4" style={{ textAlign: 'center' }}>No pressure, ever</AppText>
         <AppText color="secondary" style={{ textAlign: 'center' }}>Keep practising on Free — Leri is still in your corner.</AppText>
       </Card>
@@ -255,7 +264,7 @@ export function SubscriptionManageScreen({ nav }: ScreenProps) {
   return (
     <Page>
       <ScreenHeader title="Subscription" subtitle="Plan, renewal, receipts, and controls." onBack={nav.goBack} eyebrow="YOUR PLAN" />
-      <HeroCard eyebrow="CURRENT PLAN" mascot bubble
+      <HeroCard eyebrow="CURRENT PLAN" illustration="coffee" bubble
         title={plan?.name ?? sub.planId}
         subtitle={sub.status === 'active' ? `Active · renews ${sub.renewalDate ? formatDate(sub.renewalDate) : ''}`
           : sub.status === 'cancelled' ? `Cancelled · Pro until ${sub.renewalDate ? formatDate(sub.renewalDate) : 'period end'}`
@@ -323,7 +332,7 @@ export function CancellationScreen({ nav }: ScreenProps) {
     )}>
       <ScreenHeader title="Cancel subscription" subtitle="Clear terms, no pressure." onBack={nav.goBack} eyebrow="BEFORE YOU GO" />
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Mascot size={66} bubble="We’ll miss you" />
+        <Illustration variant="cloud" width={96} height={70} radius={20} bubble="We’ll miss you" />
         <AppText color="secondary" style={{ flex: 1 }}>
           Your streak, XP and saved words stay yours either way. Here is exactly what changes:
         </AppText>
@@ -359,7 +368,7 @@ export function UsageQuotaScreen({ nav }: ScreenProps) {
       ? <Button title="See Pro plans" onPress={() => nav.navigate({ name: 'PlanOverview' })} />
       : <Button title="Manage subscription" variant="secondary" onPress={() => nav.navigate({ name: 'SubscriptionManage' })} />}>
       <ScreenHeader title="Usage and quota" subtitle={`Resets ${formatDate(usage.resetDate)}.`} onBack={nav.goBack} eyebrow="THIS PERIOD" />
-      <HeroCard eyebrow="PRACTICE FUEL" mascot bubble
+      <HeroCard eyebrow="PRACTICE FUEL" illustration="coffee" bubble
         title={`${Math.max(0, usage.tutorMinutesLimit - usage.tutorMinutesUsed)} tutor minutes left`}
         subtitle="Minutes refill on your reset date. Text lessons never run out." />
       {rows.map((row) => {
