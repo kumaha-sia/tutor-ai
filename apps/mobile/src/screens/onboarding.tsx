@@ -22,11 +22,12 @@ export function SplashScreen({ nav }: ScreenProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.offline]);
   return (
-    <Screen dark style={{ alignItems: 'center', justifyContent: 'center', padding: 28, gap: 16 }}>
-      <Illustration variant="coffee" width={280} height={220} radius={36} bubble="Hi!" />
-      <LogoMark size={104} />
-      <Wordmark size={48} onDark />
-      <Tagline size={19} onDark />
+    <Screen dark style={{ alignItems: 'center', justifyContent: 'center', padding: 28, gap: 28 }}>
+      <Illustration variant="coffee" width={300} height={236} radius={36} bubble="Hi!" />
+      <View style={{ alignItems: 'center', gap: 10 }}>
+        <Wordmark size={54} onDark />
+        <Tagline size={19} onDark />
+      </View>
       <Waveform active={!failed} bars={17} dark />
       {failed ? (
         <View style={{ gap: 12, alignSelf: 'stretch' }}>
