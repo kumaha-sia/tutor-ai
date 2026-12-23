@@ -189,3 +189,7 @@ expo export web + Android sukses. Jalur Path tidak diubah (satu warna tetap).
   GitHub hanya teks, jadi remote tidak memuatnya.
 - Animasi (Floaty/RiseIn/PulseHalo/Twinkle, hormat reduced-motion) tidak bisa dinilai
   dari screenshot statis; yang terverifikasi visual adalah komposisi/warna/hierarki.
+
+- Koreksi 23 Des malam: flipper kiri Leri besar di Welcome (cutout cloud) yang putih
+  karena proses cutout kini violet senada flipper kanan/badan; icon tidak diubah.
+  Aset webp hasil perbaikan hanya lokal (snapshot konektor hanya teks).
