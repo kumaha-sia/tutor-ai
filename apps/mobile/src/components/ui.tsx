@@ -104,6 +104,97 @@ export function Illustration({ variant = 'cloud', size = 96, width, height, radi
   );
 }
 
+/* ---------- Living motion primitives (Animated, reduced-motion aware) ---------- */
+function useLoop(duration: number, delay = 0) {
+  const { state } = useApp();
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (state.accessibility.reducedMotion) { v.setValue(0.5); return; }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.delay(delay),
+      Animated.timing(v, { toValue: 1, duration, useNativeDriver: true }),
+      Animated.timing(v, { toValue: 0, duration, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [v, duration, delay, state.accessibility.reducedMotion]);
+  return v;
+}
+
+/** Gentle up-down float with a hint of sway — mascot / hero life. */
+export function Floaty({ children, amount = 7, duration = 1600, delay = 0, sway = 0, style }: React.PropsWithChildren<{
+  amount?: number; duration?: number; delay?: number; sway?: number; style?: StyleProp<ViewStyle>;
+}>) {
+  const v = useLoop(duration, delay);
+  return (
+    <Animated.View style={[style, {
+      transform: [
+        { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, -amount] }) },
+        { rotate: v.interpolate({ inputRange: [0, 1], outputRange: [`${-sway}deg`, `${sway}deg`] }) },
+      ],
+    }]}>{children}</Animated.View>
+  );
+}
+
+/** Staggered entrance: rise + fade + soft scale, springy. */
+export function RiseIn({ children, delay = 0, style }: React.PropsWithChildren<{
+  delay?: number; style?: StyleProp<ViewStyle>;
+}>) {
+  const { state } = useApp();
+  const v = useRef(new Animated.Value(state.accessibility.reducedMotion ? 1 : 0)).current;
+  useEffect(() => {
+    if (state.accessibility.reducedMotion) { v.setValue(1); return; }
+    const anim = Animated.spring(v, {
+      toValue: 1, delay, friction: 7, tension: 55, useNativeDriver: true,
+    });
+    anim.start();
+    return () => anim.stop();
+  }, [v, delay, state.accessibility.reducedMotion]);
+  return (
+    <Animated.View style={[style, {
+      opacity: v.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, 1, 1] }),
+      transform: [
+        { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [26, 0] }) },
+        { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) },
+      ],
+    }]}>{children}</Animated.View>
+  );
+}
+
+/** Expanding pulse rings behind the "you are here" node. */
+export function PulseHalo({ size, color = '255,122,89' }: { size: number; color?: string }) {
+  const rings = [useLoop(1300, 0), useLoop(1300, 650)];
+  return (
+    <>
+      {rings.map((v, i) => (
+        <Animated.View key={i} pointerEvents="none" style={{
+          position: 'absolute', left: -6, top: -6, width: size + 12, height: size + 12,
+          borderRadius: (size + 12) / 2, borderWidth: 2.5,
+          borderColor: `rgba(${color},0.55)`, backgroundColor: `rgba(${color},0.10)`,
+          opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.85, 0] }),
+          transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.45] }) }],
+        }} />
+      ))}
+    </>
+  );
+}
+
+/** Twinkling sparkle / swaying leaf wrapper. */
+export function Twinkle({ children, delay = 0, style }: React.PropsWithChildren<{
+  delay?: number; style?: StyleProp<ViewStyle>;
+}>) {
+  const v = useLoop(900, delay);
+  return (
+    <Animated.View pointerEvents="none" style={[style, {
+      opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] }),
+      transform: [
+        { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1.15] }) },
+        { rotate: v.interpolate({ inputRange: [0, 1], outputRange: ['-8deg', '10deg'] }) },
+      ],
+    }]}>{children}</Animated.View>
+  );
+}
+
 /* ---------- Colour helpers ---------- */
 const hexToRgb = (hex: string): [number, number, number] => {
   const rgb = hex.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
@@ -595,9 +686,12 @@ export function HeroCard({ eyebrow, title, subtitle, illustration, bubble, gradi
         {content}
       </Gradient>
       {sideBleed && illustration ? (
-        <Image source={mascotCutouts[illustration]} resizeMode="contain" accessible
-          accessibilityLabel={illustrationLabel[illustration]}
-          style={{ position: 'absolute', bottom: -4, right: -4, width: '46%', height: '102%' }} />
+        <Floaty amount={6} duration={1700} sway={1.2}
+          style={{ position: 'absolute', bottom: -4, right: -4, width: '46%', height: '102%' }}>
+          <Image source={mascotCutouts[illustration]} resizeMode="contain" accessible
+            accessibilityLabel={illustrationLabel[illustration]}
+            style={{ width: '100%', height: '100%' }} />
+        </Floaty>
       ) : null}
       {typeof bubble === 'string' && sideBleed ? (
         <View style={{
@@ -1235,13 +1329,8 @@ export function PathNode({ state, title, subtitle, level, icon, align = 'left', 
     </Gradient>
   );
   const node = (
-    <View style={{ alignItems: 'center', width: size + 8 }}>
-      {state === 'in-progress' ? (
-        <View pointerEvents="none" style={{
-          position: 'absolute', top: -7, width: size + 14, height: size + 14, borderRadius: (size + 14) / 2,
-          borderWidth: 2.5, borderColor: 'rgba(255,122,89,0.45)', backgroundColor: 'rgba(255,122,89,0.10)',
-        }} />
-      ) : null}
+    <View style={{ alignItems: 'center', width: size }}>
+      {state === 'in-progress' ? <PulseHalo size={size} /> : null}
       <Animated.View style={{ transform: [{ translateY: bounce }] }}>
         {state === 'in-progress' ? sphere(['#FF7A59', '#FF4D3D', '#E93D30'], icon, '#FFFFFF')
           : state === 'completed' ? sphere(['#3B3BD6', '#7C3AED', '#9333EA'], 'checkmark', '#FFFFFF')
@@ -1268,12 +1357,6 @@ export function PathNode({ state, title, subtitle, level, icon, align = 'left', 
     }}>
       <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
         <AppText variant="bodyMedium" style={{ fontSize: 15, fontWeight: '800', textAlign: align === 'right' ? 'right' : 'left' }}>{title}</AppText>
-        {state === 'in-progress' ? (
-          <Gradient colors={theme.gradients.coral} direction="diagonal"
-            style={{ borderRadius: 999, paddingHorizontal: 9, paddingVertical: 2.5, ...theme.shadows.soft }}>
-            <Text style={{ color: '#FFFFFF', fontFamily: FONT.display, fontSize: 10.5 }}>Current</Text>
-          </Gradient>
-        ) : null}
         {level ? <Badge label={level} /> : null}
       </View>
       <AppText variant="caption" color="secondary" style={{ textAlign: align === 'right' ? 'right' : 'left' }}>{subtitle}</AppText>

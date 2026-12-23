@@ -1,12 +1,14 @@
 // C1–C12 Home & learning (design system §8C)
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, View } from 'react-native';
-import Svg, { Ellipse, Path as SvgPath } from 'react-native-svg';
+import Svg, { Defs, Ellipse, LinearGradient as SvgGradient, Path as SvgPath, Stop } from 'react-native-svg';
+
+const AnimatedSvgPath = Animated.createAnimatedComponent(SvgPath);
 import { Ionicons } from '@expo/vector-icons';
 import {
   AchievementBadge, AppText, Avatar, Badge, Banner, BarChart, Button, Card,
   Chip, CircularProgress, EmptyState, ErrorState, Field, HeroCard, IconButton,
-  Confetti, Gradient, IconTile, ListRow, LoadingList, Illustration, Page, PathConnector, PathNode,
+  Confetti, Floaty, Gradient, IconTile, ListRow, LoadingList, Illustration, Page, PathConnector, PathNode, PulseHalo, RiseIn, Twinkle,
   ProgressBar, SamplePlayer, ScreenHeader, SearchField, SectionHeader,
   SegmentedControl, SkillBar, SpeechBubble, Waveform,
 } from '../components/ui';
@@ -219,14 +221,15 @@ export function LearningPathScreen({ nav }: ScreenProps) {
   const xpPct = Math.round((state.progress.xp / state.progress.xpGoal) * 100);
   const currentLesson = (lessons.data ?? []).find((l) => l.id === state.progress.inProgressLessonId);
 
-  /* Journey geometry (fractions of canvas width × fixed height) */
-  const H = 416;
+  /* Journey geometry — roomy canvas, scrolls: nodes breathe instead
+     of being squeezed into one viewport (Juragan's direction). */
+  const H = 836;
   const pts: [number, number][] = [
-    [0.145, 34],   // A2 Done
-    [0.455, 118],  // B1 Current
-    [0.145, 220],  // Work & Meetings
-    [0.205, 296],  // Travel
-    [0.105, 366],  // B2 lock
+    [0.22, 82],    // A2 Done
+    [0.59, 246],   // B1 — you are here
+    [0.24, 420],   // Work & Meetings
+    [0.63, 594],   // Travel
+    [0.27, 748],   // B2 lock
   ];
   const px = pts.map(([fx, y]) => [fx * canvasW, y] as [number, number]);
   const smoothPath = (points: [number, number][]) => {
@@ -247,44 +250,51 @@ export function LearningPathScreen({ nav }: ScreenProps) {
   const journey = [
     {
       title: 'A2 Done', subtitle: 'Foundations', icon: 'checkmark' as const,
-      colors: ['#3B3BD6', '#7C3AED', '#9333EA'], fg: '#FFFFFF', size: 54,
+      colors: ['#3B3BD6', '#7C3AED', '#9333EA'], fg: '#FFFFFF', size: 76,
       labelSide: 'right' as const,
       onPress: () => nav.navigate({ name: 'CourseDetail', courseId: 'c-everyday' }),
     },
     {
       title: 'B1', subtitle: 'Everyday Talk', icon: 'chatbubble-ellipses' as const,
-      colors: ['#FF7A59', '#FF4D3D', '#E93D30'], fg: '#FFFFFF', size: 62, current: true,
-      labelSide: 'below' as const,
+      colors: ['#FF8A5C', '#FF4D3D', '#E93D30'], fg: '#FFFFFF', size: 94, current: true,
+      labelSide: 'left' as const,
       onPress: () => currentLesson
         ? nav.navigate({ name: 'LessonOverview', lessonId: currentLesson.id })
         : nav.navigate({ name: 'CourseDetail', courseId: 'c-everyday' }),
     },
     {
       title: 'Work & Meetings', subtitle: 'Polite, clear, professional', icon: 'briefcase' as const,
-      colors: ['#FFF3EA', '#FFE9DE'], fg: '#FF4D3D', size: 54,
+      colors: ['#FFF3EA', '#FFE0D1'], fg: '#FF4D3D', size: 76,
       labelSide: 'right' as const,
       onPress: () => nav.navigate({ name: 'CourseDetail', courseId: 'c-work' }),
     },
     {
       title: 'Travel', subtitle: 'Airports, hotels, cities', icon: 'airplane' as const,
-      colors: ['#FFF7E0', '#FFF1D6'], fg: '#E8930C', size: 54,
-      labelSide: 'right' as const, labelWidth: 118,
+      colors: ['#FFF7E0', '#FFEFC4'], fg: '#E8930C', size: 76,
+      labelSide: 'left' as const,
       onPress: () => nav.navigate({ name: 'CourseDetail', courseId: 'c-travel' }),
     },
   ];
+  /* Living motion: current node bounce, flowing dotted trail. */
   const bounce = useRef(new Animated.Value(0)).current;
+  const flow = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (state.accessibility.reducedMotion) return;
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(bounce, { toValue: -5, duration: 620, useNativeDriver: true }),
-      Animated.timing(bounce, { toValue: 0, duration: 620, useNativeDriver: true }),
+    const bounceLoop = Animated.loop(Animated.sequence([
+      Animated.timing(bounce, { toValue: 1, duration: 640, useNativeDriver: true }),
+      Animated.timing(bounce, { toValue: 0, duration: 640, useNativeDriver: true }),
     ]));
-    loop.start();
-    return () => loop.stop();
-  }, [bounce, state.accessibility.reducedMotion]);
+    const flowLoop = Animated.loop(
+      Animated.timing(flow, { toValue: 1, duration: 1100, useNativeDriver: false }),
+    );
+    bounceLoop.start();
+    flowLoop.start();
+    return () => { bounceLoop.stop(); flowLoop.stop(); };
+  }, [bounce, flow, state.accessibility.reducedMotion]);
+  const dashOffset = flow.interpolate({ inputRange: [0, 1], outputRange: [0, -30] });
 
   return (
-    <Page gap={13}>
+    <Page gap={16}>
       <ScreenHeader title="Your Path" subtitle="B1 → B2 · Intermediate"
         right={(
           <Gradient colors={[theme.colors.lavenderSoft, theme.colors.pinkSoft]} direction="diagonal"
@@ -296,142 +306,184 @@ export function LearningPathScreen({ nav }: ScreenProps) {
             <AppText variant="bodyMedium" color="primary" style={{ fontWeight: '800' }}>{state.progress.gems}</AppText>
           </Gradient>
         )} />
-      <Card style={{ gap: 7, paddingVertical: 15, paddingHorizontal: 18 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-          <AppText variant="h4">Almost B2!</AppText>
-          <AppText variant="caption" color="secondary">{xpPct}% to next level</AppText>
-        </View>
-        <ProgressBar value={xpPct} label="Progress to B2" height={11} />
-      </Card>
+      <RiseIn>
+        <Card style={{ gap: 8, paddingVertical: 17, paddingHorizontal: 20 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+            <AppText variant="h4">Almost B2!</AppText>
+            <AppText variant="caption" color="secondary">{xpPct}% to next level</AppText>
+          </View>
+          <ProgressBar value={xpPct} label="Progress to B2" height={12} />
+        </Card>
+      </RiseIn>
       {lockedInfo ? <Banner tone="warning" icon="lock-closed-outline" title="Why is this locked?" body={lockedInfo} /> : null}
 
-      {/* Curated CEFR journey canvas, like the reference board */}
+      {/* Roomy animated CEFR journey — scrolls, nodes breathe */}
       <View style={{ height: H }} onLayout={(e) => setCanvasW(e.nativeEvent.layout.width)}>
         <Svg pointerEvents="none" width={canvasW} height={H} style={{ position: 'absolute', left: 0, top: 0 }}>
+          <Defs>
+            <SvgGradient id="trailDone" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#7C3AED" />
+              <Stop offset="1" stopColor="#FF4D3D" />
+            </SvgGradient>
+          </Defs>
+          {/* soft underlay for depth */}
           <SvgPath d={smoothPath(px)} fill="none"
-            stroke={theme.mode === 'dark' ? 'rgba(167,139,250,0.7)' : 'rgba(139,124,246,0.6)'}
-            strokeWidth={4.5} strokeLinecap="round" strokeDasharray="0.1 11" />
+            stroke={theme.mode === 'dark' ? 'rgba(124,58,237,0.28)' : 'rgba(196,181,253,0.45)'}
+            strokeWidth={15} strokeLinecap="round" />
+          {/* upcoming trail, dots flowing forward */}
+          <AnimatedSvgPath d={smoothPath(px)} fill="none"
+            stroke={theme.mode === 'dark' ? 'rgba(167,139,250,0.75)' : 'rgba(139,124,246,0.65)'}
+            strokeWidth={5.5} strokeLinecap="round" strokeDasharray="0.1 15"
+            strokeDashoffset={dashOffset} />
+          {/* travelled stretch A2 → here, gradient dots flowing too */}
+          <AnimatedSvgPath d={smoothPath(px.slice(0, 2))} fill="none"
+            stroke="url(#trailDone)"
+            strokeWidth={6.5} strokeLinecap="round" strokeDasharray="0.1 15"
+            strokeDashoffset={dashOffset} />
         </Svg>
-        <LeafSprig x={canvasW * 0.66} y={6} />
-        <LeafSprig x={canvasW * 0.80} y={132} scale={0.75} flip />
-        <Sparkle x={canvasW * 0.60} y={74} size={15} />
-        <Sparkle x={canvasW * 0.08} y={140} size={12} color="#EC4899" />
-        <Sparkle x={canvasW * 0.93} y={196} size={11} color="#EC4899" />
+
+        {/* directed nature accents, gently moving */}
+        <Floaty amount={5} duration={2100} sway={4} style={{ position: 'absolute', left: canvasW * 0.68, top: 26 }}>
+          <LeafSprig x={0} y={0} />
+        </Floaty>
+        <Floaty amount={4} duration={2400} delay={500} sway={-4} style={{ position: 'absolute', left: canvasW * 0.06, top: 318 }}>
+          <LeafSprig x={0} y={0} scale={0.85} flip />
+        </Floaty>
+        <Floaty amount={5} duration={2200} delay={300} sway={4} style={{ position: 'absolute', left: canvasW * 0.74, top: 668 }}>
+          <LeafSprig x={0} y={0} scale={0.9} />
+        </Floaty>
+        <Twinkle style={{ position: 'absolute', left: canvasW * 0.55, top: 96 }}><Sparkle x={0} y={0} size={17} /></Twinkle>
+        <Twinkle delay={350} style={{ position: 'absolute', left: canvasW * 0.10, top: 168 }}><Sparkle x={0} y={0} size={13} color="#EC4899" /></Twinkle>
+        <Twinkle delay={650} style={{ position: 'absolute', left: canvasW * 0.88, top: 452 }}><Sparkle x={0} y={0} size={14} color="#EC4899" /></Twinkle>
+        <Twinkle delay={200} style={{ position: 'absolute', left: canvasW * 0.16, top: 540 }}><Sparkle x={0} y={0} size={15} /></Twinkle>
+        <Twinkle delay={800} style={{ position: 'absolute', left: canvasW * 0.82, top: 776 }}><Sparkle x={0} y={0} size={13} /></Twinkle>
 
         {journey.map((node, i) => {
           const [cx, cy] = px[i];
           const r = node.size / 2;
+          const sphere = (
+            <Gradient colors={node.colors} direction="diagonal"
+              style={{
+                width: node.size, height: node.size, borderRadius: r,
+                alignItems: 'center', justifyContent: 'center',
+                borderWidth: 4, borderColor: '#FFFFFF',
+                ...(node.current ? theme.shadows.glow : theme.shadows.button),
+              }}>
+              {/* 3D gloss + inner depth */}
+              <View style={{
+                position: 'absolute', top: node.size * 0.07, left: node.size * 0.15,
+                width: node.size * 0.42, height: node.size * 0.19, borderRadius: 99,
+                backgroundColor: 'rgba(255,255,255,0.6)', transform: [{ rotate: '-20deg' }],
+              }} />
+              <View style={{
+                position: 'absolute', bottom: node.size * 0.06, right: node.size * 0.12,
+                width: node.size * 0.34, height: node.size * 0.13, borderRadius: 99,
+                backgroundColor: 'rgba(255,255,255,0.28)', transform: [{ rotate: '-20deg' }],
+              }} />
+              <Ionicons name={node.icon} size={node.size * 0.44} color={node.fg} />
+            </Gradient>
+          );
           return (
             <View key={node.title}>
-              <Pressable onPress={node.onPress} accessibilityRole="button"
-                accessibilityLabel={`${node.title}${node.current ? ', current' : ''}`}
-                hitSlop={8}
-                style={({ pressed }) => ({
-                  position: 'absolute', left: cx - r, top: cy - r, opacity: pressed ? 0.88 : 1,
-                })}>
-                {node.current ? (
-                  <View pointerEvents="none" style={{
-                    position: 'absolute', left: -8, top: -8, width: node.size + 16, height: node.size + 16,
-                    borderRadius: (node.size + 16) / 2, borderWidth: 2.5,
-                    borderColor: 'rgba(255,122,89,0.45)', backgroundColor: 'rgba(255,122,89,0.10)',
+              <RiseIn delay={i * 160} style={{ position: 'absolute', left: cx - r, top: cy - r }}>
+                <Pressable onPress={node.onPress} accessibilityRole="button"
+                  accessibilityLabel={`${node.title}${node.current ? ', you are here' : ''}`}
+                  hitSlop={10}
+                  style={({ pressed }) => ({ opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.95 : 1 }] })}>
+                  <View style={{ width: node.size, height: node.size }}>
+                    {node.current ? <PulseHalo size={node.size} /> : null}
+                    {node.current ? (
+                      <Animated.View style={{
+                        transform: [
+                          { translateY: bounce.interpolate({ inputRange: [0, 1], outputRange: [0, -9] }) },
+                          { scale: bounce.interpolate({ inputRange: [0, 1], outputRange: [1, 1.045] }) },
+                        ],
+                      }}>{sphere}</Animated.View>
+                    ) : (
+                      <Floaty amount={3.5} duration={1900 + i * 260} delay={i * 320}>{sphere}</Floaty>
+                    )}
+                  </View>
+                  {/* ground shadow, breathing with the bounce */}
+                  <Animated.View style={{
+                    alignSelf: 'center', marginTop: 7, width: node.size * 0.5, height: 7, borderRadius: 99,
+                    backgroundColor: 'rgba(76,42,158,0.13)',
+                    transform: [{ scaleX: node.current
+                      ? bounce.interpolate({ inputRange: [0, 1], outputRange: [1, 0.78] }) : 1 }],
+                    opacity: node.current
+                      ? bounce.interpolate({ inputRange: [0, 1], outputRange: [1, 0.65] }) : 1,
                   }} />
-                ) : null}
-                <Animated.View style={node.current ? { transform: [{ translateY: bounce }] } : undefined}>
-                  <Gradient colors={node.colors} direction="diagonal"
-                    style={{
-                      width: node.size, height: node.size, borderRadius: r,
-                      alignItems: 'center', justifyContent: 'center',
-                      borderWidth: 3.5, borderColor: '#FFFFFF',
-                      ...(node.current ? theme.shadows.glow : theme.shadows.button),
-                    }}>
-                    <View style={{
-                      position: 'absolute', top: node.size * 0.09, left: node.size * 0.16,
-                      width: node.size * 0.38, height: node.size * 0.17, borderRadius: 99,
-                      backgroundColor: 'rgba(255,255,255,0.55)', transform: [{ rotate: '-20deg' }],
-                    }} />
-                    <Ionicons name={node.icon} size={node.size * 0.44} color={node.fg} />
-                  </Gradient>
-                </Animated.View>
-                <View style={{
-                  position: 'absolute', left: node.size * 0.21, top: node.size + 3,
-                  width: node.size * 0.58, height: 7, borderRadius: 99,
-                  backgroundColor: 'rgba(76,42,158,0.16)',
-                }} />
-              </Pressable>
-              {node.labelSide === 'right' ? (
-                <Pressable onPress={node.onPress} accessibilityRole="button" accessibilityLabel={node.title}
-                  style={{ position: 'absolute', left: cx + r + 12, top: cy - 21, width: Math.min(canvasW - (cx + r + 12) - 4, ('labelWidth' in node ? node.labelWidth : undefined) ?? 164) }}>
-                  <AppText variant="bodyMedium" style={{ fontSize: 15, fontWeight: '800' }}>{node.title}</AppText>
-                  <AppText variant="caption" color="secondary">{node.subtitle}</AppText>
                 </Pressable>
-              ) : (
-                <>
-                  <Gradient colors={theme.gradients.coral} direction="diagonal"
-                    style={{
-                      position: 'absolute', left: cx + r + 12, top: cy - 26,
-                      borderRadius: 999, paddingHorizontal: 13, paddingVertical: 5, ...theme.shadows.soft,
-                    }}>
-                    <AppText variant="caption" color="#FFFFFF" style={{ fontWeight: '800' }}>Current</AppText>
-                  </Gradient>
-                  <Pressable onPress={node.onPress} accessibilityRole="button" accessibilityLabel={node.title}
-                    style={{ position: 'absolute', left: cx - 24, top: cy + r + 10 }}>
-                    <AppText variant="bodyMedium" style={{ fontSize: 15, fontWeight: '800' }}>{node.title}</AppText>
-                    <AppText variant="caption" color="secondary">{node.subtitle}</AppText>
-                  </Pressable>
-                </>
-              )}
+              </RiseIn>
+              <RiseIn delay={i * 160 + 90} style={node.labelSide === 'right'
+                ? { position: 'absolute', left: cx + r + 16, top: cy - 26, width: Math.max(120, canvasW - (cx + r + 16) - 2) }
+                : { position: 'absolute', right: canvasW - (cx - r) + 16, top: cy - 26, width: Math.max(110, cx - r - 18) }}>
+                <Pressable onPress={node.onPress} accessibilityRole="button" accessibilityLabel={node.title}>
+                  <AppText variant="bodyMedium" style={{
+                    fontSize: node.current ? 21 : 18, fontWeight: '800',
+                    textAlign: node.labelSide === 'right' ? 'left' : 'right',
+                  }}>{node.title}</AppText>
+                  <AppText variant="caption" color="secondary" style={{
+                    fontSize: 13, textAlign: node.labelSide === 'right' ? 'left' : 'right',
+                  }}>{node.subtitle}</AppText>
+                </Pressable>
+              </RiseIn>
             </View>
           );
         })}
 
-        {/* Leri on a drawn cloud, merged into the path */}
-        <View pointerEvents="none" style={{ position: 'absolute', right: 2, top: 242, width: 150, alignItems: 'center' }}>
-          <View style={{
-            alignSelf: 'flex-start', marginLeft: -18, marginBottom: -6, zIndex: 2,
-            backgroundColor: theme.colors.surface, borderRadius: 16, borderBottomLeftRadius: 5,
-            paddingHorizontal: 12, paddingVertical: 6,
-            borderWidth: 1, borderColor: theme.colors.border, ...theme.shadows.soft,
-          }}>
-            <AppText variant="caption" style={{ fontWeight: '800' }}>Let’s keep going! ❤️</AppText>
-          </View>
-          <Illustration variant="cloud" width={132} height={124} />
-          <Svg width={162} height={48} viewBox="0 0 162 48" style={{ marginTop: -22 }}>
-            <Ellipse cx={81} cy={36} rx={66} ry={11} fill="rgba(76,42,158,0.15)" />
-            <Ellipse cx={40} cy={28} rx={36} ry={18} fill="#FFFFFF" stroke="rgba(196,181,253,0.55)" />
-            <Ellipse cx={84} cy={20} rx={42} ry={22} fill="#FFFFFF" stroke="rgba(196,181,253,0.55)" />
-            <Ellipse cx={122} cy={29} rx={32} ry={15} fill="#FFFFFF" stroke="rgba(196,181,253,0.55)" />
-            <Ellipse cx={78} cy={33} rx={56} ry={15} fill="#FFFFFF" />
-          </Svg>
-        </View>
-
-        {/* B2 locked, compact lavender pill */}
-        <Pressable
-          onPress={() => setLockedInfo('Reach B2 by finishing your B1 path — or preview the B2 material in English for Work (Pro in this demo).')}
-          accessibilityRole="button" accessibilityLabel="B2 Fluent Conversations, locked"
-          style={({ pressed }) => ({
-            position: 'absolute', left: 2, top: 350, opacity: pressed ? 0.9 : 1,
-          })}>
-          <Gradient colors={[theme.colors.lavenderSoft, theme.colors.pinkSoft]} direction="diagonal"
-            style={{
-              flexDirection: 'row', alignItems: 'center', gap: 12, width: 224,
-              borderRadius: 24, paddingVertical: 9, paddingHorizontal: 12,
-              borderWidth: 1, borderColor: 'rgba(255,255,255,0.85)', ...theme.shadows.soft,
-            }}>
+        {/* Leri waves beside the node you are on */}
+        <RiseIn delay={420} style={{ position: 'absolute', right: -2, top: 96, width: 126, alignItems: 'center' }}>
+          <Floaty amount={8} duration={1500} sway={2.4} style={{ alignItems: 'center' }}>
             <View style={{
-              width: 42, height: 42, borderRadius: 21, backgroundColor: theme.colors.surface,
-              alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: '#FFFFFF',
-              ...theme.shadows.soft,
+              alignSelf: 'flex-start', marginLeft: -6, marginBottom: -4, zIndex: 2,
+              backgroundColor: theme.colors.surface, borderRadius: 16, borderBottomLeftRadius: 5,
+              paddingHorizontal: 12, paddingVertical: 6,
+              borderWidth: 1, borderColor: theme.colors.border, ...theme.shadows.soft,
             }}>
-              <Ionicons name="lock-closed" size={19} color={theme.colors.violet} />
+              <AppText variant="caption" style={{ fontWeight: '800' }}>Let’s keep going! ❤️</AppText>
             </View>
-            <View>
-              <AppText variant="bodyMedium" style={{ fontSize: 15, fontWeight: '800' }}>B2</AppText>
-              <AppText variant="caption" color="secondary">Fluent Conversations</AppText>
-            </View>
-          </Gradient>
-        </Pressable>
+            <Illustration variant="cloud" width={122} height={114} />
+            <Svg width={150} height={40} viewBox="0 0 162 48" style={{ marginTop: -20 }}>
+              <Ellipse cx={81} cy={36} rx={62} ry={10} fill="rgba(76,42,158,0.14)" />
+              <Ellipse cx={40} cy={28} rx={36} ry={18} fill="#FFFFFF" stroke="rgba(196,181,253,0.55)" />
+              <Ellipse cx={84} cy={20} rx={42} ry={22} fill="#FFFFFF" stroke="rgba(196,181,253,0.55)" />
+              <Ellipse cx={122} cy={29} rx={32} ry={15} fill="#FFFFFF" stroke="rgba(196,181,253,0.55)" />
+              <Ellipse cx={78} cy={33} rx={56} ry={15} fill="#FFFFFF" />
+            </Svg>
+          </Floaty>
+        </RiseIn>
+
+        {/* B2 locked, roomy lavender pill at the trail's end */}
+        <RiseIn delay={700} style={{ position: 'absolute', left: 4, top: 716 }}>
+          <Pressable
+            onPress={() => setLockedInfo('Reach B2 by finishing your B1 path — or preview the B2 material in English for Work (Pro in this demo).')}
+            accessibilityRole="button" accessibilityLabel="B2 Fluent Conversations, locked"
+            style={({ pressed }) => ({ opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
+            <Gradient colors={[theme.colors.lavenderSoft, theme.colors.pinkSoft]} direction="diagonal"
+              style={{
+                flexDirection: 'row', alignItems: 'center', gap: 14, width: 252,
+                borderRadius: 28, paddingVertical: 13, paddingHorizontal: 14,
+                borderWidth: 1, borderColor: 'rgba(255,255,255,0.85)', ...theme.shadows.soft,
+              }}>
+              <Floaty amount={3} duration={2000}>
+                <View style={{
+                  width: 54, height: 54, borderRadius: 27, backgroundColor: theme.colors.surface,
+                  alignItems: 'center', justifyContent: 'center', borderWidth: 3.5, borderColor: '#FFFFFF',
+                  ...theme.shadows.soft,
+                }}>
+                  <Ionicons name="lock-closed" size={24} color={theme.colors.violet} />
+                </View>
+              </Floaty>
+              <View>
+                <AppText variant="bodyMedium" style={{ fontSize: 18, fontWeight: '800' }}>B2</AppText>
+                <AppText variant="caption" color="secondary" style={{ fontSize: 13 }}>Fluent Conversations</AppText>
+              </View>
+            </Gradient>
+          </Pressable>
+        </RiseIn>
       </View>
 
+      <RiseIn delay={120}>
       <View style={{ gap: 8 }}>
         <AppText variant="bodyMedium" style={{ fontSize: 15, fontWeight: '800' }}>Up Next</AppText>
         <Card onPress={() => nav.navigate({ name: 'Roleplay', scenarioId: 's-role-cafe' })}
@@ -450,6 +502,7 @@ export function LearningPathScreen({ nav }: ScreenProps) {
           </View>
         </Card>
       </View>
+      </RiseIn>
 
       <SectionHeader title="All lessons" actionLabel="Catalog"
         onAction={() => nav.navigate({ name: 'CourseCatalog' })} />
