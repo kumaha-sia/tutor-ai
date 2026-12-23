@@ -34,7 +34,7 @@ export const FONT = {
 } as const;
 
 /* ---------- Bundled 3D illustrations ---------- */
-export type IllustrationVariant = 'coffee' | 'cloud' | 'celebrate' | 'cafe' | 'reading' | 'travel' | 'cloudBubble';
+export type IllustrationVariant = 'coffee' | 'cloud' | 'celebrate' | 'cafe' | 'reading' | 'travel';
 export const brandIcon = require('../../assets/brand/lerivo-symbol.png');
 export const illustrations: Record<IllustrationVariant, number> = {
   coffee: require('../../assets/illustrations/leri-coffee.webp'),
@@ -43,7 +43,6 @@ export const illustrations: Record<IllustrationVariant, number> = {
   cafe: require('../../assets/illustrations/cafe-lesson.webp'),
   reading: require('../../assets/illustrations/leri-reading.webp'),
   travel: require('../../assets/illustrations/leri-travel.webp'),
-  cloudBubble: require('../../assets/illustrations/leri-cloud-bubble.webp'),
 };
 /** Transparent mascot cutouts (background flood-filled out of the 3D
  *  renders) so Leri floats on the page instead of sitting in a hard
@@ -62,7 +61,6 @@ const illustrationLabel: Record<IllustrationVariant, string> = {
   cafe: 'Café table with latte art and a croissant',
   reading: 'Leri the penguin reading a big storybook',
   travel: 'Leri the penguin with a coral suitcase and a tiny airplane',
-  cloudBubble: 'Leri the penguin on a cloud holding a glowing speech bubble',
 };
 
 /**
