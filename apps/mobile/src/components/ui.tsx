@@ -42,6 +42,14 @@ export const illustrations: Record<IllustrationVariant, number> = {
   celebrate: require('../../assets/illustrations/leri-celebrate.webp'),
   cafe: require('../../assets/illustrations/cafe-lesson.webp'),
 };
+/** Transparent mascot cutouts (background flood-filled out of the 3D
+ *  renders) so Leri floats on the page instead of sitting in a hard
+ *  rounded photo box. `cafe` stays a real photo. */
+export const mascotCutouts: Partial<Record<IllustrationVariant, number>> = {
+  coffee: require('../../assets/illustrations/leri-coffee-cutout.webp'),
+  cloud: require('../../assets/illustrations/leri-cloud-cutout.webp'),
+  celebrate: require('../../assets/illustrations/leri-celebrate-cutout.webp'),
+};
 const illustrationLabel: Record<IllustrationVariant, string> = {
   coffee: 'Leri the penguin holding a coffee, speech bubbles around',
   cloud: 'Leri the penguin sitting on a fluffy cloud',
@@ -50,8 +58,10 @@ const illustrationLabel: Record<IllustrationVariant, string> = {
 };
 
 /**
- * Real 3D illustration (bundled asset). `size` is the height; width
- * defaults to a 4:3-ish crop so the penguin stays in frame.
+ * Real 3D illustration (bundled asset). Mascot variants render the
+ * transparent cutout with no box, border or hard crop — Leri blends
+ * into the page like on the reference board. `cafe` is a photo and
+ * keeps its rounded frame. `size` is the height.
  */
 export function Illustration({ variant = 'cloud', size = 96, width, height, radius = 22, bubble, style }: {
   variant?: IllustrationVariant; size?: number; width?: number; height?: number;
@@ -60,15 +70,32 @@ export function Illustration({ variant = 'cloud', size = 96, width, height, radi
   const { theme } = useTheme();
   const h = height ?? size;
   const w = width ?? Math.round(h * 1.28);
+  const cutout = mascotCutouts[variant];
+  if (!cutout) {
+    return (
+      <View accessible accessibilityLabel={illustrationLabel[variant]}
+        style={[{ width: w, height: h, borderRadius: radius, ...theme.shadows.floating }, style]}>
+        <Image source={illustrations[variant]} resizeMode="cover"
+          style={{ width: '100%', height: '100%', borderRadius: radius }} />
+      </View>
+    );
+  }
   return (
     <View accessible accessibilityLabel={illustrationLabel[variant]}
-      style={[{ width: w, height: h, borderRadius: radius, ...theme.shadows.floating }, style]}>
-      <Image source={illustrations[variant]} resizeMode="cover"
-        style={{ width: '100%', height: '100%', borderRadius: radius }} />
+      style={[{ width: w, height: h }, style]}>
+      {h >= 150 ? (
+        <View pointerEvents="none" style={{
+          position: 'absolute', bottom: 2, alignSelf: 'center', width: '62%', height: 16,
+          borderRadius: 99, backgroundColor: 'rgba(76,42,158,0.16)',
+        }} />
+      ) : null}
+      <Image source={cutout} resizeMode="contain"
+        style={{ width: '100%', height: '100%' }} />
       {typeof bubble === 'string' ? (
         <View style={{
-          position: 'absolute', top: 8, right: 8, backgroundColor: '#FFFFFF',
-          borderRadius: 999, paddingHorizontal: 11, paddingVertical: 5, ...theme.shadows.soft,
+          position: 'absolute', top: w < 130 ? -14 : -4, right: w < 130 ? -8 : -2, backgroundColor: '#FFFFFF',
+          borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4,
+          borderWidth: 1, borderColor: theme.colors.border, ...theme.shadows.soft,
         }}>
           <Text style={{ color: '#6D28D9', fontFamily: FONT.display, fontSize: 11 }}>{bubble}</Text>
         </View>
@@ -265,13 +292,6 @@ export function DecorBlobs({ dark = false }: { dark?: boolean }) {
         style={{ position: 'absolute', top: 72, right: 30 }} />
       <Ionicons name="leaf" size={15} color={isDark ? 'rgba(110,231,183,0.5)' : 'rgba(110,190,120,0.55)'}
         style={{ position: 'absolute', top: 330, right: 18, transform: [{ rotate: '24deg' }] }} />
-      {[0, 1, 2, 3].map((i) => (
-        <View key={i} style={{
-          position: 'absolute', width: 7, height: 7, borderRadius: 4,
-          backgroundColor: ['#FFB59E', '#C4B5FD', '#F9A8D4', '#FDE68A'][i],
-          top: 96 + i * 28, right: 24 + (i % 2) * 20, opacity: 0.9,
-        }} />
-      ))}
     </View>
   );
 }
@@ -310,7 +330,7 @@ export function Page({ children, footer, scroll = true, dark = false, gap = 18 }
   return (
     <Screen dark={dark}>
       {scroll
-        ? <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{content}</ScrollView>
+        ? <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{content}</ScrollView>
         : <View style={{ flex: 1 }}>{content}</View>}
       {footer ? (
         <View style={{
@@ -499,12 +519,12 @@ export function Card({ children, style, onPress, accessibilityLabel, tone = 'sur
         ...theme.shadows.card,
       }, style]}>
         <View pointerEvents="none" style={{
-          position: 'absolute', width: 150, height: 150, borderRadius: 75, right: -70, top: -80,
-          backgroundColor: theme.mode === 'dark' ? 'rgba(124,58,237,0.16)' : 'rgba(237,233,254,0.75)',
+          position: 'absolute', width: 104, height: 104, borderRadius: 52, right: -52, top: -58,
+          backgroundColor: theme.mode === 'dark' ? 'rgba(124,58,237,0.14)' : 'rgba(237,233,254,0.55)',
         }} />
         <View pointerEvents="none" style={{
-          position: 'absolute', width: 90, height: 90, borderRadius: 45, left: -46, bottom: -52,
-          backgroundColor: theme.mode === 'dark' ? 'rgba(255,77,61,0.1)' : 'rgba(255,233,222,0.8)',
+          position: 'absolute', width: 72, height: 72, borderRadius: 36, left: -40, bottom: -44,
+          backgroundColor: theme.mode === 'dark' ? 'rgba(255,77,61,0.08)' : 'rgba(255,233,222,0.55)',
         }} />
         {children}
       </View>
@@ -536,12 +556,12 @@ export function HeroCard({ eyebrow, title, subtitle, illustration, bubble, gradi
   const colors = gradient === 'navy' ? theme.gradients.navy
     : gradient === 'coral' ? theme.gradients.coral
     : gradient === 'primary' ? theme.gradients.primary : theme.gradients.hero;
-  const fullBleed = illustration === 'coffee' || illustration === 'cafe';
-  const sideBleed = illustration === 'cloud' || illustration === 'celebrate';
+  const fullBleed = illustration === 'cafe';
+  const sideBleed = illustration === 'cloud' || illustration === 'celebrate' || illustration === 'coffee';
   const content = (
     <View style={{
       padding: 22, gap: 10, justifyContent: 'center',
-      width: illustration ? '66%' : '100%',
+      width: illustration ? '58%' : '100%',
       minHeight: minHeight ?? (illustration ? 198 : undefined),
     }}>
       {eyebrow ? (
@@ -560,24 +580,25 @@ export function HeroCard({ eyebrow, title, subtitle, illustration, bubble, gradi
   );
   const inner = (
     <View style={[{ borderRadius: 32, overflow: 'hidden', ...theme.shadows.floating }, style]}>
-      {illustration ? (
-        <Image source={illustrations[illustration]} resizeMode="cover" accessible
-          accessibilityLabel={illustrationLabel[illustration]}
-          style={fullBleed
-            ? { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' }
-            : { position: 'absolute', top: 0, bottom: 0, right: -14, width: '58%', height: '100%' }} />
+      {fullBleed ? (
+        <Image source={illustrations.cafe} resizeMode="cover" accessible
+          accessibilityLabel={illustrationLabel.cafe}
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' }} />
       ) : null}
       <Gradient
         colors={fullBleed
           ? ['rgba(38,14,96,0.94)', 'rgba(91,33,182,0.72)', 'rgba(192,38,211,0.18)', 'rgba(255,77,61,0.05)']
-          : sideBleed
-            ? [colors[0], colors[1], 'rgba(124,58,237,0.25)', 'rgba(124,58,237,0)']
-            : colors}
-        locations={illustration ? [0, 0.48, 0.78, 1] : undefined}
-        direction="horizontal" decor={!illustration}
+          : colors}
+        locations={fullBleed ? [0, 0.48, 0.78, 1] : undefined}
+        direction={sideBleed ? 'diagonal' : 'horizontal'} decor={!illustration || sideBleed}
         style={{ borderRadius: 32 }}>
         {content}
       </Gradient>
+      {sideBleed && illustration ? (
+        <Image source={mascotCutouts[illustration]} resizeMode="contain" accessible
+          accessibilityLabel={illustrationLabel[illustration]}
+          style={{ position: 'absolute', bottom: -4, right: -4, width: '46%', height: '102%' }} />
+      ) : null}
       {typeof bubble === 'string' && sideBleed ? (
         <View style={{
           position: 'absolute', top: 14, right: 14, backgroundColor: '#FFFFFF',
@@ -1176,8 +1197,10 @@ export function RadarChart({ data, size = 190 }: {
 }
 
 /* ---------- Learning path ---------- */
-/** 3D-ish winding-path node: gradient sphere, gloss, ground shadow,
- *  bounce on the current node, label in a raised pill card. */
+/** Winding-path node like the reference board: small layered gradient
+ *  sphere with gloss + ground shadow, and a compact text label stuck
+ *  beside it — never a big empty white card. Locked nodes sit in a
+ *  compact lavender pill. */
 export function PathNode({ state, title, subtitle, level, icon, align = 'left', onPress }: {
   state: 'completed' | 'in-progress' | 'available' | 'locked' | 'review';
   title: string; subtitle: string; level?: string; icon: IconName;
@@ -1190,18 +1213,18 @@ export function PathNode({ state, title, subtitle, level, icon, align = 'left', 
   useEffect(() => {
     if (state !== 'in-progress' || appState.accessibility.reducedMotion) return;
     const loop = Animated.loop(Animated.sequence([
-      Animated.timing(bounce, { toValue: -7, duration: 620, useNativeDriver: true }),
+      Animated.timing(bounce, { toValue: -5, duration: 620, useNativeDriver: true }),
       Animated.timing(bounce, { toValue: 0, duration: 620, useNativeDriver: true }),
     ]));
     loop.start();
     return () => loop.stop();
   }, [state, bounce, appState.accessibility.reducedMotion]);
-  const size = state === 'in-progress' ? 70 : 62;
+  const size = state === 'in-progress' ? 62 : 54;
   const sphere = (colors: string[], iconName: IconName, fg: string) => (
     <Gradient colors={colors} direction="diagonal"
       style={{
         width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center',
-        borderWidth: 4, borderColor: '#FFFFFF',
+        borderWidth: 3.5, borderColor: '#FFFFFF',
         ...(state === 'in-progress' ? theme.shadows.glow : theme.shadows.button),
       }}>
       <View style={{
@@ -1212,44 +1235,65 @@ export function PathNode({ state, title, subtitle, level, icon, align = 'left', 
     </Gradient>
   );
   const node = (
-    <View style={{ alignItems: 'center' }}>
+    <View style={{ alignItems: 'center', width: size + 8 }}>
+      {state === 'in-progress' ? (
+        <View pointerEvents="none" style={{
+          position: 'absolute', top: -7, width: size + 14, height: size + 14, borderRadius: (size + 14) / 2,
+          borderWidth: 2.5, borderColor: 'rgba(255,122,89,0.45)', backgroundColor: 'rgba(255,122,89,0.10)',
+        }} />
+      ) : null}
       <Animated.View style={{ transform: [{ translateY: bounce }] }}>
         {state === 'in-progress' ? sphere(['#FF7A59', '#FF4D3D', '#E93D30'], icon, '#FFFFFF')
           : state === 'completed' ? sphere(['#3B3BD6', '#7C3AED', '#9333EA'], 'checkmark', '#FFFFFF')
           : state === 'locked' ? (
             <View style={{
-              width: size, height: size, borderRadius: size / 2, backgroundColor: theme.colors.surfaceSubtle,
-              alignItems: 'center', justifyContent: 'center', borderWidth: 3.5, borderColor: '#FFFFFF',
+              width: size, height: size, borderRadius: size / 2, backgroundColor: theme.colors.surface,
+              alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: '#FFFFFF',
               ...theme.shadows.soft,
             }}>
-              <Ionicons name="lock-closed" size={24} color={theme.colors.textTertiary} />
+              <Ionicons name="lock-closed" size={22} color={theme.colors.violet} />
             </View>
           ) : sphere(pair.grad, icon, pair.fg)}
       </Animated.View>
       <View style={{
-        width: size * 0.62, height: 9, borderRadius: 99, marginTop: 3,
-        backgroundColor: 'rgba(76,42,158,0.18)',
+        width: size * 0.58, height: 7, borderRadius: 99, marginTop: 2,
+        backgroundColor: 'rgba(76,42,158,0.16)',
       }} />
     </View>
   );
   const label = (
     <View style={{
-      flex: 1, gap: 3, backgroundColor: theme.colors.surface, borderRadius: 20,
-      paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: theme.colors.border,
-      alignItems: align === 'right' ? 'flex-end' : 'flex-start', ...theme.shadows.soft,
+      flex: 1, gap: 1, justifyContent: 'center',
+      alignItems: align === 'right' ? 'flex-end' : 'flex-start',
     }}>
-      <View style={{ flexDirection: 'row', gap: 7, alignItems: 'center', flexWrap: 'wrap', justifyContent: align === 'right' ? 'flex-end' : 'flex-start' }}>
-        {state === 'in-progress' ? <Badge label="Current" tone="coral" /> : null}
+      <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+        <AppText variant="bodyMedium" style={{ fontSize: 15, fontWeight: '800', textAlign: align === 'right' ? 'right' : 'left' }}>{title}</AppText>
+        {state === 'in-progress' ? (
+          <Gradient colors={theme.gradients.coral} direction="diagonal"
+            style={{ borderRadius: 999, paddingHorizontal: 9, paddingVertical: 2.5, ...theme.shadows.soft }}>
+            <Text style={{ color: '#FFFFFF', fontFamily: FONT.display, fontSize: 10.5 }}>Current</Text>
+          </Gradient>
+        ) : null}
         {level ? <Badge label={level} /> : null}
       </View>
-      <AppText variant="bodyMedium" style={{ textAlign: align === 'right' ? 'right' : 'left' }}>{title}</AppText>
       <AppText variant="caption" color="secondary" style={{ textAlign: align === 'right' ? 'right' : 'left' }}>{subtitle}</AppText>
     </View>
   );
-  const row = (
+  const row = state === 'locked' ? (
+    <Gradient colors={[theme.colors.lavenderSoft, theme.colors.pinkSoft]} direction="diagonal"
+      style={{
+        flexDirection: align === 'right' ? 'row-reverse' : 'row', alignItems: 'center', gap: 10,
+        borderRadius: 24, paddingVertical: 8, paddingHorizontal: 12,
+        marginLeft: align === 'right' ? 72 : 0, marginRight: align === 'right' ? 0 : 72,
+        borderWidth: 1, borderColor: 'rgba(255,255,255,0.85)', ...theme.shadows.soft,
+      }}>
+      {node}
+      {label}
+    </Gradient>
+  ) : (
     <View style={{
-      flexDirection: align === 'right' ? 'row-reverse' : 'row', alignItems: 'center', gap: 14,
-      paddingLeft: align === 'right' ? 36 : 2, paddingRight: align === 'right' ? 2 : 36,
+      flexDirection: align === 'right' ? 'row-reverse' : 'row', alignItems: 'center', gap: 12,
+      paddingLeft: align === 'right' ? 64 : 0, paddingRight: align === 'right' ? 0 : 64,
     }}>
       {node}
       {label}
@@ -1263,25 +1307,25 @@ export function PathNode({ state, title, subtitle, level, icon, align = 'left', 
   );
 }
 
-/** Dotted winding connector between path nodes, with leaf/sparkle accents. */
+/** Dotted winding connector that actually joins the node centres
+ *  above and below (left node centre x=35, right x=315 in a 350-wide
+ *  canvas). `flip` = the path travels right→left. One directed leaf
+ *  and sparkle accent, no random confetti dots. */
 export function PathConnector({ flip = false }: { flip?: boolean }) {
   const { theme } = useTheme();
+  const x1 = flip ? 315 : 35;
+  const x2 = flip ? 35 : 315;
   return (
-    <View pointerEvents="none" style={{ height: 48, justifyContent: 'center' }}>
-      {Array.from({ length: 10 }).map((_, i) => {
-        const t = i / 9;
-        const x = flip ? 76 - Math.sin(t * Math.PI) * 48 : 24 + Math.sin(t * Math.PI) * 48;
-        return (
-          <View key={i} style={{
-            position: 'absolute', left: `${x}%`, top: t * 40, width: 5.5, height: 5.5, borderRadius: 3,
-            backgroundColor: gradientColorAt(theme.gradients.ring, t), opacity: 0.55,
-          }} />
-        );
-      })}
-      <Ionicons name="leaf" size={16} color="rgba(110,190,120,0.8)"
-        style={{ position: 'absolute', top: 8, left: flip ? '12%' : '82%', transform: [{ rotate: flip ? '-24deg' : '24deg' }] }} />
-      <Ionicons name="sparkles" size={13} color="rgba(245,166,35,0.9)"
-        style={{ position: 'absolute', bottom: 4, left: flip ? '84%' : '8%' }} />
+    <View pointerEvents="none" style={{ height: 38 }}>
+      <Svg width="100%" height="38" viewBox="0 0 350 38" preserveAspectRatio="none">
+        <Path d={`M ${x1} -2 C ${x1} 16, ${x2} 22, ${x2} 40`}
+          fill="none" stroke={theme.mode === 'dark' ? 'rgba(167,139,250,0.65)' : 'rgba(139,124,246,0.55)'}
+          strokeWidth={4} strokeLinecap="round" strokeDasharray="0.1 10" />
+      </Svg>
+      <Ionicons name="leaf" size={15} color="rgba(94,178,110,0.85)"
+        style={{ position: 'absolute', top: 4, left: flip ? '38%' : '58%', transform: [{ rotate: flip ? '-28deg' : '28deg' }] }} />
+      <Ionicons name="sparkles" size={12} color="rgba(245,166,35,0.95)"
+        style={{ position: 'absolute', bottom: 2, left: flip ? '60%' : '36%' }} />
     </View>
   );
 }
@@ -1329,8 +1373,8 @@ export function EmptyState({ icon, title, body, actionLabel, onAction, illustrat
   illustration?: IllustrationVariant;
 }) {
   return (
-    <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 24 }}>
-      <Illustration variant={illustration} width={230} height={158} radius={24} />
+    <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 20, gap: 8 }}>
+      <Illustration variant={illustration} width={190} height={168} radius={24} />
       <AppText variant="h4" style={{ textAlign: 'center' }}>{title}</AppText>
       <AppText color="secondary" style={{ textAlign: 'center' }}>{body}</AppText>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>

@@ -204,6 +204,15 @@ export function VerifyEmailScreen({ nav, email }: ScreenProps & { email: string 
         <Button title="Change email" variant="tertiary" size="small" onPress={() => setChanging(true)} />
       )}
       <AppText variant="caption" color="tertiary">Expired or already verified? Request a new code, or sign in — verified accounts go straight to Home.</AppText>
+      <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Illustration variant="cloud" width={104} height={96} />
+        <View style={{ flex: 1, gap: 3 }}>
+          <AppText variant="bodyMedium">Almost there</AppText>
+          <AppText variant="caption" color="secondary">
+            Codes expire quickly for your safety. In production, check spam or promotions if it does not arrive in a minute.
+          </AppText>
+        </View>
+      </Card>
     </AuthShell>
   );
 }
@@ -240,6 +249,12 @@ export function ForgotPasswordScreen({ nav }: ScreenProps) {
         <Field label="Email address" value={email} onChangeText={setEmail} error={error}
           keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="you@example.com"
           hint="For privacy, we do not confirm whether an account exists." />
+        <Card>
+          <AppText variant="h4">How resetting works</AppText>
+          <AppText color="secondary">1 · We send a 6-digit code to your email.</AppText>
+          <AppText color="secondary">2 · You choose a new password with that code.</AppText>
+          <AppText color="secondary">3 · Your streak, XP and saved words stay exactly as they are.</AppText>
+        </Card>
         </>
       )}
     </AuthShell>
@@ -293,6 +308,15 @@ export function ResetPasswordScreen({ nav, email }: ScreenProps & { email: strin
       ) : null}
       <Field label="Confirm new password" value={confirm} onChangeText={setConfirm} error={errors.confirm}
         secure autoComplete="new-password" placeholder="Repeat your new password" />
+      <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Illustration variant="coffee" width={104} height={92} />
+        <View style={{ flex: 1, gap: 3 }}>
+          <AppText variant="bodyMedium">A password Leri would approve of</AppText>
+          <AppText variant="caption" color="secondary">
+            A short phrase you can picture beats a jumble of symbols — and never reuse your email password.
+          </AppText>
+        </View>
+      </Card>
     </AuthShell>
   );
 }

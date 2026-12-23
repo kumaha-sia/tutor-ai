@@ -170,9 +170,18 @@ export function OnboardingInterestsScreen({ nav }: ScreenProps) {
         ))}
       </View>
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Illustration variant="cloud" width={84} height={62} radius={18} />
+        <Illustration variant="cloud" width={96} height={88} radius={18} />
         <AppText color="secondary" style={{ flex: 1 }}>
           {selected.length} selected — pick at least one. Leri will weave these into your dialogues and roleplays.
+        </AppText>
+      </Card>
+      <Card>
+        <AppText variant="h4">A taste of your dialogues</AppText>
+        <SpeechBubble text={selected.length
+          ? `“Let’s talk about ${selected[0].toLowerCase()} — what happened this week?”`
+          : '“Pick a topic and your first dialogue will sound like you.”'} />
+        <AppText variant="caption" color="secondary">
+          Topics shape examples, vocabulary and roleplays. Change them any time in Learning preferences.
         </AppText>
       </Card>
     </OnboardingShell>
@@ -211,7 +220,7 @@ export function OnboardingPlanScreen({ nav }: ScreenProps) {
 }
 
 export function OnboardingNotificationsScreen({ nav }: ScreenProps) {
-  const { actions } = useApp();
+  const { state, actions } = useApp();
   const choose = (choice: 'enabled' | 'later') => {
     actions.setOnboarding({ notificationsChoice: choice });
     actions.setNotificationPrefs({ reminders: choice === 'enabled' });
@@ -229,6 +238,18 @@ export function OnboardingNotificationsScreen({ nav }: ScreenProps) {
       <HeroCard eyebrow="GENTLE REMINDER" illustration="cloud" bubble="6/10 min"
         title="Your daily goal is close"
         subtitle="6 of 10 minutes done. One short lesson finishes today." />
+      <Card>
+        <AppText variant="h4">Remind me at</AppText>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {['07:00', '08:00', '12:30', '19:00', '21:00'].map((time) => (
+            <Chip key={time} label={time} selected={state.notificationPrefs.reminderTime === time}
+              onPress={() => actions.setNotificationPrefs({ reminderTime: time })} />
+          ))}
+        </View>
+        <AppText variant="caption" color="secondary">
+          One gentle nudge a day at {state.notificationPrefs.reminderTime} — never marketing without your opt-in.
+        </AppText>
+      </Card>
       <Banner tone="info" title="Demo note"
         body="This build records your preference only; it does not request the OS notification permission or send push notifications." />
     </OnboardingShell>

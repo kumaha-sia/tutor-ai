@@ -629,7 +629,7 @@ export function VoiceProcessingScreen({ nav, setup, transcript, durationSeconds 
         <View style={{ alignSelf: 'stretch' }}>
           <ProgressBar value={65} label="Review progress" onDark />
         </View>
-        <Illustration variant="celebrate" width={150} height={104} radius={22} bubble="Almost there" />
+        <Illustration variant="celebrate" width={190} height={156} radius={22} bubble="Almost there" />
       </Card>
     </Page>
   );

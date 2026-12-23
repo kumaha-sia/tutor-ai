@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import {
   AppText, Badge, Banner, Button, Card, Chip, ChoiceRow, CircularProgress, Confetti,
-  Dialog, EmptyState, ErrorState, Field, HeroCard, IconTile, LoadingList,
+  Dialog, EmptyState, ErrorState, Field, HeroCard, IconTile, ListRow, LoadingList,
   Illustration, Page, ProgressBar, SamplePlayer, ScreenHeader, SectionHeader,
   SkillBar,
 } from '../components/ui';
@@ -192,6 +192,16 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
         <ScreenHeader title="Assessment" onBack={nav.goBack} />
         <EmptyState icon="clipboard-outline" title="No assessment in progress"
           body="Start from the assessment center so instructions and timing are clear." />
+        <Card onPress={() => nav.replace({ name: 'AssessmentInstructions', typeId: 'placement' })}
+          accessibilityLabel="Placement test, 12 minutes, timed">
+          <ListRow icon="clipboard-outline" title="Placement test"
+            subtitle="12 min · Timed · Updates your path" />
+        </Card>
+        <Card onPress={() => nav.replace({ name: 'AssessmentInstructions', typeId: 'skill-check' })}
+          accessibilityLabel="Skill check, 6 minutes, untimed">
+          <ListRow icon="checkmark-circle-outline" title="Skill check"
+            subtitle="6 min · Untimed · Practice only" />
+        </Card>
       </Page>
     );
   }
@@ -319,8 +329,8 @@ export function AssessmentPauseScreen({ nav, typeId }: ScreenProps & { typeId: A
       </View>
     )}>
       <ScreenHeader title="Assessment paused" subtitle="Take a breath — your answers are saved." onBack={() => nav.replace({ name: 'AssessmentQuestion', typeId })} />
-      <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 26 }}>
-        <Illustration variant="cloud" width={190} height={136} radius={24} bubble="Take a breath" />
+      <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 20 }}>
+        <Illustration variant="cloud" width={200} height={176} radius={24} bubble="Take a breath" />
         <CircularProgress value={s ? (Object.keys(s.answers).length / s.questions.length) * 100 : 0}
           label={s ? `${Object.keys(s.answers).filter((k) => s.answers[k]?.trim()).length}/${s.questions.length}` : '0'}
           sublabel="answered" />
@@ -329,6 +339,20 @@ export function AssessmentPauseScreen({ nav, typeId }: ScreenProps & { typeId: A
             ? `Timer paused at ${Math.floor((s.secondsLeft ?? 0) / 60)}:${String((s.secondsLeft ?? 0) % 60).padStart(2, '0')} in this demo. In production the timer policy is set by the assessment rules.`
             : 'This assessment is untimed.'}
         </AppText>
+      </Card>
+      <Card>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {([
+            ['Answered', s ? `${Object.keys(s.answers).filter((k) => s.answers[k]?.trim()).length}` : '0'],
+            ['Questions', s ? `${s.questions.length}` : '—'],
+            ['Timer', s?.secondsLeft != null ? `${Math.floor(s.secondsLeft / 60)}:${String(s.secondsLeft % 60).padStart(2, '0')}` : 'Untimed'],
+          ] as const).map(([label, value]) => (
+            <View key={label} style={{ flex: 1, alignItems: 'center', gap: 2 }}>
+              <AppText variant="h3">{value}</AppText>
+              <AppText variant="caption" color="secondary">{label}</AppText>
+            </View>
+          ))}
+        </View>
       </Card>
       <Banner tone="info" title="Interruptions"
         body="If the app backgrounds or the network drops, answers stay on this device in the demo and you resume from the same question." />

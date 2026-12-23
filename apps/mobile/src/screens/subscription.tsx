@@ -215,6 +215,14 @@ export function PaymentProcessingScreen({ nav, planId, outcome }:
         <HeroCard eyebrow="CONFIRMED (DEMO)" illustration="celebrate" bubble="Welcome to Pro!"
           title={`${plan?.name ?? 'Pro'} is active 🎉`}
           subtitle="All courses, full voice sessions, and 300 tutor minutes are unlocked in this demo. No real payment was processed." />
+        <Card>
+          <AppText variant="h4">What just unlocked</AppText>
+          <ListRow icon="book-outline" title="Every course" subtitle="Including English for Work and B2 material" />
+          <ListRow icon="mic-outline" title="Full voice sessions" subtitle="300 tutor minutes this period" />
+          <ListRow icon="stats-chart-outline" title="Deep progress insights" subtitle="Skill trends and detailed reports" />
+        </Card>
+        <Banner tone="success" icon="receipt-outline" title="Demo receipt saved"
+          body="Find it any time under Subscription → Invoices and receipts. Cancel whenever — Pro stays until period end." />
       </Page>
     );
   }

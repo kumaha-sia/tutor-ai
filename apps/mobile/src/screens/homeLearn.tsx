@@ -1,6 +1,7 @@
 // C1–C12 Home & learning (design system §8C)
-import React, { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Pressable, View } from 'react-native';
+import Svg, { Ellipse, Path as SvgPath } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import {
   AchievementBadge, AppText, Avatar, Badge, Banner, BarChart, Button, Card,
@@ -163,12 +164,44 @@ export function HomeScreen({ nav }: ScreenProps) {
 }
 
 /* ---------------- C2 Learning path ---------------- */
+/** Board-faithful CEFR journey: one dotted winding SVG path joining
+ *  small layered nodes with compact labels stuck beside them, Leri
+ *  floating on a drawn cloud, locked B2 in a lavender pill, and the
+ *  photo Up Next card closing the first viewport. */
+function LeafSprig({ x, y, scale = 1, flip = false }: { x: number; y: number; scale?: number; flip?: boolean }) {
+  const leaves = [
+    { dx: 0, dy: 0, r: -38, s: 1 }, { dx: 11, dy: -7, r: 6, s: 0.9 },
+    { dx: 20, dy: 1, r: 44, s: 0.8 }, { dx: 6, dy: 9, r: -8, s: 0.75 },
+  ];
+  return (
+    <Svg pointerEvents="none" width={44 * scale} height={36 * scale} viewBox="0 0 44 36"
+      style={{ position: 'absolute', left: x, top: y, transform: [{ scaleX: flip ? -1 : 1 }] }}>
+      <SvgPath d="M6 32 C 14 20, 24 10, 38 4" fill="none" stroke="rgba(94,178,110,0.55)" strokeWidth={2} strokeLinecap="round" />
+      {leaves.map((l, i) => (
+        <Ellipse key={i} cx={10 + l.dx} cy={22 + l.dy} rx={8.5 * l.s} ry={4 * l.s}
+          fill={i % 2 ? 'rgba(110,199,130,0.9)' : 'rgba(74,175,96,0.9)'}
+          transform={`rotate(${l.r} ${10 + l.dx} ${22 + l.dy})`} />
+      ))}
+    </Svg>
+  );
+}
+
+function Sparkle({ x, y, size = 14, color = '#F5A623' }: { x: number; y: number; size?: number; color?: string }) {
+  return (
+    <Svg pointerEvents="none" width={size} height={size} viewBox="0 0 24 24"
+      style={{ position: 'absolute', left: x, top: y }}>
+      <SvgPath d="M12 1 L14.6 9.4 L23 12 L14.6 14.6 L12 23 L9.4 14.6 L1 12 L9.4 9.4 Z" fill={color} opacity={0.95} />
+    </Svg>
+  );
+}
+
 export function LearningPathScreen({ nav }: ScreenProps) {
   const { state } = useApp();
   const { theme } = useTheme();
   const courses = useAsync(() => repository.listCourses(), []);
   const lessons = useAsync(() => repository.listLessons(), []);
   const [lockedInfo, setLockedInfo] = useState<string | null>(null);
+  const [canvasW, setCanvasW] = useState(350);
   const isPro = state.subscription.planId !== 'free';
   const nodeState = (lesson: Lesson, course: Course, index: number): PathNodeState => {
     if (state.progress.completedLessonIds.includes(lesson.id)) return 'completed';
@@ -185,8 +218,73 @@ export function LearningPathScreen({ nav }: ScreenProps) {
   };
   const xpPct = Math.round((state.progress.xp / state.progress.xpGoal) * 100);
   const currentLesson = (lessons.data ?? []).find((l) => l.id === state.progress.inProgressLessonId);
+
+  /* Journey geometry (fractions of canvas width × fixed height) */
+  const H = 416;
+  const pts: [number, number][] = [
+    [0.145, 34],   // A2 Done
+    [0.455, 118],  // B1 Current
+    [0.145, 220],  // Work & Meetings
+    [0.205, 296],  // Travel
+    [0.105, 366],  // B2 lock
+  ];
+  const px = pts.map(([fx, y]) => [fx * canvasW, y] as [number, number]);
+  const smoothPath = (points: [number, number][]) => {
+    let d = `M ${points[0][0]} ${points[0][1]}`;
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const p0 = points[Math.max(0, i - 1)];
+      const p1 = points[i];
+      const p2 = points[i + 1];
+      const p3 = points[Math.min(points.length - 1, i + 2)];
+      const c1x = p1[0] + (p2[0] - p0[0]) / 6;
+      const c1y = p1[1] + (p2[1] - p0[1]) / 6;
+      const c2x = p2[0] - (p3[0] - p1[0]) / 6;
+      const c2y = p2[1] - (p3[1] - p1[1]) / 6;
+      d += ` C ${c1x} ${c1y}, ${c2x} ${c2y}, ${p2[0]} ${p2[1]}`;
+    }
+    return d;
+  };
+  const journey = [
+    {
+      title: 'A2 Done', subtitle: 'Foundations', icon: 'checkmark' as const,
+      colors: ['#3B3BD6', '#7C3AED', '#9333EA'], fg: '#FFFFFF', size: 54,
+      labelSide: 'right' as const,
+      onPress: () => nav.navigate({ name: 'CourseDetail', courseId: 'c-everyday' }),
+    },
+    {
+      title: 'B1', subtitle: 'Everyday Talk', icon: 'chatbubble-ellipses' as const,
+      colors: ['#FF7A59', '#FF4D3D', '#E93D30'], fg: '#FFFFFF', size: 62, current: true,
+      labelSide: 'below' as const,
+      onPress: () => currentLesson
+        ? nav.navigate({ name: 'LessonOverview', lessonId: currentLesson.id })
+        : nav.navigate({ name: 'CourseDetail', courseId: 'c-everyday' }),
+    },
+    {
+      title: 'Work & Meetings', subtitle: 'Polite, clear, professional', icon: 'briefcase' as const,
+      colors: ['#FFF3EA', '#FFE9DE'], fg: '#FF4D3D', size: 54,
+      labelSide: 'right' as const,
+      onPress: () => nav.navigate({ name: 'CourseDetail', courseId: 'c-work' }),
+    },
+    {
+      title: 'Travel', subtitle: 'Airports, hotels, cities', icon: 'airplane' as const,
+      colors: ['#FFF7E0', '#FFF1D6'], fg: '#E8930C', size: 54,
+      labelSide: 'right' as const, labelWidth: 118,
+      onPress: () => nav.navigate({ name: 'CourseDetail', courseId: 'c-travel' }),
+    },
+  ];
+  const bounce = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (state.accessibility.reducedMotion) return;
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(bounce, { toValue: -5, duration: 620, useNativeDriver: true }),
+      Animated.timing(bounce, { toValue: 0, duration: 620, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [bounce, state.accessibility.reducedMotion]);
+
   return (
-    <Page>
+    <Page gap={13}>
       <ScreenHeader title="Your Path" subtitle="B1 → B2 · Intermediate"
         right={(
           <Gradient colors={[theme.colors.lavenderSoft, theme.colors.pinkSoft]} direction="diagonal"
@@ -198,67 +296,160 @@ export function LearningPathScreen({ nav }: ScreenProps) {
             <AppText variant="bodyMedium" color="primary" style={{ fontWeight: '800' }}>{state.progress.gems}</AppText>
           </Gradient>
         )} />
-      <Card style={{ gap: 9 }}>
-        <AppText variant="h4">Almost B2!</AppText>
-        <AppText variant="caption" color="secondary" style={{ marginTop: -5 }}>{xpPct}% to next level</AppText>
-        <ProgressBar value={xpPct} label="Progress to B2" height={13} />
+      <Card style={{ gap: 7, paddingVertical: 15, paddingHorizontal: 18 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+          <AppText variant="h4">Almost B2!</AppText>
+          <AppText variant="caption" color="secondary">{xpPct}% to next level</AppText>
+        </View>
+        <ProgressBar value={xpPct} label="Progress to B2" height={11} />
       </Card>
       {lockedInfo ? <Banner tone="warning" icon="lock-closed-outline" title="Why is this locked?" body={lockedInfo} /> : null}
 
-      {/* Curated CEFR journey, like the reference board */}
-      <View style={{ gap: 0 }}>
-        <PathNode state="completed" align="left" icon="checkmark"
-          title="A2 Done" subtitle="Foundations"
-          onPress={() => nav.navigate({ name: 'CourseDetail', courseId: 'c-everyday' })} />
-        <PathConnector />
-        <PathNode state="in-progress" align="right" icon="chatbubble-ellipses"
-          title="B1" subtitle="Everyday Talk"
-          onPress={() => currentLesson
-            ? nav.navigate({ name: 'LessonOverview', lessonId: currentLesson.id })
-            : nav.navigate({ name: 'CourseDetail', courseId: 'c-everyday' })} />
-        <PathConnector flip />
-        <PathNode state="available" align="left" icon="briefcase"
-          title="Work & Meetings" subtitle="Polite, clear, professional"
-          onPress={() => nav.navigate({ name: 'CourseDetail', courseId: 'c-work' })} />
-        <PathConnector />
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <View style={{ flex: 1 }}>
-            <PathNode state="available" align="left" icon="airplane"
-              title="Travel" subtitle="Airports, hotels, cities"
-              onPress={() => nav.navigate({ name: 'CourseDetail', courseId: 'c-travel' })} />
-          </View>
-          <View style={{ alignItems: 'center', gap: 6 }}>
-            <View style={{
-              backgroundColor: theme.colors.surface, borderRadius: 16, paddingHorizontal: 11, paddingVertical: 6,
-              borderWidth: 1, borderColor: theme.colors.border, ...theme.shadows.soft,
-            }}>
-              <AppText variant="caption" style={{ fontWeight: '800' }}>Let’s keep going! ❤️</AppText>
+      {/* Curated CEFR journey canvas, like the reference board */}
+      <View style={{ height: H }} onLayout={(e) => setCanvasW(e.nativeEvent.layout.width)}>
+        <Svg pointerEvents="none" width={canvasW} height={H} style={{ position: 'absolute', left: 0, top: 0 }}>
+          <SvgPath d={smoothPath(px)} fill="none"
+            stroke={theme.mode === 'dark' ? 'rgba(167,139,250,0.7)' : 'rgba(139,124,246,0.6)'}
+            strokeWidth={4.5} strokeLinecap="round" strokeDasharray="0.1 11" />
+        </Svg>
+        <LeafSprig x={canvasW * 0.66} y={6} />
+        <LeafSprig x={canvasW * 0.80} y={132} scale={0.75} flip />
+        <Sparkle x={canvasW * 0.60} y={74} size={15} />
+        <Sparkle x={canvasW * 0.08} y={140} size={12} color="#EC4899" />
+        <Sparkle x={canvasW * 0.93} y={196} size={11} color="#EC4899" />
+
+        {journey.map((node, i) => {
+          const [cx, cy] = px[i];
+          const r = node.size / 2;
+          return (
+            <View key={node.title}>
+              <Pressable onPress={node.onPress} accessibilityRole="button"
+                accessibilityLabel={`${node.title}${node.current ? ', current' : ''}`}
+                hitSlop={8}
+                style={({ pressed }) => ({
+                  position: 'absolute', left: cx - r, top: cy - r, opacity: pressed ? 0.88 : 1,
+                })}>
+                {node.current ? (
+                  <View pointerEvents="none" style={{
+                    position: 'absolute', left: -8, top: -8, width: node.size + 16, height: node.size + 16,
+                    borderRadius: (node.size + 16) / 2, borderWidth: 2.5,
+                    borderColor: 'rgba(255,122,89,0.45)', backgroundColor: 'rgba(255,122,89,0.10)',
+                  }} />
+                ) : null}
+                <Animated.View style={node.current ? { transform: [{ translateY: bounce }] } : undefined}>
+                  <Gradient colors={node.colors} direction="diagonal"
+                    style={{
+                      width: node.size, height: node.size, borderRadius: r,
+                      alignItems: 'center', justifyContent: 'center',
+                      borderWidth: 3.5, borderColor: '#FFFFFF',
+                      ...(node.current ? theme.shadows.glow : theme.shadows.button),
+                    }}>
+                    <View style={{
+                      position: 'absolute', top: node.size * 0.09, left: node.size * 0.16,
+                      width: node.size * 0.38, height: node.size * 0.17, borderRadius: 99,
+                      backgroundColor: 'rgba(255,255,255,0.55)', transform: [{ rotate: '-20deg' }],
+                    }} />
+                    <Ionicons name={node.icon} size={node.size * 0.44} color={node.fg} />
+                  </Gradient>
+                </Animated.View>
+                <View style={{
+                  position: 'absolute', left: node.size * 0.21, top: node.size + 3,
+                  width: node.size * 0.58, height: 7, borderRadius: 99,
+                  backgroundColor: 'rgba(76,42,158,0.16)',
+                }} />
+              </Pressable>
+              {node.labelSide === 'right' ? (
+                <Pressable onPress={node.onPress} accessibilityRole="button" accessibilityLabel={node.title}
+                  style={{ position: 'absolute', left: cx + r + 12, top: cy - 21, width: Math.min(canvasW - (cx + r + 12) - 4, ('labelWidth' in node ? node.labelWidth : undefined) ?? 164) }}>
+                  <AppText variant="bodyMedium" style={{ fontSize: 15, fontWeight: '800' }}>{node.title}</AppText>
+                  <AppText variant="caption" color="secondary">{node.subtitle}</AppText>
+                </Pressable>
+              ) : (
+                <>
+                  <Gradient colors={theme.gradients.coral} direction="diagonal"
+                    style={{
+                      position: 'absolute', left: cx + r + 12, top: cy - 26,
+                      borderRadius: 999, paddingHorizontal: 13, paddingVertical: 5, ...theme.shadows.soft,
+                    }}>
+                    <AppText variant="caption" color="#FFFFFF" style={{ fontWeight: '800' }}>Current</AppText>
+                  </Gradient>
+                  <Pressable onPress={node.onPress} accessibilityRole="button" accessibilityLabel={node.title}
+                    style={{ position: 'absolute', left: cx - 24, top: cy + r + 10 }}>
+                    <AppText variant="bodyMedium" style={{ fontSize: 15, fontWeight: '800' }}>{node.title}</AppText>
+                    <AppText variant="caption" color="secondary">{node.subtitle}</AppText>
+                  </Pressable>
+                </>
+              )}
             </View>
-            <Illustration variant="cloud" width={118} height={92} radius={24} />
+          );
+        })}
+
+        {/* Leri on a drawn cloud, merged into the path */}
+        <View pointerEvents="none" style={{ position: 'absolute', right: 2, top: 242, width: 150, alignItems: 'center' }}>
+          <View style={{
+            alignSelf: 'flex-start', marginLeft: -18, marginBottom: -6, zIndex: 2,
+            backgroundColor: theme.colors.surface, borderRadius: 16, borderBottomLeftRadius: 5,
+            paddingHorizontal: 12, paddingVertical: 6,
+            borderWidth: 1, borderColor: theme.colors.border, ...theme.shadows.soft,
+          }}>
+            <AppText variant="caption" style={{ fontWeight: '800' }}>Let’s keep going! ❤️</AppText>
           </View>
+          <Illustration variant="cloud" width={132} height={124} />
+          <Svg width={162} height={48} viewBox="0 0 162 48" style={{ marginTop: -22 }}>
+            <Ellipse cx={81} cy={36} rx={66} ry={11} fill="rgba(76,42,158,0.15)" />
+            <Ellipse cx={40} cy={28} rx={36} ry={18} fill="#FFFFFF" stroke="rgba(196,181,253,0.55)" />
+            <Ellipse cx={84} cy={20} rx={42} ry={22} fill="#FFFFFF" stroke="rgba(196,181,253,0.55)" />
+            <Ellipse cx={122} cy={29} rx={32} ry={15} fill="#FFFFFF" stroke="rgba(196,181,253,0.55)" />
+            <Ellipse cx={78} cy={33} rx={56} ry={15} fill="#FFFFFF" />
+          </Svg>
         </View>
-        <PathConnector flip />
-        <PathNode state="locked" align="left" icon="lock-closed"
-          title="B2" subtitle="Fluent Conversations"
-          onPress={() => setLockedInfo('Reach B2 by finishing your B1 path — or preview the B2 material in English for Work (Pro in this demo).')} />
+
+        {/* B2 locked, compact lavender pill */}
+        <Pressable
+          onPress={() => setLockedInfo('Reach B2 by finishing your B1 path — or preview the B2 material in English for Work (Pro in this demo).')}
+          accessibilityRole="button" accessibilityLabel="B2 Fluent Conversations, locked"
+          style={({ pressed }) => ({
+            position: 'absolute', left: 2, top: 350, opacity: pressed ? 0.9 : 1,
+          })}>
+          <Gradient colors={[theme.colors.lavenderSoft, theme.colors.pinkSoft]} direction="diagonal"
+            style={{
+              flexDirection: 'row', alignItems: 'center', gap: 12, width: 224,
+              borderRadius: 24, paddingVertical: 9, paddingHorizontal: 12,
+              borderWidth: 1, borderColor: 'rgba(255,255,255,0.85)', ...theme.shadows.soft,
+            }}>
+            <View style={{
+              width: 42, height: 42, borderRadius: 21, backgroundColor: theme.colors.surface,
+              alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: '#FFFFFF',
+              ...theme.shadows.soft,
+            }}>
+              <Ionicons name="lock-closed" size={19} color={theme.colors.violet} />
+            </View>
+            <View>
+              <AppText variant="bodyMedium" style={{ fontSize: 15, fontWeight: '800' }}>B2</AppText>
+              <AppText variant="caption" color="secondary">Fluent Conversations</AppText>
+            </View>
+          </Gradient>
+        </Pressable>
       </View>
 
-      <SectionHeader title="Up Next" />
-      <Card onPress={() => nav.navigate({ name: 'Roleplay', scenarioId: 's-role-cafe' })}
-        accessibilityLabel="Up next: At the café roleplay" style={{ padding: 14 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-          <Illustration variant="cafe" width={104} height={82} radius={20} />
-          <View style={{ flex: 1, gap: 3 }}>
-            <AppText variant="h4">At the café</AppText>
-            <AppText variant="caption" color="secondary">8 min · Speaking + Vocabulary</AppText>
-            <AppText variant="caption" color="tertiary">Order, chat, and pay like a local.</AppText>
+      <View style={{ gap: 8 }}>
+        <AppText variant="bodyMedium" style={{ fontSize: 15, fontWeight: '800' }}>Up Next</AppText>
+        <Card onPress={() => nav.navigate({ name: 'Roleplay', scenarioId: 's-role-cafe' })}
+          accessibilityLabel="Up next: At the café roleplay" style={{ padding: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 13 }}>
+            <Illustration variant="cafe" width={78} height={68} radius={18} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <AppText variant="h4">At the café</AppText>
+              <AppText variant="caption" color="secondary">8 min · Speaking + Vocabulary</AppText>
+              <AppText variant="caption" color="tertiary">Order and pay like a local.</AppText>
+            </View>
+            <Gradient colors={theme.gradients.primary} direction="diagonal"
+              style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', ...theme.shadows.button }}>
+              <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
+            </Gradient>
           </View>
-          <Gradient colors={theme.gradients.primary} direction="diagonal"
-            style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', ...theme.shadows.button }}>
-            <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
-          </Gradient>
-        </View>
-      </Card>
+        </Card>
+      </View>
 
       <SectionHeader title="All lessons" actionLabel="Catalog"
         onAction={() => nav.navigate({ name: 'CourseCatalog' })} />
@@ -273,7 +464,7 @@ export function LearningPathScreen({ nav }: ScreenProps) {
               const align = (index + courseIndex) % 2 === 0 ? 'left' : 'right';
               return (
                 <View key={lesson.id}>
-                  {index > 0 ? <PathConnector flip={align === 'right'} /> : null}
+                  {index > 0 ? <PathConnector flip={align === 'left'} /> : null}
                   <PathNode
                     state={st} align={align} level={lesson.level}
                     icon={(skillIcons[lesson.skill] ?? 'sparkles') as never}
