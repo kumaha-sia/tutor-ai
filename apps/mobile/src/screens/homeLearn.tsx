@@ -5,9 +5,9 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   AchievementBadge, AppText, Avatar, Badge, Banner, BarChart, Button, Card,
   Chip, CircularProgress, EmptyState, ErrorState, Field, HeroCard, IconButton,
-  IconTile, ListRow, LoadingList, Mascot, Page, PathConnector, PathNode,
+  Confetti, Gradient, IconTile, ListRow, LoadingList, Illustration, Page, PathConnector, PathNode,
   ProgressBar, SamplePlayer, ScreenHeader, SearchField, SectionHeader,
-  SegmentedControl, SkillBar, SpeechBubble,
+  SegmentedControl, SkillBar, SpeechBubble, Waveform,
 } from '../components/ui';
 import { useApp, useAsync, useStrings } from '../state/AppContext';
 import { repository } from '../data/mockRepository';
@@ -27,54 +27,85 @@ export function HomeScreen({ nav }: ScreenProps) {
   const nextLesson = lessons.data?.find((l) => l.id === state.progress.inProgressLessonId)
     ?? lessons.data?.find((l) => !state.progress.completedLessonIds.includes(l.id));
   const skills = [...state.progress.skills].sort((a, b) => a.score - b.score).slice(0, 3);
+  const xpPct = Math.round((state.progress.xp / state.progress.xpGoal) * 100);
+  const week = state.progress.weeklyMinutes.slice(0, 5);
   return (
     <Page>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Avatar initials={state.user.avatarInitials} size={54} />
+        <Avatar initials={state.user.avatarInitials} size={56} />
         <View style={{ flex: 1 }}>
           <AppText color="secondary">{t('greeting')},</AppText>
           <AppText variant="h2">{state.user.name.split(' ')[0]} 👋</AppText>
         </View>
-        <View style={{
-          flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: theme.colors.peachSoft,
-          borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8,
-        }}>
-          <Ionicons name="flame" size={17} color={theme.colors.coral} />
-          <AppText variant="bodyMedium" color="coral">{state.progress.streakDays}</AppText>
-        </View>
         <IconButton icon="notifications-outline" label={`Notifications, ${unread} unread`} badge={unread || undefined}
           onPress={() => nav.navigate({ name: 'Notifications' })} />
+        <Gradient colors={['#FFF1E6', theme.colors.peachSoft]} direction="diagonal"
+          style={{
+            flexDirection: 'row', alignItems: 'center', gap: 5,
+            borderRadius: 999, paddingHorizontal: 13, paddingVertical: 9, ...theme.shadows.soft,
+          }}>
+          <Ionicons name="flame" size={18} color={theme.colors.coral} />
+          <AppText variant="bodyMedium" color="coral" style={{ fontWeight: '800' }}>{state.progress.streakDays}</AppText>
+        </Gradient>
       </View>
 
       <View style={{ flexDirection: 'row', gap: 12 }}>
-        <Card style={{ flex: 1, alignItems: 'center', paddingVertical: 18 }}>
-          <AppText variant="label" color="primary">LEVEL {state.user.estimatedLevel} · YOUR XP</AppText>
-          <CircularProgress value={(state.progress.xp / state.progress.xpGoal) * 100} size={118}
-            label={`${Math.round((state.progress.xp / state.progress.xpGoal) * 100)}%`}
-            sublabel={`${state.progress.xp} XP`} />
-          <AppText variant="caption" color="secondary">
-            {Math.max(0, state.progress.xpGoal - state.progress.xp)} XP to your goal · estimate, not a certificate
+        <Card style={{ flex: 1, alignItems: 'center', paddingVertical: 18, gap: 8 }}>
+          <AppText variant="label" color="primary">LEVEL {state.user.estimatedLevel}</AppText>
+          <AppText variant="caption" color="secondary" style={{ marginTop: -6 }}>Your XP</AppText>
+          <CircularProgress value={xpPct} size={116}
+            label={`${xpPct}%`}
+            sublabel={`${state.progress.xp.toLocaleString()} XP`} />
+          <AppText variant="caption" color="secondary" style={{ textAlign: 'center' }}>
+            {Math.max(0, state.progress.xpGoal - state.progress.xp)} XP to B2
           </AppText>
         </Card>
-        <Card style={{ flex: 1, paddingVertical: 18 }}>
+        <Card style={{ flex: 1, paddingVertical: 18, gap: 8 }}>
           <AppText variant="label" color="coral">THIS WEEK</AppText>
-          <BarChart height={132} data={state.progress.weeklyMinutes.map((d) => ({ label: d.day[0], value: d.minutes }))} />
-          <AppText variant="caption" color="secondary">
-            {state.progress.weeklyMinutes.filter((d) => d.minutes >= goal).length} of {state.progress.weeklyMinutes.length} days hit your goal ✓
-          </AppText>
+          <BarChart height={138} showValues={false}
+            data={week.map((d) => ({ label: d.day[0], value: d.minutes }))} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <AppText variant="caption" color="secondary" style={{ flex: 1 }}>
+              {week.filter((d) => d.minutes >= goal).length} of {week.length} days
+            </AppText>
+            <View style={{ width: 20, height: 20, borderRadius: 7, backgroundColor: theme.colors.mintSoft, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="checkmark" size={13} color={theme.colors.mint} />
+            </View>
+          </View>
         </Card>
       </View>
 
-      <HeroCard eyebrow="TODAY’S MISSION" mascot bubble
-        title={nextLesson ? nextLesson.title : 'Order your favorite coffee'}
-        subtitle={nextLesson
-          ? `${nextLesson.objective} · ${nextLesson.durationMinutes} min · ${nextLesson.xpReward} XP`
-          : 'Speak naturally for 2 minutes.'}>
-        <Button title={nextLesson ? 'Start mission' : 'Browse lessons'} variant="white" size="medium"
+      <HeroCard eyebrow="TODAY’S SPEAKING MISSION" illustration="coffee"
+        title="Order your favorite coffee"
+        subtitle="Speak naturally for 2 minutes">
+        <Button title="Start Mission" variant="white" size="medium"
           onPress={() => nextLesson
             ? nav.navigate({ name: 'LessonOverview', lessonId: nextLesson.id })
             : nav.switchTab('learn')} />
       </HeroCard>
+
+      <SectionHeader title="Quick Practice" actionLabel="See all"
+        onAction={() => nav.switchTab('tutor')} />
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        {([
+          { label: 'AI Chat', sub: 'Speak freely', icon: 'mic' as const, grad: [theme.colors.lavenderSoft, theme.colors.surface] as string[], go: () => nav.switchTab('tutor') },
+          { label: 'Word of the Day', sub: 'confident', icon: 'book' as const, grad: [theme.colors.peachSoft, theme.colors.surface] as string[], go: () => nav.navigate({ name: 'VocabularyDetail', vocabularyId: 'v-confident' }) },
+          { label: 'Shadowing', sub: 'Listen & repeat', icon: 'stats-chart' as const, grad: [theme.colors.pinkSoft, theme.colors.surface] as string[], go: () => nav.navigate({ name: 'Pronunciation' }) },
+        ]).map((item) => (
+          <Pressable key={item.label} onPress={item.go} accessibilityRole="button" accessibilityLabel={item.label}
+            style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
+            <Gradient colors={item.grad} direction="diagonal"
+              style={{
+                borderRadius: 26, padding: 15, gap: 8, minHeight: 132, overflow: 'hidden',
+                borderWidth: 1, borderColor: 'rgba(255,255,255,0.85)', ...theme.shadows.card,
+              }}>
+              <IconTile icon={item.icon} size={48} toneKey={item.label} />
+              <AppText variant="bodyMedium" style={{ fontWeight: '800' }}>{item.label}</AppText>
+              <AppText variant="caption" color="secondary">{item.sub}</AppText>
+            </Gradient>
+          </Pressable>
+        ))}
+      </View>
 
       <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
@@ -112,21 +143,6 @@ export function HomeScreen({ nav }: ScreenProps) {
             actionLabel="Open assessments" onAction={() => nav.navigate({ name: 'AssessmentCenter' })} />
         )}
 
-      <SectionHeader title="Quick practice" />
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        {([
-          { label: 'Free Talk', icon: 'chatbubbles-outline' as const, go: () => nav.switchTab('tutor') },
-          { label: 'Pronunciation', icon: 'mic-outline' as const, go: () => nav.navigate({ name: 'Pronunciation' }) },
-          { label: 'Skill check', icon: 'clipboard-outline' as const, go: () => nav.navigate({ name: 'AssessmentCenter' }) },
-        ]).map((item) => (
-          <Pressable key={item.label} onPress={item.go} accessibilityRole="button" accessibilityLabel={item.label}
-            style={{ flex: 1, backgroundColor: theme.colors.surface, borderRadius: 24, padding: 14, alignItems: 'center', gap: 9, minHeight: 104, justifyContent: 'center', ...theme.shadows.card }}>
-            <IconTile icon={item.icon} size={48} toneKey={item.label} />
-            <AppText variant="caption" style={{ textAlign: 'center', fontWeight: '800' }}>{item.label}</AppText>
-          </Pressable>
-        ))}
-      </View>
-
       <SectionHeader title="Skills to grow" actionLabel={t('yourProgress')} onAction={() => nav.switchTab('progress')} />
       <Card>
         {skills.map((s) => <SkillBar key={s.skill} label={skillLabel(s.skill)} score={s.score} />)}
@@ -136,10 +152,10 @@ export function HomeScreen({ nav }: ScreenProps) {
         onAction={() => nav.navigate({ name: 'Milestones' })} />
       <Card>
         <View style={{ flexDirection: 'row', gap: 6 }}>
-          <AchievementBadge icon="flame" label={`${state.progress.streakDays}-day streak`} earned={state.progress.streakDays >= 7} />
-          <AchievementBadge icon="book" label="First lessons" earned={state.progress.completedLessonIds.length > 0} />
-          <AchievementBadge icon="mic" label="Confident speaker" earned={state.progress.xp >= 500} />
-          <AchievementBadge icon="trophy" label="Next badge" earned={false} />
+          <AchievementBadge icon="trophy" label="7-Day Streak" earned={state.progress.streakDays >= 7} />
+          <AchievementBadge icon="text" label="First 100 Words" earned={state.progress.wordsLearned >= 100} />
+          <AchievementBadge icon="mic" label="Confident Speaker" earned={state.progress.xp >= 500} />
+          <AchievementBadge icon="trophy" label="Coming Soon" earned={false} />
         </View>
       </Card>
     </Page>
@@ -167,28 +183,85 @@ export function LearningPathScreen({ nav }: ScreenProps) {
     writing: 'create', grammar: 'construct', vocabulary: 'text',
     pronunciation: 'mic',
   };
-  const doneCount = state.progress.completedLessonIds.length;
+  const xpPct = Math.round((state.progress.xp / state.progress.xpGoal) * 100);
+  const currentLesson = (lessons.data ?? []).find((l) => l.id === state.progress.inProgressLessonId);
   return (
     <Page>
-      <ScreenHeader title="Your Path" subtitle={`${state.user.estimatedLevel} · Intermediate — your sequence toward confident speaking.`}
-        onBack={nav.goBack} eyebrow="CEFR JOURNEY"
+      <ScreenHeader title="Your Path" subtitle="B1 → B2 · Intermediate"
         right={(
-          <View style={{
-            flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: theme.colors.lavenderSoft,
-            borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8,
-          }}>
-            <Ionicons name="diamond" size={15} color={theme.colors.violet} />
-            <AppText variant="bodyMedium" color="primary">{state.progress.xp}</AppText>
-          </View>
+          <Gradient colors={[theme.colors.lavenderSoft, theme.colors.pinkSoft]} direction="diagonal"
+            style={{
+              flexDirection: 'row', alignItems: 'center', gap: 6,
+              borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9, ...theme.shadows.soft,
+            }}>
+            <Ionicons name="diamond" size={16} color={theme.colors.violet} />
+            <AppText variant="bodyMedium" color="primary" style={{ fontWeight: '800' }}>{state.progress.gems}</AppText>
+          </Gradient>
         )} />
-      <Card>
-        <AppText variant="h4">Almost there — {doneCount} lesson{doneCount === 1 ? '' : 's'} done</AppText>
-        <ProgressBar value={(state.progress.xp / state.progress.xpGoal) * 100} label="Path progress" />
-        <AppText variant="caption" color="secondary">
-          {Math.round((state.progress.xp / state.progress.xpGoal) * 100)}% of your {state.progress.xpGoal} XP goal. Keep the streak alive!
-        </AppText>
+      <Card style={{ gap: 9 }}>
+        <AppText variant="h4">Almost B2!</AppText>
+        <AppText variant="caption" color="secondary" style={{ marginTop: -5 }}>{xpPct}% to next level</AppText>
+        <ProgressBar value={xpPct} label="Progress to B2" height={13} />
       </Card>
       {lockedInfo ? <Banner tone="warning" icon="lock-closed-outline" title="Why is this locked?" body={lockedInfo} /> : null}
+
+      {/* Curated CEFR journey, like the reference board */}
+      <View style={{ gap: 0 }}>
+        <PathNode state="completed" align="left" icon="checkmark"
+          title="A2 Done" subtitle="Foundations"
+          onPress={() => nav.navigate({ name: 'CourseDetail', courseId: 'c-everyday' })} />
+        <PathConnector />
+        <PathNode state="in-progress" align="right" icon="chatbubble-ellipses"
+          title="B1" subtitle="Everyday Talk"
+          onPress={() => currentLesson
+            ? nav.navigate({ name: 'LessonOverview', lessonId: currentLesson.id })
+            : nav.navigate({ name: 'CourseDetail', courseId: 'c-everyday' })} />
+        <PathConnector flip />
+        <PathNode state="available" align="left" icon="briefcase"
+          title="Work & Meetings" subtitle="Polite, clear, professional"
+          onPress={() => nav.navigate({ name: 'CourseDetail', courseId: 'c-work' })} />
+        <PathConnector />
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View style={{ flex: 1 }}>
+            <PathNode state="available" align="left" icon="airplane"
+              title="Travel" subtitle="Airports, hotels, cities"
+              onPress={() => nav.navigate({ name: 'CourseDetail', courseId: 'c-travel' })} />
+          </View>
+          <View style={{ alignItems: 'center', gap: 6 }}>
+            <View style={{
+              backgroundColor: theme.colors.surface, borderRadius: 16, paddingHorizontal: 11, paddingVertical: 6,
+              borderWidth: 1, borderColor: theme.colors.border, ...theme.shadows.soft,
+            }}>
+              <AppText variant="caption" style={{ fontWeight: '800' }}>Let’s keep going! ❤️</AppText>
+            </View>
+            <Illustration variant="cloud" width={118} height={92} radius={24} />
+          </View>
+        </View>
+        <PathConnector flip />
+        <PathNode state="locked" align="left" icon="lock-closed"
+          title="B2" subtitle="Fluent Conversations"
+          onPress={() => setLockedInfo('Reach B2 by finishing your B1 path — or preview the B2 material in English for Work (Pro in this demo).')} />
+      </View>
+
+      <SectionHeader title="Up Next" />
+      <Card onPress={() => nav.navigate({ name: 'Roleplay', scenarioId: 's-role-cafe' })}
+        accessibilityLabel="Up next: At the café roleplay" style={{ padding: 14 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          <Illustration variant="cafe" width={104} height={82} radius={20} />
+          <View style={{ flex: 1, gap: 3 }}>
+            <AppText variant="h4">At the café</AppText>
+            <AppText variant="caption" color="secondary">8 min · Speaking + Vocabulary</AppText>
+            <AppText variant="caption" color="tertiary">Order, chat, and pay like a local.</AppText>
+          </View>
+          <Gradient colors={theme.gradients.primary} direction="diagonal"
+            style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', ...theme.shadows.button }}>
+            <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
+          </Gradient>
+        </View>
+      </Card>
+
+      <SectionHeader title="All lessons" actionLabel="Catalog"
+        onAction={() => nav.navigate({ name: 'CourseCatalog' })} />
       {courses.loading || lessons.loading ? <LoadingList />
         : courses.error ? <ErrorState message={courses.error} onRetry={courses.retry} />
         : (courses.data ?? []).map((course, courseIndex) => (
@@ -201,35 +274,26 @@ export function LearningPathScreen({ nav }: ScreenProps) {
               return (
                 <View key={lesson.id}>
                   {index > 0 ? <PathConnector flip={align === 'right'} /> : null}
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <View style={{ flex: 1 }}>
-                      <PathNode
-                        state={st} align={align} level={lesson.level}
-                        icon={(skillIcons[lesson.skill] ?? 'sparkles') as never}
-                        title={lesson.title}
-                        subtitle={`${st === 'completed' ? 'Done — tap to review' : st === 'in-progress' ? 'Resume where you left off'
-                          : st === 'locked' ? 'Locked — tap to see how to unlock' : 'Available now'} · ${lesson.durationMinutes} min · ${lesson.xpReward} XP`}
-                        onPress={() => {
-                          if (st === 'locked') {
-                            setLockedInfo(course.proOnly && !isPro
-                              ? `${course.title} is part of Pro in this demo. Open Plans to unlock it, or continue with free courses.`
-                              : `Finish the previous lesson in ${course.title} to unlock “${lesson.title}”.`);
-                            return;
-                          }
-                          nav.navigate({ name: 'LessonOverview', lessonId: lesson.id });
-                        }} />
-                    </View>
-                    {st === 'in-progress' ? <Mascot size={60} bubble="Keep going!" /> : null}
-                  </View>
+                  <PathNode
+                    state={st} align={align} level={lesson.level}
+                    icon={(skillIcons[lesson.skill] ?? 'sparkles') as never}
+                    title={lesson.title}
+                    subtitle={`${st === 'completed' ? 'Done — tap to review' : st === 'in-progress' ? 'Resume where you left off'
+                      : st === 'locked' ? 'Locked — tap to see how to unlock' : 'Available now'} · ${lesson.durationMinutes} min · ${lesson.xpReward} XP`}
+                    onPress={() => {
+                      if (st === 'locked') {
+                        setLockedInfo(course.proOnly && !isPro
+                          ? `${course.title} is part of Pro in this demo. Open Plans to unlock it, or continue with free courses.`
+                          : `Finish the previous lesson in ${course.title} to unlock “${lesson.title}”.`);
+                        return;
+                      }
+                      nav.navigate({ name: 'LessonOverview', lessonId: lesson.id });
+                    }} />
                 </View>
               );
             })}
           </View>
         ))}
-      <HeroCard eyebrow="UP NEXT" mascot title="At the café"
-        subtitle="8 min · Speaking + Vocabulary — order, chat, and pay like a local.">
-        <Button title="See courses" variant="white" size="medium" onPress={() => nav.switchTab('learn')} />
-      </HeroCard>
     </Page>
   );
 }
@@ -263,7 +327,7 @@ export function CourseCatalogScreen({ nav }: ScreenProps) {
     <Page>
       <ScreenHeader title={t('tabLearn')} subtitle="Courses matched to your goal and level." eyebrow="EXPLORE"
         right={<IconButton icon="map-outline" label="Open learning path" onPress={() => nav.navigate({ name: 'LearningPath' })} />} />
-      <HeroCard eyebrow="YOUR JOURNEY" mascot bubble
+      <HeroCard eyebrow="YOUR JOURNEY" illustration="cloud" bubble
         title="Small lessons, big confidence"
         subtitle="Pick a course and Leri will guide you step by step." />
       <SearchField value={query} onChangeText={setQuery} placeholder="Search courses or topics" />
@@ -292,10 +356,11 @@ export function CourseCatalogScreen({ nav }: ScreenProps) {
           <EmptyState icon="search-outline" title="No courses match"
             body="Try a different search, or reset the filters to see the full catalog."
             actionLabel="Reset filters" onAction={reset} />
-        ) : filtered.map((course) => {
+        ) : filtered.map((course, courseIdx) => {
           const done = course.lessonIds.filter((id) => state.progress.completedLessonIds.includes(id)).length;
           return (
-            <Card key={course.id} onPress={() => nav.navigate({ name: 'CourseDetail', courseId: course.id })}
+            <Card key={course.id} tone={courseIdx % 3 === 1 ? 'peach' : courseIdx % 3 === 2 ? 'soft' : 'surface'}
+              onPress={() => nav.navigate({ name: 'CourseDetail', courseId: course.id })}
               accessibilityLabel={`Course ${course.title}`}>
               <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
                 <IconTile icon={course.icon as never} size={54} toneKey={course.title} />
@@ -345,7 +410,7 @@ export function CourseDetailScreen({ nav, courseId }: ScreenProps & { courseId: 
         onPress={() => nav.navigate({ name: 'LessonOverview', lessonId: next.id })} />
     ) : undefined}>
       <ScreenHeader title={c.title} subtitle={c.outcome} onBack={nav.goBack} />
-      <HeroCard eyebrow={`${c.levelFrom}–${c.levelTo} · ${c.lessonIds.length} LESSONS`} mascot bubble
+      <HeroCard eyebrow={`${c.levelFrom}–${c.levelTo} · ${c.lessonIds.length} LESSONS`} illustration={c.id === 'c-travel' || c.id === 'c-everyday' ? 'cafe' : 'coffee'} bubble
         title={c.title} subtitle={c.description}>
         <AppText variant="caption" color="#EDE9FF">Progress depends on regular practice — no fixed-time fluency promise.</AppText>
       </HeroCard>
@@ -401,7 +466,7 @@ export function LessonOverviewScreen({ nav, lessonId }: ScreenProps & { lessonId
         right={<IconButton icon={bookmarked ? 'bookmark' : 'bookmark-outline'}
           label={bookmarked ? 'Remove bookmark' : 'Bookmark lesson'}
           onPress={() => { actions.toggleBookmark(l.id); actions.showToast(bookmarked ? 'Bookmark removed.' : 'Lesson bookmarked.'); }} />} />
-      <HeroCard eyebrow="LEARNING OBJECTIVE" mascot bubble={`${l.xpReward} XP`}
+      <HeroCard eyebrow="LEARNING OBJECTIVE" illustration="cafe" bubble={`${l.xpReward} XP`}
         title={l.objective}
         subtitle={`${l.xpReward} XP on first completion · ${l.durationMinutes} minutes`}>
         {done ? <Badge label="Completed" tone="success" /> : step > 0 ? <Badge label={`In progress · step ${step + 1}`} tone="white" /> : <Badge label="Ready when you are" tone="white" />}
@@ -536,8 +601,11 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
           </View>
         )} />
       <ProgressBar value={((step + 1) / blocks.length) * 100} label="Lesson progress" />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Mascot size={52} />
+      <HeroCard illustration={mode === 'listening' || mode === 'reading' ? 'cafe' : 'coffee'}
+        eyebrow={`${l.level} · ${skillLabel(l.skill).toUpperCase()}`}
+        title={l.title} subtitle={l.objective} minHeight={168} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Illustration variant="cloud" width={92} height={70} radius={18} />
         <SpeechBubble text={step === 0 ? 'Let’s start gently — one step at a time.' : isLast ? 'Last step. Finish strong!' : 'Nice pace. Keep going!'} />
       </View>
       {reported ? <Banner tone="info" title="Thanks for reporting" body="This lesson was flagged for content review in the demo." /> : null}
@@ -621,30 +689,116 @@ export const GrammarLessonScreen = (p: ScreenProps & { lessonId: string }) => <L
 export const ListeningLessonScreen = (p: ScreenProps & { lessonId: string }) => <LessonPlayer {...p} mode="listening" />;
 export const ReadingLessonScreen = (p: ScreenProps & { lessonId: string }) => <LessonPlayer {...p} mode="reading" />;
 
-/* ---------------- C7 Vocabulary detail ---------------- */
+/* ---------------- C7 Vocabulary detail (Lesson) ---------------- */
 export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vocabularyId: string }) {
   const { state, actions } = useApp();
+  const { theme } = useTheme();
   const item = useAsync(() => repository.getVocabulary(vocabularyId), [vocabularyId]);
   const all = useAsync(() => repository.listVocabulary(), []);
   const [showTranslation, setShowTranslation] = useState(false);
+  const [listening, setListening] = useState(false);
   if (item.loading) return <Page><ScreenHeader title="Vocabulary" onBack={nav.goBack} /><LoadingList count={2} /></Page>;
   if (item.error || !item.data) return <Page><ScreenHeader title="Vocabulary" onBack={nav.goBack} /><ErrorState message={item.error ?? 'Word not found.'} onRetry={item.retry} /></Page>;
   const v = item.data;
   const saved = state.savedVocabularyIds.includes(v.id);
   const related = (all.data ?? []).filter((w) => v.related.includes(w.word));
+  const saySentence = v.id === 'v-confident'
+    ? 'I feel confident ordering in English.'
+    : v.example;
   return (
     <Page footer={(
       <Button title={saved ? 'Saved — tap to remove' : 'Save word'} icon={saved ? 'bookmark' : 'bookmark-outline'}
         variant={saved ? 'secondary' : 'primary'}
         onPress={() => { actions.toggleSavedVocabulary(v.id); actions.showToast(saved ? 'Removed from saved words.' : `“${v.word}” saved for review.`); }} />
     )}>
-      <ScreenHeader title="Vocabulary" subtitle="New word" onBack={nav.goBack} eyebrow="WORD OF THE DAY"
-        right={<Badge label={v.level} tone="coral" />} />
-      <HeroCard eyebrow="NEW WORD" mascot bubble title={v.word}
-        subtitle={`${v.partOfSpeech} · ${v.phonetic} · ${v.level}`} />
+      <ScreenHeader title="Lesson 12" subtitle="At the Café" onBack={nav.goBack}
+        right={(
+          <View style={{
+            backgroundColor: theme.colors.surface, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8,
+            borderWidth: 1, borderColor: theme.colors.border, ...theme.shadows.soft,
+          }}>
+            <AppText variant="caption" style={{ fontWeight: '800' }}>3 / 6</AppText>
+          </View>
+        )} />
+
+      {/* Vocab card: café photo, new-word chip, highlighted example */}
+      <Card style={{ padding: 0, overflow: 'hidden' }}>
+        <View>
+          <Illustration variant="cafe" height={196} radius={0}
+            style={{ width: '100%', borderRadius: 0 }} />
+          <View style={{
+            position: 'absolute', left: 16, bottom: 14, backgroundColor: '#FFFFFF',
+            borderRadius: 999, paddingHorizontal: 13, paddingVertical: 6, ...theme.shadows.soft,
+          }}>
+            <AppText variant="caption" style={{ fontWeight: '800' }}>New Word</AppText>
+          </View>
+          <Pressable onPress={() => { setListening((x) => !x); actions.showToast('Demo sample — follow the phonetics below.', 'info'); }}
+            accessibilityRole="button" accessibilityLabel={`Listen to ${v.word}`}
+            style={({ pressed }) => ({
+              position: 'absolute', right: 14, top: 14, width: 44, height: 44, borderRadius: 22,
+              backgroundColor: 'rgba(255,255,255,0.94)', alignItems: 'center', justifyContent: 'center',
+              opacity: pressed ? 0.85 : 1, ...theme.shadows.floating,
+            })}>
+            <Ionicons name={listening ? 'pause' : 'volume-high'} size={21} color={theme.colors.violet} />
+          </Pressable>
+        </View>
+        <View style={{ padding: 20, gap: 7 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <AppText variant="display" style={{ flex: 1 }}>{v.word}</AppText>
+            <Badge label={v.level} tone="coral" />
+          </View>
+          <AppText color="secondary">{v.phonetic} · {v.partOfSpeech}</AppText>
+          <AppText variant="bodyLarge">{v.definition}</AppText>
+          <Gradient colors={[theme.colors.lavenderSoft, theme.colors.pinkSoft]} direction="diagonal"
+            style={{ borderRadius: 18, padding: 14, marginTop: 4 }}>
+            <AppText variant="bodyMedium">
+              <AppText variant="bodyMedium" color="primary">“ </AppText>
+              {v.id === 'v-confident' ? 'She gave a confident presentation today.' : v.example}
+              <AppText variant="bodyMedium" color="primary"> ”</AppText>
+            </AppText>
+          </Gradient>
+        </View>
+      </Card>
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <AppText variant="h3">Now say it</AppText>
+        <Ionicons name="sparkles" size={19} color={theme.colors.violet} />
+      </View>
+      <Card>
+        <AppText variant="bodyLarge">
+          <AppText variant="bodyLarge" color="primary">“ </AppText>{saySentence}
+        </AppText>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Waveform active={listening} dark bars={20} height={44} />
+          </View>
+          <Pressable onPress={() => setListening((x) => !x)} accessibilityRole="button"
+            accessibilityLabel={listening ? 'Pause model' : 'Play model'}
+            style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>
+            <Gradient colors={theme.gradients.primary} direction="diagonal"
+              style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: '#FFFFFF', ...theme.shadows.button }}>
+              <Ionicons name={listening ? 'pause' : 'play'} size={20} color="#FFFFFF" />
+            </Gradient>
+          </Pressable>
+          <View style={{ backgroundColor: theme.colors.lavenderSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 }}>
+            <AppText variant="caption" style={{ fontWeight: '800' }}>0:04</AppText>
+          </View>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Button title="Listen" variant="white" icon="volume-high-outline" size="medium" style={{ flex: 1 }}
+            onPress={() => { setListening(true); actions.showToast('Demo sample — no audio file in this build.', 'info'); }} />
+          <Button title="Record & Check" icon="mic" size="medium" style={{ flex: 1.4 }}
+            onPress={() => nav.navigate({ name: 'Pronunciation' })} />
+        </View>
+      </Card>
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Illustration variant="cloud" width={104} height={78} radius={20} />
+        <SpeechBubble text={`Say “${v.word}” out loud once — Leri believes in you.`} />
+      </View>
+
       <SamplePlayer title={`Pronunciation: ${v.word}`} durationSeconds={4} showTranscript={false}
         transcript={`${v.word} ${v.phonetic} — ${v.example}`} />
-      <SpeechBubble text={`“${v.example}”`} />
       <Card>
         <AppText variant="h4">Meaning</AppText>
         <AppText variant="bodyLarge">{v.definition}</AppText>
@@ -714,7 +868,7 @@ export function WritingLessonScreen({ nav, lessonId }: ScreenProps & { lessonId:
       </View>
     )}>
       <ScreenHeader title={l.title} subtitle="Draft, feedback, revise — your original stays yours." onBack={nav.goBack} />
-      <HeroCard eyebrow="WRITING PROMPT" mascot bubble="You’ve got this"
+      <HeroCard eyebrow="WRITING PROMPT" illustration="cloud" bubble="You’ve got this"
         title={prompt} />
       {error ? <Banner tone="danger" icon="alert-circle-outline" title="Writing check" body={error} /> : null}
       <Field label="Your writing" value={draft} multiline
@@ -759,7 +913,8 @@ export function LessonCompleteScreen({ nav, lessonId, xpEarned }: ScreenProps & 
         <Button title="Practise speaking" variant="tertiary" onPress={() => nav.resetToTab('tutor')} />
       </>
     )}>
-      <HeroCard eyebrow="LESSON COMPLETE" mascot bubble={`+${xpEarned} XP`}
+      <Confetti />
+      <HeroCard eyebrow="LESSON COMPLETE" illustration="celebrate" bubble={`+${xpEarned} XP`}
         title="Brilliant work! 🎉"
         subtitle={l ? `You worked on: ${l.objective}` : 'Great work.'} />
       <Card tone="deep">
