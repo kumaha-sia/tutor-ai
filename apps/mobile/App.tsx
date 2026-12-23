@@ -6,6 +6,13 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackHandler, Platform, Pressable, StatusBar, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useFonts } from 'expo-font';
+import {
+  PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold,
+} from '@expo-google-fonts/plus-jakarta-sans';
+import {
+  Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold,
+} from '@expo-google-fonts/inter';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { AppProvider, useApp, useStrings } from './src/state/AppContext';
 import { AppText, OfflineBanner, ToastHost } from './src/components/ui';
@@ -50,8 +57,8 @@ import {
 
 const TABS: { id: TabId; icon: string; activeIcon: string; labelKey: 'tabHome' | 'tabLearn' | 'tabTutor' | 'tabProgress' | 'tabProfile' }[] = [
   { id: 'home', icon: 'home-outline', activeIcon: 'home', labelKey: 'tabHome' },
-  { id: 'learn', icon: 'book-outline', activeIcon: 'book', labelKey: 'tabLearn' },
   { id: 'tutor', icon: 'chatbubble-ellipses-outline', activeIcon: 'chatbubble-ellipses', labelKey: 'tabTutor' },
+  { id: 'learn', icon: 'book-outline', activeIcon: 'book', labelKey: 'tabLearn' },
   { id: 'progress', icon: 'stats-chart-outline', activeIcon: 'stats-chart', labelKey: 'tabProgress' },
   { id: 'profile', icon: 'person-outline', activeIcon: 'person', labelKey: 'tabProfile' },
 ];
@@ -329,46 +336,41 @@ function AppShell() {
       <OfflineBanner />
       <View style={{ flex: 1 }}>{renderRoute(route, nav)}</View>
       {showTabs ? (
-        <View style={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 14, backgroundColor: 'transparent' }}>
-          <View style={{
-            minHeight: 70, backgroundColor: theme.colors.surface, borderRadius: 28,
-            flexDirection: 'row', paddingHorizontal: 8, paddingVertical: 7,
-            borderWidth: 1, borderColor: theme.colors.border, ...theme.shadows.floating,
-          }}>
-            {TABS.map((tab) => {
-              const active = activeTab === tab.id;
-              const label = t(tab.labelKey);
-              return (
-                <Pressable
-                  key={tab.id}
-                  onPress={() => nav.switchTab(tab.id)}
-                  accessibilityRole="tab"
-                  accessibilityLabel={label}
-                  accessibilityState={{ selected: active }}
-                  style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 56 }}
-                >
-                  <View style={{
-                    width: 46, height: 30, borderRadius: 999, alignItems: 'center', justifyContent: 'center',
-                    backgroundColor: active ? theme.colors.lavenderSoft : 'transparent',
-                  }}>
-                    <Ionicons
-                      name={(active ? tab.activeIcon : tab.icon) as never}
-                      size={22}
-                      color={active ? theme.colors.violet : theme.colors.textTertiary}
-                    />
-                  </View>
+        <View style={{
+          backgroundColor: theme.colors.surface, borderTopWidth: 1, borderTopColor: theme.colors.border,
+          flexDirection: 'row', paddingHorizontal: 10, paddingTop: 8, paddingBottom: 18,
+          ...theme.shadows.floating,
+        }}>
+          {TABS.map((tab) => {
+            const active = activeTab === tab.id;
+            const label = t(tab.labelKey);
+            return (
+              <Pressable
+                key={tab.id}
+                onPress={() => nav.switchTab(tab.id)}
+                accessibilityRole="tab"
+                accessibilityLabel={label}
+                accessibilityState={{ selected: active }}
+                style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 54 }}
+              >
+                <View style={{
+                  alignItems: 'center', justifyContent: 'center', gap: 2,
+                  paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999,
+                  backgroundColor: active ? theme.colors.lavenderSoft : 'transparent',
+                }}>
+                  <Ionicons
+                    name={(active ? tab.activeIcon : tab.icon) as never}
+                    size={22}
+                    color={active ? theme.colors.violet : theme.colors.textTertiary}
+                  />
                   <AppText variant="caption" color={active ? 'primary' : 'tertiary'}
-                    style={{ fontWeight: active ? '800' : '600', fontSize: 10 }}>
+                    style={{ fontWeight: active ? '800' : '600', fontSize: 10.5, lineHeight: 13 }}>
                     {label}
                   </AppText>
-                  <View style={{
-                    width: active ? 16 : 4, height: 4, borderRadius: 2,
-                    backgroundColor: active ? theme.colors.coral : 'transparent',
-                  }} />
-                </Pressable>
-              );
-            })}
-          </View>
+                </View>
+              </Pressable>
+            );
+          })}
         </View>
       ) : null}
       <ToastHost />
@@ -377,6 +379,13 @@ function AppShell() {
 }
 
 export default function App() {
+  const [fontsLoaded] = useFonts({
+    PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold,
+    Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold,
+  });
+  if (!fontsLoaded) {
+    return <View style={{ flex: 1, backgroundColor: '#17123B' }} />;
+  }
   return (
     <SafeAreaProvider>
       <AppProvider>

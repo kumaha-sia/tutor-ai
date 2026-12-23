@@ -35,6 +35,7 @@ export const FONT = {
 
 /* ---------- Bundled 3D illustrations ---------- */
 export type IllustrationVariant = 'coffee' | 'cloud' | 'celebrate' | 'cafe';
+export const brandIcon = require('../../assets/brand/lerivo-icon.webp');
 export const illustrations: Record<IllustrationVariant, number> = {
   coffee: require('../../assets/illustrations/leri-coffee.webp'),
   cloud: require('../../assets/illustrations/leri-cloud.webp'),
@@ -235,18 +236,8 @@ export function LogoMark({ size = 56, wordmark = false }: { size?: number; wordm
   const { theme } = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-      <Gradient colors={['#3B3BD6', '#7C3AED', '#EC4899', '#FF4D3D']} direction="diagonal"
-        style={{
-          width: size, height: size, borderRadius: size * 0.34, alignItems: 'center', justifyContent: 'center',
-          ...theme.shadows.button,
-        }}>
-        <View style={{
-          position: 'absolute', top: size * 0.08, left: size * 0.12, width: size * 0.4, height: size * 0.18,
-          borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.45)', transform: [{ rotate: '-20deg' }],
-        }} />
-        <Text style={{ color: '#FFFFFF', fontFamily: FONT.display, fontSize: size * 0.54, lineHeight: size * 0.62 }}>L</Text>
-        <View style={{ position: 'absolute', right: size * 0.13, top: size * 0.13, width: size * 0.15, height: size * 0.15, borderRadius: 99, backgroundColor: '#FFB59E' }} />
-      </Gradient>
+      <Image source={brandIcon} accessibilityLabel="LERIVO logo"
+        style={{ width: size, height: size, borderRadius: size * 0.3, ...theme.shadows.button }} />
       {wordmark ? (
         <View>
           <AppText variant="h2">LERIVO</AppText>

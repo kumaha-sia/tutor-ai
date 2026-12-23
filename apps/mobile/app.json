@@ -6,6 +6,8 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "splash": {
+      "image": "./assets/brand/splash-icon.png",
+      "resizeMode": "contain",
       "backgroundColor": "#17172B"
     },
     "ios": {
@@ -13,8 +15,16 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#17172B"
+        "foregroundImage": "./assets/brand/adaptive-icon.png",
+        "backgroundColor": "#7C3AED"
       }
+    },
+    "plugins": [
+      "expo-font"
+    ],
+    "icon": "./assets/brand/icon.png",
+    "web": {
+      "favicon": "./assets/brand/favicon.png"
     }
   }
 }

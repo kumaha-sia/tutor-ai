@@ -1,7 +1,10 @@
 # LERIVO Mobile — Complete UI (64 screens)
 
-Premium-modern English learning app UI: Expo SDK 52, React Native 0.76.5,
-TypeScript strict. Implements all 64 screens (A1–G13) of
+Playful-premium English learning app UI (indigo/violet/coral/peach/
+lavender on warm ivory, radius-28 soft depth, Plus Jakarta Sans display
++ Inter body, real LinearGradient surfaces, bundled 3D Leri
+illustrations in `assets/illustrations/`, SVG voice orb / XP ring /
+area + radar charts): Expo SDK 52, React Native 0.76.5, TypeScript strict. Implements all 64 screens (A1–G13) of
 `docs/LERIVO_Complete_UI_Design_System_v1.0.md` as a fully interactive
 local demo: onboarding, auth, home/learning, AI tutor + voice flows,
 assessment, subscription, progress/profile — light/dark/system themes.
@@ -19,7 +22,10 @@ npx expo export --platform android  # Android Hermes bundle check
 
 Web design-review deep links: `?screen=home|learn|lesson|tutor|voice|
 assessment|plans|progress|profile|welcome|onboarding|signin&theme=dark`.
-Screenshots: `docs/screenshots/`. Demo account: `alex@example.com` /
+Screenshots: `docs/screenshots/all/` (64 light + 12 dark) with contact
+sheets in `docs/screenshots/contact-sheets/`; regenerate with
+`npx expo export --platform web --output-dir /tmp/lerivo-web` then
+`node docs/screenshots/capture.mjs /tmp/lerivo-web`. Demo account: `alex@example.com` /
 `lerivo123` (or register a local account; the verification code is shown
 in-app because no email is sent).
 
