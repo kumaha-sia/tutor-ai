@@ -2,8 +2,8 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import {
-  AppText, Banner, Button, Card, Chip, ChoiceRow, HeroCard, LogoMark,
-  Mascot, Page, Screen, ScreenHeader, SpeechBubble, StepDots, VoiceOrb, Waveform,
+  AppText, Banner, Button, Card, Chip, ChoiceRow, HeroCard, IconTile, LogoMark,
+  Illustration, Page, Screen, ScreenHeader, SpeechBubble, StepDots, VoiceOrb, Waveform,
 } from '../components/ui';
 import { useApp } from '../state/AppContext';
 import { onboardingOptions } from '../data/seed';
@@ -22,8 +22,8 @@ export function SplashScreen({ nav }: ScreenProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.offline]);
   return (
-    <Screen dark style={{ alignItems: 'center', justifyContent: 'center', padding: 32, gap: 16 }}>
-      <Mascot size={150} bubble="Hi!" />
+    <Screen dark style={{ alignItems: 'center', justifyContent: 'center', padding: 28, gap: 16 }}>
+      <Illustration variant="coffee" width={320} height={252} radius={36} bubble="Hi!" />
       <LogoMark size={64} />
       <AppText variant="display" color="#FFFFFF">LERIVO</AppText>
       <AppText variant="bodyLarge" color="#D8CCFF">Your voice. Your growth.</AppText>
@@ -47,13 +47,17 @@ export function WelcomeScreen({ nav }: ScreenProps) {
         <Button title="I already have an account" variant="secondary" onPress={() => nav.navigate({ name: 'SignIn' })} />
       </>
     )}>
-      <HeroCard eyebrow="AI ENGLISH SPEAKING COMPANION" mascot bubble
-        title="Speak English with confidence."
-        subtitle="Build real-world English skills with Leri, your personal AI learning companion.">
-        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          <Chip label="CEFR A2–B2" /><Chip label="Voice practice" /><Chip label="Daily goals" />
-        </View>
-      </HeroCard>
+      <Illustration variant="cloud" height={272} radius={36} style={{ width: '100%' }} bubble="Hi, I’m Leri!" />
+      <View style={{ gap: 6 }}>
+        <AppText variant="label" color="coral">AI ENGLISH SPEAKING COMPANION</AppText>
+        <AppText variant="display">Speak English with confidence.</AppText>
+        <AppText variant="bodyLarge" color="secondary">
+          Build real-world English skills with Leri, your personal AI learning companion.
+        </AppText>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+        <Chip label="CEFR A2–B2" selected /><Chip label="Voice practice" /><Chip label="Daily goals" />
+      </View>
       <SpeechBubble text="“I would like a coffee with oat milk, please.” — you, in week one." />
       <Card>
         <AppText variant="h4">A smarter way to learn English</AppText>
@@ -62,6 +66,19 @@ export function WelcomeScreen({ nav }: ScreenProps) {
         </AppText>
         <Waveform active bars={24} />
       </Card>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        {([
+          ['pulse', 'AI Voice Feedback', 'Real-time correction'],
+          ['heart', 'Built for Confidence', 'Gentle & motivating'],
+          ['stats-chart', 'Visible Growth', 'CEFR-aligned path'],
+        ] as const).map(([icon, title, sub]) => (
+          <Card key={title} tone="soft" style={{ flex: 1, padding: 14, gap: 7 }}>
+            <IconTile icon={icon} size={42} toneKey={title} />
+            <AppText variant="bodyMedium" style={{ fontWeight: '800' }}>{title}</AppText>
+            <AppText variant="caption" color="secondary">{sub}</AppText>
+          </Card>
+        ))}
+      </View>
       <Banner tone="info" title="Demo build" body="This build runs fully on-device with sample data. No account or payment is created." />
     </Page>
   );
@@ -74,7 +91,7 @@ function OnboardingShell({ step, title, subtitle, children, onBack, footer }: Re
     <Page footer={footer}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <LogoMark size={40} />
-        <Mascot size={62} bubble={step === 0 ? 'Let’s go!' : undefined} />
+        <Illustration variant={step % 2 === 0 ? 'coffee' : 'cloud'} width={92} height={66} radius={20} bubble={step === 0 ? 'Let’s go!' : undefined} />
       </View>
       <ScreenHeader title={title} subtitle={subtitle} onBack={onBack} eyebrow={`STEP ${step + 1} OF 7`} />
       <StepDots total={7} current={step} />
@@ -153,7 +170,7 @@ export function OnboardingInterestsScreen({ nav }: ScreenProps) {
         ))}
       </View>
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Mascot size={54} />
+        <Illustration variant="cloud" width={84} height={62} radius={18} />
         <AppText color="secondary" style={{ flex: 1 }}>
           {selected.length} selected — pick at least one. Leri will weave these into your dialogues and roleplays.
         </AppText>
@@ -172,7 +189,7 @@ export function OnboardingPlanScreen({ nav }: ScreenProps) {
     <OnboardingShell step={4} title="Your learning plan preview"
       subtitle="Provisional — it adapts as you practise." onBack={nav.goBack}
       footer={<Button title="Build my learning plan" onPress={() => nav.navigate({ name: 'OnboardingNotifications' })} />}>
-      <HeroCard eyebrow="ESTIMATED STARTING LEVEL" mascot bubble="Ready?"
+      <HeroCard eyebrow="ESTIMATED STARTING LEVEL" illustration="celebrate" bubble="Ready?"
         title={levelByExperience[state.onboarding.experience] ?? 'B1'}
         subtitle="Self-estimate only. The placement test gives a better starting point." />
       <Card>
@@ -209,7 +226,7 @@ export function OnboardingNotificationsScreen({ nav }: ScreenProps) {
           <Button title="Not now" variant="tertiary" onPress={() => choose('later')} />
         </>
       )}>
-      <HeroCard eyebrow="GENTLE REMINDER" mascot bubble="6/10 min"
+      <HeroCard eyebrow="GENTLE REMINDER" illustration="cloud" bubble="6/10 min"
         title="Your daily goal is close"
         subtitle="6 of 10 minutes done. One short lesson finishes today." />
       <Banner tone="info" title="Demo note"
