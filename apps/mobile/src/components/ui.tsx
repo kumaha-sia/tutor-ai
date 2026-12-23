@@ -12,7 +12,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, {
-  Circle, Defs, Ellipse, G, Line, Path, Polygon, RadialGradient,
+  Circle, Defs, Ellipse, G, Line, Path, Polygon, RadialGradient, Rect,
   Stop, LinearGradient as SvgLinearGradient, Text as SvgText,
 } from 'react-native-svg';
 import { useTheme } from '../theme/ThemeContext';
@@ -356,14 +356,16 @@ export function SpeechBubble({ text, tone = 'light' }: { text: string; tone?: 'l
   );
 }
 
-/** Official LERIVO brand identity (board v1.0 chosen by Juragan):
- *  speech-bubble symbol, gradient 135° violet #7C3AED → magenta
- *  #B14BF4 → coral #FF7A59, big white L + white sound waves;
- *  wordmark Midnight Navy #0F1B3D bold Plus Jakarta Sans (white on
- *  dark); tagline "Your voice." navy/white + "Your growth." gradient
- *  magenta→coral. Vector-drawn so it stays crisp at any size.
- *  Source SVGs: assets/brand/lerivo-symbol.svg, lerivo-icon.svg;
- *  reference board: assets/brand/lerivo-brand-board.webp. */
+/** Official LERIVO brand identity (boards chosen by Juragan):
+ *  ICON = speech-bubble symbol, gradient 135° violet #7C3AED →
+ *  magenta #B14BF4 → coral #FF7A59, big white L + white sound waves
+ *  (assets/brand/lerivo-brand-board.webp; app/splash/favicon icons
+ *  use it unchanged). WORDMARK = chunky rounded 3D letters with the
+ *  gradient flowing per letter violet → magenta → coral, the O a
+ *  gradient speech bubble holding a white waveform, small sparkle;
+ *  tagline violet (assets/brand/lerivo-wordmark-chunky-board.webp).
+ *  On dark the letters turn white and only the O keeps the gradient,
+ *  like the reference's On Dark panel. Vector-drawn, crisp any size. */
 export function BrandSymbol({ size = 56 }: { size?: number }) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const gid = `lerivoGrad${uid}`;
@@ -385,25 +387,81 @@ export function BrandSymbol({ size = 56 }: { size?: number }) {
   );
 }
 
+/** Chunky gradient wordmark: L E R I V in Plus Jakarta Sans
+ *  ExtraBold fattened/rounded with a same-fill stroke, each letter
+ *  its own glossy vertical gradient so the hue flows violet (L) →
+ *  violet-magenta (E) → magenta (R) → pink-coral (I) → coral (V);
+ *  soft offset extrusion layers give the 3D lift. The O is a
+ *  gradient speech bubble with a white waveform, plus a sparkle.
+ *  onDark: white letters, gradient O (reference On Dark panel). */
+const WORDMARK_LETTERS = [
+  { ch: 'L', x: 6, light: '#A678FF', base: '#7B4DFF', deep: '#5518C9' },
+  { ch: 'E', x: 70, light: '#C77DFF', base: '#A03BE0', deep: '#7416B8' },
+  { ch: 'R', x: 140, light: '#F06BD8', base: '#D633C5', deep: '#A3138F' },
+  { ch: 'I', x: 218, light: '#FF87A8', base: '#FF5C8A', deep: '#DE2E63' },
+  { ch: 'V', x: 254, light: '#FFA07A', base: '#FF7A59', deep: '#EE4A26' },
+] as const;
+
 export function Wordmark({ size = 30, onDark = false }: { size?: number; onDark?: boolean }) {
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const gid = (i: number) => `lerivoWord${uid}-${i}`;
+  const bubbleId = `lerivoWord${uid}-o`;
+  const sparkId = `lerivoWord${uid}-s`;
+  const letter = (l: typeof WORDMARK_LETTERS[number], i: number, dy: number, fill: string, opacity = 1) => (
+    <SvgText key={`${l.ch}-${dy}`} x={l.x} y={102 + dy} fontFamily={FONT.display} fontSize={100}
+      fill={fill} stroke={fill} strokeWidth={9} strokeLinejoin="round" opacity={opacity}>{l.ch}</SvgText>
+  );
   return (
-    <Text accessibilityRole="image" accessibilityLabel="LERIVO" style={{
-      fontFamily: FONT.display, fontSize: size, lineHeight: size * 1.12,
-      color: onDark ? '#FFFFFF' : '#0F1B3D', letterSpacing: size * 0.01,
-    }}>LERIVO</Text>
+    <Svg width={size * 4.5} height={size * 1.3} viewBox="0 0 450 130"
+      accessibilityRole="image" accessibilityLabel="LERIVO">
+      <Defs>
+        {WORDMARK_LETTERS.map((l, i) => (
+          <SvgLinearGradient key={l.ch} id={gid(i)} x1="0" y1="0" x2="0.25" y2="1">
+            <Stop offset="0" stopColor={l.light} />
+            <Stop offset="0.45" stopColor={l.base} />
+            <Stop offset="1" stopColor={l.deep} />
+          </SvgLinearGradient>
+        ))}
+        <SvgLinearGradient id={bubbleId} x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor="#9333EA" />
+          <Stop offset="0.5" stopColor="#E14B8A" />
+          <Stop offset="1" stopColor="#FF8A5C" />
+        </SvgLinearGradient>
+        <SvgLinearGradient id={sparkId} x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor="#7B4DFF" />
+          <Stop offset="1" stopColor="#FF6B8A" />
+        </SvgLinearGradient>
+      </Defs>
+      {/* soft 3D extrusion / drop shadow */}
+      {WORDMARK_LETTERS.map((l, i) => letter(l, i, 7, onDark ? '#000000' : '#4C1D95', onDark ? 0.35 : 0.16))}
+      {WORDMARK_LETTERS.map((l, i) => letter(l, i, 3.5, onDark ? '#000000' : l.deep, onDark ? 0.22 : 0.45))}
+      {/* glossy main letters */}
+      {WORDMARK_LETTERS.map((l, i) => letter(l, i, 0, onDark ? '#FFFFFF' : `url(#${gid(i)})`))}
+      {/* top gloss */}
+      {WORDMARK_LETTERS.map((l, i) => letter(l, i, -3, '#FFFFFF', onDark ? 0 : 0.14))}
+      {/* O: gradient speech bubble + white waveform */}
+      <Polygon points="348,80 330,122 366,94" fill={`url(#${bubbleId})`} />
+      <Ellipse cx={376} cy={52} rx={48} ry={47} fill={`url(#${bubbleId})`} />
+      <Ellipse cx={358} cy={28} rx={24} ry={13} fill="#FFFFFF" opacity={0.22} />
+      {([[350, 18], [363, 34], [376, 52], [389, 38], [402, 22]] as const).map(([x, h]) => (
+        <Rect key={x} x={x - 4} y={52 - h / 2} width={8} height={h} rx={4} fill="#FFF7ED" />
+      ))}
+      {/* sparkle + dot, top right of the O */}
+      <Path fill={`url(#${sparkId})`}
+        d="M434 2 L438.5 13.5 L450 18 L438.5 22.5 L434 34 L429.5 22.5 L418 18 L429.5 13.5 Z" />
+      <Circle cx={442} cy={44} r={4.5} fill="#FF6B8A" />
+    </Svg>
   );
 }
 
-/** Two-tone tagline from the board: "Your voice." navy (white on
- *  dark) + "Your growth." in magenta→coral. */
+/** Violet tagline under the chunky wordmark (soft lavender-white on
+ *  dark, like the reference On Dark panel). */
 export function Tagline({ size = 15, onDark = false }: { size?: number; onDark?: boolean }) {
-  const base = { fontFamily: FONT.displaySemi, fontSize: size, lineHeight: size * 1.3 };
   return (
-    <Text accessibilityLabel="Your voice. Your growth.">
-      <Text style={{ ...base, color: onDark ? '#FFFFFF' : '#0F1B3D' }}>Your voice. </Text>
-      <Text style={{ ...base, color: '#E14B8A' }}>Your </Text>
-      <Text style={{ ...base, color: '#FF7A59' }}>growth.</Text>
-    </Text>
+    <Text accessibilityLabel="Your voice. Your growth." style={{
+      fontFamily: FONT.displaySemi, fontSize: size, lineHeight: size * 1.3,
+      color: onDark ? '#EDE9FE' : '#8B5CF6',
+    }}>Your voice. Your growth.</Text>
   );
 }
 
