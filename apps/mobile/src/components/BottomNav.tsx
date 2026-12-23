@@ -154,12 +154,15 @@ function SpeakOrb({ active, label, onPress }: {
       accessibilityLabel={label}
       accessibilityState={{ selected: active }}
       style={({ pressed }) => ({
-        flex: 1, alignItems: 'center', justifyContent: 'flex-end',
-        minHeight: BAR_HEIGHT, paddingBottom: 9, opacity: pressed ? 0.85 : 1,
+        flex: 1, alignItems: 'center', justifyContent: 'center',
+        minHeight: BAR_HEIGHT, opacity: pressed ? 0.85 : 1,
       })}
     >
+      {/* No text label under the orb — the orb itself is the marker.
+          It sits a little lower than before so the bar stays balanced
+          without the label filling the space beneath it. */}
       <View style={{
-        position: 'absolute', top: -26, alignItems: 'center', justifyContent: 'center',
+        position: 'absolute', top: -18, alignItems: 'center', justifyContent: 'center',
         width: ORB, height: ORB,
       }}>
         <Animated.View pointerEvents="none" style={ring(ring1)} />
@@ -200,13 +203,6 @@ function SpeakOrb({ active, label, onPress }: {
           </Gradient>
         </Animated.View>
       </View>
-      <AppText
-        variant="caption"
-        color={active ? 'primary' : 'tertiary'}
-        style={{ fontWeight: '800', fontSize: 10.5, lineHeight: 13 }}
-      >
-        {label}
-      </AppText>
     </Pressable>
   );
 }
