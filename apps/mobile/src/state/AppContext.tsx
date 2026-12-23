@@ -59,7 +59,14 @@ const initialState = (): AppState => ({
   },
   onboarding: { goals: [], experience: '', dailyMinutes: 10, interests: [], notificationsChoice: null, microphoneChoice: null, completed: false },
   progress: {
-    xp: 720, xpGoal: 1000, streakDays: 14, minutesToday: 6,
+    xp: 1240, xpGoal: 1820, gems: 420, streakDays: 12, minutesToday: 6,
+    speakingMinutes: 384, speakingGrowthPercent: 32,
+    weeklySpeakingMinutes: [
+      { day: 'Mon', minutes: 38 }, { day: 'Tue', minutes: 30 }, { day: 'Wed', minutes: 52 },
+      { day: 'Thu', minutes: 44 }, { day: 'Fri', minutes: 68 }, { day: 'Sat', minutes: 58 },
+      { day: 'Sun', minutes: 94 },
+    ],
+    sessionsThisWeek: 12, wordsLearned: 340, avgScore: 92,
     weeklyMinutes: [
       { day: 'Mon', minutes: 12 }, { day: 'Tue', minutes: 10 }, { day: 'Wed', minutes: 15 },
       { day: 'Thu', minutes: 8 }, { day: 'Fri', minutes: 14 }, { day: 'Sat', minutes: 20 }, { day: 'Sun', minutes: 6 },

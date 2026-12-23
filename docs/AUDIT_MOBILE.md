@@ -33,6 +33,21 @@ dipertahankan. Gap jujur: banding gradien tipis di zoom besar, maskot
 vektor sederhana bukan ilustrasi 3D, belum diuji perangkat Android fisik
 (bukti: export Android sukses, screenshot dari build web).
 
+## Redesign fidelitas acuan 23 Des 2026 sore (ditolak → dibangun ulang)
+
+Juragan menolak redesign pagi: masih datar, maskot vektor, tanpa ilustrasi
+3D. Dibangun ulang meniru board acuan 5 layar (Home, Voice, Path, Progress,
+Lesson) sedekat mungkin: aset ilustrasi 3D asli digenerate
+(`apps/mobile/assets/illustrations/`: leri-coffee, leri-cloud,
+leri-celebrate, cafe-lesson .webp), font Plus Jakarta Sans + Inter asli,
+gradien sungguhan expo-linear-gradient, orb 3D SVG bercahaya berdenyut,
+area chart + radar, ring XP SVG, node jalur 3D bounce, confetti Animated.
+Maskot vektor dan gradient strip dihapus total. Verifikasi: tsc bersih,
+export web + Android sukses, screenshot 64 light + 12 dark + 8 contact sheet
+dibandingkan visual dengan board acuan. Aset .webp + PNG screenshot biner
+tidak ikut snapshot konektor (lokal; perlu push git biasa dari mesin
+Juragan agar remote persis sama). Belum diuji device Android fisik.
+
 ## Tabel 64 screen
 
 ### A. Splash & onboarding

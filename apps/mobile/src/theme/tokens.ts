@@ -34,7 +34,7 @@ export type Theme = {
 
 const shared = {
   spacing: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 },
-  radius: { sm: 14, md: 18, lg: 22, xl: 26, xxl: 32, pill: 999 },
+  radius: { sm: 14, md: 18, lg: 22, xl: 28, xxl: 32, pill: 999 },
 };
 
 export const lightTheme: Theme = {
@@ -82,7 +82,7 @@ export const darkTheme: Theme = {
     danger: '#FF7A66', info: '#8B8BFF', deep: '#1B1650', focus: '#A78BFA',
     successSoft: '#123C30', warningSoft: '#453310', dangerSoft: '#4A211D', infoSoft: '#26246E',
     indigo: '#6366F1', violet: '#A78BFA', coral: '#FF6B5A', coralPressed: '#FF4D3D',
-    peach: '#FFB59E', peachSoft: '#4A2C22', coralSoft: '#4A211D',
+    peach: '#FFB59E', peachSoft: '#40243A', coralSoft: '#47222E',
     lavender: '#8B7FE8', lavenderSoft: '#2E2768', ink: '#F7F3FF', navy: '#0C0A24',
     gold: '#FFC24D', goldSoft: '#453310', mint: '#3ED6A4', mintSoft: '#123C30',
     sky: '#6FB1FF', skySoft: '#1D3462', pink: '#F472B6', pinkSoft: '#4A2140',
