@@ -8,7 +8,7 @@
     "splash": {
       "image": "./assets/brand/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#17172B"
+      "backgroundColor": "#0F1B3D"
     },
     "ios": {
       "supportsTablet": true
@@ -16,7 +16,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/brand/adaptive-icon.png",
-        "backgroundColor": "#FFF6EC"
+        "backgroundColor": "#FFF8EE"
       }
     },
     "plugins": [

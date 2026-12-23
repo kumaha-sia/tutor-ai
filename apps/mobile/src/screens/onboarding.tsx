@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import {
   AppText, Banner, Button, Card, Chip, ChoiceRow, HeroCard, IconTile, LogoMark,
-  Illustration, Page, Screen, ScreenHeader, SpeechBubble, StepDots, VoiceOrb, Waveform, Wordmark,
+  Illustration, Page, Screen, ScreenHeader, SpeechBubble, StepDots, Tagline, VoiceOrb, Waveform, Wordmark,
 } from '../components/ui';
 import { useApp } from '../state/AppContext';
 import { onboardingOptions } from '../data/seed';
@@ -23,10 +23,10 @@ export function SplashScreen({ nav }: ScreenProps) {
   }, [state.offline]);
   return (
     <Screen dark style={{ alignItems: 'center', justifyContent: 'center', padding: 28, gap: 16 }}>
-      <Illustration variant="coffee" width={320} height={252} radius={36} bubble="Hi!" />
-      <LogoMark size={92} />
-      <Wordmark size={46} onDark />
-      <AppText variant="bodyLarge" color="#D8CCFF">Your voice. Your growth.</AppText>
+      <Illustration variant="coffee" width={280} height={220} radius={36} bubble="Hi!" />
+      <LogoMark size={104} />
+      <Wordmark size={48} onDark />
+      <Tagline size={19} onDark />
       <Waveform active={!failed} bars={17} dark />
       {failed ? (
         <View style={{ gap: 12, alignSelf: 'stretch' }}>

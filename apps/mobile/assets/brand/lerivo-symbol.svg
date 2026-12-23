@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7C3AED"/>
+      <stop offset="0.45" stop-color="#B14BF4"/>
+      <stop offset="0.78" stop-color="#F0527A"/>
+      <stop offset="1" stop-color="#FF7A59"/>
+    </linearGradient>
+  </defs>
+  <!-- speech bubble -->
+  <path fill="url(#g)" d="M78 12 H156 Q228 12 228 84 V136 Q228 208 150 208 H104 Q84 208 58 224 L24 244 Q12 250 14 234 V84 Q14 12 78 12 Z"/>
+  <!-- white L -->
+  <path fill="#FFFFFF" d="M84 58 Q112 48 128 54 Q130 104 118 132 Q112 146 100 154 L176 154 Q190 154 188 166 Q184 190 148 190 H74 Q60 190 61 176 L70 92 Q72 66 84 58 Z"/>
+  <!-- sound waves -->
+  <path d="M150 84 Q162 102 150 122" fill="none" stroke="#FFFFFF" stroke-width="15" stroke-linecap="round"/>
+  <path d="M178 66 Q198 102 178 140" fill="none" stroke="#FFFFFF" stroke-width="16" stroke-linecap="round"/>
+</svg>
