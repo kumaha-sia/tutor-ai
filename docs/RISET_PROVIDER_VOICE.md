@@ -8,8 +8,11 @@ provider voice berubah cepat — verifikasi ulang sebelum kontrak/komitmen.
 
 Konteks: `docs/AUDIT_DOKUMEN.md` menilai ekonomi voice kosong (tidak ada
 biaya per menit, margin, batas gratis) dan quota tengah sesi tanpa mekanisme;
-`docs/KEPUTUSAN_TERBUKA.md` #4/#5/#9 menunggu angka nyata dari spike.
-Harga subscription contoh di UI: **$9.99/bulan**.
+`docs/KEPUTUSAN_TERBUKA.md` #4/#8/#9 sudah diputuskan 23 Des 2026
+(lihat bagian Keputusan di bawah; #5 mekanisme quota persisnya masih
+terbuka). Hitungan margin awal di dokumen ini memakai harga contoh UI
+**$9.99/bulan**; strategi harga yang disepakati adalah $4.99/bulan
+atau $39.99/tahun.
 
 ## Asumsi hitung (dinyatakan, bukan klaim provider)
 
@@ -118,6 +121,45 @@ Spike harus mengukur, bukan mengklaim: latensi turn-taking p50/p95 dari
 Indonesia, barge-in, biaya nyata per sesi 5/10 menit (termasuk konteks
 yang dikirim ulang), webhook usage dan ketepatan cutoff quota, transkrip
 untuk assessment, dan perilaku saat koneksi mobile putus-nyambung.
+
+## Keputusan kombinasi & strategi harga (23 Des 2026)
+
+Disepakati Juragan setelah riset ini; tercatat juga di
+`docs/KEPUTUSAN_TERBUKA.md` bagian Terkunci.
+
+**Kombinasi provider per kemampuan** (dikonfigurasi di admin dashboard,
+bukan satu provider untuk semua; backend Go satu interface adapter,
+routing/fallback otomatis dan paksa pindah tanpa deploy, pagar biaya
+per provider berupa batas belanja harian, API key hanya di server,
+mobile menerima token sesi berumur pendek):
+
+| Kemampuan | Provider | Alasan |
+|---|---|---|
+| Percakapan realtime (utama) | Gemini Live (±$0.013/mnt), transport LiveKit | Termurah; quota bisa longgar; LiveKit SDK RN resmi + WebRTC matang, anti lock-in |
+| Percakapan realtime (cadangan) | OpenAI Realtime mini (±$0.02–0.05/mnt) | Kualitas percakapan teratas; cadangan bila Gemini bermasalah / tier atas nanti |
+| Pronunciation assessment | Azure ($1/jam + prosody $0.30/jam) | Satu-satunya skor fonem/prosodi matang; hanya potongan rekaman pendek, jadi murah |
+| TTS materi | Cartesia (<90 ms, ada bahasa Indonesia) | Audio pelajaran di-cache, biaya sekali untuk semua pengguna |
+| Spike saja | Deepgram (kredit gratis $200 ≈ 2.666 menit @ $0.075/mnt) | Cukup membuktikan konsep/beta awal; produksi ±6× biaya Gemini |
+| Ditolak produksi | ElevenLabs, Vapi, Retell ($0.07–0.13/mnt); Hume (API dimatikan 13 Nov 2026) | Membunuh strategi volume / tidak tersedia |
+
+Urutan bangun: interface + konfigurasi admin sejak awal, isi satu
+provider dulu (Gemini Live sampai terbukti enak untuk pengguna
+Indonesia), lalu Azure pronunciation, cadangan OpenAI menyusul.
+
+**Strategi harga: untung kecil di awal, yang penting banyak yang
+pakai.** Harga pesaing (AS, Des 2026): Speak $17.99/bln ($83.99/thn),
+ELSA Speak $19.99/bln ($71–99.99/thn), Duolingo Super $9.99–12.99/bln
+($84–119.99/thn), Babbel $17.95/bln ($107.40/thn), Memrise $24.99/bln
+($61.99/thn), Busuu Premium $12.49/bln ($72.99/thn), Praktika
+$9.99/bln ($119.99/thn). Usulan LERIVO di bawah semuanya untuk pasar
+Indonesia: **$4.99/bulan atau $39.99/tahun**, quota voice longgar
+±300 menit/bulan. Di biaya Gemini Live pengguna rata-rata 100
+menit/bulan menghabiskan ±$1.30 dan pengguna berat 300 menit ±$3.90,
+sehingga margin tetap ada setelah potongan store 15–30%; provider
+bundel $0.09/mnt untuk 300 menit adalah $27 dan langsung rugi. Free
+tier dijaga kecil, ±10 menit voice gratis — cukup untuk ketagihan,
+pengguna gratis yang bicara banyak adalah biaya tanpa pemasukan.
+Angka final dikonfirmasi setelah spike mengukur biaya nyata per sesi.
 
 ## Sumber (diakses 23 Des 2026)
 
