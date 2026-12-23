@@ -1,7 +1,6 @@
 // A1–A9 Splash & onboarding (design system §8A)
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import {
   AppText, Banner, Button, Card, Chip, ChoiceRow, HeroCard, IconTile, LogoMark,
   Illustration, Page, Screen, ScreenHeader, SpeechBubble, StepDots, Tagline, VoiceOrb, Waveform, Wordmark,
@@ -51,33 +50,6 @@ export function WelcomeScreen({ nav }: ScreenProps) {
       <LogoMark size={46} wordmark />
       <View style={{ position: 'relative' }}>
         <Illustration variant="welcome" height={272} radius={36} style={{ width: '100%' }} />
-        {/* Greeting kept light, as before: a small coral heart bubble
-            and a small white pill, separated from the mascot so they
-            never cover her hood or compete with the wordmark. */}
-        <View style={{
-          position: 'absolute', top: 44, right: 34, width: 56, height: 50,
-          backgroundColor: '#FF7A59', borderRadius: 20, borderBottomLeftRadius: 6,
-          alignItems: 'center', justifyContent: 'center',
-          shadowColor: '#FF7A59', shadowOpacity: 0.35, shadowRadius: 12,
-          shadowOffset: { width: 0, height: 6 }, elevation: 4,
-          transform: [{ rotate: '-4deg' }],
-        }}>
-          <Ionicons name="heart" size={24} color="#FFFFFF" />
-          <View style={{
-            position: 'absolute', left: 10, bottom: -5, width: 14, height: 14,
-            backgroundColor: '#FF7A59', borderBottomRightRadius: 3,
-            transform: [{ rotate: '45deg' }],
-          }} />
-        </View>
-        <View style={{
-          position: 'absolute', top: 14, right: 0, backgroundColor: '#FFFFFF',
-          borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5,
-          borderWidth: 1, borderColor: 'rgba(76,42,158,0.14)',
-          shadowColor: '#4C2A9E', shadowOpacity: 0.14, shadowRadius: 10,
-          shadowOffset: { width: 0, height: 4 }, elevation: 3,
-        }}>
-          <AppText variant="caption" color="#6D28D9">Hi, I’m Leri!</AppText>
-        </View>
       </View>
       <View style={{ gap: 6 }}>
         <AppText variant="label" color="coral">AI ENGLISH SPEAKING COMPANION</AppText>
