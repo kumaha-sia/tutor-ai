@@ -5,7 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import {
   AppText, Banner, Button, Card, Dialog, Field, HeroCard, ListRow, LogoMark,
-  Mascot, Page, ProgressBar, ScreenHeader, SwitchRow,
+  Illustration, Page, ProgressBar, ScreenHeader, SwitchRow,
 } from '../components/ui';
 import { useApp } from '../state/AppContext';
 import { emailError, passwordError, passwordStrength, ScreenProps } from './shared';
@@ -28,7 +28,7 @@ function AuthShell({ title, subtitle, onBack, children, footer }: React.PropsWit
     <Page footer={footer}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <LogoMark size={42} wordmark />
-        <Mascot size={66} bubble />
+        <Illustration variant="coffee" width={96} height={68} radius={20} bubble />
       </View>
       <ScreenHeader title={title} subtitle={subtitle} onBack={onBack} />
       {children}
@@ -84,7 +84,7 @@ export function SignInScreen({ nav }: ScreenProps) {
           <Button title="Create an account" variant="tertiary" onPress={() => nav.navigate({ name: 'CreateAccount' })} />
         </>
       )}>
-      <HeroCard eyebrow="TODAY’S MISSION" mascot bubble
+      <HeroCard eyebrow="TODAY’S MISSION" illustration="coffee" bubble
         title="Order your favorite coffee"
         subtitle="Speak naturally for 2 minutes — your streak is waiting." />
       {errors.form ? <Banner tone="danger" icon="alert-circle-outline" title="Sign-in problem" body={errors.form} /> : null}
@@ -234,7 +234,7 @@ export function ForgotPasswordScreen({ nav }: ScreenProps) {
       ) : (
         <>
         <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Mascot size={58} bubble="No worries" />
+          <Illustration variant="cloud" width={92} height={68} radius={20} bubble="No worries" />
           <AppText color="secondary" style={{ flex: 1 }}>It happens to everyone. We will get you back to practising in a minute.</AppText>
         </Card>
         <Field label="Email address" value={email} onChangeText={setEmail} error={error}
@@ -306,7 +306,7 @@ export function SocialSignInScreen({ nav }: ScreenProps) {
   return (
     <AuthShell title="Social sign-in" subtitle="Only configured providers are shown in production." onBack={nav.goBack}
       footer={<Button title="Use email instead" onPress={() => nav.navigate({ name: 'SignIn' })} />}>
-      <HeroCard eyebrow="ONE TAP IN" mascot title="Jump straight into practice"
+      <HeroCard eyebrow="ONE TAP IN" illustration="coffee" title="Jump straight into practice"
         subtitle="Social sign-in keeps your plan, streak and tutor in sync." />
       {notice ? <Banner tone="warning" icon="alert-circle-outline" title="Provider unavailable" body={notice} /> : null}
       {providers.map((p) => (
@@ -336,7 +336,7 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
   return (
     <Page>
       <ScreenHeader title="Session and security" subtitle="Devices, expiry, and sensitive actions." onBack={nav.goBack} eyebrow="ACCOUNT SAFETY" />
-      <HeroCard eyebrow="PROTECTED" mascot bubble="Safe!"
+      <HeroCard eyebrow="PROTECTED" illustration="coffee" bubble="Safe!"
         title={state.session.signedIn ? 'You are signed in securely' : 'No active session'}
         subtitle="Sensitive actions always ask for your password again." />
       <Card>
