@@ -3,9 +3,8 @@
 // Web preview deep links (?screen=home&theme=dark) exist for design
 // review/screenshots of this demo build.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BackHandler, Platform, Pressable, StatusBar, View } from 'react-native';
+import { BackHandler, Platform, StatusBar, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { useFonts } from 'expo-font';
 import {
   PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold,
@@ -14,8 +13,9 @@ import {
   Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold,
 } from '@expo-google-fonts/inter';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
-import { AppProvider, useApp, useStrings } from './src/state/AppContext';
-import { AppText, OfflineBanner, ToastHost } from './src/components/ui';
+import { AppProvider, useApp } from './src/state/AppContext';
+import { OfflineBanner, ToastHost } from './src/components/ui';
+import { BottomNav } from './src/components/BottomNav';
 import {
   IMMERSIVE_ROUTES, Navigation, Route, TAB_ROOTS, TabId,
 } from './src/navigation/routes';
@@ -55,13 +55,6 @@ import {
   ProgressOverviewScreen, SignOutDeleteScreen, SkillDetailScreen,
 } from './src/screens/progressProfile';
 
-const TABS: { id: TabId; icon: string; activeIcon: string; labelKey: 'tabHome' | 'tabLearn' | 'tabTutor' | 'tabProgress' | 'tabProfile' }[] = [
-  { id: 'home', icon: 'home-outline', activeIcon: 'home', labelKey: 'tabHome' },
-  { id: 'tutor', icon: 'chatbubble-ellipses-outline', activeIcon: 'chatbubble-ellipses', labelKey: 'tabTutor' },
-  { id: 'learn', icon: 'book-outline', activeIcon: 'book', labelKey: 'tabLearn' },
-  { id: 'progress', icon: 'stats-chart-outline', activeIcon: 'stats-chart', labelKey: 'tabProgress' },
-  { id: 'profile', icon: 'person-outline', activeIcon: 'person', labelKey: 'tabProfile' },
-];
 
 /** Web-only preview routes for design review screenshots. */
 function previewRoute(): { route: Route; tab: TabId; main: boolean; theme?: 'light' | 'dark' } | null {
@@ -231,7 +224,6 @@ function renderRoute(route: Route, nav: Navigation): React.ReactNode {
 function AppShell() {
   const { theme, setMode } = useTheme();
   const { actions } = useApp();
-  const t = useStrings();
   const preview = useMemo(previewRoute, []);
   const [phase, setPhase] = useState<'auth' | 'main'>(preview?.main ? 'main' : 'auth');
   const [authStack, setAuthStack] = useState<Route[]>([
@@ -335,44 +327,7 @@ function AppShell() {
       />
       <OfflineBanner />
       <View style={{ flex: 1 }}>{renderRoute(route, nav)}</View>
-      {showTabs ? (
-        <View style={{
-          backgroundColor: theme.colors.surface, borderTopWidth: 1, borderTopColor: theme.colors.border,
-          flexDirection: 'row', paddingHorizontal: 10, paddingTop: 8, paddingBottom: 18,
-          ...theme.shadows.floating,
-        }}>
-          {TABS.map((tab) => {
-            const active = activeTab === tab.id;
-            const label = t(tab.labelKey);
-            return (
-              <Pressable
-                key={tab.id}
-                onPress={() => nav.switchTab(tab.id)}
-                accessibilityRole="tab"
-                accessibilityLabel={label}
-                accessibilityState={{ selected: active }}
-                style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 54 }}
-              >
-                <View style={{
-                  alignItems: 'center', justifyContent: 'center', gap: 2,
-                  paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999,
-                  backgroundColor: active ? theme.colors.lavenderSoft : 'transparent',
-                }}>
-                  <Ionicons
-                    name={(active ? tab.activeIcon : tab.icon) as never}
-                    size={22}
-                    color={active ? theme.colors.violet : theme.colors.textTertiary}
-                  />
-                  <AppText variant="caption" color={active ? 'primary' : 'tertiary'}
-                    style={{ fontWeight: active ? '800' : '600', fontSize: 10.5, lineHeight: 13 }}>
-                    {label}
-                  </AppText>
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
+      {showTabs ? <BottomNav activeTab={activeTab} onSwitch={nav.switchTab} /> : null}
       <ToastHost />
     </SafeAreaView>
   );
