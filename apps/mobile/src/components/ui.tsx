@@ -35,7 +35,7 @@ export const FONT = {
 
 /* ---------- Bundled 3D illustrations ---------- */
 export type IllustrationVariant = 'coffee' | 'cloud' | 'celebrate' | 'cafe' | 'reading' | 'travel';
-export const brandIcon = require('../../assets/brand/lerivo-icon.webp');
+export const brandIcon = require('../../assets/brand/lerivo-symbol.webp');
 export const illustrations: Record<IllustrationVariant, number> = {
   coffee: require('../../assets/illustrations/leri-coffee.webp'),
   cloud: require('../../assets/illustrations/leri-cloud.webp'),
@@ -356,16 +356,54 @@ export function SpeechBubble({ text, tone = 'light' }: { text: string; tone?: 'l
   );
 }
 
-export function LogoMark({ size = 56, wordmark = false }: { size?: number; wordmark?: boolean }) {
-  const { theme } = useTheme();
+/** Styled LERIVO wordmark: gradient letters violet→coral, the O is a
+ *  speech bubble with a voice waveform (matches the brand board).
+ *  Never plain black text. `onDark` brightens the violet end. */
+export function Wordmark({ size = 30, onDark = false }: { size?: number; onDark?: boolean }) {
+  const letters: Array<[string, string]> = onDark
+    ? [['L', '#A78BFA'], ['E', '#C084FC'], ['R', '#E879F9'], ['I', '#F472B6'], ['V', '#FB7185']]
+    : [['L', '#6D28D9'], ['E', '#9333EA'], ['R', '#C026D3'], ['I', '#EC4899'], ['V', '#F43F5E']];
+  const bubble = size * 1.02;
+  return (
+    <View accessibilityRole="image" accessibilityLabel="LERIVO"
+      style={{ flexDirection: 'row', alignItems: 'center' }}>
+      {letters.map(([ch, color]) => (
+        <Text key={ch} style={{
+          fontFamily: FONT.display, fontSize: size, lineHeight: size * 1.08,
+          color, letterSpacing: -size * 0.02,
+          textShadowColor: 'rgba(124,58,237,0.28)', textShadowOffset: { width: 0, height: 2 },
+          textShadowRadius: 4,
+        }}>{ch}</Text>
+      ))}
+      <Svg width={bubble} height={bubble} viewBox="0 0 100 100" style={{ marginLeft: size * 0.04 }}>
+        <Defs>
+          <SvgLinearGradient id="lerivoO" x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor="#9333EA" />
+            <Stop offset="0.55" stopColor="#EC4899" />
+            <Stop offset="1" stopColor="#FF6B4A" />
+          </SvgLinearGradient>
+        </Defs>
+        <Path d="M50 4a46 42 0 1 1-29 78L12 96l4-16A46 42 0 0 1 50 4z" fill="url(#lerivoO)" />
+        {[30, 43, 56, 69].map((x, i) => {
+          const h = [22, 40, 52, 30][i];
+          return <Line key={x} x1={x} y1={50 - h / 2} x2={x} y2={50 + h / 2}
+            stroke="#FFFFFF" strokeWidth="8" strokeLinecap="round" />;
+        })}
+      </Svg>
+    </View>
+  );
+}
+
+export function LogoMark({ size = 56, wordmark = false, onDark = false }:
+  { size?: number; wordmark?: boolean; onDark?: boolean }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-      <Image source={brandIcon} accessibilityLabel="LERIVO logo"
-        style={{ width: size, height: size, borderRadius: size * 0.3, ...theme.shadows.button }} />
+      <Image source={brandIcon} accessibilityLabel="LERIVO logo" resizeMode="contain"
+        style={{ width: size, height: size }} />
       {wordmark ? (
-        <View>
-          <AppText variant="h2">LERIVO</AppText>
-          <AppText variant="caption" color="secondary">Your voice. Your growth.</AppText>
+        <View style={{ gap: 1 }}>
+          <Wordmark size={size * 0.52} onDark={onDark} />
+          <AppText variant="caption" color={onDark ? '#D8CCFF' : 'secondary'}>Your voice. Your growth.</AppText>
         </View>
       ) : null}
     </View>

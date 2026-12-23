@@ -16,7 +16,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/brand/adaptive-icon.png",
-        "backgroundColor": "#7C3AED"
+        "backgroundColor": "#FFF6EC"
       }
     },
     "plugins": [

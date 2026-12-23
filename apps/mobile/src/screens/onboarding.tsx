@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import {
   AppText, Banner, Button, Card, Chip, ChoiceRow, HeroCard, IconTile, LogoMark,
-  Illustration, Page, Screen, ScreenHeader, SpeechBubble, StepDots, VoiceOrb, Waveform,
+  Illustration, Page, Screen, ScreenHeader, SpeechBubble, StepDots, VoiceOrb, Waveform, Wordmark,
 } from '../components/ui';
 import { useApp } from '../state/AppContext';
 import { onboardingOptions } from '../data/seed';
@@ -24,8 +24,8 @@ export function SplashScreen({ nav }: ScreenProps) {
   return (
     <Screen dark style={{ alignItems: 'center', justifyContent: 'center', padding: 28, gap: 16 }}>
       <Illustration variant="coffee" width={320} height={252} radius={36} bubble="Hi!" />
-      <LogoMark size={64} />
-      <AppText variant="display" color="#FFFFFF">LERIVO</AppText>
+      <LogoMark size={92} />
+      <Wordmark size={46} onDark />
       <AppText variant="bodyLarge" color="#D8CCFF">Your voice. Your growth.</AppText>
       <Waveform active={!failed} bars={17} dark />
       {failed ? (
@@ -47,6 +47,7 @@ export function WelcomeScreen({ nav }: ScreenProps) {
         <Button title="I already have an account" variant="secondary" onPress={() => nav.navigate({ name: 'SignIn' })} />
       </>
     )}>
+      <LogoMark size={46} wordmark />
       <Illustration variant="cloud" height={272} radius={36} style={{ width: '100%' }} bubble="Hi, I’m Leri!" />
       <View style={{ gap: 6 }}>
         <AppText variant="label" color="coral">AI ENGLISH SPEAKING COMPANION</AppText>
@@ -90,7 +91,7 @@ function OnboardingShell({ step, title, subtitle, children, onBack, footer }: Re
   return (
     <Page footer={footer}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        <LogoMark size={40} />
+        <LogoMark size={40} wordmark />
         <Illustration variant={(['cloud','reading','coffee','travel','celebrate','cloud','coffee'] as const)[step] ?? 'cloud'} width={96} height={70} radius={20} bubble={step === 0 ? 'Let’s go!' : undefined} />
       </View>
       <ScreenHeader title={title} subtitle={subtitle} onBack={onBack} eyebrow={`STEP ${step + 1} OF 7`} />
