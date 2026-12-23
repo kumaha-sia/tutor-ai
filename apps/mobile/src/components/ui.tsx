@@ -387,70 +387,31 @@ export function BrandSymbol({ size = 56 }: { size?: number }) {
   );
 }
 
-/** Chunky gradient wordmark: L E R I V in Plus Jakarta Sans
- *  ExtraBold fattened/rounded with a same-fill stroke, each letter
- *  its own glossy vertical gradient so the hue flows violet (L) →
- *  violet-magenta (E) → magenta (R) → pink-coral (I) → coral (V);
- *  soft offset extrusion layers give the 3D lift. The O is a
- *  gradient speech bubble with a white waveform, plus a sparkle.
- *  onDark: white letters, gradient O (reference On Dark panel). */
-const WORDMARK_LETTERS = [
-  { ch: 'L', x: 6, light: '#A678FF', base: '#7B4DFF', deep: '#5518C9' },
-  { ch: 'E', x: 70, light: '#C77DFF', base: '#A03BE0', deep: '#7416B8' },
-  { ch: 'R', x: 140, light: '#F06BD8', base: '#D633C5', deep: '#A3138F' },
-  { ch: 'I', x: 218, light: '#FF87A8', base: '#FF5C8A', deep: '#DE2E63' },
-  { ch: 'V', x: 254, light: '#FFA07A', base: '#FF7A59', deep: '#EE4A26' },
-] as const;
+/** Wordmark extracted directly from Juragan's reference board
+ *  (assets/brand/lerivo-wordmark-reference.jpeg): chunky rounded 3D
+ *  clay letters L-E-R-I-V on one baseline at uniform cap height, the
+ *  O a speech bubble of exactly the same height sitting on the same
+ *  baseline (tail just below it), tight consistent spacing, one
+ *  continuous violet → magenta → pink → coral gradient across the
+ *  whole word, gloss on the top edges, soft shadow beneath, sparkle
+ *  at the O's top right. Background keyed out by flood fill so the
+ *  white waveform and gloss survive; R counter cleared. onDark uses
+ *  the reference On Dark treatment (LERI white, V + O gradient)
+ *  recolored from the same extraction, so both variants share the
+ *  identical aligned geometry. Aspect 1490x423. */
+const wordmarkLight = require('../../assets/brand/lerivo-wordmark.png');
+const wordmarkDark = require('../../assets/brand/lerivo-wordmark-dark.png');
 
 export function Wordmark({ size = 30, onDark = false }: { size?: number; onDark?: boolean }) {
-  const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const gid = (i: number) => `lerivoWord${uid}-${i}`;
-  const bubbleId = `lerivoWord${uid}-o`;
-  const sparkId = `lerivoWord${uid}-s`;
-  const letter = (l: typeof WORDMARK_LETTERS[number], i: number, dy: number, fill: string, opacity = 1) => (
-    <SvgText key={`${l.ch}-${dy}`} x={l.x} y={102 + dy} fontFamily={FONT.display} fontSize={100}
-      fill={fill} stroke={fill} strokeWidth={9} strokeLinejoin="round" opacity={opacity}>{l.ch}</SvgText>
-  );
+  const width = size * 4.5;
   return (
-    <Svg width={size * 4.5} height={size * 1.3} viewBox="0 0 450 130"
-      accessibilityRole="image" accessibilityLabel="LERIVO">
-      <Defs>
-        {WORDMARK_LETTERS.map((l, i) => (
-          <SvgLinearGradient key={l.ch} id={gid(i)} x1="0" y1="0" x2="0.25" y2="1">
-            <Stop offset="0" stopColor={l.light} />
-            <Stop offset="0.45" stopColor={l.base} />
-            <Stop offset="1" stopColor={l.deep} />
-          </SvgLinearGradient>
-        ))}
-        <SvgLinearGradient id={bubbleId} x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#9333EA" />
-          <Stop offset="0.5" stopColor="#E14B8A" />
-          <Stop offset="1" stopColor="#FF8A5C" />
-        </SvgLinearGradient>
-        <SvgLinearGradient id={sparkId} x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#7B4DFF" />
-          <Stop offset="1" stopColor="#FF6B8A" />
-        </SvgLinearGradient>
-      </Defs>
-      {/* soft 3D extrusion / drop shadow */}
-      {WORDMARK_LETTERS.map((l, i) => letter(l, i, 7, onDark ? '#000000' : '#4C1D95', onDark ? 0.35 : 0.16))}
-      {WORDMARK_LETTERS.map((l, i) => letter(l, i, 3.5, onDark ? '#000000' : l.deep, onDark ? 0.22 : 0.45))}
-      {/* glossy main letters */}
-      {WORDMARK_LETTERS.map((l, i) => letter(l, i, 0, onDark ? '#FFFFFF' : `url(#${gid(i)})`))}
-      {/* top gloss */}
-      {WORDMARK_LETTERS.map((l, i) => letter(l, i, -3, '#FFFFFF', onDark ? 0 : 0.14))}
-      {/* O: gradient speech bubble + white waveform */}
-      <Polygon points="348,80 330,122 366,94" fill={`url(#${bubbleId})`} />
-      <Ellipse cx={376} cy={52} rx={48} ry={47} fill={`url(#${bubbleId})`} />
-      <Ellipse cx={358} cy={28} rx={24} ry={13} fill="#FFFFFF" opacity={0.22} />
-      {([[350, 18], [363, 34], [376, 52], [389, 38], [402, 22]] as const).map(([x, h]) => (
-        <Rect key={x} x={x - 4} y={52 - h / 2} width={8} height={h} rx={4} fill="#FFF7ED" />
-      ))}
-      {/* sparkle + dot, top right of the O */}
-      <Path fill={`url(#${sparkId})`}
-        d="M434 2 L438.5 13.5 L450 18 L438.5 22.5 L434 34 L429.5 22.5 L418 18 L429.5 13.5 Z" />
-      <Circle cx={442} cy={44} r={4.5} fill="#FF6B8A" />
-    </Svg>
+    <Image
+      source={onDark ? wordmarkDark : wordmarkLight}
+      accessibilityRole="image"
+      accessibilityLabel="LERIVO"
+      resizeMode="contain"
+      style={{ width, height: width * (423 / 1490) }}
+    />
   );
 }
 
