@@ -48,7 +48,7 @@ export function WelcomeScreen({ nav }: ScreenProps) {
       </>
     )}>
       <LogoMark size={46} wordmark />
-      <Illustration variant="cloud" height={272} radius={36} style={{ width: '100%' }} bubble="Hi, I’m Leri!" />
+      <Illustration variant="welcome" height={272} radius={36} style={{ width: '100%' }} bubble="Hi, I’m Leri!" />
       <View style={{ gap: 6 }}>
         <AppText variant="label" color="coral">AI ENGLISH SPEAKING COMPANION</AppText>
         <AppText variant="display">Speak English with confidence.</AppText>
