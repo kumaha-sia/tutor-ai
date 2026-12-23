@@ -1,7 +1,7 @@
 // C1–C12 Home & learning (design system §8C)
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, View } from 'react-native';
-import Svg, { Defs, Ellipse, LinearGradient as SvgGradient, Path as SvgPath, Stop } from 'react-native-svg';
+import Svg, { Ellipse, Path as SvgPath } from 'react-native-svg';
 
 const AnimatedSvgPath = Animated.createAnimatedComponent(SvgPath);
 import { Ionicons } from '@expo/vector-icons';
@@ -320,25 +320,14 @@ export function LearningPathScreen({ nav }: ScreenProps) {
       {/* Roomy animated CEFR journey — scrolls, nodes breathe */}
       <View style={{ height: H }} onLayout={(e) => setCanvasW(e.nativeEvent.layout.width)}>
         <Svg pointerEvents="none" width={canvasW} height={H} style={{ position: 'absolute', left: 0, top: 0 }}>
-          <Defs>
-            <SvgGradient id="trailDone" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#7C3AED" />
-              <Stop offset="1" stopColor="#FF4D3D" />
-            </SvgGradient>
-          </Defs>
           {/* soft underlay for depth */}
           <SvgPath d={smoothPath(px)} fill="none"
             stroke={theme.mode === 'dark' ? 'rgba(124,58,237,0.28)' : 'rgba(196,181,253,0.45)'}
             strokeWidth={15} strokeLinecap="round" />
-          {/* upcoming trail, dots flowing forward */}
+          {/* one consistent trail A2 → B2, dots flowing forward */}
           <AnimatedSvgPath d={smoothPath(px)} fill="none"
             stroke={theme.mode === 'dark' ? 'rgba(167,139,250,0.75)' : 'rgba(139,124,246,0.65)'}
             strokeWidth={5.5} strokeLinecap="round" strokeDasharray="0.1 15"
-            strokeDashoffset={dashOffset} />
-          {/* travelled stretch A2 → here, gradient dots flowing too */}
-          <AnimatedSvgPath d={smoothPath(px.slice(0, 2))} fill="none"
-            stroke="url(#trailDone)"
-            strokeWidth={6.5} strokeLinecap="round" strokeDasharray="0.1 15"
             strokeDashoffset={dashOffset} />
         </Svg>
 
