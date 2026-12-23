@@ -20,7 +20,7 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
   return (
     <Page>
       <ScreenHeader title="Plans" subtitle="Choose the practice level that fits you." onBack={nav.goBack} eyebrow="GO FURTHER" />
-      <HeroCard eyebrow="LERIVO PRO" illustration="celebrate" bubble="Go Pro!"
+      <HeroCard eyebrow="LERIVO PRO" illustration="celebrate" gradient="sunset" minHeight={172} bubble="Go Pro!"
         title="Speak more, grow faster"
         subtitle="Full voice sessions, every course, and deep progress insights." />
       <Card>
@@ -41,7 +41,7 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                 <AppText variant="h3" color={plan.recommended ? '#FFFFFF' : undefined}>{plan.name}</AppText>
                 {plan.recommended ? <Badge label="Best value" tone="white" /> : null}
-                {current ? <Badge label="Current plan" tone={plan.recommended ? 'white' : 'soft'} /> : null}
+                {current ? <Badge label="✓ Your plan" tone={plan.recommended ? 'white' : 'soft'} /> : null}
               </View>
               <AppText color={plan.recommended ? '#EDE9FF' : 'secondary'}>{plan.tagline}</AppText>
               <AppText variant="metric" color={plan.recommended ? '#FFFFFF' : undefined}>
@@ -86,9 +86,9 @@ export function PlanComparisonScreen({ nav }: ScreenProps) {
         : plans.error ? <ErrorState message={plans.error} onRetry={plans.retry} />
         : (
           <>
-            <Card>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <View style={{ flex: 1.2 }}><AppText variant="label">FEATURE</AppText></View>
+            <Card style={{ padding: 16 }}>
+              <View style={{ flexDirection: 'row', gap: 6 }}>
+                <View style={{ flex: 1.35 }}><AppText variant="label">FEATURE</AppText></View>
                 {(plans.data ?? []).map((p) => (
                   <View key={p.id} style={{ flex: 1 }}>
                     <AppText variant="label" color={state.subscription.planId === p.id ? 'primary' : undefined}>
@@ -98,8 +98,8 @@ export function PlanComparisonScreen({ nav }: ScreenProps) {
                 ))}
               </View>
               {labels.map((label) => (
-                <View key={label} style={{ flexDirection: 'row', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#EDE9FE' }}>
-                  <View style={{ flex: 1.2 }}><AppText variant="bodyMedium">{label}</AppText></View>
+                <View key={label} style={{ flexDirection: 'row', gap: 6, paddingVertical: 10, borderTopWidth: 1, borderTopColor: 'rgba(139,124,246,0.18)' }}>
+                  <View style={{ flex: 1.35 }}><AppText variant="bodyMedium">{label}</AppText></View>
                   {(plans.data ?? []).map((p) => (
                     <View key={p.id} style={{ flex: 1 }}>
                       <AppText variant="caption" color="secondary">
@@ -133,7 +133,7 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
   const money = (minor: number) => `$${(minor / 100).toFixed(2)}`;
   return (
     <Page footer={(
-      <Button title={`Confirm demo checkout — ${money(plan.amountMinor + tax)}`}
+      <Button title={confirmed ? `Confirm demo checkout — ${money(plan.amountMinor + tax)}` : 'Tick “I confirm” below to continue'}
         disabled={!confirmed}
         onPress={() => nav.replace({
           name: 'PaymentProcessing', planId,
@@ -141,9 +141,9 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
         })} />
     )}>
       <ScreenHeader title="Checkout confirmation" subtitle="Review everything before confirming." onBack={nav.goBack} eyebrow="ALMOST THERE" />
-      <HeroCard eyebrow={plan.name.toUpperCase()} illustration="cloud" bubble
-        title={`${money(plan.amountMinor + tax)} today (demo)`}
-        subtitle={`${plan.tagline} · ${plan.priceLabel}/${plan.interval}, cancel any time.`} />
+      <HeroCard eyebrow={plan.name.toUpperCase()} illustration="cloud" gradient="violet" minHeight={172} bubble
+        title={`${plan.priceLabel} / ${plan.interval} (demo)`}
+        subtitle={`${plan.tagline}. Total today ${money(plan.amountMinor + tax)} including demo tax — cancel any time.`} />
       <Banner tone="warning" icon="shield-checkmark-outline" title="Demo checkout"
         body="No card is charged and no store purchase happens. Success is shown only after the simulated confirmation step." />
       <Card>
@@ -272,7 +272,7 @@ export function SubscriptionManageScreen({ nav }: ScreenProps) {
   return (
     <Page>
       <ScreenHeader title="Subscription" subtitle="Plan, renewal, receipts, and controls." onBack={nav.goBack} eyebrow="YOUR PLAN" />
-      <HeroCard eyebrow="CURRENT PLAN" illustration="coffee" bubble
+      <HeroCard eyebrow="YOUR PLAN" illustration="coffee" gradient="violet" minHeight={172} bubble
         title={plan?.name ?? sub.planId}
         subtitle={sub.status === 'active' ? `Active · renews ${sub.renewalDate ? formatDate(sub.renewalDate) : ''}`
           : sub.status === 'cancelled' ? `Cancelled · Pro until ${sub.renewalDate ? formatDate(sub.renewalDate) : 'period end'}`
@@ -376,7 +376,7 @@ export function UsageQuotaScreen({ nav }: ScreenProps) {
       ? <Button title="See Pro plans" onPress={() => nav.navigate({ name: 'PlanOverview' })} />
       : <Button title="Manage subscription" variant="secondary" onPress={() => nav.navigate({ name: 'SubscriptionManage' })} />}>
       <ScreenHeader title="Usage and quota" subtitle={`Resets ${formatDate(usage.resetDate)}.`} onBack={nav.goBack} eyebrow="THIS PERIOD" />
-      <HeroCard eyebrow="PRACTICE FUEL" illustration="coffee" bubble
+      <HeroCard eyebrow="PRACTICE FUEL" illustration="coffee" gradient="sunset" minHeight={172} bubble
         title={`${Math.max(0, usage.tutorMinutesLimit - usage.tutorMinutesUsed)} tutor minutes left`}
         subtitle="Minutes refill on your reset date. Text lessons never run out." />
       {rows.map((row) => {

@@ -94,7 +94,7 @@ export const darkTheme: Theme = {
     navy: ['#0C0A24', '#241B5E', '#4C1D95'],
     coral: ['#FF7A59', '#FF4D3D'],
     peach: ['#FFB59E', '#FF7A59'],
-    soft: ['#2E2768', '#4A2C22'],
+    soft: ['#2E2768', '#43265E'],
     ring: ['#6366F1', '#A78BFA', '#F472B6', '#FF6B5A'],
   },
   shadows: {

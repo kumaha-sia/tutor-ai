@@ -34,13 +34,15 @@ export const FONT = {
 } as const;
 
 /* ---------- Bundled 3D illustrations ---------- */
-export type IllustrationVariant = 'coffee' | 'cloud' | 'celebrate' | 'cafe';
+export type IllustrationVariant = 'coffee' | 'cloud' | 'celebrate' | 'cafe' | 'reading' | 'travel';
 export const brandIcon = require('../../assets/brand/lerivo-icon.webp');
 export const illustrations: Record<IllustrationVariant, number> = {
   coffee: require('../../assets/illustrations/leri-coffee.webp'),
   cloud: require('../../assets/illustrations/leri-cloud.webp'),
   celebrate: require('../../assets/illustrations/leri-celebrate.webp'),
   cafe: require('../../assets/illustrations/cafe-lesson.webp'),
+  reading: require('../../assets/illustrations/leri-reading.webp'),
+  travel: require('../../assets/illustrations/leri-travel.webp'),
 };
 /** Transparent mascot cutouts (background flood-filled out of the 3D
  *  renders) so Leri floats on the page instead of sitting in a hard
@@ -49,12 +51,16 @@ export const mascotCutouts: Partial<Record<IllustrationVariant, number>> = {
   coffee: require('../../assets/illustrations/leri-coffee-cutout.webp'),
   cloud: require('../../assets/illustrations/leri-cloud-cutout.webp'),
   celebrate: require('../../assets/illustrations/leri-celebrate-cutout.webp'),
+  reading: require('../../assets/illustrations/leri-reading-cutout.webp'),
+  travel: require('../../assets/illustrations/leri-travel-cutout.webp'),
 };
 const illustrationLabel: Record<IllustrationVariant, string> = {
   coffee: 'Leri the penguin holding a coffee, speech bubbles around',
   cloud: 'Leri the penguin sitting on a fluffy cloud',
   celebrate: 'Leri the penguin with headphones and a gold trophy',
   cafe: 'Café table with latte art and a croissant',
+  reading: 'Leri the penguin reading a big storybook',
+  travel: 'Leri the penguin with a coral suitcase and a tiny airplane',
 };
 
 /**
@@ -253,12 +259,12 @@ export function pastelPair(key: string): { bg: string; fg: string; grad: [string
   const pairs: { bg: string; fg: string; grad: [string, string] }[] = [
     { bg: theme.colors.lavenderSoft, fg: theme.colors.violet, grad: [theme.colors.lavenderSoft, theme.colors.lavender] },
     { bg: theme.colors.coralSoft, fg: theme.colors.coral, grad: [theme.colors.peachSoft, theme.colors.coralSoft] },
-    { bg: theme.colors.goldSoft, fg: theme.colors.gold, grad: ['#FFF7E0', theme.colors.goldSoft] },
-    { bg: theme.colors.mintSoft, fg: theme.colors.mint, grad: ['#E9FBF3', theme.colors.mintSoft] },
-    { bg: theme.colors.skySoft, fg: theme.colors.sky, grad: ['#EDF5FF', theme.colors.skySoft] },
-    { bg: theme.colors.pinkSoft, fg: theme.colors.pink, grad: ['#FFF0F7', theme.colors.pinkSoft] },
-    { bg: theme.colors.peachSoft, fg: '#E86A4A', grad: ['#FFF3EA', theme.colors.peachSoft] },
-    { bg: theme.colors.infoSoft, fg: theme.colors.indigo, grad: ['#EEEEFF', theme.colors.infoSoft] },
+    { bg: theme.colors.goldSoft, fg: theme.colors.gold, grad: [theme.colors.goldSoft, theme.colors.peachSoft] },
+    { bg: theme.colors.mintSoft, fg: theme.colors.mint, grad: [theme.colors.mintSoft, theme.colors.skySoft] },
+    { bg: theme.colors.skySoft, fg: theme.colors.sky, grad: [theme.colors.skySoft, theme.colors.lavenderSoft] },
+    { bg: theme.colors.pinkSoft, fg: theme.colors.pink, grad: [theme.colors.pinkSoft, theme.colors.coralSoft] },
+    { bg: theme.colors.peachSoft, fg: '#E86A4A', grad: [theme.colors.peachSoft, theme.colors.coralSoft] },
+    { bg: theme.colors.infoSoft, fg: theme.colors.indigo, grad: [theme.colors.infoSoft, theme.colors.lavenderSoft] },
   ];
   let hash = 0;
   for (let i = 0; i < key.length; i += 1) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
@@ -276,15 +282,15 @@ export function IconTile({ icon, size = 48, toneKey, radius }: {
     <Gradient colors={pair.grad} direction="diagonal"
       style={{
         width: size, height: size, borderRadius: r, alignItems: 'center', justifyContent: 'center',
-        borderWidth: 1, borderColor: 'rgba(255,255,255,0.75)', ...theme.shadows.soft,
+        borderWidth: 1, borderColor: theme.mode === 'dark' ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.75)', ...theme.shadows.soft,
       }}>
       <View style={{
         position: 'absolute', top: size * 0.07, left: size * 0.1, width: size * 0.42, height: size * 0.2,
-        borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.65)', transform: [{ rotate: '-18deg' }],
+        borderRadius: 99, backgroundColor: theme.mode === 'dark' ? 'rgba(255,255,255,0.18)' : 'rgba(255,255,255,0.65)', transform: [{ rotate: '-18deg' }],
       }} />
       <View style={{
         width: size * 0.72, height: size * 0.72, borderRadius: size * 0.26,
-        backgroundColor: 'rgba(255,255,255,0.55)', alignItems: 'center', justifyContent: 'center',
+        backgroundColor: theme.mode === 'dark' ? 'rgba(255,255,255,0.13)' : 'rgba(255,255,255,0.55)', alignItems: 'center', justifyContent: 'center',
       }}>
         <Ionicons name={icon} size={size * 0.46} color={pair.fg} />
       </View>
@@ -370,9 +376,9 @@ export function LogoMark({ size = 56, wordmark = false }: { size?: number; wordm
 export function DecorBlobs({ dark = false }: { dark?: boolean }) {
   const { theme } = useTheme();
   const isDark = dark || theme.mode === 'dark';
-  const a = isDark ? 'rgba(124,58,237,0.18)' : 'rgba(221,214,254,0.8)';
-  const b = isDark ? 'rgba(255,77,61,0.2)' : 'rgba(255,213,196,0.9)';
-  const c = isDark ? 'rgba(236,72,153,0.18)' : 'rgba(253,231,243,0.95)';
+  const a = isDark ? 'rgba(124,58,237,0.16)' : 'rgba(221,214,254,0.42)';
+  const b = isDark ? 'rgba(255,77,61,0.14)' : 'rgba(255,213,196,0.45)';
+  const c = isDark ? 'rgba(236,72,153,0.12)' : 'rgba(253,231,243,0.5)';
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}>
       <View style={{ position: 'absolute', width: 320, height: 320, borderRadius: 160, backgroundColor: a, top: -170, right: -120 }} />
@@ -381,8 +387,8 @@ export function DecorBlobs({ dark = false }: { dark?: boolean }) {
       <View style={{ position: 'absolute', width: 96, height: 96, borderRadius: 48, borderWidth: 16, borderColor: a, top: 110, left: -48 }} />
       <Ionicons name="sparkles" size={16} color={isDark ? 'rgba(255,181,158,0.8)' : 'rgba(236,72,153,0.45)'}
         style={{ position: 'absolute', top: 72, right: 30 }} />
-      <Ionicons name="leaf" size={15} color={isDark ? 'rgba(110,231,183,0.5)' : 'rgba(110,190,120,0.55)'}
-        style={{ position: 'absolute', top: 330, right: 18, transform: [{ rotate: '24deg' }] }} />
+      <Ionicons name="sparkles" size={11} color={isDark ? 'rgba(167,139,250,0.55)' : 'rgba(124,58,237,0.35)'}
+        style={{ position: 'absolute', top: 118, right: 64 }} />
     </View>
   );
 }
@@ -425,9 +431,9 @@ export function Page({ children, footer, scroll = true, dark = false, gap = 18 }
         : <View style={{ flex: 1 }}>{content}</View>}
       {footer ? (
         <View style={{
-          paddingHorizontal: 20, paddingTop: 16, paddingBottom: 20, gap: 10,
+          paddingHorizontal: 20, paddingTop: 12, paddingBottom: 14, gap: 9,
           backgroundColor: dark ? 'rgba(20,15,54,0.96)' : theme.colors.surface,
-          borderTopLeftRadius: 32, borderTopRightRadius: 32,
+          borderTopLeftRadius: 28, borderTopRightRadius: 28,
           borderTopWidth: 1, borderColor: dark ? 'rgba(167,139,250,0.25)' : theme.colors.border,
           ...theme.shadows.floating,
         }}>
@@ -458,7 +464,8 @@ export function ScreenHeader({ title, subtitle, onBack, right, eyebrow, dark = f
       ) : null}
       <View style={{ flex: 1, gap: 1 }}>
         {eyebrow ? <AppText variant="label" color={dark ? '#FFB59E' : 'coral'}>{eyebrow}</AppText> : null}
-        <AppText variant="h2" color={dark ? '#FFFFFF' : undefined}>{title}</AppText>
+        <AppText variant="h2" color={dark ? '#FFFFFF' : undefined} numberOfLines={1}
+          style={title.length > 13 ? { fontSize: 21, lineHeight: 26 } : undefined}>{title}</AppText>
         {subtitle ? <AppText color={dark ? '#C9C2E8' : 'secondary'}>{subtitle}</AppText> : null}
       </View>
       {right}
@@ -540,9 +547,10 @@ export function Button({ title, onPress, variant = 'primary', size = 'large', di
       ) : (
         <View style={{
           borderRadius: 999,
-          backgroundColor: variant === 'tertiary' ? 'transparent' : '#FFFFFF',
+          backgroundColor: variant === 'tertiary' ? 'transparent'
+            : variant === 'white' ? '#FFFFFF' : theme.colors.surface,
           borderWidth: variant === 'tertiary' ? 0 : 1.5,
-          borderColor: theme.colors.lavender,
+          borderColor: theme.mode === 'dark' ? theme.colors.borderStrong : theme.colors.lavender,
           ...(variant === 'tertiary' ? {} : theme.shadows.floating),
         }}>{inner}</View>
       )}
@@ -596,10 +604,12 @@ export function Card({ children, style, onPress, accessibilityLabel, tone = 'sur
     );
   } else if (tone === 'soft' || tone === 'peach') {
     inner = (
-      <Gradient colors={tone === 'peach' ? [theme.colors.peachSoft, theme.colors.pinkSoft] : theme.gradients.soft}
+      <Gradient colors={tone === 'peach'
+        ? (theme.mode === 'dark' ? ['#3B2A63', '#4E2A52'] : [theme.colors.peachSoft, theme.colors.pinkSoft])
+        : theme.gradients.soft}
         direction="diagonal"
-        style={[base, { borderWidth: 1, borderColor: 'rgba(255,255,255,0.8)' }, theme.shadows.soft, style]}>
-        <View pointerEvents="none" style={{ position: 'absolute', width: 130, height: 130, borderRadius: 65, right: -50, top: -60, backgroundColor: 'rgba(255,255,255,0.5)' }} />
+        style={[base, { borderWidth: 1, borderColor: theme.mode === 'dark' ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.8)' }, theme.shadows.soft, style]}>
+        <View pointerEvents="none" style={{ position: 'absolute', width: 130, height: 130, borderRadius: 65, right: -50, top: -60, backgroundColor: theme.mode === 'dark' ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.5)' }} />
         {children}
       </Gradient>
     );
@@ -639,21 +649,23 @@ export function Card({ children, style, onPress, accessibilityLabel, tone = 'sur
 export function HeroCard({ eyebrow, title, subtitle, illustration, bubble, gradient = 'hero', children, onPress, accessibilityLabel, style, minHeight }: React.PropsWithChildren<{
   eyebrow?: string; title?: string; subtitle?: string;
   illustration?: IllustrationVariant | false; bubble?: boolean | string;
-  gradient?: 'hero' | 'navy' | 'coral' | 'primary';
+  gradient?: 'hero' | 'navy' | 'coral' | 'primary' | 'sunset' | 'violet';
   onPress?: () => void; accessibilityLabel?: string; style?: StyleProp<ViewStyle>;
   minHeight?: number;
 }>) {
   const { theme } = useTheme();
   const colors = gradient === 'navy' ? theme.gradients.navy
     : gradient === 'coral' ? theme.gradients.coral
+    : gradient === 'sunset' ? ['#7C3AED', '#DB2777', '#FF7A59']
+    : gradient === 'violet' ? ['#312E81', '#6D28D9', '#9333EA']
     : gradient === 'primary' ? theme.gradients.primary : theme.gradients.hero;
   const fullBleed = illustration === 'cafe';
-  const sideBleed = illustration === 'cloud' || illustration === 'celebrate' || illustration === 'coffee';
+  const sideBleed = illustration !== undefined && illustration !== false && illustration !== 'cafe';
   const content = (
     <View style={{
       padding: 22, gap: 10, justifyContent: 'center',
       width: illustration ? '58%' : '100%',
-      minHeight: minHeight ?? (illustration ? 198 : undefined),
+      minHeight: minHeight ?? (illustration ? 186 : undefined),
     }}>
       {eyebrow ? (
         <View style={{

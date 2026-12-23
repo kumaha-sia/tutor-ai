@@ -237,23 +237,23 @@ export const plans: Plan[] = [
   { id: 'free', name: 'Free', tagline: 'Start learning every day', priceLabel: '$0', amountMinor: 0, currency: 'USD', interval: 'free',
     benefits: ['Everyday and Travel courses', '10 AI tutor minutes per month', 'Placement test and lesson quizzes', 'Daily goal and streak'],
     limits: [
-      { label: 'AI tutor minutes', value: '10 / month' }, { label: 'Voice practice', value: 'Basic phrases' },
-      { label: 'Learning content', value: 'Core courses' }, { label: 'Assessments', value: 'Placement + quizzes' },
-      { label: 'Progress insights', value: 'Basic' }, { label: 'Personalization', value: 'Goal-based path' },
+      { label: 'Tutor minutes', value: '10 / month' }, { label: 'Voice practice', value: 'Basic phrases' },
+      { label: 'Courses', value: 'Core courses' }, { label: 'Tests', value: 'Placement + quizzes' },
+      { label: 'Insights', value: 'Basic' }, { label: 'Your path', value: 'Goal-based path' },
     ] },
   { id: 'pro-monthly', name: 'Pro Monthly', tagline: 'Full practice, billed monthly', priceLabel: '$9.99', amountMinor: 999, currency: 'USD', interval: 'month',
     benefits: ['All courses including Work and Writing', '300 AI tutor minutes per month', 'Full voice sessions with feedback', 'Monthly review and skill insights'],
     limits: [
-      { label: 'AI tutor minutes', value: '300 / month' }, { label: 'Voice practice', value: 'Full sessions' },
-      { label: 'Learning content', value: 'All courses' }, { label: 'Assessments', value: 'All types' },
-      { label: 'Progress insights', value: 'Detailed trends' }, { label: 'Personalization', value: 'Adaptive path' },
+      { label: 'Tutor minutes', value: '300 / month' }, { label: 'Voice practice', value: 'Full sessions' },
+      { label: 'Courses', value: 'All courses' }, { label: 'Tests', value: 'All types' },
+      { label: 'Insights', value: 'Detailed trends' }, { label: 'Your path', value: 'Adaptive path' },
     ] },
   { id: 'pro-annual', name: 'Pro Annual', tagline: 'Best value, billed yearly', priceLabel: '$59.99', amountMinor: 5999, currency: 'USD', interval: 'year', recommended: true,
     benefits: ['Everything in Pro Monthly', 'Two months free compared with monthly', 'Priority new content access', 'Annual progress report'],
     limits: [
-      { label: 'AI tutor minutes', value: '300 / month' }, { label: 'Voice practice', value: 'Full sessions' },
-      { label: 'Learning content', value: 'All courses' }, { label: 'Assessments', value: 'All types' },
-      { label: 'Progress insights', value: 'Detailed + annual report' }, { label: 'Personalization', value: 'Adaptive path' },
+      { label: 'Tutor minutes', value: '300 / month' }, { label: 'Voice practice', value: 'Full sessions' },
+      { label: 'Courses', value: 'All courses' }, { label: 'Tests', value: 'All types' },
+      { label: 'Insights', value: 'Detailed + annual report' }, { label: 'Your path', value: 'Adaptive path' },
     ] },
 ];
 

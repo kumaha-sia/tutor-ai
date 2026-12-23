@@ -34,7 +34,7 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
     <Page>
       <ScreenHeader title="AI Tutor" subtitle="Practise speaking and writing with feedback." eyebrow="SPEAK FREELY"
         right={<Badge label="● Live" tone="success" />} />
-      <HeroCard eyebrow="MEET LERI · AI TUTOR" illustration="coffee" bubble="Hi there!"
+      <HeroCard eyebrow="MEET LERI · AI TUTOR" illustration="coffee" minHeight={176} bubble="Hi there!"
         title="Your friendly speaking partner"
         subtitle="Guided practice at your level, with corrections explained — never judged.">
         <AppText variant="caption" color="#EDE9FF">
@@ -120,14 +120,14 @@ export function ConversationSetupScreen({ nav, modeId }: ScreenProps & { modeId:
       </View>
     )}>
       <ScreenHeader title={mode?.title ?? 'Conversation setup'} subtitle="Sensible defaults — start in one tap." onBack={nav.goBack} eyebrow="SET UP YOUR SESSION" />
-      <HeroCard eyebrow={`${setup.difficulty} · ${setup.durationMinutes} MIN · ${setup.accent.toUpperCase()}`} illustration="cloud" bubble
+      <HeroCard eyebrow={`${setup.difficulty} · ${setup.durationMinutes} MIN · ${setup.accent.toUpperCase()}`} illustration="cloud" gradient="sunset" minHeight={156} bubble
         title="Ready when you are"
         subtitle={`${setup.style === 'guided' ? 'Guided' : 'Free-flow'} · ${setup.voice} voice · ${setup.correction} corrections`} />
       <SectionHeader title="Topic or scenario" />
       {scenarios.loading ? <LoadingList count={1} />
         : scenarios.error ? <ErrorState message={scenarios.error} onRetry={scenarios.retry} />
         : (scenarios.data ?? []).map((scenario) => (
-          <ChoiceRow key={scenario.id} title={scenario.title} subtitle={scenario.objective}
+          <ChoiceRow key={scenario.id} title={scenario.title} subtitle={scenario.objective} icon="chatbubbles-outline"
             selected={setup.scenarioId === scenario.id}
             onPress={() => setSetup((s) => ({ ...s, scenarioId: scenario.id }))} />
         ))}
@@ -139,9 +139,9 @@ export function ConversationSetupScreen({ nav, modeId }: ScreenProps & { modeId:
         ))}
       </View>
       <SectionHeader title="Style" />
-      <ChoiceRow title="Guided" subtitle="Tutor leads with questions and hints."
+      <ChoiceRow title="Guided" icon="compass-outline" subtitle="Tutor leads with questions and hints."
         selected={setup.style === 'guided'} onPress={() => setSetup((s) => ({ ...s, style: 'guided' }))} />
-      <ChoiceRow title="Free-flow" subtitle="You lead; tutor follows your topics."
+      <ChoiceRow title="Free-flow" icon="paper-plane-outline" subtitle="You lead; tutor follows your topics."
         selected={setup.style === 'free-flow'} onPress={() => setSetup((s) => ({ ...s, style: 'free-flow' }))} />
       <SectionHeader title="Voice and accent" />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -156,7 +156,8 @@ export function ConversationSetupScreen({ nav, modeId }: ScreenProps & { modeId:
       </View>
       <SectionHeader title="Corrections" />
       {(['gentle', 'balanced', 'detailed'] as const).map((style) => (
-        <ChoiceRow key={style} title={style[0].toUpperCase() + style.slice(1)}
+        <ChoiceRow key={style} icon={style === 'gentle' ? 'heart-outline' : style === 'balanced' ? 'scale-outline' : 'list-outline'}
+          title={style[0].toUpperCase() + style.slice(1)}
           subtitle={style === 'gentle' ? 'Only the most important fix.' : style === 'balanced' ? 'Fix plus short explanation.' : 'Fix, explanation, and alternatives.'}
           selected={setup.correction === style} onPress={() => setSetup((s) => ({ ...s, correction: style }))} />
       ))}
@@ -678,7 +679,7 @@ export function VoiceResultsScreen({ nav, setup, transcript, durationSeconds }:
     )}>
       <ScreenHeader title="Session results" subtitle="Automated demo feedback — not a formal certification." onBack={() => nav.resetToTab('tutor')} eyebrow="GREAT JOB" />
       <Confetti />
-      <HeroCard eyebrow="PRONUNCIATION SCORE" illustration="celebrate" bubble="Great job!"
+      <HeroCard eyebrow="PRONUNCIATION SCORE" illustration="celebrate" gradient="sunset" minHeight={176} bubble="Great job!"
         title={`${pronunciation} / 100`}
         subtitle={`${scenario.data?.title ?? 'Voice session'} · ${Math.floor(durationSeconds / 60)}m ${durationSeconds % 60}s · ${learnerWords} words spoken (typed)`}>
         <AppText variant="caption" color="#EDE9FF">Objective: {scenario.data?.objective}</AppText>
@@ -740,13 +741,16 @@ export function RoleplayScreen({ nav, scenarioId }: ScreenProps & { scenarioId: 
       </View>
     )}>
       <ScreenHeader title={s.title} subtitle={`${s.level} roleplay`} onBack={() => setExitConfirm(true)} />
-      <HeroCard eyebrow="SITUATION" illustration="cafe" bubble title={s.context}
+      <HeroCard eyebrow="SITUATION" illustration="cafe" minHeight={176} bubble title={s.context}
         subtitle={`You: ${s.learnerRole} · Tutor: ${s.tutorRole}`} />
-      <Card>
-        <AppText variant="h4">Your objective</AppText>
+      <Card tone="soft">
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <IconTile icon="flag-outline" size={46} toneKey="objective" />
+          <AppText variant="h4">Your objective</AppText>
+        </View>
         <AppText color="secondary">{s.objective}</AppText>
-        <AppText variant="bodyMedium">Opening line</AppText>
-        <AppText color="secondary">“{s.openingLine}”</AppText>
+        <AppText variant="label" color="coral">OPENING LINE</AppText>
+        <SpeechBubble text={`“${s.openingLine}”`} />
       </Card>
       <Button title={showHints ? 'Hide hints' : 'Show hints'} variant="secondary"
         onPress={() => setShowHints((v) => !v)} />
@@ -860,7 +864,7 @@ export function TutorErrorScreen({ nav, reason }: ScreenProps & { reason: string
   return (
     <Page footer={<Button title={current.action} onPress={recover} />}>
       <ScreenHeader title="Voice help" subtitle="Every problem has a recovery path." onBack={nav.goBack} eyebrow="TROUBLESHOOTING" />
-      <HeroCard eyebrow="DON’T WORRY" illustration="cloud" bubble="We’ll fix it"
+      <HeroCard eyebrow="DON’T WORRY" illustration="cloud" gradient="violet" minHeight={168} bubble="We’ll fix it"
         title={current.title} subtitle={current.body} />
       <Banner tone="warning" icon={current.icon} title="Recovery path" body={`Next step: ${current.action}. Your transcript and progress stay safe.`} />
       <SectionHeader title="All error states" />

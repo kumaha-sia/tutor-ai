@@ -32,7 +32,7 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
   const skill = (key: string) => state.progress.skills.find((x) => x.skill === key)?.score ?? 0;
   const speaking = state.progress.speakingMinutes;
   return (
-    <Page>
+    <Page gap={14}>
       <ScreenHeader title="Your Progress" subtitle="Visible growth, honestly labelled."
         right={<IconButton icon="calendar-outline" label="Learning history" onPress={() => nav.navigate({ name: 'LearningHistory' })} />} />
 
@@ -51,7 +51,7 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
             </AppText>
           </View>
         </View>
-        <AreaChart height={158}
+        <AreaChart height={116}
           data={state.progress.weeklySpeakingMinutes.map((d) => ({ label: d.day, value: d.minutes }))} />
         <AppText variant="caption" color="tertiary">
           Level {state.user.estimatedLevel} estimate (not certification) · {state.progress.xp.toLocaleString()} XP · {state.progress.streakDays}-day streak
@@ -61,7 +61,7 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <Card style={{ flex: 1.15, alignItems: 'center', paddingVertical: 16, paddingHorizontal: 6, gap: 2 }}>
           <AppText variant="label" color="primary">SKILL RADAR</AppText>
-          <RadarChart size={172} data={[
+          <RadarChart size={144} data={[
             { label: 'Fluency', value: skill('speaking') + 10 },
             { label: 'Vocabulary', value: skill('vocabulary') + 8 },
             { label: 'Grammar', value: skill('grammar') + 6 },
@@ -168,16 +168,24 @@ export function SkillDetailScreen({ nav, skill }: ScreenProps & { skill: string 
           : skill === 'speaking' ? nav.switchTab('tutor') : nav.switchTab('learn')} />
     )}>
       <ScreenHeader title={skillLabel(skill)} subtitle={`Estimated ${state.user.estimatedLevel} overall`} onBack={nav.goBack} />
-      <HeroCard eyebrow={`${skillLabel(skill).toUpperCase()} SCORE`} illustration="coffee" bubble
+      <HeroCard eyebrow={`${skillLabel(skill).toUpperCase()} SCORE`} illustration="coffee" gradient="violet" bubble
         title={`${detail.score} / 100`}
-        subtitle="Current skill score from recent practice">
+        subtitle="From your recent practice sessions">
         <View style={{ alignItems: 'center' }}>
-          <CircularProgress value={detail.score} size={118} onDark label={`${detail.score}%`} sublabel={skillLabel(skill)} />
+          <CircularProgress value={detail.score} size={100} onDark label={`${detail.score}%`} sublabel={skillLabel(skill)} />
         </View>
       </HeroCard>
       <Card>
         <AppText variant="h4">Trend (recent weeks)</AppText>
         <AreaChart height={148} data={detail.trend.map((value, i) => ({ label: `W${i + 1}`, value }))} />
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {([[`${detail.trend[0]}`, '5 weeks ago'], [`${detail.score}`, 'now'], [`${max}`, 'best week']] as const).map(([value, label]) => (
+            <View key={label} style={{ flex: 1, alignItems: 'center', gap: 1 }}>
+              <AppText variant="h3">{value}</AppText>
+              <AppText variant="caption" color="secondary">{label}</AppText>
+            </View>
+          ))}
+        </View>
         <AppText variant="caption" color="secondary">
           {detail.trend[detail.trend.length - 1] >= detail.trend[0]
             ? `Up ${detail.trend[detail.trend.length - 1] - detail.trend[0]} points over ${detail.trend.length} weeks.`
@@ -258,7 +266,7 @@ export function MilestonesScreen({ nav }: ScreenProps) {
         : (
           <>
             {next ? (
-              <HeroCard eyebrow="NEXT MILESTONE" illustration="celebrate" bubble={`${next.value}/${next.target}`}
+              <HeroCard eyebrow="NEXT MILESTONE" illustration="celebrate" gradient="sunset" minHeight={172} bubble={`${next.value}/${next.target}`}
                 title={next.title}
                 subtitle={`${next.description} You are at ${next.value}/${next.target}.`}>
                 <ProgressBar value={(next.value / next.target) * 100} label={`${next.title} progress`} onDark />
@@ -270,14 +278,14 @@ export function MilestonesScreen({ nav }: ScreenProps) {
                 <Card>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 18 }}>
                     {earned.map((m) => (
-                      <View key={m.id} style={{ width: '25%' }}>
+                      <View key={m.id} style={{ width: '33.33%' }}>
                         <AchievementBadge icon={m.icon as never} label={m.title} earned />
                       </View>
                     ))}
                   </View>
-                  {earned.map((m) => (
-                    <AppText key={`${m.id}-d`} variant="caption" color="secondary">🏅 {m.title} — {m.description}</AppText>
-                  ))}
+                  <AppText variant="caption" color="secondary" style={{ textAlign: 'center' }}>
+                    {earned.length} badge{earned.length === 1 ? '' : 's'} earned — tap Coming up below for what is next.
+                  </AppText>
                 </Card>
               )}
             <SectionHeader title="Coming up" />
@@ -305,7 +313,7 @@ export function ProfileOverviewScreen({ nav }: ScreenProps) {
       <ScreenHeader title="Profile" subtitle="Account, preferences, and plan."
         right={<IconButton icon="notifications-outline" label="Notifications" badge={unread || undefined}
           onPress={() => nav.navigate({ name: 'Notifications' })} />} />
-      <HeroCard eyebrow="YOUR PROFILE" illustration="coffee" bubble
+      <HeroCard eyebrow="YOUR PROFILE" illustration="coffee" minHeight={176} bubble
         title={state.user.name} subtitle={state.user.email}>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           <Badge label={`Est. ${state.user.estimatedLevel}`} tone="white" />
@@ -429,7 +437,7 @@ export function LearningPreferencesScreen({ nav }: ScreenProps) {
   return (
     <Page>
       <ScreenHeader title="Learning preferences" subtitle="Applied to your path and tutor immediately." onBack={nav.goBack} eyebrow="MAKE IT YOURS" />
-      <HeroCard eyebrow="YOUR RHYTHM" illustration="cloud" bubble
+      <HeroCard eyebrow="YOUR RHYTHM" illustration="travel" gradient="sunset" minHeight={172} bubble
         title={`${prefs.dailyGoalMinutes} minutes a day`}
         subtitle={`${prefs.topics.length} topics · ${prefs.targetAccent} accent · ${prefs.correctionStyle} corrections`} />
       <SectionHeader title="Daily goal" />
@@ -500,7 +508,7 @@ export function AppearanceScreen({ nav }: ScreenProps) {
           selected={state.themeMode === opt.mode} onPress={() => choose(opt.mode)} />
       ))}
       <SectionHeader title="Preview" />
-      <HeroCard eyebrow={`PREVIEW · ${theme.mode.toUpperCase()}`} illustration="coffee" bubble
+      <HeroCard eyebrow={`PREVIEW · ${theme.mode.toUpperCase()}`} illustration="coffee" minHeight={176} bubble
         title="Order your favorite coffee"
         subtitle="Warm ivory, violet and coral — in light or navy-ink dark.">
         <ProgressBar value={68} label="Preview progress" onDark />
@@ -589,9 +597,9 @@ export function NotificationsScreen({ nav }: ScreenProps) {
   const icons = { reminder: 'alarm-outline', recommendation: 'sparkles-outline', subscription: 'ribbon-outline', product: 'megaphone-outline' } as const;
   return (
     <Page>
-      <ScreenHeader title="Notifications" subtitle="Reminders you control; marketing is opt-in." onBack={nav.goBack}
+      <ScreenHeader title="Notifications" subtitle="Gentle nudges, under your control." onBack={nav.goBack}
         right={tab === 'inbox' && state.notifications.some((n) => !n.read) ? (
-          <Button title="Mark all read" size="small" variant="secondary" onPress={actions.markAllNotificationsRead} />
+          <Button title="Mark read" size="small" variant="secondary" onPress={actions.markAllNotificationsRead} />
         ) : undefined} />
       <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="cloud" width={76} height={56} radius={18} />
@@ -666,7 +674,7 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
   return (
     <Page>
       <ScreenHeader title="Privacy and data" subtitle="Your data, your controls." onBack={nav.goBack} eyebrow="TRUST & SAFETY" />
-      <HeroCard eyebrow="YOUR DATA, YOUR RULES" illustration="cloud" bubble="Safe with us"
+      <HeroCard eyebrow="YOUR DATA, YOUR RULES" illustration="cloud" gradient="violet" minHeight={172} bubble="Safe with us"
         title="Private by default"
         subtitle="Consent is granular, export is one tap, and deletion is real." />
       <Card>
@@ -731,7 +739,7 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
   return (
     <Page>
       <ScreenHeader title="Help and support" subtitle="Answers first, humans when needed." onBack={nav.goBack} eyebrow="WE’RE HERE" />
-      <HeroCard eyebrow="NEED A HAND?" illustration="cloud" bubble="Ask away"
+      <HeroCard eyebrow="NEED A HAND?" illustration="reading" gradient="sunset" minHeight={168} bubble="Ask away"
         title="How can Leri help?"
         subtitle="Search answers below or message the team." />
       <Field label="Search help" value={query} onChangeText={setQuery} placeholder="e.g. cancel, microphone, level" />
@@ -743,9 +751,13 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
         ) : filtered.map((faq) => (
           <Card key={faq.id} onPress={() => setOpenId(openId === faq.id ? null : faq.id)}
             accessibilityLabel={faq.question}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}>
-              <AppText variant="bodyMedium" style={{ flex: 1 }}>{faq.question}</AppText>
-              <Badge label={faq.category} tone="info" />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <IconTile icon="help-circle-outline" size={44} toneKey={faq.category} />
+              <View style={{ flex: 1, gap: 4 }}>
+                <AppText variant="bodyMedium">{faq.question}</AppText>
+                <Badge label={faq.category} tone="info" />
+              </View>
+              <Ionicons name={openId === faq.id ? 'chevron-up' : 'chevron-down'} size={18} color="#A49EC2" />
             </View>
             {openId === faq.id ? <AppText color="secondary">{faq.answer}</AppText> : null}
           </Card>

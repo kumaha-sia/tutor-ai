@@ -91,7 +91,7 @@ function OnboardingShell({ step, title, subtitle, children, onBack, footer }: Re
     <Page footer={footer}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <LogoMark size={40} />
-        <Illustration variant={step % 2 === 0 ? 'coffee' : 'cloud'} width={92} height={66} radius={20} bubble={step === 0 ? 'Let’s go!' : undefined} />
+        <Illustration variant={(['cloud','reading','coffee','travel','celebrate','cloud','coffee'] as const)[step] ?? 'cloud'} width={96} height={70} radius={20} bubble={step === 0 ? 'Let’s go!' : undefined} />
       </View>
       <ScreenHeader title={title} subtitle={subtitle} onBack={onBack} eyebrow={`STEP ${step + 1} OF 7`} />
       <StepDots total={7} current={step} />
@@ -129,6 +129,7 @@ export function OnboardingExperienceScreen({ nav }: ScreenProps) {
         onPress={() => nav.navigate({ name: 'OnboardingDaily' })} />}>
       {onboardingOptions.experience.map((opt) => (
         <ChoiceRow key={opt.id} title={opt.label} subtitle={opt.detail}
+          icon={opt.id === 'beginner' ? 'sparkles-outline' : opt.id === 'elementary' ? 'leaf-outline' : opt.id === 'intermediate' ? 'chatbubbles-outline' : opt.id === 'upper' ? 'flame-outline' : opt.id === 'advanced' ? 'trophy-outline' : 'compass-outline'}
           selected={state.onboarding.experience === opt.id}
           onPress={() => actions.setOnboarding({ experience: opt.id })} />
       ))}
@@ -144,8 +145,8 @@ export function OnboardingDailyScreen({ nav }: ScreenProps) {
       footer={<Button title="Continue" onPress={() => nav.navigate({ name: 'OnboardingInterests' })} />}>
       {onboardingOptions.dailyMinutes.map((minutes) => (
         <ChoiceRow key={minutes} title={`${minutes} minutes a day`}
-          subtitle={minutes === 10 ? 'Recommended starting point' : minutes >= 20 ? 'Faster progress' : 'Light and easy to keep'}
-          icon="time-outline"
+          subtitle={minutes === 10 ? 'Recommended starting point' : minutes === 5 ? 'A tiny daily win' : minutes === 15 ? 'Steady, sustainable pace' : minutes === 20 ? 'Faster progress' : 'Deep practice days'}
+          icon={minutes <= 10 ? 'cafe-outline' : minutes <= 15 ? 'walk-outline' : minutes <= 20 ? 'flame-outline' : 'rocket-outline'}
           selected={state.onboarding.dailyMinutes === minutes}
           onPress={() => actions.setOnboarding({ dailyMinutes: minutes })} />
       ))}
@@ -201,18 +202,39 @@ export function OnboardingPlanScreen({ nav }: ScreenProps) {
       <HeroCard eyebrow="ESTIMATED STARTING LEVEL" illustration="celebrate" bubble="Ready?"
         title={levelByExperience[state.onboarding.experience] ?? 'B1'}
         subtitle="Self-estimate only. The placement test gives a better starting point." />
+      <View style={{ flexDirection: 'row', gap: 12 }}>
+        <Card tone="soft" style={{ flex: 1, padding: 16, gap: 8 }}>
+          <IconTile icon="time-outline" size={44} toneKey="daily" />
+          <AppText variant="metric" style={{ fontSize: 26, lineHeight: 30 }}>{state.onboarding.dailyMinutes} min</AppText>
+          <AppText variant="caption" color="secondary">a day, speaking first</AppText>
+        </Card>
+        <Card tone="peach" style={{ flex: 1, padding: 16, gap: 8 }}>
+          <IconTile icon="flag-outline" size={44} toneKey="goals" />
+          <AppText variant="metric" style={{ fontSize: 26, lineHeight: 30 }}>{goalLabels.length || '—'}</AppText>
+          <AppText variant="caption" color="secondary">{goalLabels.length === 1 ? 'goal in focus' : 'goals in focus'}</AppText>
+        </Card>
+      </View>
       <Card>
-        <AppText variant="h4">Daily target</AppText>
-        <AppText color="secondary">{state.onboarding.dailyMinutes} minutes a day, focused on speaking first.</AppText>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <IconTile icon="heart-outline" size={46} toneKey="your-goals" />
+          <AppText variant="h4">Your goals</AppText>
+        </View>
+        {goalLabels.length ? goalLabels.map((g) => (
+          <View key={g} style={{ flexDirection: 'row', gap: 9, alignItems: 'center' }}>
+            <IconTile icon="checkmark" size={26} toneKey={g} />
+            <AppText color="secondary" style={{ flex: 1 }}>{g}</AppText>
+          </View>
+        )) : <AppText color="secondary">No goal selected yet — go back to choose one.</AppText>}
       </Card>
-      <Card>
-        <AppText variant="h4">Your goals</AppText>
-        {goalLabels.length ? goalLabels.map((g) => <AppText key={g} color="secondary">• {g}</AppText>)
-          : <AppText color="secondary">No goal selected yet — go back to choose one.</AppText>}
-      </Card>
-      <Card>
-        <AppText variant="h4">Recommended first lesson</AppText>
-        <AppText color="secondary">Introducing yourself with confidence (8 min) — then a short Free Talk with your tutor.</AppText>
+      <Card tone="soft">
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          <Illustration variant="reading" width={104} height={92} radius={18} />
+          <View style={{ flex: 1, gap: 4 }}>
+            <AppText variant="label" color="coral">FIRST LESSON</AppText>
+            <AppText variant="h4">Introducing yourself with confidence</AppText>
+            <AppText variant="caption" color="secondary">8 min · then a short Free Talk with Leri</AppText>
+          </View>
+        </View>
         <AppText variant="caption" color="tertiary">Interests: {state.onboarding.interests.join(', ') || 'none selected'}</AppText>
       </Card>
     </OnboardingShell>

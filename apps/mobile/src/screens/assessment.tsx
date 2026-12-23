@@ -79,7 +79,7 @@ export function AssessmentCenterScreen({ nav }: ScreenProps) {
   return (
     <Page>
       <ScreenHeader title="Assessment center" subtitle="Know where you stand, kindly and clearly." onBack={nav.goBack} eyebrow="SKILL CHECK" />
-      <HeroCard eyebrow="ESTIMATES, NOT CERTIFICATES" illustration="cloud" bubble="You can do it"
+      <HeroCard eyebrow="LEVEL ESTIMATE" illustration="reading" gradient="violet" minHeight={172} bubble="You can do it"
         title={`Currently estimated ${state.user.estimatedLevel}`}
         subtitle="Results estimate your learning level to guide your path. They are not official CEFR certification." />
       {types.loading ? <LoadingList />
@@ -97,7 +97,6 @@ export function AssessmentCenterScreen({ nav }: ScreenProps) {
               <Badge label={`${type.durationMinutes} min`} tone="info" />
               <Badge label={type.timed ? 'Timed' : 'Untimed'} tone={type.timed ? 'warning' : 'success'} />
               <Badge label={type.affectsPath ? 'Updates your path' : 'Practice only'} />
-              {type.skills.map((s) => <Badge key={s} label={skillLabel(s)} tone="info" />)}
             </View>
           </Card>
         ))}
@@ -142,7 +141,7 @@ export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { ty
     <Page footer={<Button title="I understand — start" loading={starting} disabled={!type} onPress={start} />}>
       <ScreenHeader title={type?.title ?? 'Assessment'} subtitle="Read this before the timer starts." onBack={nav.goBack} eyebrow="BEFORE YOU BEGIN" />
       {type ? (
-        <HeroCard eyebrow={`${type.durationMinutes} MINUTES · ${type.timed ? 'TIMED' : 'UNTIMED'}`} illustration="cloud" bubble
+        <HeroCard eyebrow={`${type.durationMinutes} MINUTES · ${type.timed ? 'TIMED' : 'UNTIMED'}`} illustration="cloud" gradient="sunset" minHeight={172} bubble
           title="Breathe. You’ve prepared for this."
           subtitle={type.skills.map(skillLabel).join(' · ')} />
       ) : null}
@@ -190,8 +189,8 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
     return (
       <Page footer={<Button title="Go to assessment center" onPress={() => nav.replace({ name: 'AssessmentCenter' })} />}>
         <ScreenHeader title="Assessment" onBack={nav.goBack} />
-        <EmptyState icon="clipboard-outline" title="No assessment in progress"
-          body="Start from the assessment center so instructions and timing are clear." />
+        <EmptyState icon="clipboard-outline" illustration="reading" title="No assessment in progress"
+          body="Start from the assessment center so instructions and timing are clear. Pick one below to begin." />
         <Card onPress={() => nav.replace({ name: 'AssessmentInstructions', typeId: 'placement' })}
           accessibilityLabel="Placement test, 12 minutes, timed">
           <ListRow icon="clipboard-outline" title="Placement test"
@@ -323,9 +322,16 @@ export function AssessmentPauseScreen({ nav, typeId }: ScreenProps & { typeId: A
   return (
     <Page footer={(
       <View style={{ gap: 10 }}>
-        <Button title="Resume assessment" disabled={!s}
-          onPress={() => nav.replace({ name: 'AssessmentQuestion', typeId })} />
-        <Button title="Abandon assessment" variant="destructive" onPress={() => setAbandon(true)} />
+        {s ? (
+          <>
+            <Button title="Resume assessment"
+              onPress={() => nav.replace({ name: 'AssessmentQuestion', typeId })} />
+            <Button title="Abandon assessment" variant="secondary" onPress={() => setAbandon(true)} />
+          </>
+        ) : (
+          <Button title="Go to assessment center"
+            onPress={() => nav.replace({ name: 'AssessmentCenter' })} />
+        )}
       </View>
     )}>
       <ScreenHeader title="Assessment paused" subtitle="Take a breath — your answers are saved." onBack={() => nav.replace({ name: 'AssessmentQuestion', typeId })} />
@@ -391,11 +397,11 @@ export function AssessmentResultScreen({ nav, resultId }: ScreenProps & { result
     )}>
       <ScreenHeader title="Your result" subtitle={`${result.typeId.replace('-', ' ')} · ${formatDate(result.completedAt)}`} onBack={nav.goBack} />
       <Confetti />
-      <HeroCard eyebrow="YOUR RESULT" illustration="celebrate" bubble="Well done!"
+      <HeroCard eyebrow="YOUR RESULT" illustration="celebrate" gradient="sunset" bubble="Well done!"
         title={`Estimated level ${result.estimatedLevel}`}
         subtitle={`A learning estimate from ${result.answers.length} questions — not official CEFR certification.`}>
         <View style={{ alignItems: 'center' }}>
-          <CircularProgress value={result.scorePercent} size={132} onDark
+          <CircularProgress value={result.scorePercent} size={104} onDark
             label={`${result.scorePercent}/100`} sublabel="score" />
         </View>
       </HeroCard>

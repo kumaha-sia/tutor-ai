@@ -5,7 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import {
   AppText, Banner, Button, Card, Dialog, Field, HeroCard, ListRow, LogoMark,
-  Illustration, Page, ProgressBar, ScreenHeader, SwitchRow,
+  IconTile, Illustration, Page, ProgressBar, ScreenHeader, SwitchRow,
 } from '../components/ui';
 import { useApp } from '../state/AppContext';
 import { emailError, passwordError, passwordStrength, ScreenProps } from './shared';
@@ -84,7 +84,7 @@ export function SignInScreen({ nav }: ScreenProps) {
           <Button title="Create an account" variant="tertiary" onPress={() => nav.navigate({ name: 'CreateAccount' })} />
         </>
       )}>
-      <HeroCard eyebrow="TODAY’S MISSION" illustration="coffee" bubble
+      <HeroCard eyebrow="TODAY’S MISSION" illustration="coffee" gradient="sunset" minHeight={168} bubble
         title="Order your favorite coffee"
         subtitle="Speak naturally for 2 minutes — your streak is waiting." />
       {errors.form ? <Banner tone="danger" icon="alert-circle-outline" title="Sign-in problem" body={errors.form} /> : null}
@@ -151,6 +151,13 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
         secure autoComplete="new-password" placeholder="Repeat your password" />
       <SwitchRow title="Product updates by email" subtitle="Optional marketing. Off unless you turn it on."
         value={marketing} onValueChange={setMarketing} />
+      <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Illustration variant="travel" width={92} height={86} radius={18} />
+        <View style={{ flex: 1, gap: 3 }}>
+          <AppText variant="bodyMedium">Your plan travels with you</AppText>
+          <AppText variant="caption" color="secondary">Streak, XP, saved words and tutor history stay in sync on every device.</AppText>
+        </View>
+      </Card>
       <AppText variant="caption" color="secondary">
         By creating an account you agree to the demo terms and privacy note in Help and support.
       </AppText>
@@ -188,6 +195,17 @@ export function VerifyEmailScreen({ nav, email }: ScreenProps & { email: string 
       footer={<Button title="Verify and continue" disabled={code.trim().length !== 6} onPress={verify} />}>
       <Banner tone="info" title="Demo delivery"
         body={`No email is sent in this build. Your verification code is ${sentCode}.`} />
+      <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'space-between' }} accessibilityElementsHidden>
+        {[0,1,2,3,4,5].map((i) => (
+          <View key={i} style={{
+            flex: 1, height: 58, borderRadius: 18, alignItems: 'center', justifyContent: 'center',
+            borderWidth: 2, borderColor: code[i] ? '#7C3AED' : 'rgba(139,124,246,0.4)',
+            backgroundColor: code[i] ? 'rgba(124,58,237,0.12)' : 'rgba(139,124,246,0.06)',
+          }}>
+            <AppText variant="h3" color={code[i] ? 'primary' : 'tertiary'}>{code[i] ?? '·'}</AppText>
+          </View>
+        ))}
+      </View>
       <Field label="Verification code" value={code} onChangeText={setCode} error={error}
         keyboardType="number-pad" maxLength={6} placeholder="6-digit code" />
       <Button title={seconds > 0 ? `Resend code in ${seconds}s` : 'Resend code'} variant="secondary"
@@ -251,9 +269,23 @@ export function ForgotPasswordScreen({ nav }: ScreenProps) {
           hint="For privacy, we do not confirm whether an account exists." />
         <Card>
           <AppText variant="h4">How resetting works</AppText>
-          <AppText color="secondary">1 · We send a 6-digit code to your email.</AppText>
-          <AppText color="secondary">2 · You choose a new password with that code.</AppText>
-          <AppText color="secondary">3 · Your streak, XP and saved words stay exactly as they are.</AppText>
+          {([
+            ['mail-outline', 'We send a 6-digit code to your email.'],
+            ['key-outline', 'You choose a new password with that code.'],
+            ['flame-outline', 'Your streak, XP and saved words stay exactly as they are.'],
+          ] as const).map(([icon, text], i) => (
+            <View key={text} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <IconTile icon={icon} size={44} toneKey={text} />
+              <AppText color="secondary" style={{ flex: 1 }}>{i + 1}. {text}</AppText>
+            </View>
+          ))}
+        </Card>
+        <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Illustration variant="reading" width={96} height={86} radius={18} />
+          <View style={{ flex: 1, gap: 3 }}>
+            <AppText variant="bodyMedium">While you wait…</AppText>
+            <AppText variant="caption" color="secondary">Leri keeps your place in the lesson. Nothing is lost.</AppText>
+          </View>
         </Card>
         </>
       )}
@@ -330,7 +362,7 @@ export function SocialSignInScreen({ nav }: ScreenProps) {
   return (
     <AuthShell title="Social sign-in" subtitle="Only configured providers are shown in production." onBack={nav.goBack}
       footer={<Button title="Use email instead" onPress={() => nav.navigate({ name: 'SignIn' })} />}>
-      <HeroCard eyebrow="ONE TAP IN" illustration="coffee" title="Jump straight into practice"
+      <HeroCard eyebrow="ONE TAP IN" illustration="travel" gradient="violet" minHeight={172} title="Jump straight into practice"
         subtitle="Social sign-in keeps your plan, streak and tutor in sync." />
       {notice ? <Banner tone="warning" icon="alert-circle-outline" title="Provider unavailable" body={notice} /> : null}
       {providers.map((p) => (
@@ -360,11 +392,11 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
   return (
     <Page>
       <ScreenHeader title="Session and security" subtitle="Devices, expiry, and sensitive actions." onBack={nav.goBack} eyebrow="ACCOUNT SAFETY" />
-      <HeroCard eyebrow="PROTECTED" illustration="coffee" bubble="Safe!"
+      <HeroCard eyebrow="PROTECTED" illustration="coffee" gradient="violet" minHeight={176} bubble="Safe!"
         title={state.session.signedIn ? 'You are signed in securely' : 'No active session'}
         subtitle="Sensitive actions always ask for your password again." />
       <Card>
-        <AppText variant="h4">Current session</AppText>
+        <AppText variant="h4">This session</AppText>
         <AppText color="secondary">{state.session.signedIn ? `Signed in as ${state.session.email}` : 'Not signed in'}</AppText>
         <AppText variant="caption" color="tertiary">{state.session.expiresAt ?? 'Demo sessions end when the app restarts.'}</AppText>
       </Card>
@@ -373,7 +405,7 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
         {state.session.devices.map((device) => (
           <ListRow key={device.id} icon="phone-portrait-outline" title={device.name}
             subtitle={`Last active: ${device.lastActive}`}
-            right={device.current ? <AppText variant="caption" color="success">Current</AppText> : (
+            right={device.current ? <IconTile icon="checkmark" size={30} toneKey="this-device" /> : (
               <Button title="Revoke" size="small" variant="secondary"
                 onPress={() => { actions.revokeDevice(device.id); actions.showToast('Device session revoked.', 'info'); }} />
             )} />
