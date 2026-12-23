@@ -356,34 +356,26 @@ export function SpeechBubble({ text, tone = 'light' }: { text: string; tone?: 'l
   );
 }
 
-/** Official LERIVO brand identity (boards chosen by Juragan):
- *  ICON = speech-bubble symbol, gradient 135° violet #7C3AED →
- *  magenta #B14BF4 → coral #FF7A59, big white L + white sound waves
- *  (assets/brand/lerivo-brand-board.webp; app/splash/favicon icons
- *  use it unchanged). WORDMARK = chunky rounded 3D letters with the
- *  gradient flowing per letter violet → magenta → coral, the O a
- *  gradient speech bubble holding a white waveform, small sparkle;
- *  tagline violet (assets/brand/lerivo-wordmark-chunky-board.webp).
- *  On dark the letters turn white and only the O keeps the gradient,
- *  like the reference's On Dark panel. Vector-drawn, crisp any size. */
+/** Official LERIVO brand identity (chosen by Juragan):
+ *  ICON = concept 1 "L waveform" extracted directly from the
+ *  concept board (assets/brand/lerivo-icon-concepts-board.webp,
+ *  top-left panel): glossy gradient squircle violet -> magenta ->
+ *  coral, bold white slanted L, coral ascending waveform bars and
+ *  sound arcs. The extracted artwork itself is used everywhere
+ *  (lerivo-symbol.png; app/adaptive/splash/favicon derived from
+ *  the same extraction) so it stays exactly as approved.
+ *  WORDMARK = chunky rounded 3D letters, gradient flowing violet
+ *  -> magenta -> coral, O a gradient speech bubble with white
+ *  waveform; tagline violet. */
 export function BrandSymbol({ size = 56 }: { size?: number }) {
-  const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const gid = `lerivoGrad${uid}`;
   return (
-    <Svg width={size} height={size} viewBox="0 0 240 240" accessibilityLabel="LERIVO logo">
-      <Defs>
-        <SvgLinearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#7C3AED" />
-          <Stop offset="0.45" stopColor="#B14BF4" />
-          <Stop offset="0.78" stopColor="#F0527A" />
-          <Stop offset="1" stopColor="#FF7A59" />
-        </SvgLinearGradient>
-      </Defs>
-      <Path fill={`url(#${gid})`} d="M78 12 H156 Q228 12 228 84 V136 Q228 208 150 208 H104 Q84 208 58 224 L24 244 Q12 250 14 234 V84 Q14 12 78 12 Z" />
-      <Path fill="#FFFFFF" d="M84 58 Q112 48 128 54 Q130 104 118 132 Q112 146 100 154 L176 154 Q190 154 188 166 Q184 190 148 190 H74 Q60 190 61 176 L70 92 Q72 66 84 58 Z" />
-      <Path d="M150 84 Q162 102 150 122" fill="none" stroke="#FFFFFF" strokeWidth="15" strokeLinecap="round" />
-      <Path d="M178 66 Q198 102 178 140" fill="none" stroke="#FFFFFF" strokeWidth="16" strokeLinecap="round" />
-    </Svg>
+    <Image
+      source={brandIcon}
+      accessibilityRole="image"
+      accessibilityLabel="LERIVO logo"
+      resizeMode="contain"
+      style={{ width: size, height: size }}
+    />
   );
 }
 
