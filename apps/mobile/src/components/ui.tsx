@@ -34,7 +34,7 @@ export const FONT = {
 } as const;
 
 /* ---------- Bundled 3D illustrations ---------- */
-export type IllustrationVariant = 'coffee' | 'cloud' | 'celebrate' | 'cafe' | 'reading' | 'travel';
+export type IllustrationVariant = 'coffee' | 'cloud' | 'celebrate' | 'cafe' | 'reading' | 'travel' | 'cloudBubble';
 export const brandIcon = require('../../assets/brand/lerivo-symbol.png');
 export const illustrations: Record<IllustrationVariant, number> = {
   coffee: require('../../assets/illustrations/leri-coffee.webp'),
@@ -43,6 +43,7 @@ export const illustrations: Record<IllustrationVariant, number> = {
   cafe: require('../../assets/illustrations/cafe-lesson.webp'),
   reading: require('../../assets/illustrations/leri-reading.webp'),
   travel: require('../../assets/illustrations/leri-travel.webp'),
+  cloudBubble: require('../../assets/illustrations/leri-cloud-bubble.webp'),
 };
 /** Transparent mascot cutouts (background flood-filled out of the 3D
  *  renders) so Leri floats on the page instead of sitting in a hard
@@ -61,6 +62,7 @@ const illustrationLabel: Record<IllustrationVariant, string> = {
   cafe: 'Café table with latte art and a croissant',
   reading: 'Leri the penguin reading a big storybook',
   travel: 'Leri the penguin with a coral suitcase and a tiny airplane',
+  cloudBubble: 'Leri the penguin on a cloud holding a glowing speech bubble',
 };
 
 /**
@@ -357,13 +359,14 @@ export function SpeechBubble({ text, tone = 'light' }: { text: string; tone?: 'l
 }
 
 /** Official LERIVO brand identity (chosen by Juragan):
- *  ICON = concept 1 "L waveform" extracted directly from the
- *  concept board (assets/brand/lerivo-icon-concepts-board.webp,
- *  top-left panel): glossy gradient squircle violet -> magenta ->
- *  coral, bold white slanted L, coral ascending waveform bars and
- *  sound arcs. The extracted artwork itself is used everywhere
- *  (lerivo-symbol.png; app/adaptive/splash/favicon derived from
- *  the same extraction) so it stays exactly as approved.
+ *  ICON = mascot reference 1: Leri the penguin in a violet hood
+ *  and coral scarf wearing a headset with microphone, winking and
+ *  giving a thumbs up, on a violet -> magenta -> coral gradient
+ *  squircle. Extracted as-is from the approved reference
+ *  (assets/brand/lerivo-mascot-icon-source.webp); the extracted
+ *  artwork itself is used everywhere (lerivo-symbol.png;
+ *  app/adaptive/splash/favicon derived from the same extraction)
+ *  so splash/onboarding/auth match the app icon exactly.
  *  WORDMARK = chunky rounded 3D letters, gradient flowing violet
  *  -> magenta -> coral, O a gradient speech bubble with white
  *  waveform; tagline violet. */
