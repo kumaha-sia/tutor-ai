@@ -186,20 +186,10 @@ function SpeakOrb({ active, label, onPress }: {
               ...theme.shadows.glow,
             }}
           >
-            <View pointerEvents="none" style={{
-              position: 'absolute', top: 5, left: 11, width: 26, height: 14,
-              borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.35)',
-              transform: [{ rotate: '-18deg' }],
-            }} />
-            <Ionicons name="mic" size={27} color="#FFFFFF" style={{ marginTop: -4 }} />
-            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2.5, marginTop: 1 }}>
-              {[5, 9, 13, 9, 5].map((h, i) => (
-                <View key={i} style={{
-                  width: 3, height: h, borderRadius: 2,
-                  backgroundColor: 'rgba(255,255,255,0.92)',
-                }} />
-              ))}
-            </View>
+            {/* Clean white mic only — the old gloss ellipse behind it
+                read as a grey smudge/scratch, and the waveform bars
+                under it added clutter at this size. */}
+            <Ionicons name="mic" size={30} color="#FFFFFF" />
           </Gradient>
         </Animated.View>
       </View>
