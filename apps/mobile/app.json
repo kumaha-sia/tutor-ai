@@ -20,7 +20,8 @@
       }
     },
     "plugins": [
-      "expo-font"
+      "expo-font",
+      "expo-secure-store"
     ],
     "icon": "./assets/brand/icon.png",
     "web": {

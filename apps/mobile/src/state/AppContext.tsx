@@ -1,8 +1,16 @@
-// Global app state (in-memory demo). All mutations screens perform go
-// through these actions so XP/progress/settings/subscription changes are
-// visible across screens. Nothing persists across restarts — there is no
-// storage dependency in this build (documented honestly in README).
-import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+// Global app state.
+//
+// Demo mode (EXPO_PUBLIC_DEMO_MODE=1, explicit only): seeded in-memory
+// state exactly as before, nothing persists.
+// API mode (default): state starts empty and honest (no seed user, zero
+// progress) and is filled by bootstrap from the LERIVO API after a real
+// session exists (docs/bmad/04-api-contract.md). Mutations that the
+// server owns (lesson completion XP, assessment results, entitlement,
+// usage) are never decided locally; a dead API surfaces as
+// error/offline state, never as sample data.
+import React, {
+  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
+} from 'react';
 import {
   AccessibilityPrefs, AppNotification, AssessmentResult, Conversation,
   HistoryEntry, LearningPrefs, NotificationPrefs, OnboardingAnswers,
@@ -10,14 +18,25 @@ import {
   ThemeMode, UserProfile,
 } from '../domain/types';
 import { seedConversations, seedHistory, seedUser } from '../data/seed';
-import { repository } from '../data/mockRepository';
+import { DEMO_MODE, repository } from '../data/index';
+import {
+  AuthSession, BootstrapData, PreferencesPayload, authApi, errorMessage,
+  fetchBootstrap, lessonApi, normaliseProgress, userApi,
+} from '../data/api';
+import { setSessionExpiredHandler } from '../data/httpClient';
+import { RepositoryError } from '../data/repository';
 import { StringKey, strings } from '../i18n/strings';
 
 export interface ToastState { id: number; message: string; kind: 'success' | 'info' | 'error' }
 
+export type BootStatus = 'demo' | 'loading' | 'signed-out' | 'ready' | 'error';
+
 export interface AppState {
   user: UserProfile;
   session: SessionState;
+  emailVerified: boolean;
+  bootStatus: BootStatus;
+  bootError: string | null;
   onboarding: OnboardingAnswers;
   progress: ProgressState;
   savedVocabularyIds: string[];
@@ -38,7 +57,9 @@ export interface AppState {
   toast: ToastState | null;
 }
 
-const initialSkills = (): ProgressState['skills'] => [
+const SKILL_KEYS: SkillKey[] = ['speaking', 'listening', 'reading', 'writing', 'vocabulary', 'grammar', 'pronunciation'];
+
+const demoSkills = (): ProgressState['skills'] => [
   { skill: 'speaking', score: 62, trend: [48, 52, 55, 58, 62], evidence: '6 tutor conversations, last feedback 21 Dec.', nextStep: 'Free Talk for 5 minutes today.' },
   { skill: 'listening', score: 58, trend: [44, 49, 51, 55, 58], evidence: 'Airport and voicemail lessons completed.', nextStep: 'Listening Lab: catch action items.' },
   { skill: 'reading', score: 71, trend: [60, 63, 66, 69, 71], evidence: 'Main-idea questions mostly correct.', nextStep: 'Read one B1 article this week.' },
@@ -48,7 +69,54 @@ const initialSkills = (): ProgressState['skills'] => [
   { skill: 'pronunciation', score: 57, trend: [42, 47, 50, 54, 57], evidence: 'Phrase practice clarity improving.', nextStep: 'Practise polite-request intonation.' },
 ];
 
-const initialState = (): AppState => ({
+const defaultPrefs = () => ({
+  notificationPrefs: { reminders: true, recommendations: true, subscription: true, productUpdates: false, reminderTime: '08:00' } as NotificationPrefs,
+  learningPrefs: { dailyGoalMinutes: 10, topics: [] as string[], targetAccent: 'American', correctionStyle: 'balanced' as const, difficulty: 'A1' as const } as LearningPrefs,
+  accessibility: { appLanguage: 'en' as const, learningLanguage: 'English', subtitles: true, textScale: 1, reducedMotion: false, captions: true, audioSpeed: 1 } as AccessibilityPrefs,
+  privacy: { analyticsConsent: false, recordingRetention: 'session-only' as const, aiProcessingConsent: false, marketingConsent: false } as PrivacyPrefs,
+});
+
+const emptyOnboarding = (): OnboardingAnswers => ({
+  goals: [], experience: '', dailyMinutes: 10, interests: [],
+  notificationsChoice: null, microphoneChoice: null, completed: false,
+});
+
+/** Honest signed-out state for API mode: nobody, zero progress. */
+const emptyState = (): AppState => ({
+  user: {
+    id: '', name: '', email: '', avatarInitials: '', locale: 'id-ID',
+    estimatedLevel: 'Pre-A1', joinedAt: '',
+  },
+  session: { signedIn: false, email: null, expiresAt: null, devices: [] },
+  emailVerified: false,
+  bootStatus: 'loading',
+  bootError: null,
+  onboarding: emptyOnboarding(),
+  progress: normaliseProgress(null),
+  savedVocabularyIds: [],
+  bookmarkedLessonIds: [],
+  subscription: {
+    planId: 'free', status: 'free', renewalDate: null, billingSource: '',
+    usage: {
+      tutorMinutesUsed: 0, tutorMinutesLimit: 0, voiceMinutesUsed: 0,
+      voiceMinutesLimit: 0, assessmentsUsed: 0, assessmentsLimit: 0, resetDate: '',
+    },
+    invoices: [],
+  },
+  conversations: [],
+  history: [],
+  assessmentResults: [],
+  notifications: [],
+  ...defaultPrefs(),
+  themeMode: 'system',
+  offline: false,
+  writingDrafts: {},
+  reportedContent: [],
+  toast: null,
+});
+
+const demoState = (): AppState => ({
+  ...emptyState(),
   user: { ...seedUser },
   session: {
     signedIn: false, email: null, expiresAt: null,
@@ -57,7 +125,8 @@ const initialState = (): AppState => ({
       { id: 'dev-2', name: 'Android phone', lastActive: '2 days ago', current: false },
     ],
   },
-  onboarding: { goals: [], experience: '', dailyMinutes: 10, interests: [], notificationsChoice: null, microphoneChoice: null, completed: false },
+  emailVerified: true,
+  bootStatus: 'demo',
   progress: {
     xp: 1240, xpGoal: 1820, gems: 420, streakDays: 12, minutesToday: 6,
     speakingMinutes: 384, speakingGrowthPercent: 32,
@@ -78,10 +147,9 @@ const initialState = (): AppState => ({
     completedLessonIds: ['l-daily-1', 'l-travel-1'],
     inProgressLessonId: 'l-daily-2',
     lessonStep: { 'l-daily-2': 1 },
-    skills: initialSkills(),
+    skills: demoSkills(),
   },
   savedVocabularyIds: ['v-confident', 'v-schedule'],
-  bookmarkedLessonIds: [],
   subscription: {
     planId: 'free', status: 'free', renewalDate: null, billingSource: 'None (Free plan)',
     usage: { tutorMinutesUsed: 7, tutorMinutesLimit: 10, voiceMinutesUsed: 4, voiceMinutesLimit: 10, assessmentsUsed: 1, assessmentsLimit: 3, resetDate: '2027-01-01' },
@@ -89,32 +157,37 @@ const initialState = (): AppState => ({
   },
   conversations: [...seedConversations],
   history: [...seedHistory],
-  assessmentResults: [],
   notifications: [
     { id: 'n1', title: 'Your daily goal is close', body: '6 of 10 minutes done. One short lesson finishes today.', at: 'Today, 08:00', read: false, kind: 'reminder' },
     { id: 'n2', title: 'New recommendation', body: 'Grammar Essentials matches your recent skill check.', at: 'Yesterday', read: false, kind: 'recommendation' },
   ],
-  notificationPrefs: { reminders: true, recommendations: true, subscription: true, productUpdates: false, reminderTime: '08:00' },
   learningPrefs: { dailyGoalMinutes: 10, topics: ['Daily life', 'Career'], targetAccent: 'American', correctionStyle: 'balanced', difficulty: 'B1' },
-  accessibility: { appLanguage: 'en', learningLanguage: 'English', subtitles: true, textScale: 1, reducedMotion: false, captions: true, audioSpeed: 1 },
   privacy: { analyticsConsent: false, recordingRetention: 'session-only', aiProcessingConsent: true, marketingConsent: false },
-  themeMode: 'system',
-  offline: false,
-  writingDrafts: {},
-  reportedContent: [],
-  toast: null,
 });
+
+const initialState = (): AppState => (DEMO_MODE ? demoState() : emptyState());
 
 export interface AppActions {
   showToast: (message: string, kind?: ToastState['kind']) => void;
   dismissToast: () => void;
   setOnboarding: (patch: Partial<OnboardingAnswers>) => void;
+  /** Demo-only local sign-in. API mode uses completeSignIn. */
   signIn: (email: string, name?: string) => void;
-  signOut: () => void;
-  revokeDevice: (id: string) => void;
-  updateUser: (patch: Partial<UserProfile>) => void;
+  /** API mode: adopt an auth session, submit onboarding draft, bootstrap. */
+  completeSignIn: (session: AuthSession) => Promise<void>;
+  /** API mode: re-run session restore + bootstrap (Splash retry). */
+  retryBootstrap: () => Promise<void>;
+  /** API mode: reload user state from the server. */
+  refreshBootstrap: () => Promise<void>;
+  signOut: () => Promise<void>;
+  revokeDevice: (id: string) => Promise<void>;
+  updateUser: (patch: Partial<UserProfile>) => Promise<void>;
   addXp: (amount: number, minutes: number) => void;
-  completeLesson: (lessonId: string, xp: number, minutes: number, title: string) => boolean;
+  completeLesson: (
+    lessonId: string, xp: number, minutes: number, title: string,
+    answers?: { questionId: string; value: string }[],
+  ) => Promise<{ firstTime: boolean; xpEarned: number }>;
+  startLesson: (lessonId: string) => void;
   setLessonStep: (lessonId: string, step: number) => void;
   toggleSavedVocabulary: (id: string) => void;
   toggleBookmark: (lessonId: string) => void;
@@ -123,7 +196,7 @@ export interface AppActions {
   addHistory: (entry: Omit<HistoryEntry, 'id' | 'date'>) => void;
   addAssessmentResult: (result: AssessmentResult) => void;
   setPlan: (planId: string) => void;
-  cancelSubscription: () => void;
+  cancelSubscription: () => Promise<void>;
   restorePurchase: () => boolean;
   useTutorMinutes: (minutes: number, voice: boolean) => void;
   markNotificationRead: (id: string) => void;
@@ -136,7 +209,8 @@ export interface AppActions {
   setOffline: (offline: boolean) => void;
   setWritingDraft: (lessonId: string, text: string) => void;
   reportContent: (id: string) => void;
-  deleteAccountData: () => void;
+  requestDataExport: () => Promise<boolean>;
+  deleteAccountData: (password?: string) => Promise<boolean>;
   resetDemo: () => void;
 }
 
@@ -145,124 +219,495 @@ const AppContext = createContext<{ state: AppState; actions: AppActions } | null
 let uidCounter = 100;
 export const uid = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(uidCounter += 1)}`;
 const today = () => new Date().toISOString().slice(0, 10);
+const isOfflineError = (e: unknown) => e instanceof RepositoryError && e.code === 'NETWORK_OFFLINE';
 
 export function AppProvider({ children }: React.PropsWithChildren) {
   const [state, setState] = useState<AppState>(initialState);
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingPrefs = useRef<PreferencesPayload>({});
+  const prefsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const draftTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   const patch = useCallback((fn: (s: AppState) => AppState) => setState(fn), []);
 
+  const showToast = useCallback((message: string, kind: ToastState['kind'] = 'success') => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    patch((s) => ({ ...s, toast: { id: Date.now(), message, kind } }));
+    toastTimer.current = setTimeout(() => patch((s) => ({ ...s, toast: null })), 3200);
+  }, [patch]);
+
+  const applyBootstrap = useCallback((data: BootstrapData, session?: AuthSession) => {
+    patch((s) => ({
+      ...s,
+      user: data.user,
+      emailVerified: data.emailVerified,
+      bootStatus: 'ready',
+      bootError: null,
+      offline: false,
+      session: {
+        signedIn: true,
+        email: data.user.email,
+        expiresAt: session?.accessTokenExpiresAt ?? authApi.accessTokenExpiresAt(),
+        devices: data.devices,
+      },
+      onboarding: data.onboarding,
+      progress: data.progress,
+      subscription: data.subscription,
+      savedVocabularyIds: data.savedVocabularyIds,
+      // Contract 04 has no GET bookmarks; keep whatever this session set.
+      bookmarkedLessonIds: s.bookmarkedLessonIds,
+      notifications: data.notifications,
+      history: data.history,
+      assessmentResults: data.assessmentResults,
+      conversations: data.conversations.length ? data.conversations : s.conversations,
+      learningPrefs: { ...s.learningPrefs, ...(data.preferences.learning ?? {}) },
+      notificationPrefs: { ...s.notificationPrefs, ...(data.preferences.notifications ?? {}) },
+      accessibility: { ...s.accessibility, ...(data.preferences.accessibility ?? {}) },
+      privacy: { ...s.privacy, ...(data.preferences.privacy ?? {}) },
+      themeMode: data.preferences.themeMode ?? s.themeMode,
+    }));
+    if (data.warnings.length && session) {
+      showToast(`Some data could not load (${data.warnings[0]}).`, 'info');
+    }
+  }, [patch, showToast]);
+
+  const flushPrefs = useCallback(async (force = false) => {
+    if (prefsTimer.current) { clearTimeout(prefsTimer.current); prefsTimer.current = null; }
+    const pending = pendingPrefs.current;
+    pendingPrefs.current = {};
+    if (!Object.keys(pending).length || DEMO_MODE || (!force && !stateRef.current.session.signedIn)) return;
+    try {
+      await userApi.patchPreferences(pending);
+    } catch (e) {
+      if (isOfflineError(e)) patch((s) => ({ ...s, offline: true }));
+      showToast(`Preferences not saved: ${errorMessage(e)}`, 'error');
+    }
+  }, [patch, showToast]);
+
+  const queuePrefs = useCallback((part: PreferencesPayload) => {
+    if (DEMO_MODE) return;
+    pendingPrefs.current = {
+      ...pendingPrefs.current,
+      ...part,
+      learning: { ...pendingPrefs.current.learning, ...part.learning },
+      notifications: { ...pendingPrefs.current.notifications, ...part.notifications },
+      accessibility: { ...pendingPrefs.current.accessibility, ...part.accessibility },
+      privacy: { ...pendingPrefs.current.privacy, ...part.privacy },
+    };
+    if (prefsTimer.current) clearTimeout(prefsTimer.current);
+    prefsTimer.current = setTimeout(() => { void flushPrefs(); }, 600);
+  }, [flushPrefs]);
+
+  const completeSignIn = useCallback(async (session: AuthSession) => {
+    const draft = stateRef.current.onboarding;
+    patch((s) => ({
+      ...s,
+      user: session.user,
+      emailVerified: session.emailVerified,
+      bootStatus: 'loading',
+      bootError: null,
+      session: {
+        ...s.session, signedIn: true, email: session.user.email,
+        expiresAt: session.accessTokenExpiresAt,
+      },
+    }));
+    try {
+      await flushPrefs(true);
+      const data = await fetchBootstrap();
+      // Submit the pre-account onboarding draft once, if the server has
+      // no completed onboarding yet.
+      if (draft.completed && !data.onboarding.completed) {
+        data.onboarding = await userApi.submitOnboarding(draft);
+        await userApi.patchPreferences({
+          notifications: {
+            reminders: draft.notificationsChoice === 'enabled',
+            reminderTime: stateRef.current.notificationPrefs.reminderTime,
+          },
+          learning: { dailyGoalMinutes: draft.dailyMinutes },
+        }).catch(() => undefined);
+        const refreshed = await fetchBootstrap().catch(() => null);
+        if (refreshed) { applyBootstrap(refreshed, session); return; }
+      }
+      applyBootstrap(data, session);
+    } catch (e) {
+      patch((s) => ({
+        ...s, bootStatus: 'error', bootError: errorMessage(e),
+        offline: isOfflineError(e) ? true : s.offline,
+      }));
+      throw e;
+    }
+  }, [applyBootstrap, flushPrefs, patch]);
+
+  const retryBootstrap = useCallback(async () => {
+    if (DEMO_MODE) return;
+    patch((s) => ({ ...s, bootStatus: 'loading', bootError: null }));
+    try {
+      const session = await authApi.restore();
+      if (session && !session.emailVerified) {
+        // Tokens exist but email is unverified: do not enter the app.
+        // Signing in again routes to the verification screen.
+        patch((s) => ({
+          ...s, user: session.user, emailVerified: false, bootStatus: 'signed-out',
+          session: { ...s.session, signedIn: true, email: session.user.email, expiresAt: session.accessTokenExpiresAt },
+        }));
+        return;
+      }
+      if (!session) {
+        patch((s) => ({ ...emptyState(), bootStatus: 'signed-out', themeMode: s.themeMode, accessibility: s.accessibility }));
+        return;
+      }
+      await completeSignIn(session);
+    } catch (e) {
+      patch((s) => ({
+        ...s, bootStatus: 'error', bootError: errorMessage(e),
+        offline: isOfflineError(e) ? true : s.offline,
+      }));
+    }
+  }, [completeSignIn, patch]);
+
+  const refreshBootstrap = useCallback(async () => {
+    if (DEMO_MODE) return;
+    const data = await fetchBootstrap();
+    applyBootstrap(data);
+  }, [applyBootstrap]);
+
+  // Startup: restore persisted session (API mode only).
+  const startedRef = useRef(false);
+  useEffect(() => {
+    if (DEMO_MODE || startedRef.current) return;
+    startedRef.current = true;
+    void retryBootstrap();
+  }, [retryBootstrap]);
+
+  // Refresh-token rejection mid-session: clear user data honestly.
+  useEffect(() => {
+    if (DEMO_MODE) return;
+    setSessionExpiredHandler(() => {
+      setState((s) => ({
+        ...emptyState(), bootStatus: 'signed-out',
+        themeMode: s.themeMode, accessibility: s.accessibility,
+      }));
+      showToast('Your session expired. Please sign in again.', 'error');
+    });
+    return () => setSessionExpiredHandler(null);
+  }, [showToast]);
+
   const actions = useMemo<AppActions>(() => ({
-    showToast: (message, kind = 'success') => {
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-      patch((s) => ({ ...s, toast: { id: Date.now(), message, kind } }));
-      toastTimer.current = setTimeout(() => patch((s) => ({ ...s, toast: null })), 3200);
-    },
+    showToast,
     dismissToast: () => patch((s) => ({ ...s, toast: null })),
     setOnboarding: (p) => patch((s) => ({
       ...s, onboarding: { ...s.onboarding, ...p },
       learningPrefs: p.dailyMinutes ? { ...s.learningPrefs, dailyGoalMinutes: p.dailyMinutes } : s.learningPrefs,
     })),
-    signIn: (email, name) => patch((s) => ({
-      ...s,
-      user: { ...s.user, email, name: name ?? s.user.name, avatarInitials: (name ?? s.user.name).split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase() },
-      session: { ...s.session, signedIn: true, email, expiresAt: 'Session valid for this demo run' },
-    })),
-    signOut: () => patch((s) => ({ ...s, session: { ...s.session, signedIn: false, email: null, expiresAt: null } })),
-    revokeDevice: (id) => patch((s) => ({ ...s, session: { ...s.session, devices: s.session.devices.filter((d) => d.id !== id) } })),
-    updateUser: (p) => patch((s) => ({ ...s, user: { ...s.user, ...p } })),
-    addXp: (amount, minutes) => patch((s) => ({
-      ...s,
-      progress: { ...s.progress, xp: s.progress.xp + amount, minutesToday: s.progress.minutesToday + minutes },
-    })),
-    completeLesson: (lessonId, xp, minutes, title) => {
-      let firstTime = false;
-      patch((s) => {
-        firstTime = !s.progress.completedLessonIds.includes(lessonId);
-        return {
+    signIn: (email, name) => {
+      if (!DEMO_MODE) return; // API mode must go through completeSignIn.
+      patch((s) => ({
+        ...s,
+        user: { ...s.user, email, name: name ?? s.user.name, avatarInitials: (name ?? s.user.name).split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase() },
+        session: { ...s.session, signedIn: true, email, expiresAt: 'Session valid for this demo run' },
+      }));
+    },
+    completeSignIn,
+    retryBootstrap,
+    refreshBootstrap,
+    signOut: async () => {
+      if (DEMO_MODE) {
+        patch((s) => ({ ...s, session: { ...s.session, signedIn: false, email: null, expiresAt: null } }));
+        return;
+      }
+      try { await authApi.logout(); } catch { /* local sign-out still happens */ }
+      setState((s) => ({
+        ...emptyState(), bootStatus: 'signed-out',
+        themeMode: s.themeMode, accessibility: s.accessibility,
+      }));
+    },
+    revokeDevice: async (id) => {
+      if (!DEMO_MODE) {
+        try { await authApi.revokeSession(id); } catch (e) {
+          showToast(errorMessage(e, 'Could not revoke that device.'), 'error');
+          return;
+        }
+      }
+      patch((s) => ({ ...s, session: { ...s.session, devices: s.session.devices.filter((d) => d.id !== id) } }));
+    },
+    updateUser: async (p) => {
+      if (DEMO_MODE) { patch((s) => ({ ...s, user: { ...s.user, ...p } })); return; }
+      const emailChanged = p.email !== undefined && p.email !== stateRef.current.user.email;
+      const updated = await userApi.updateProfile({ name: p.name, locale: p.locale });
+      patch((s) => ({ ...s, user: { ...updated, email: s.user.email } }));
+      if (emailChanged) {
+        showToast('Email change needs re-verification and is not available yet; your email was not changed.', 'info');
+      }
+    },
+    addXp: (amount, minutes) => {
+      if (!DEMO_MODE) return; // XP is decided by the server.
+      patch((s) => ({
+        ...s,
+        progress: { ...s.progress, xp: s.progress.xp + amount, minutesToday: s.progress.minutesToday + minutes },
+      }));
+    },
+    completeLesson: async (lessonId, xp, minutes, title, answers = []) => {
+      if (DEMO_MODE) {
+        const firstTime = !stateRef.current.progress.completedLessonIds.includes(lessonId);
+        const xpEarned = firstTime ? xp : Math.round(xp / 4);
+        patch((s) => ({
           ...s,
           progress: {
             ...s.progress,
-            xp: s.progress.xp + (firstTime ? xp : Math.round(xp / 4)),
+            xp: s.progress.xp + xpEarned,
             minutesToday: s.progress.minutesToday + minutes,
             completedLessonIds: firstTime ? [...s.progress.completedLessonIds, lessonId] : s.progress.completedLessonIds,
             inProgressLessonId: s.progress.inProgressLessonId === lessonId ? null : s.progress.inProgressLessonId,
           },
-          history: [{ id: uid('h'), date: today(), title, type: 'lesson' as const, durationMinutes: minutes, scoreLabel: 'Completed', xpEarned: firstTime ? xp : Math.round(xp / 4), lessonId }, ...s.history],
-        };
-      });
-      return firstTime;
+          history: [{ id: uid('h'), date: today(), title, type: 'lesson' as const, durationMinutes: minutes, scoreLabel: 'Completed', xpEarned, lessonId }, ...s.history],
+        }));
+        return { firstTime, xpEarned };
+      }
+      const result = await lessonApi.complete(lessonId, answers, Math.max(1, minutes) * 60);
+      try {
+        const data = await fetchBootstrap();
+        applyBootstrap(data);
+      } catch {
+        // Completion succeeded; apply the server's partial progress.
+        patch((s) => ({
+          ...s,
+          progress: {
+            ...s.progress,
+            xp: result.progress?.xp ?? s.progress.xp + result.xpEarned,
+            streakDays: result.progress?.streakDays ?? s.progress.streakDays,
+            minutesToday: result.progress?.minutesToday ?? s.progress.minutesToday,
+            completedLessonIds: s.progress.completedLessonIds.includes(lessonId)
+              ? s.progress.completedLessonIds : [...s.progress.completedLessonIds, lessonId],
+            inProgressLessonId: s.progress.inProgressLessonId === lessonId ? null : s.progress.inProgressLessonId,
+          },
+        }));
+      }
+      return { firstTime: result.firstCompletion, xpEarned: result.xpEarned };
     },
-    setLessonStep: (lessonId, step) => patch((s) => ({
-      ...s, progress: { ...s.progress, inProgressLessonId: lessonId, lessonStep: { ...s.progress.lessonStep, [lessonId]: step } },
-    })),
-    toggleSavedVocabulary: (id) => patch((s) => ({
-      ...s, savedVocabularyIds: s.savedVocabularyIds.includes(id) ? s.savedVocabularyIds.filter((v) => v !== id) : [...s.savedVocabularyIds, id],
-    })),
-    toggleBookmark: (lessonId) => patch((s) => ({
-      ...s, bookmarkedLessonIds: s.bookmarkedLessonIds.includes(lessonId) ? s.bookmarkedLessonIds.filter((v) => v !== lessonId) : [...s.bookmarkedLessonIds, lessonId],
-    })),
-    bumpSkill: (skill, delta) => patch((s) => ({
-      ...s,
-      progress: { ...s.progress, skills: s.progress.skills.map((sk) => sk.skill === skill ? { ...sk, score: Math.max(0, Math.min(100, sk.score + delta)) } : sk) },
-    })),
+    startLesson: (lessonId) => {
+      if (DEMO_MODE) return;
+      lessonApi.start(lessonId).catch((e) => {
+        if (isOfflineError(e)) patch((s) => ({ ...s, offline: true }));
+      });
+    },
+    setLessonStep: (lessonId, step) => {
+      patch((s) => ({
+        ...s, progress: { ...s.progress, inProgressLessonId: lessonId, lessonStep: { ...s.progress.lessonStep, [lessonId]: step } },
+      }));
+      if (!DEMO_MODE) {
+        lessonApi.saveStep(lessonId, step).catch((e) => {
+          if (isOfflineError(e)) patch((s) => ({ ...s, offline: true }));
+        });
+      }
+    },
+    toggleSavedVocabulary: (id) => {
+      const saved = stateRef.current.savedVocabularyIds.includes(id);
+      patch((s) => ({
+        ...s, savedVocabularyIds: saved ? s.savedVocabularyIds.filter((v) => v !== id) : [...s.savedVocabularyIds, id],
+      }));
+      if (!DEMO_MODE) {
+        lessonApi.setSavedVocabulary(id, !saved).catch((e) => {
+          patch((s) => ({
+            ...s,
+            savedVocabularyIds: saved ? [...s.savedVocabularyIds, id] : s.savedVocabularyIds.filter((v) => v !== id),
+            offline: isOfflineError(e) ? true : s.offline,
+          }));
+          showToast(`Saved words not updated: ${errorMessage(e)}`, 'error');
+        });
+      }
+    },
+    toggleBookmark: (lessonId) => {
+      const bookmarked = stateRef.current.bookmarkedLessonIds.includes(lessonId);
+      patch((s) => ({
+        ...s, bookmarkedLessonIds: bookmarked ? s.bookmarkedLessonIds.filter((v) => v !== lessonId) : [...s.bookmarkedLessonIds, lessonId],
+      }));
+      if (!DEMO_MODE) {
+        lessonApi.setBookmark(lessonId, !bookmarked).catch((e) => {
+          patch((s) => ({
+            ...s,
+            bookmarkedLessonIds: bookmarked ? [...s.bookmarkedLessonIds, lessonId] : s.bookmarkedLessonIds.filter((v) => v !== lessonId),
+            offline: isOfflineError(e) ? true : s.offline,
+          }));
+          showToast(`Bookmark not updated: ${errorMessage(e)}`, 'error');
+        });
+      }
+    },
+    bumpSkill: (skill, delta) => {
+      if (!DEMO_MODE) return; // Skill scores come from server evidence.
+      patch((s) => ({
+        ...s,
+        progress: { ...s.progress, skills: s.progress.skills.map((sk) => sk.skill === skill ? { ...sk, score: Math.max(0, Math.min(100, sk.score + delta)) } : sk) },
+      }));
+    },
     addConversation: (conversation) => patch((s) => ({ ...s, conversations: [conversation, ...s.conversations] })),
-    addHistory: (entry) => patch((s) => ({ ...s, history: [{ ...entry, id: uid('h'), date: today() }, ...s.history] })),
+    addHistory: (entry) => {
+      if (!DEMO_MODE) return; // History is written by the server.
+      patch((s) => ({ ...s, history: [{ ...entry, id: uid('h'), date: today() }, ...s.history] }));
+    },
     addAssessmentResult: (result) => patch((s) => ({
       ...s,
-      assessmentResults: [result, ...s.assessmentResults],
-      user: result.typeId === 'placement' || result.typeId === 'periodic-review' ? { ...s.user, estimatedLevel: result.estimatedLevel } : s.user,
-      subscription: { ...s.subscription, usage: { ...s.subscription.usage, assessmentsUsed: s.subscription.usage.assessmentsUsed + 1 } },
+      assessmentResults: [result, ...s.assessmentResults.filter((r) => r.id !== result.id)],
+      user: result.typeId === 'placement' || result.typeId === 'periodic-review'
+        ? { ...s.user, estimatedLevel: result.estimatedLevel } : s.user,
+      subscription: DEMO_MODE
+        ? { ...s.subscription, usage: { ...s.subscription.usage, assessmentsUsed: s.subscription.usage.assessmentsUsed + 1 } }
+        : s.subscription,
     })),
-    setPlan: (planId) => patch((s) => {
-      const pro = planId !== 'free';
-      return {
+    setPlan: (planId) => {
+      if (!DEMO_MODE) {
+        // Entitlement only changes via store purchase + server
+        // verification (contract §8); never fake it locally.
+        showToast('Checkout is not available in this build yet. Your plan was not changed.', 'error');
+        return;
+      }
+      patch((s) => {
+        const pro = planId !== 'free';
+        return {
+          ...s,
+          subscription: {
+            planId, status: pro ? 'active' : 'free',
+            renewalDate: pro ? (planId === 'pro-annual' ? '2027-12-23' : '2027-01-23') : null,
+            billingSource: pro ? 'Demo checkout (no payment processed)' : 'None (Free plan)',
+            usage: {
+              ...s.subscription.usage,
+              tutorMinutesLimit: pro ? 300 : 10, voiceMinutesLimit: pro ? 300 : 10, assessmentsLimit: pro ? 30 : 3,
+            },
+            invoices: pro ? [{ id: uid('inv'), date: today(), amountLabel: planId === 'pro-annual' ? '$59.99 (demo)' : '$9.99 (demo)', status: 'Demo receipt' }, ...s.subscription.invoices] : s.subscription.invoices,
+          },
+          notifications: [{ id: uid('n'), title: pro ? 'Pro is active (demo)' : 'You are on Free', body: pro ? 'All courses and full voice sessions are unlocked in this demo.' : 'Core courses remain available.', at: 'Just now', read: false, kind: 'subscription' as const }, ...s.notifications],
+        };
+      });
+    },
+    cancelSubscription: async () => {
+      if (DEMO_MODE) {
+        patch((s) => ({ ...s, subscription: { ...s.subscription, status: 'cancelled' } }));
+        return;
+      }
+      const result = await userApi.cancelSubscription();
+      await refreshBootstrap().catch(() => undefined);
+      if (result.manageUrl) {
+        showToast('Manage or confirm cancellation in your app store subscription settings.', 'info');
+      }
+    },
+    restorePurchase: () => {
+      if (!DEMO_MODE) {
+        showToast('Restore needs a store purchase receipt, which this build cannot read yet.', 'info');
+        return false;
+      }
+      return stateRef.current.subscription.invoices.length > 0;
+    },
+    useTutorMinutes: (minutes, voice) => {
+      if (!DEMO_MODE) return; // Quota is metered by the server.
+      patch((s) => ({
         ...s,
         subscription: {
-          planId, status: pro ? 'active' : 'free',
-          renewalDate: pro ? (planId === 'pro-annual' ? '2027-12-23' : '2027-01-23') : null,
-          billingSource: pro ? 'Demo checkout (no payment processed)' : 'None (Free plan)',
+          ...s.subscription,
           usage: {
             ...s.subscription.usage,
-            tutorMinutesLimit: pro ? 300 : 10, voiceMinutesLimit: pro ? 300 : 10, assessmentsLimit: pro ? 30 : 3,
+            tutorMinutesUsed: s.subscription.usage.tutorMinutesUsed + minutes,
+            voiceMinutesUsed: s.subscription.usage.voiceMinutesUsed + (voice ? minutes : 0),
           },
-          invoices: pro ? [{ id: uid('inv'), date: today(), amountLabel: planId === 'pro-annual' ? '$59.99 (demo)' : '$9.99 (demo)', status: 'Demo receipt' }, ...s.subscription.invoices] : s.subscription.invoices,
         },
-        notifications: [{ id: uid('n'), title: pro ? 'Pro is active (demo)' : 'You are on Free', body: pro ? 'All courses and full voice sessions are unlocked in this demo.' : 'Core courses remain available.', at: 'Just now', read: false, kind: 'subscription' as const }, ...s.notifications],
-      };
-    }),
-    cancelSubscription: () => patch((s) => ({
-      ...s, subscription: { ...s.subscription, status: 'cancelled' },
-    })),
-    restorePurchase: () => {
-      let restored = false;
-      patch((s) => { restored = s.subscription.invoices.length > 0; return s; });
-      return restored;
+      }));
     },
-    useTutorMinutes: (minutes, voice) => patch((s) => ({
-      ...s,
-      subscription: {
-        ...s.subscription,
-        usage: {
-          ...s.subscription.usage,
-          tutorMinutesUsed: s.subscription.usage.tutorMinutesUsed + minutes,
-          voiceMinutesUsed: s.subscription.usage.voiceMinutesUsed + (voice ? minutes : 0),
-        },
-      },
-    })),
-    markNotificationRead: (id) => patch((s) => ({ ...s, notifications: s.notifications.map((n) => n.id === id ? { ...n, read: true } : n) })),
-    markAllNotificationsRead: () => patch((s) => ({ ...s, notifications: s.notifications.map((n) => ({ ...n, read: true })) })),
-    setNotificationPrefs: (p) => patch((s) => ({ ...s, notificationPrefs: { ...s.notificationPrefs, ...p } })),
-    setLearningPrefs: (p) => patch((s) => ({ ...s, learningPrefs: { ...s.learningPrefs, ...p } })),
-    setAccessibility: (p) => patch((s) => ({ ...s, accessibility: { ...s.accessibility, ...p } })),
-    setPrivacy: (p) => patch((s) => ({ ...s, privacy: { ...s.privacy, ...p } })),
-    setThemeMode: (mode) => patch((s) => ({ ...s, themeMode: mode })),
-    setOffline: (offline) => { repository.setOffline(offline); patch((s) => ({ ...s, offline })); },
-    setWritingDraft: (lessonId, text) => patch((s) => ({ ...s, writingDrafts: { ...s.writingDrafts, [lessonId]: text } })),
-    reportContent: (id) => patch((s) => ({ ...s, reportedContent: [...s.reportedContent, id] })),
-    deleteAccountData: () => { repository.setOffline(false); setState(initialState()); },
-    resetDemo: () => { repository.setOffline(false); setState(initialState()); },
-  }), [patch]);
+    markNotificationRead: (id) => {
+      patch((s) => ({ ...s, notifications: s.notifications.map((n) => n.id === id ? { ...n, read: true } : n) }));
+      if (!DEMO_MODE) lessonApi.markNotificationRead(id).catch(() => undefined);
+    },
+    markAllNotificationsRead: () => {
+      patch((s) => ({ ...s, notifications: s.notifications.map((n) => ({ ...n, read: true })) }));
+      if (!DEMO_MODE) lessonApi.markAllNotificationsRead().catch(() => undefined);
+    },
+    setNotificationPrefs: (p) => {
+      patch((s) => ({ ...s, notificationPrefs: { ...s.notificationPrefs, ...p } }));
+      queuePrefs({ notifications: p });
+    },
+    setLearningPrefs: (p) => {
+      patch((s) => ({ ...s, learningPrefs: { ...s.learningPrefs, ...p } }));
+      queuePrefs({ learning: p });
+    },
+    setAccessibility: (p) => {
+      patch((s) => ({ ...s, accessibility: { ...s.accessibility, ...p } }));
+      queuePrefs({ accessibility: p });
+    },
+    setPrivacy: (p) => {
+      patch((s) => ({ ...s, privacy: { ...s.privacy, ...p } }));
+      queuePrefs({ privacy: p });
+    },
+    setThemeMode: (mode) => {
+      patch((s) => ({ ...s, themeMode: mode }));
+      queuePrefs({ themeMode: mode });
+    },
+    setOffline: (offline) => {
+      if (!DEMO_MODE) return; // Real connectivity only; no demo switch.
+      repository.setOffline(offline);
+      patch((s) => ({ ...s, offline }));
+    },
+    setWritingDraft: (lessonId, text) => {
+      patch((s) => ({ ...s, writingDrafts: { ...s.writingDrafts, [lessonId]: text } }));
+      if (!DEMO_MODE) {
+        if (draftTimers.current[lessonId]) clearTimeout(draftTimers.current[lessonId]);
+        draftTimers.current[lessonId] = setTimeout(() => {
+          lessonApi.saveWritingDraft(lessonId, text).catch((e) => {
+            if (isOfflineError(e)) patch((s) => ({ ...s, offline: true }));
+          });
+        }, 800);
+      }
+    },
+    reportContent: (id) => {
+      patch((s) => ({ ...s, reportedContent: [...s.reportedContent, id] }));
+      if (!DEMO_MODE) {
+        lessonApi.reportContent(id).catch((e) => {
+          showToast(`Report not sent: ${errorMessage(e)}`, 'error');
+        });
+      }
+    },
+    requestDataExport: async () => {
+      if (DEMO_MODE) return false;
+      try {
+        const result = await userApi.requestDataExport();
+        showToast(`Export requested${result.status ? ` (${result.status})` : ''}. We will notify you when it is ready.`, 'info');
+        return true;
+      } catch (e) {
+        showToast(errorMessage(e, 'Export request failed.'), 'error');
+        return false;
+      }
+    },
+    deleteAccountData: async (password) => {
+      if (DEMO_MODE) {
+        repository.setOffline(false);
+        setState(demoState());
+        return true;
+      }
+      if (!password) {
+        showToast('Enter your password to delete your account.', 'error');
+        return false;
+      }
+      try {
+        await userApi.deleteAccount(password);
+        setState((s) => ({
+          ...emptyState(), bootStatus: 'signed-out',
+          themeMode: s.themeMode, accessibility: s.accessibility,
+        }));
+        return true;
+      } catch (e) {
+        showToast(errorMessage(e, 'Account deletion failed.'), 'error');
+        return false;
+      }
+    },
+    resetDemo: () => {
+      if (!DEMO_MODE) {
+        refreshBootstrap()
+          .then(() => showToast('Data refreshed from the server.', 'info'))
+          .catch((e) => showToast(errorMessage(e, 'Refresh failed.'), 'error'));
+        return;
+      }
+      repository.setOffline(false);
+      setState(demoState());
+    },
+  }), [applyBootstrap, completeSignIn, patch, queuePrefs, refreshBootstrap, retryBootstrap, showToast]);
 
   const value = useMemo(() => ({ state, actions }), [state, actions]);
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
@@ -293,10 +738,12 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[]) {
     setLoading(true); setError(null);
     loadRef.current()
       .then((result) => { if (alive) { setData(result); setLoading(false); } })
-      .catch((e: unknown) => { if (alive) { setError(e instanceof Error ? e.message : 'Something went wrong.'); setLoading(false); } });
+      .catch((e: unknown) => { if (alive) { setError(errorMessage(e)); setLoading(false); } });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, nonce]);
   const retry = useCallback(() => setNonce((n) => n + 1), []);
   return { data, error, loading, retry };
 }
+
+export { SKILL_KEYS };

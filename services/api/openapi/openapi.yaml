@@ -1,0 +1,72 @@
+openapi: 3.1.0
+info:
+  title: LERIVO API — irisan vertikal pertama
+  version: 1.0.0
+  description: >
+    Subset irisan pertama dari docs/bmad/04-api-contract.md (bukan 98
+    endpoint penuh). Payload soal tidak pernah memuat answer key;
+    kunci jawaban hanya muncul di respons submit setelah dinilai.
+servers:
+  - url: /v1
+security:
+  - bearerAuth: []
+paths:
+  /v1/health:
+    get: { summary: Health check, security: [], responses: { '200': { description: ok } } }
+  /v1/auth/register:
+    post: { summary: Register learner (profil + entitlement free + grant quota), security: [], responses: { '201': { description: sesi }, '409': { description: email duplikat }, '422': { description: validasi } } }
+  /v1/auth/login:
+    post: { summary: Login, security: [], responses: { '200': { description: sesi }, '401': { description: INVALID_CREDENTIALS }, '429': { description: rate limited } } }
+  /v1/auth/refresh:
+    post: { summary: Refresh berotasi + deteksi reuse, security: [], responses: { '200': { description: sesi baru }, '401': { description: UNAUTHENTICATED / TOKEN_REUSE_DETECTED } } }
+  /v1/auth/logout:
+    post: { summary: Logout (cabut sesi server), responses: { '204': { description: tercabut } } }
+  /v1/me:
+    get: { summary: Profil sendiri, responses: { '200': { description: user + profile } } }
+    patch: { summary: Ubah profil sebagian (partial), responses: { '200': { description: profile }, '422': { description: validasi } } }
+  /v1/me/onboarding:
+    get: { summary: Status onboarding, responses: { '200': { description: profile } } }
+    put: { summary: Simpan onboarding bertahap (+10 XP sekali saat selesai), responses: { '200': { description: profile }, '422': { description: belum lengkap / timezone invalid } } }
+  /v1/courses:
+    get: { summary: Daftar course (cursor pagination), responses: { '200': { description: items + nextCursor } } }
+  /v1/courses/{slug}:
+    get: { summary: Detail course + module + lesson, responses: { '200': { description: course }, '404': { description: tidak ada } } }
+  /v1/lessons:
+    get: { summary: Daftar lesson (?courseId=), responses: { '200': { description: items } } }
+  /v1/lessons/{slug}:
+    get: { summary: Detail lesson + exercise tanpa answer key, responses: { '200': { description: lesson }, '404': { description: tidak ada } } }
+  /v1/lessons/{slug}/attempts:
+    post: { summary: Mulai / ambil attempt aktif, responses: { '201': { description: attempt + soal tanpa answer key } } }
+  /v1/attempts/{id}/submit:
+    post: { summary: Submit idempoten (Idempotency-Key), skor server, XP, streak, responses: { '200': { description: hasil + rincian per soal }, '409': { description: sudah dinilai }, '422': { description: jawaban di luar attempt } } }
+  /v1/me/progress:
+    get: { summary: XP, streak (timezone learner), progress per lesson, responses: { '200': { description: progress } } }
+  /v1/plans:
+    get: { summary: Plan sebagai data, security: [], responses: { '200': { description: items } } }
+  /v1/me/subscription:
+    get: { summary: Entitlement + quota turunan ledger, responses: { '200': { description: subscription } } }
+  /v1/me/quota/ledger:
+    get: { summary: Ledger quota append-only (cursor), responses: { '200': { description: items } } }
+  /v1/voice/reservations:
+    post: { summary: Reservasi quota atomik + routing provider + pagar biaya, responses: { '201': { description: reservasi }, '403': { description: QUOTA_EXHAUSTED }, '409': { description: SESSION_ALREADY_ACTIVE }, '503': { description: PROVIDER_BUDGET_EXHAUSTED / SERVICE_UNAVAILABLE } } }
+  /v1/voice/reservations/{id}/heartbeat:
+    post: { summary: Perpanjang TTL reservasi, responses: { '200': { description: continue }, '410': { description: SESSION_EXPIRED (cutoff) } } }
+  /v1/voice/reservations/{id}/settle:
+    post: { summary: Settle usage aktual, sisa di-release, responses: { '200': { description: reservasi tertutup } } }
+  /v1/webhooks/voice/{providerKey}:
+    post: { summary: Webhook usage provider (HMAC X-Signature, idempoten), security: [], responses: { '200': { description: ok }, '401': { description: tanda tangan salah } } }
+  /v1/admin/providers:
+    get: { summary: Konfigurasi provider per kemampuan (key ter-mask, belanja hari ini, peringatan 80%), responses: { '200': { description: capabilities }, '403': { description: khusus admin } } }
+  /v1/admin/providers/{capability}/{providerKey}:
+    put: { summary: Ubah priority/enabled/model/biaya/pagar tanpa deploy (kill switch bila semua nonaktif), responses: { '200': { description: capabilities }, '422': { description: tidak valid } } }
+  /v1/admin/providers/{capability}/{providerKey}/api-key:
+    put: { summary: Tulis API key (terenkripsi, write-only, respons ter-mask), responses: { '200': { description: apiKeyMasked } } }
+  /v1/admin/users/{id}/grant-plan:
+    post: { summary: Grant premium manual dengan alasan + masa berlaku, responses: { '201': { description: granted }, '422': { description: tanpa alasan } } }
+  /v1/admin/users/{id}/revoke-plan:
+    post: { summary: Cabut premium (turun ke free), responses: { '200': { description: revoked } } }
+  /v1/admin/audit-log:
+    get: { summary: Audit log admin append-only, responses: { '200': { description: items } } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }

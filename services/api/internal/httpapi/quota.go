@@ -1,0 +1,589 @@
+package httpapi
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/kumaha-sia/tutor-ai/services/api/internal/platform"
+)
+
+// Quota voice: append-only ledger + atomic reservation (PRD §4.7).
+// No live provider session exists in this slice; this is the quota
+// engine that must be correct before one is built.
+
+const (
+	maxSessionSeconds = 900
+	minSessionSeconds = 60
+)
+
+type entitlement struct {
+	ID       string
+	PlanSlug string
+	Source   string
+	StartsAt time.Time
+	EndsAt   time.Time
+	PlanSecs int
+	PlanName string
+	Price    int64
+	Interval string
+}
+
+// ensureEntitlement returns the entitlement covering now: an active
+// premium grant wins, otherwise the free plan for the current UTC
+// calendar month (created + granted lazily, idempotently). An expired
+// premium therefore falls back to free with no manual step.
+func ensureEntitlement(ctx context.Context, tx pgx.Tx, userID string, now time.Time) (*entitlement, error) {
+	// Serialize per-user quota decisions on the user row.
+	if _, err := tx.Exec(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, userID); err != nil {
+		return nil, err
+	}
+	var e entitlement
+	err := tx.QueryRow(ctx, `SELECT e.id,e.plan_slug,e.source,e.starts_at,e.ends_at,
+		p.voice_seconds,p.name,p.price_minor,p.billing_interval
+		FROM entitlements e JOIN plans p ON p.slug=e.plan_slug
+		WHERE e.user_id=$1 AND e.revoked_at IS NULL AND e.starts_at<=$2 AND e.ends_at>$2
+		ORDER BY (e.plan_slug='premium') DESC, e.created_at DESC LIMIT 1`,
+		userID, now).Scan(&e.ID, &e.PlanSlug, &e.Source, &e.StartsAt, &e.EndsAt,
+		&e.PlanSecs, &e.PlanName, &e.Price, &e.Interval)
+	if err == nil {
+		return &e, nil
+	}
+	if !isNoRows(err) {
+		return nil, err
+	}
+	start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	end := start.AddDate(0, 1, 0)
+	e = entitlement{ID: platform.NewUUID(), PlanSlug: "free", Source: "auto", StartsAt: start, EndsAt: end}
+	if err := tx.QueryRow(ctx, `SELECT voice_seconds,name,price_minor,billing_interval FROM plans WHERE slug='free'`).
+		Scan(&e.PlanSecs, &e.PlanName, &e.Price, &e.Interval); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO entitlements(id,user_id,plan_slug,source,starts_at,ends_at)
+		VALUES($1,$2,'free','auto',$3,$4)`, e.ID, userID, start, end); err != nil {
+		return nil, err
+	}
+	if err := ledgerInsert(ctx, tx, userID, e.ID, "", "grant", e.PlanSecs, "grant:"+e.ID, "plan free periode berjalan"); err != nil {
+		return nil, err
+	}
+	return &e, nil
+}
+
+func ledgerInsert(ctx context.Context, tx pgx.Tx, userID, entID, reservationID, kind string, seconds int, idem, reason string) error {
+	var resID, idemKey any
+	if reservationID != "" {
+		resID = reservationID
+	}
+	if idem != "" {
+		idemKey = idem
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO quota_ledger(id,user_id,entitlement_id,reservation_id,kind,seconds,idempotency_key,reason)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING`,
+		platform.NewUUID(), userID, entID, resID, kind, seconds, idemKey, reason)
+	return err
+}
+
+type quotaState struct {
+	Granted, Settled, ReservedActive, Available int
+}
+
+func quotaOf(ctx context.Context, tx pgx.Tx, entID string) (quotaState, error) {
+	var q quotaState
+	err := tx.QueryRow(ctx, `SELECT
+		COALESCE(SUM(seconds) FILTER (WHERE kind='grant'),0),
+		COALESCE(SUM(seconds) FILTER (WHERE kind='settle'),0),
+		COALESCE(SUM(CASE kind WHEN 'grant' THEN seconds WHEN 'release' THEN seconds
+			WHEN 'adjust' THEN seconds WHEN 'reserve' THEN -seconds ELSE 0 END),0)
+		FROM quota_ledger WHERE entitlement_id=$1`, entID).Scan(&q.Granted, &q.Settled, &q.Available)
+	if err != nil {
+		return q, err
+	}
+	err = tx.QueryRow(ctx, `SELECT COALESCE(SUM(reserved_seconds),0) FROM quota_reservations
+		WHERE entitlement_id=$1 AND status='active'`, entID).Scan(&q.ReservedActive)
+	return q, err
+}
+
+type reservation struct {
+	ID, UserID, EntitlementID, Capability, ProviderKey, Status string
+	ReservedSeconds                                            int
+	SettledSeconds                                             *int
+	EstCostMicro                                               int64
+	SpendDate                                                  time.Time
+	HeartbeatAt, ExpiresAt, CreatedAt                          time.Time
+}
+
+func scanReservation(row pgx.Row) (*reservation, error) {
+	var r reservation
+	err := row.Scan(&r.ID, &r.UserID, &r.EntitlementID, &r.Capability, &r.ProviderKey,
+		&r.ReservedSeconds, &r.SettledSeconds, &r.EstCostMicro, &r.SpendDate, &r.Status,
+		&r.HeartbeatAt, &r.ExpiresAt, &r.CreatedAt)
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+const reservationCols = `id,user_id,entitlement_id,capability,provider_key,reserved_seconds,
+	settled_seconds,est_cost_micro_usd,spend_date,status,heartbeat_at,expires_at,created_at`
+
+// closeReservation settles usedSeconds (capped at reserved) and releases
+// the remainder. Idempotent: a closed reservation is returned unchanged.
+func closeReservation(ctx context.Context, tx pgx.Tx, r *reservation, status string, used int, reason string) error {
+	if r.Status != "active" {
+		return nil
+	}
+	if used < 0 {
+		used = 0
+	}
+	if used > r.ReservedSeconds {
+		used = r.ReservedSeconds // cutoff invariant: never settle beyond reserve
+	}
+	if _, err := tx.Exec(ctx, `UPDATE quota_reservations SET status=$2, settled_seconds=$3, closed_at=now()
+		WHERE id=$1 AND status='active'`, r.ID, status, used); err != nil {
+		return err
+	}
+	if err := ledgerInsert(ctx, tx, r.UserID, r.EntitlementID, r.ID, "settle", used, "settle:"+r.ID, reason); err != nil {
+		return err
+	}
+	if rem := r.ReservedSeconds - used; rem > 0 {
+		if err := ledgerInsert(ctx, tx, r.UserID, r.EntitlementID, r.ID, "release", rem, "release:"+r.ID, reason); err != nil {
+			return err
+		}
+	}
+	// Provider spend: estimate out, actual in (cost rate at settle time).
+	var costPerMin int64
+	_ = tx.QueryRow(ctx, `SELECT cost_per_minute_micro_usd FROM provider_configs
+		WHERE capability=$1 AND provider_key=$2`, r.Capability, r.ProviderKey).Scan(&costPerMin)
+	actual := int64(used) * costPerMin / 60
+	_, err := tx.Exec(ctx, `INSERT INTO provider_daily_spend(spend_date,capability,provider_key,spent_micro_usd,reserved_micro_usd)
+		VALUES($1,$2,$3,$4,$5) ON CONFLICT (spend_date,capability,provider_key) DO UPDATE
+		SET spent_micro_usd=provider_daily_spend.spent_micro_usd+EXCLUDED.spent_micro_usd,
+		    reserved_micro_usd=GREATEST(0,provider_daily_spend.reserved_micro_usd+EXCLUDED.reserved_micro_usd)`,
+		r.SpendDate, r.Capability, r.ProviderKey, actual, -r.EstCostMicro)
+	if err != nil {
+		return err
+	}
+	r.Status, r.SettledSeconds = status, &used
+	return nil
+}
+
+// expireStale closes the user's active reservation if its heartbeat TTL
+// passed: usage is committed only up to the last heartbeat.
+func (s *Server) expireStale(ctx context.Context, tx pgx.Tx, userID string) error {
+	r, err := scanReservation(tx.QueryRow(ctx,
+		`SELECT `+reservationCols+` FROM quota_reservations WHERE user_id=$1 AND status='active' FOR UPDATE`, userID))
+	if isNoRows(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if s.now().After(r.ExpiresAt) {
+		used := int(r.HeartbeatAt.Sub(r.CreatedAt).Seconds())
+		return closeReservation(ctx, tx, r, "expired", used, "heartbeat TTL lewat (cutoff)")
+	}
+	return nil
+}
+
+func reservationJSON(r *reservation, q quotaState) map[string]any {
+	out := map[string]any{
+		"id": r.ID, "capability": r.Capability, "providerKey": r.ProviderKey,
+		"status": r.Status, "reservedSeconds": r.ReservedSeconds,
+		"heartbeatAt": iso(r.HeartbeatAt), "expiresAt": iso(r.ExpiresAt),
+		"quota": map[string]any{
+			"grantedSeconds": q.Granted, "settledSeconds": q.Settled,
+			"reservedSeconds": q.ReservedActive, "availableSeconds": q.Available,
+		},
+	}
+	if r.SettledSeconds != nil {
+		out["settledSeconds"] = *r.SettledSeconds
+		out["releasedSeconds"] = r.ReservedSeconds - *r.SettledSeconds
+	}
+	return out
+}
+
+type reserveReq struct {
+	Capability       string `json:"capability"`
+	RequestedSeconds int    `json:"requestedSeconds"`
+}
+
+func (s *Server) createReservation(w http.ResponseWriter, r *http.Request) {
+	var req reserveReq
+	if r.ContentLength > 0 && !decode(w, r, &req) {
+		return
+	}
+	if req.Capability == "" {
+		req.Capability = "realtime_conversation"
+	}
+	switch req.Capability {
+	case "realtime_conversation", "pronunciation_assessment", "tts_material":
+	default:
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "capability tidak dikenal", nil)
+		return
+	}
+	userID := claims(r).Subject
+	idem := r.Header.Get("Idempotency-Key")
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	ent, err := ensureEntitlement(ctx, tx, userID, s.now()) // locks user row: serializes reserves
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if idem != "" {
+		existing, err := scanReservation(tx.QueryRow(ctx,
+			`SELECT `+reservationCols+` FROM quota_reservations WHERE user_id=$1 AND idempotency_key=$2`, userID, idem))
+		if err == nil {
+			q, err := quotaOf(ctx, tx, ent.ID)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			if err := tx.Commit(ctx); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, reservationJSON(existing, q))
+			return
+		} else if !isNoRows(err) {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	if err := s.expireStale(ctx, tx, userID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var activeID string
+	err = tx.QueryRow(ctx, `SELECT id FROM quota_reservations WHERE user_id=$1 AND status='active'`, userID).Scan(&activeID)
+	if err == nil {
+		writeErr(w, r, http.StatusConflict, "SESSION_ALREADY_ACTIVE", "masih ada reservasi aktif", map[string]any{"reservationId": activeID})
+		return
+	} else if !isNoRows(err) {
+		s.fail(w, r, err)
+		return
+	}
+	q, err := quotaOf(ctx, tx, ent.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	want := maxSessionSeconds
+	if req.RequestedSeconds > 0 && req.RequestedSeconds < want {
+		want = req.RequestedSeconds
+	}
+	reserve := want
+	if q.Available < reserve {
+		reserve = q.Available
+	}
+	if reserve < minSessionSeconds {
+		writeErr(w, r, http.StatusForbidden, "QUOTA_EXHAUSTED", "quota voice periode ini habis",
+			map[string]any{"feature": "voice_seconds", "availableSeconds": q.Available, "resetDate": ent.EndsAt.UTC().Format("2006-01-02")})
+		return
+	}
+	// Provider routing + daily budget fence, same transaction.
+	rows, err := tx.Query(ctx, `SELECT provider_key,cost_per_minute_micro_usd,daily_budget_micro_usd,on_budget_exceeded
+		FROM provider_configs WHERE capability=$1 AND enabled=true ORDER BY priority,provider_key FOR UPDATE`, req.Capability)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	type prov struct {
+		key, onBudget string
+		cost, budget  int64
+	}
+	var provs []prov
+	for rows.Next() {
+		var p prov
+		if err := rows.Scan(&p.key, &p.cost, &p.budget, &p.onBudget); err != nil {
+			rows.Close()
+			s.fail(w, r, err)
+			return
+		}
+		provs = append(provs, p)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if len(provs) == 0 {
+		writeErr(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "kemampuan dinonaktifkan admin (kill switch)", nil)
+		return
+	}
+	today := s.now().UTC().Truncate(24 * time.Hour)
+	var chosen *prov
+	var estCost int64
+	for i := range provs {
+		p := &provs[i]
+		est := int64(reserve) * p.cost / 60
+		if _, err := tx.Exec(ctx, `INSERT INTO provider_daily_spend(spend_date,capability,provider_key)
+			VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, today, req.Capability, p.key); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		var spent, reservedCost int64
+		if err := tx.QueryRow(ctx, `SELECT spent_micro_usd,reserved_micro_usd FROM provider_daily_spend
+			WHERE spend_date=$1 AND capability=$2 AND provider_key=$3 FOR UPDATE`,
+			today, req.Capability, p.key).Scan(&spent, &reservedCost); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if p.budget == 0 || spent+reservedCost+est <= p.budget {
+			chosen, estCost = p, est
+			break
+		}
+		if p.onBudget == "reject" {
+			break
+		}
+	}
+	if chosen == nil {
+		writeErr(w, r, http.StatusServiceUnavailable, "PROVIDER_BUDGET_EXHAUSTED",
+			"pagar biaya harian provider tercapai dan tidak ada fallback di bawah batas", nil)
+		return // no ledger entry written
+	}
+	res := &reservation{
+		ID: platform.NewUUID(), UserID: userID, EntitlementID: ent.ID,
+		Capability: req.Capability, ProviderKey: chosen.key, Status: "active",
+		ReservedSeconds: reserve, EstCostMicro: estCost, SpendDate: today,
+		HeartbeatAt: s.now(), ExpiresAt: s.now().Add(s.cfg.ReservationTTL), CreatedAt: s.now(),
+	}
+	var idemKey any
+	if idem != "" {
+		idemKey = idem
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO quota_reservations
+		(id,user_id,entitlement_id,capability,provider_key,reserved_seconds,est_cost_micro_usd,spend_date,heartbeat_at,expires_at,idempotency_key)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+		res.ID, userID, ent.ID, res.Capability, res.ProviderKey, reserve, estCost, today,
+		res.HeartbeatAt, res.ExpiresAt, idemKey); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := ledgerInsert(ctx, tx, userID, ent.ID, res.ID, "reserve", reserve, "reserve:"+res.ID, "reservasi sesi voice"); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if _, err := tx.Exec(ctx, `UPDATE provider_daily_spend SET reserved_micro_usd=reserved_micro_usd+$4
+		WHERE spend_date=$1 AND capability=$2 AND provider_key=$3`, today, req.Capability, chosen.key, estCost); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	q2, err := quotaOf(ctx, tx, ent.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, reservationJSON(res, q2))
+}
+
+func (s *Server) loadOwnReservation(ctx context.Context, tx pgx.Tx, userID, id string) (*reservation, error) {
+	r, err := scanReservation(tx.QueryRow(ctx,
+		`SELECT `+reservationCols+` FROM quota_reservations WHERE id=$1 AND user_id=$2 FOR UPDATE`, id, userID))
+	if isNoRows(err) {
+		return nil, errNotFound
+	}
+	return r, err
+}
+
+func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	res, err := s.loadOwnReservation(ctx, tx, claims(r).Subject, r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if res.Status != "active" {
+		writeErr(w, r, http.StatusGone, "SESSION_EXPIRED", "reservasi sudah ditutup", nil)
+		return
+	}
+	if s.now().After(res.ExpiresAt) {
+		used := int(res.HeartbeatAt.Sub(res.CreatedAt).Seconds())
+		if err := closeReservation(ctx, tx, res, "expired", used, "heartbeat TTL lewat (cutoff)"); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if err := tx.Commit(ctx); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeErr(w, r, http.StatusGone, "SESSION_EXPIRED", "heartbeat melewati TTL, reservasi ditutup", nil)
+		return
+	}
+	res.HeartbeatAt = s.now()
+	res.ExpiresAt = s.now().Add(s.cfg.ReservationTTL)
+	if _, err := tx.Exec(ctx, `UPDATE quota_reservations SET heartbeat_at=$2, expires_at=$3 WHERE id=$1`,
+		res.ID, res.HeartbeatAt, res.ExpiresAt); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	q, err := quotaOf(ctx, tx, res.EntitlementID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out := reservationJSON(res, q)
+	out["action"] = "continue"
+	writeJSON(w, http.StatusOK, out)
+}
+
+type settleReq struct {
+	UsedSeconds int `json:"usedSeconds"`
+}
+
+func (s *Server) settleReservation(w http.ResponseWriter, r *http.Request) {
+	var req settleReq
+	if !decode(w, r, &req) {
+		return
+	}
+	if req.UsedSeconds < 0 {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "usedSeconds tidak boleh negatif", nil)
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	res, err := s.loadOwnReservation(ctx, tx, claims(r).Subject, r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := closeReservation(ctx, tx, res, "settled", req.UsedSeconds, "settle akhir sesi"); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	q, err := quotaOf(ctx, tx, res.EntitlementID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, reservationJSON(res, q))
+}
+
+// voiceWebhook: signed usage report from a provider adapter.
+// Idempotent via external event id; bad signature changes nothing.
+// NOTE: no live provider sends this yet in this slice (PRD §4.7).
+func (s *Server) voiceWebhook(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+	if err != nil {
+		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "body tidak terbaca", nil)
+		return
+	}
+	if !platform.VerifyWebhookHMAC(s.cfg.WebhookSecret, body, r.Header.Get("X-Signature")) {
+		writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "tanda tangan webhook tidak valid", nil)
+		return
+	}
+	var req struct {
+		EventID       string `json:"eventId"`
+		ReservationID string `json:"reservationId"`
+		UsedSeconds   int    `json:"usedSeconds"`
+	}
+	if err := jsonUnmarshalStrict(body, &req); err != nil || req.EventID == "" || req.ReservationID == "" || req.UsedSeconds < 0 {
+		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "payload webhook tidak valid", nil)
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `INSERT INTO webhook_events(external_event_id,provider_key,reservation_id,seconds)
+		VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
+		req.EventID, r.PathValue("providerKey"), req.ReservationID, req.UsedSeconds)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		if err := tx.Commit(ctx); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "duplicate": true})
+		return
+	}
+	res, err := scanReservation(tx.QueryRow(ctx,
+		`SELECT `+reservationCols+` FROM quota_reservations WHERE id=$1 FOR UPDATE`, req.ReservationID))
+	if isNoRows(err) {
+		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "reservasi tidak ditemukan", nil)
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := closeReservation(ctx, tx, res, "settled", req.UsedSeconds, "settle webhook usage provider"); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "duplicate": false,
+		"settledSeconds": *res.SettledSeconds, "releasedSeconds": res.ReservedSeconds - *res.SettledSeconds})
+}
+
+func (s *Server) quotaLedger(w http.ResponseWriter, r *http.Request) {
+	cursor, limit := pagination(r)
+	rows, err := s.pool.Query(r.Context(), `SELECT id,kind,seconds,COALESCE(reservation_id::text,''),reason,created_at
+		FROM quota_ledger WHERE user_id=$1 AND ($2='' OR created_at < $2::timestamptz)
+		ORDER BY created_at DESC, id DESC LIMIT $3`, claims(r).Subject, cursor, limit+1)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer rows.Close()
+	items := []map[string]any{}
+	var last time.Time
+	for rows.Next() {
+		var id, kind, resID, reason string
+		var secs int
+		var at time.Time
+		if err := rows.Scan(&id, &kind, &secs, &resID, &reason, &at); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		items = append(items, map[string]any{"id": id, "kind": kind, "seconds": secs,
+			"reservationId": resID, "reason": reason, "createdAt": iso(at)})
+		last = at
+	}
+	var next any
+	if len(items) > limit {
+		items = items[:limit]
+		next = iso(last)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": next})
+}

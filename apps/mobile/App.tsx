@@ -1,7 +1,8 @@
 // LERIVO app shell: typed per-tab navigation stacks (no navigation
 // library), 5 bottom tabs, Android back handling, immersive flows.
 // Web preview deep links (?screen=home&theme=dark) exist for design
-// review/screenshots of this demo build.
+// review/screenshots and are honoured ONLY in the explicit demo build
+// (EXPO_PUBLIC_DEMO_MODE=1); API builds never seed preview data.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackHandler, Platform, StatusBar, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -15,6 +16,7 @@ import {
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { AppProvider, useApp } from './src/state/AppContext';
 import { OfflineBanner, ToastHost } from './src/components/ui';
+import { DEMO_MODE } from './src/data/index';
 import { BottomNav } from './src/components/BottomNav';
 import {
   IMMERSIVE_ROUTES, Navigation, Route, TAB_ROOTS, TabId,
@@ -58,7 +60,7 @@ import {
 
 /** Web-only preview routes for design review screenshots. */
 function previewRoute(): { route: Route; tab: TabId; main: boolean; theme?: 'light' | 'dark' } | null {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+  if (!DEMO_MODE || Platform.OS !== 'web' || typeof window === 'undefined') return null;
   const params = new URLSearchParams(window.location.search);
   const screen = params.get('screen');
   if (!screen) return null;

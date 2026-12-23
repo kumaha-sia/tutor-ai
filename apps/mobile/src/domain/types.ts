@@ -54,8 +54,11 @@ export interface QuizQuestion {
   id: string;
   prompt: string;
   options: string[];
-  correctIndex: number;
-  explanation: string;
+  // Answer key: present only in the explicit demo build. The API never
+  // sends it before answering (docs/bmad/04 §12.1); it arrives in the
+  // lesson-complete response instead.
+  correctIndex?: number;
+  explanation?: string;
 }
 
 export interface Lesson {
@@ -169,10 +172,15 @@ export interface AssessmentQuestion {
   passage?: string;
   transcript?: string;
   options?: string[];
+  // Answer key fields: demo build only. Server attempts send questions
+  // without correctIndex/acceptedAnswers/explanation, and matching as
+  // separate left/right lists so the pairing is not leaked.
   correctIndex?: number;
   acceptedAnswers?: string[];
   pairs?: { left: string; right: string }[];
-  explanation: string;
+  matchingLeft?: string[];
+  matchingRight?: string[];
+  explanation?: string;
   points: number;
 }
 

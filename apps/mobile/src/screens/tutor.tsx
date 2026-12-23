@@ -1,7 +1,10 @@
 // D1–D10 AI Tutor & voice (design system §8D).
-// Honest demo boundary: no microphone capture, WebRTC, or AI provider.
-// Voice sessions use typed turns with explicit labelling; tutor replies
-// come from the local rule-based engine in the mock repository.
+// API mode: tutor modes/scenarios and text replies come from the API
+// (contract 04 §6); usage shown is the server entitlement. Voice
+// transport and microphone capture are NOT connected yet in either
+// mode — voice screens use typed turns with explicit labelling, and
+// no XP/quota is decided locally in API mode. Demo mode replies come
+// from the local rule-based engine.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,7 +16,8 @@ import {
   Waveform,
 } from '../components/ui';
 import { uid, useApp, useAsync } from '../state/AppContext';
-import { repository } from '../data/mockRepository';
+import { DEMO_MODE, repository } from '../data/index';
+import { apiList } from '../data/httpClient';
 import { pronunciationPhrases } from '../data/seed';
 import { ConversationMessage, ConversationSetup } from '../domain/types';
 import { ScreenProps } from './shared';
@@ -40,9 +44,9 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
         <AppText variant="caption" color="#EDE9FF">
           Tutor minutes: {usage.tutorMinutesUsed}/{usage.tutorMinutesLimit} this period
         </AppText>
-        <ProgressBar value={(usage.tutorMinutesUsed / usage.tutorMinutesLimit) * 100} label="Tutor minutes used" onDark />
+        <ProgressBar value={usage.tutorMinutesLimit > 0 ? (usage.tutorMinutesUsed / usage.tutorMinutesLimit) * 100 : 0} label="Tutor minutes used" onDark />
       </HeroCard>
-      {usage.tutorMinutesUsed >= usage.tutorMinutesLimit ? (
+      {usage.tutorMinutesLimit > 0 && usage.tutorMinutesUsed >= usage.tutorMinutesLimit ? (
         <Banner tone="warning" icon="time-outline" title="Tutor minutes used up"
           body="Text lessons and reviews stay available. Minutes reset on your usage date."
           actionLabel="See usage and plans" onAction={() => nav.navigate({ name: 'UsageQuota' })} />
@@ -86,7 +90,9 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
       <Button title="Voice practice needs help?" variant="tertiary" size="small"
         onPress={() => nav.navigate({ name: 'TutorError', reason: 'help' })} />
       <AppText variant="caption" color="tertiary">
-        Demo tutor: replies are generated locally by simple rules. {actions ? '' : ''}
+        {DEMO_MODE
+          ? 'Demo tutor: replies are generated locally by simple rules.'
+          : 'Text tutor replies come from the server. Voice sessions are not connected yet in this build.'}
       </AppText>
     </Page>
   );
@@ -355,8 +361,8 @@ export function VoiceReadyScreen({ nav, setup }: ScreenProps & { setup: Conversa
       <Card>
         <ListRow icon="mic-outline" title="Microphone" subtitle={state.onboarding.microphoneChoice === 'text-only'
           ? 'You chose text-only during onboarding — voice uses typed turns here.'
-          : 'Demo build: no audio capture. You type each spoken turn.'} />
-        <ListRow icon="headset-outline" title="Audio device" subtitle="Default output (demo)" />
+          : DEMO_MODE ? 'Demo build: no audio capture. You type each spoken turn.' : 'Voice transport is not connected yet: no audio capture. You type each spoken turn.'} />
+        <ListRow icon="headset-outline" title="Audio device" subtitle={DEMO_MODE ? 'Default output (demo)' : 'Default output'} />
         <ListRow icon="time-outline" title="Session length" subtitle={`${setup.durationMinutes} minutes · ${setup.accent} accent · ${setup.voice} voice`} />
         <ListRow icon="pie-chart-outline" title="Voice minutes left" subtitle={`${Math.max(0, quotaLeft)} of ${usage.voiceMinutesLimit} this period`} />
       </Card>
@@ -417,7 +423,7 @@ export function VoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Convers
       <View style={{ gap: 8 }}>
         {showInput ? (
           <View style={{ gap: 8 }}>
-            <Field dark label="Your spoken turn (typed in demo)" value={draft} onChangeText={setDraft}
+            <Field dark label={DEMO_MODE ? 'Your spoken turn (typed in demo)' : 'Your spoken turn (typed)'} value={draft} onChangeText={setDraft}
               placeholder={muted ? 'Microphone muted — unmute to speak' : 'Type what you would say…'}
               editable={!muted && !paused} />
             <Button title="Send turn" loading={busy} disabled={!draft.trim() || muted || paused} onPress={sendTurn} />
@@ -659,7 +665,7 @@ export function VoiceResultsScreen({ nav, setup, transcript, durationSeconds }:
         id: `vm-${i}`, speaker: line.startsWith('You:') ? 'learner' as const : 'tutor' as const,
         text: line.replace(/^(You|Leri): /, ''), at: new Date().toISOString(),
       })),
-      summary: `Fluency ${fluency}/100 · Grammar ${grammar}/100 (demo feedback)`,
+      summary: `Fluency ${fluency}/100 · Grammar ${grammar}/100 (${DEMO_MODE ? 'demo feedback' : 'local typed-turn estimate, not server-scored'})`,
     });
     actions.addHistory({ title: `Voice session — ${scenario.data.title}`, type: 'voice', durationMinutes: minutes, scoreLabel: `${fluency}/100 fluency`, xpEarned: 30 });
     actions.addXp(30, minutes);
@@ -667,7 +673,7 @@ export function VoiceResultsScreen({ nav, setup, transcript, durationSeconds }:
     actions.bumpSkill('speaking', 2);
     actions.bumpSkill('pronunciation', 1);
     setSaved(true);
-    actions.showToast('Session saved. +30 XP');
+    actions.showToast(DEMO_MODE ? 'Session saved. +30 XP' : 'Session kept on this screen. Voice results are not saved to the server yet.');
   };
   useEffect(() => { save(); }, [scenario.data]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
@@ -677,7 +683,7 @@ export function VoiceResultsScreen({ nav, setup, transcript, durationSeconds }:
         <Button title="Return Home" variant="secondary" onPress={() => nav.resetToTab('home')} />
       </View>
     )}>
-      <ScreenHeader title="Session results" subtitle="Automated demo feedback — not a formal certification." onBack={() => nav.resetToTab('tutor')} eyebrow="GREAT JOB" />
+      <ScreenHeader title="Session results" subtitle={DEMO_MODE ? 'Automated demo feedback — not a formal certification.' : 'Local typed-turn estimate — voice scoring is not connected yet, and no XP was awarded.'} onBack={() => nav.resetToTab('tutor')} eyebrow="GREAT JOB" />
       <Confetti />
       <HeroCard eyebrow="PRONUNCIATION SCORE" illustration="celebrate" gradient="sunset" minHeight={176} bubble="Great job!"
         title={`${pronunciation} / 100`}
@@ -779,7 +785,14 @@ export function PronunciationScreen({ nav }: ScreenProps) {
   const [index, setIndex] = useState(0);
   const [attempt, setAttempt] = useState('');
   const [result, setResult] = useState<{ score: number; note: string } | null>(null);
-  const phrase = pronunciationPhrases[index];
+  const remotePhrases = useAsync(
+    () => (DEMO_MODE
+      ? Promise.resolve(pronunciationPhrases)
+      : apiList<{ id: string; phrase: string; focus: string }>('/pronunciation/phrases')),
+    [],
+  );
+  const phrases = remotePhrases.data ?? [];
+  const phrase = phrases[Math.min(index, Math.max(0, phrases.length - 1))];
   const check = () => {
     const normalize = (t: string) => t.toLowerCase().replace(/[^a-z\s]/g, '').split(/\s+/).filter(Boolean);
     const target = normalize(phrase.phrase);
@@ -795,20 +808,31 @@ export function PronunciationScreen({ nav }: ScreenProps) {
     });
     if (score >= 60) { actions.bumpSkill('pronunciation', 1); actions.addXp(5, 1); }
   };
+  if (!DEMO_MODE && remotePhrases.loading) {
+    return <Page><ScreenHeader title="Pronunciation practice" onBack={nav.goBack} /><LoadingList count={2} /></Page>;
+  }
+  if (!phrase) {
+    return (
+      <Page>
+        <ScreenHeader title="Pronunciation practice" onBack={nav.goBack} />
+        <ErrorState message={remotePhrases.error ?? 'No pronunciation phrases are available yet.'} onRetry={remotePhrases.retry} />
+      </Page>
+    );
+  }
   return (
     <Page footer={(
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Button title="Previous phrase" variant="secondary" disabled={index === 0} style={{ flex: 1 }}
           onPress={() => { setIndex((i) => i - 1); setResult(null); setAttempt(''); }} />
-        <Button title={index === pronunciationPhrases.length - 1 ? 'Finish' : 'Next phrase'} style={{ flex: 1 }}
+        <Button title={index === phrases.length - 1 ? 'Finish' : 'Next phrase'} style={{ flex: 1 }}
           onPress={() => {
-            if (index === pronunciationPhrases.length - 1) { actions.showToast('Pronunciation set complete.'); nav.goBack(); }
+            if (index === phrases.length - 1) { actions.showToast('Pronunciation set complete.'); nav.goBack(); }
             else { setIndex((i) => i + 1); setResult(null); setAttempt(''); }
           }} />
       </View>
     )}>
       <ScreenHeader title="Pronunciation practice"
-        subtitle={`Phrase ${index + 1} of ${pronunciationPhrases.length} · clarity, not accent`}
+        subtitle={`Phrase ${index + 1} of ${phrases.length} · clarity, not accent`}
         onBack={nav.goBack} />
       <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 26 }}>
         <Badge label="TARGET PHRASE" tone="white" />
@@ -819,8 +843,10 @@ export function PronunciationScreen({ nav }: ScreenProps) {
       </Card>
       <SamplePlayer title="Model phrase" durationSeconds={5} transcript={phrase.phrase}
         showTranscript={state.accessibility.captions} />
-      <Banner tone="info" title="Demo recording"
-        body="No microphone capture in this build. Type the phrase exactly as you would say it; clarity is scored by word match." />
+      <Banner tone="info" title={DEMO_MODE ? 'Demo recording' : 'Typed practice'}
+        body={DEMO_MODE
+          ? 'No microphone capture in this build. Type the phrase exactly as you would say it; clarity is scored by word match.'
+          : 'Microphone scoring is not connected yet. Type the phrase exactly as you would say it; this check is a local word match, not a pronunciation score, and earns no XP.'} />
       <Field label="Your attempt (typed)" value={attempt} onChangeText={setAttempt}
         placeholder="Type the phrase…" multiline />
       <Button title="Check clarity" icon="mic-outline" disabled={!attempt.trim()} onPress={check} />
@@ -873,7 +899,7 @@ export function TutorErrorScreen({ nav, reason }: ScreenProps & { reason: string
           selected={selected === c.id} onPress={() => setSelected(c.id)} />
       ))}
       <AppText variant="caption" color="tertiary">
-        Current demo state: {state.offline ? 'offline (simulated)' : 'online'} · microphone choice: {state.onboarding.microphoneChoice ?? 'not chosen yet'}.
+        {DEMO_MODE ? 'Current demo state' : 'Connection'}: {state.offline ? (DEMO_MODE ? 'offline (simulated)' : 'offline') : 'online'} · microphone choice: {state.onboarding.microphoneChoice ?? 'not chosen yet'}.
       </AppText>
     </Page>
   );

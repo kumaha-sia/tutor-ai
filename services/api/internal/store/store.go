@@ -1,0 +1,285 @@
+// Package store owns the PostgreSQL pool, migration runner and seed.
+// Seed content proves the catalog pipeline; it is NOT the final
+// curriculum (docs/bmad/01-prd-irisan-vertikal.md §4.3, open decision #3).
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/kumaha-sia/tutor-ai/services/api/internal/platform"
+	"github.com/kumaha-sia/tutor-ai/services/api/migrations"
+)
+
+func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	return pool, nil
+}
+
+func migrationFiles() ([]string, error) {
+	entries, err := migrations.FS.ReadDir(".")
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".sql") {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
+func section(sql, marker string) string {
+	parts := strings.Split(sql, marker)
+	if len(parts) < 2 {
+		return ""
+	}
+	rest := parts[1]
+	if i := strings.Index(rest, "-- +goose"); i >= 0 {
+		rest = rest[:i]
+	}
+	return rest
+}
+
+// Migrate applies pending migrations (dir="up") or rolls back the last
+// applied one (dir="down"). Each migration runs in one transaction.
+func Migrate(ctx context.Context, pool *pgxpool.Pool, dir string) error {
+	if _, err := pool.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations
+		(name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`); err != nil {
+		return err
+	}
+	names, err := migrationFiles()
+	if err != nil {
+		return err
+	}
+	if dir == "down" {
+		var last string
+		err := pool.QueryRow(ctx, `SELECT name FROM schema_migrations ORDER BY name DESC LIMIT 1`).Scan(&last)
+		if err == pgx.ErrNoRows {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		raw, err := migrations.FS.ReadFile(last)
+		if err != nil {
+			return err
+		}
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback(ctx)
+		if _, err := tx.Exec(ctx, section(string(raw), "-- +goose Down")); err != nil {
+			return fmt.Errorf("down %s: %w", last, err)
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM schema_migrations WHERE name=$1`, last); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
+	}
+	for _, name := range names {
+		var done bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE name=$1)`, name).Scan(&done); err != nil {
+			return err
+		}
+		if done {
+			continue
+		}
+		raw, err := migrations.FS.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, section(string(raw), "-- +goose Up")); err != nil {
+			tx.Rollback(ctx)
+			return fmt.Errorf("up %s: %w", name, err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO schema_migrations(name) VALUES($1)`, name); err != nil {
+			tx.Rollback(ctx)
+			return err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type exercise struct {
+	slug, prompt string
+	options      []string
+	correct      int
+	explanation  string
+}
+type lesson struct {
+	slug, module, title, objective string
+	exercises                      []exercise
+}
+
+var seedLessons = []lesson{
+	{"l-a1-greetings", "m-a1-hello", "Saying hello", "Greet people and say your name.", []exercise{
+		{"q-greet-1", "Choose the best greeting in the morning.", []string{"Good morning!", "Good night!", "See you tomorrow!"}, 0, "We say 'Good morning' before noon."},
+		{"q-greet-2", "___ name is Sari.", []string{"Me", "My", "I"}, 1, "'My' shows possession: My name is Sari."},
+		{"q-greet-3", "How do you answer 'How are you?'", []string{"I am fine, thank you.", "I am Sari.", "It is Monday."}, 0, "'How are you?' asks about feelings."},
+		{"q-greet-4", "Nice to ___ you.", []string{"meet", "meets", "meeting"}, 0, "The fixed phrase is 'Nice to meet you'."},
+		{"q-greet-5", "Which is a polite goodbye?", []string{"Go away.", "Goodbye, see you soon.", "What is this?"}, 1, "'Goodbye, see you soon' is polite."},
+	}},
+	{"l-a1-introduce", "m-a1-hello", "Introducing yourself", "Say where you are from and what you do.", []exercise{
+		{"q-intro-1", "I ___ from Indonesia.", []string{"is", "am", "are"}, 1, "Use 'am' with I."},
+		{"q-intro-2", "She ___ a teacher.", []string{"is", "am", "be"}, 0, "Use 'is' with she."},
+		{"q-intro-3", "Where ___ you live?", []string{"does", "do", "is"}, 1, "Use 'do' with you."},
+		{"q-intro-4", "I work ___ a bank.", []string{"in", "on", "at school"}, 0, "We work 'in' a bank/office."},
+		{"q-intro-5", "Choose the correct sentence.", []string{"I am student.", "I am a student.", "I student am."}, 1, "Jobs need 'a': I am a student."},
+	}},
+	{"l-a1-numbers", "m-a1-hello", "Numbers and age", "Say your age and phone number.", []exercise{
+		{"q-num-1", "How old ___ you?", []string{"is", "are", "am"}, 1, "'How old are you?'"},
+		{"q-num-2", "I am twenty-___ years old. (23)", []string{"three", "third", "thirteen"}, 0, "23 = twenty-three."},
+		{"q-num-3", "Which number is 15?", []string{"fifty", "fifteen", "five"}, 1, "15 = fifteen; 50 = fifty."},
+		{"q-num-4", "My phone number ___ 0812.", []string{"is", "are", "am"}, 0, "'Number' is singular: is."},
+		{"q-num-5", "Ten plus five is ___.", []string{"fifteen", "fifty", "five"}, 0, "10 + 5 = 15, fifteen."},
+	}},
+	{"l-a1-family", "m-a1-daily", "My family", "Talk about your family.", []exercise{
+		{"q-fam-1", "My mother's brother is my ___.", []string{"uncle", "aunt", "cousin"}, 0, "Mother's brother = uncle."},
+		{"q-fam-2", "I have two ___.", []string{"sister", "sisters", "sister's"}, 1, "Plural after two: sisters."},
+		{"q-fam-3", "___ is my father. (pointing at a man)", []string{"She", "He", "It"}, 1, "Use 'he' for a man."},
+		{"q-fam-4", "My parents ___ in Jakarta.", []string{"lives", "live", "living"}, 1, "Plural subject: live."},
+		{"q-fam-5", "Choose the correct sentence.", []string{"Her name is Ani.", "She name is Ani.", "Hers name is Ani."}, 0, "Possessive adjective: her name."},
+	}},
+	{"l-a1-routine", "m-a1-daily", "Daily routine", "Describe your day with present simple.", []exercise{
+		{"q-rtn-1", "I ___ up at six every day.", []string{"get", "gets", "getting"}, 0, "Present simple with I: get."},
+		{"q-rtn-2", "She ___ breakfast at seven.", []string{"eat", "eats", "eating"}, 1, "He/she + verb-s: eats."},
+		{"q-rtn-3", "We go to work ___ bus.", []string{"by", "with", "on bus"}, 0, "Transport: by bus."},
+		{"q-rtn-4", "I don't ___ coffee at night.", []string{"drinks", "drink", "drinking"}, 1, "After don't, base verb: drink."},
+		{"q-rtn-5", "___ time do you sleep?", []string{"What", "Where", "Who"}, 0, "'What time' asks about time."},
+	}},
+	{"l-a1-food", "m-a1-daily", "Food and drink", "Order food politely.", []exercise{
+		{"q-food-1", "___ I have a coffee, please?", []string{"Could", "Am", "Is"}, 0, "'Could I have...?' is polite."},
+		{"q-food-2", "I would like ___ rice.", []string{"some", "a", "an"}, 0, "'Some' with uncountable rice."},
+		{"q-food-3", "How ___ is it?", []string{"many", "much", "old"}, 1, "Price: How much is it?"},
+		{"q-food-4", "She doesn't like ___.", []string{"spicy food", "spice foods", "a spicy"}, 0, "General likes: spicy food."},
+		{"q-food-5", "Choose the polite answer to 'Thank you'.", []string{"You're welcome.", "Yes, please.", "Here you are."}, 0, "Answer thanks with 'You're welcome'."},
+	}},
+}
+
+// Seed is idempotent: running it twice yields identical catalog/plan rows
+// and never overwrites admin-changed provider configuration.
+func Seed(ctx context.Context, pool *pgxpool.Pool) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	plans := []struct {
+		slug, name, interval string
+		seconds              int
+		price                int64
+	}{
+		{"free", "Free", "free", 600, 0},
+		{"premium", "Premium", "month", 18000, 499},
+	}
+	for _, p := range plans {
+		if _, err := tx.Exec(ctx, `INSERT INTO plans(slug,name,voice_seconds,price_minor,billing_interval)
+			VALUES($1,$2,$3,$4,$5) ON CONFLICT (slug) DO NOTHING`,
+			p.slug, p.name, p.seconds, p.price, p.interval); err != nil {
+			return err
+		}
+	}
+	providers := []struct {
+		cap, key, model string
+		prio            int
+		cost, budget    int64
+		onBudget        string
+	}{
+		{"realtime_conversation", "gemini_live", "gemini-live", 1, 13000, 50000000, "fallback"},
+		{"realtime_conversation", "openai_realtime_mini", "gpt-realtime-mini", 2, 35000, 20000000, "reject"},
+		{"pronunciation_assessment", "azure_pronunciation", "azure-pronunciation", 1, 22000, 10000000, "reject"},
+		{"tts_material", "cartesia_tts", "cartesia-sonic", 1, 30000, 10000000, "reject"},
+	}
+	for _, p := range providers {
+		if _, err := tx.Exec(ctx, `INSERT INTO provider_configs
+			(capability,provider_key,priority,model,cost_per_minute_micro_usd,daily_budget_micro_usd,on_budget_exceeded)
+			VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,
+			p.cap, p.key, p.prio, p.model, p.cost, p.budget, p.onBudget); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO courses(slug,version,title,level,description)
+		VALUES('english-a1-foundations',1,'English A1 Foundations','A1',
+		'Seed course proving the catalog pipeline; not the final curriculum.')
+		ON CONFLICT DO NOTHING`); err != nil {
+		return err
+	}
+	for i, m := range []struct{ slug, title string }{
+		{"m-a1-hello", "Hello and introductions"}, {"m-a1-daily", "Daily life"},
+	} {
+		if _, err := tx.Exec(ctx, `INSERT INTO modules(slug,version,course_slug,title,sort_order)
+			VALUES($1,1,'english-a1-foundations',$2,$3) ON CONFLICT DO NOTHING`, m.slug, m.title, i+1); err != nil {
+			return err
+		}
+	}
+	for i, l := range seedLessons {
+		if _, err := tx.Exec(ctx, `INSERT INTO lessons(slug,version,course_slug,module_slug,title,objective,level,sort_order)
+			VALUES($1,1,'english-a1-foundations',$2,$3,$4,'A1',$5) ON CONFLICT DO NOTHING`,
+			l.slug, l.module, l.title, l.objective, i+1); err != nil {
+			return err
+		}
+		for j, e := range l.exercises {
+			opts, _ := json.Marshal(e.options)
+			if _, err := tx.Exec(ctx, `INSERT INTO exercises(slug,version,lesson_slug,lesson_version,prompt,options,correct_index,explanation,sort_order)
+				VALUES($1,1,$2,1,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,
+				e.slug, l.slug, e.prompt, opts, e.correct, e.explanation, j+1); err != nil {
+				return err
+			}
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+// EnsureAdmin creates the bootstrap admin if absent (env/CLI only; there
+// is no public endpoint that can create an admin).
+func EnsureAdmin(ctx context.Context, pool *pgxpool.Pool, cfg *platform.Config, email, password, name string) (bool, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	var exists bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE email=$1)`, email).Scan(&exists); err != nil {
+		return false, err
+	}
+	if exists {
+		return false, nil
+	}
+	hash, err := cfg.HashPassword(password)
+	if err != nil {
+		return false, err
+	}
+	id := platform.NewUUID()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `INSERT INTO users(id,email,password_hash,name,role) VALUES($1,$2,$3,$4,'admin')`,
+		id, email, hash, name); err != nil {
+		return false, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO learner_profiles(user_id,display_name) VALUES($1,$2)`, id, name); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
+}

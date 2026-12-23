@@ -7,20 +7,32 @@ import {
 } from '../components/ui';
 import { useApp } from '../state/AppContext';
 import { onboardingOptions } from '../data/seed';
+import { API_BASE_URL, DEMO_MODE } from '../data/index';
 import { ScreenProps } from './shared';
 
 export function SplashScreen({ nav }: ScreenProps) {
-  const { state } = useApp();
+  const { state, actions } = useApp();
   const [failed, setFailed] = useState(false);
+  const [minTimePassed, setMinTimePassed] = useState(false);
   useEffect(() => {
-    const id = setTimeout(() => {
+    const id = setTimeout(() => setMinTimePassed(true), DEMO_MODE ? 1400 : 700);
+    return () => clearTimeout(id);
+  }, []);
+  useEffect(() => {
+    if (!minTimePassed) return;
+    if (DEMO_MODE) {
       if (state.offline) { setFailed(true); return; }
       nav.replace(state.onboarding.completed || state.session.signedIn ? { name: 'Home' } : { name: 'Welcome' });
       if (state.session.signedIn) nav.enterApp();
-    }, 1400);
-    return () => clearTimeout(id);
+      return;
+    }
+    // API mode: routing waits for the real session check + bootstrap.
+    if (state.bootStatus === 'loading') return;
+    if (state.bootStatus === 'error') { setFailed(true); return; }
+    if (state.bootStatus === 'ready' && state.session.signedIn) { nav.enterApp(); return; }
+    nav.replace({ name: 'Welcome' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.offline]);
+  }, [minTimePassed, state.bootStatus, state.offline]);
   return (
     <Screen dark style={{ alignItems: 'center', justifyContent: 'center', padding: 28, gap: 28 }}>
       <Illustration variant="coffee" width={300} height={236} radius={36} bubble="Hi!" />
@@ -32,8 +44,17 @@ export function SplashScreen({ nav }: ScreenProps) {
       {failed ? (
         <View style={{ gap: 12, alignSelf: 'stretch' }}>
           <Banner tone="warning" icon="cloud-offline-outline" title="Offline startup"
-            body="We could not check your session. You can continue with on-device demo data." />
-          <Button title="Continue offline" onPress={() => nav.replace({ name: 'Welcome' })} />
+            body={DEMO_MODE
+              ? 'We could not check your session. You can continue with on-device demo data.'
+              : (state.bootError ?? 'We could not reach the LERIVO server to check your session. No sample data is shown instead.')} />
+          {DEMO_MODE ? (
+            <Button title="Continue offline" onPress={() => nav.replace({ name: 'Welcome' })} />
+          ) : (
+            <>
+              <Button title="Try again" onPress={() => { setFailed(false); void actions.retryBootstrap(); }} />
+              <Button title="Continue to sign in" variant="secondary" onPress={() => nav.replace({ name: 'Welcome' })} />
+            </>
+          )}
         </View>
       ) : <ActivityIndicator color="#FFB59E" accessibilityLabel="Loading LERIVO" />}
     </Screen>
@@ -83,7 +104,14 @@ export function WelcomeScreen({ nav }: ScreenProps) {
           </Card>
         ))}
       </View>
-      <Banner tone="info" title="Demo build" body="This build runs fully on-device with sample data. No account or payment is created." />
+      {DEMO_MODE ? (
+        <Banner tone="info" title="Demo build" body="This build runs fully on-device with sample data. No account or payment is created." />
+      ) : API_BASE_URL ? (
+        <Banner tone="info" title="Your account, synced" body="Create an account and your plan, progress, and tutor history stay in sync on every device." />
+      ) : (
+        <Banner tone="warning" icon="alert-circle-outline" title="API not configured"
+          body="This build has no LERIVO API address (EXPO_PUBLIC_API_URL), so sign-in and lessons cannot load. No sample data is shown instead." />
+      )}
     </Page>
   );
 }
@@ -276,8 +304,8 @@ export function OnboardingNotificationsScreen({ nav }: ScreenProps) {
           One gentle nudge a day at {state.notificationPrefs.reminderTime} — never marketing without your opt-in.
         </AppText>
       </Card>
-      <Banner tone="info" title="Demo note"
-        body="This build records your preference only; it does not request the OS notification permission or send push notifications." />
+      <Banner tone="info" title={DEMO_MODE ? 'Demo note' : 'Please note'}
+        body="This records your preference only; it does not request the OS notification permission or send push notifications yet." />
     </OnboardingShell>
   );
 }
@@ -304,8 +332,10 @@ export function OnboardingMicrophoneScreen({ nav }: ScreenProps) {
           Speaking practice is where confidence grows. You can pause or end a session at any time, and nothing is recorded in the background.
         </AppText>
       </Card>
-      <Banner tone="info" title="Demo note"
-        body="This build has no audio capture: voice sessions use typed turns with the same feedback flow, clearly labelled in-session." />
+      <Banner tone="info" title={DEMO_MODE ? 'Demo note' : 'Please note'}
+        body={DEMO_MODE
+          ? 'This build has no audio capture: voice sessions use typed turns with the same feedback flow, clearly labelled in-session.'
+          : 'Voice sessions are not connected yet in this build; text practice works, and your choice is saved with your onboarding.'} />
     </OnboardingShell>
   );
 }

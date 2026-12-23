@@ -1264,6 +1264,16 @@ export function AreaChart({ data, height = 150, unit = '' }: {
   const { theme } = useTheme();
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const [width, setWidth] = useState(320);
+  if (data.length === 0) {
+    // Real accounts can have no series yet (subset backend sends no
+    // weekly minutes); show an honest empty state instead of crashing
+    // on pts[0] / inventing points.
+    return (
+      <View style={{ height, alignItems: 'center', justifyContent: 'center' }}>
+        <AppText variant="caption" color="tertiary">No data yet — your first sessions will appear here.</AppText>
+      </View>
+    );
+  }
   const max = Math.max(...data.map((d) => d.value), 1) * 1.15;
   const padX = 10;
   const padTop = 14;

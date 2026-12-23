@@ -6,13 +6,16 @@ lavender on warm ivory, radius-28 soft depth, Plus Jakarta Sans display
 illustrations in `assets/illustrations/`, SVG voice orb / XP ring /
 area + radar charts): Expo SDK 52, React Native 0.76.5, TypeScript strict. Implements all 64 screens (A1–G13) of
 `docs/LERIVO_Complete_UI_Design_System_v1.0.md` as a fully interactive
-local demo: onboarding, auth, home/learning, AI tutor + voice flows,
+app: onboarding, auth, home/learning, AI tutor + voice flows,
 assessment, subscription, progress/profile — light/dark/system themes.
+Connected to the real LERIVO API (first vertical slice) with an
+explicit demo mode for design review.
 
 ## Run
 
 ```bash
 npm install
+cp .env.example .env.local   # set EXPO_PUBLIC_API_URL to the API /v1 base
 npm start          # Expo Go / emulator
 npm run web        # web preview
 npm run typecheck  # tsc strict
@@ -20,7 +23,15 @@ npx expo export --platform web      # web bundle check
 npx expo export --platform android  # Android Hermes bundle check
 ```
 
-Web design-review deep links: `?screen=home|learn|lesson|tutor|voice|
+Configuration (`.env.example`): `EXPO_PUBLIC_API_URL` is the API base
+including `/v1` (contract: `../../docs/bmad/04-api-contract.md`).
+Mock/seed data is used **only** with explicit `EXPO_PUBLIC_DEMO_MODE=1`;
+without it a missing/unreachable API shows honest error/offline states,
+never sample data. Refresh tokens live in `expo-secure-store` on
+native; on web they fall back to `localStorage` (XSS-exposed, not
+equivalent to secure storage — web is a preview surface).
+
+Web design-review deep links (demo mode only): `?screen=home|learn|lesson|tutor|voice|
 assessment|plans|progress|profile|welcome|onboarding|signin&theme=dark`.
 Screenshots: `docs/screenshots/all/` (64 light + 12 dark) with contact
 sheets in `docs/screenshots/contact-sheets/`; regenerate with
@@ -32,14 +43,21 @@ in-app because no email is sent).
 ## Architecture
 
 - `src/domain/types.ts` — domain types.
-- `src/data/seed.ts` — the only place sample content lives.
-- `src/data/repository.ts` + `mockRepository.ts` — repository interface
-  with an in-memory mock (latency, simulated offline, rule-based tutor).
-  Screens never hardcode content; swap in an HTTP client per
-  `docs/implementation-pack/14` without touching screens.
-- `src/state/AppContext.tsx` — global state/actions; XP, progress,
-  answers, subscription, settings, and theme change for real across
-  screens. **In-memory only**: restart resets (no storage dependency).
+- `src/data/seed.ts` — sample content for the explicit demo build only
+  (plus onboarding option constants whose IDs are contract IDs).
+- `src/data/repository.ts` — repository interface;
+  `httpRepository.ts` implements it over the real API (catalogue,
+  tutor text, writing feedback), `mockRepository.ts` is the in-memory
+  demo mock. `src/data/index.ts` picks one from env config.
+- `src/data/httpClient.ts` + `api.ts` — Bearer auth with single-flight
+  refresh-on-401, error-envelope mapping, auth/user/lesson/assessment
+  services, and bootstrap composition (profile, onboarding, progress,
+  entitlement, preferences, saved words, notifications, history,
+  results, conversations, devices).
+- `src/state/AppContext.tsx` — global state/actions. API mode starts
+  empty/honest and bootstraps from the server; server-owned results
+  (lesson XP, assessment scores, entitlement, usage) are never decided
+  locally. Demo mode keeps the seeded in-memory behaviour.
 - `src/navigation/routes.ts` — typed `Route` union, per-tab stacks,
   64-screen catalog. No navigation library.
 - `src/components/ui.tsx` — design-system components from theme tokens.
@@ -47,19 +65,29 @@ in-app because no email is sent).
 - `metro.config.js` — `keep_classnames` is required or the minified web
   bundle crashes (Expo web modules register by class name).
 
-## Honest demo boundaries
+## Connected slice & honest boundaries
 
-This is a complete UI, not a production-connected app:
+Connected to the API (contract 04): catalogue (courses/lessons/
+vocabulary/tutor modes/scenarios/plans/milestones/FAQs), auth
+(register/login/refresh/logout, email verification, password reset,
+session list/revoke), onboarding submit after account creation,
+bootstrap of profile/progress/entitlement/preferences, lesson
+start/step/complete with server XP, bookmark/saved-word/writing-draft
+sync, and server-scored assessment attempts (no answer key on the
+client; review after submit).
 
-- No backend: auth, profile, curriculum, progress, entitlement are local.
-- No audio: voice sessions use typed turns (labelled in-session, no fake
-  recording indicator); sample player has no audio file; tutor replies
-  are local rules, not an AI provider.
-- No payments: checkout is simulated, prices are labelled samples.
-- Assessment scores are local heuristics; CEFR level is an estimate,
-  not certification.
+Not connected yet, labelled honestly in-app instead of simulated:
+
+- Voice transport/microphone: typed turns only; voice results are a
+  local typed-turn estimate, earn no XP, and are not saved server-side.
+  Pronunciation phrases come from the API; scoring is a local word
+  match, not a pronunciation score.
+- Checkout: plans/entitlement/usage are real, but purchasing (store
+  IAP + server receipt verification) and restore are not connected;
+  cancellation calls the API.
 - Social sign-in providers are not configured; notification/microphone
-  OS permissions are not requested; Bahasa Indonesia covers navigation
-  and key headings only.
+  OS permissions are not requested; support messaging has no endpoint
+  yet; Bahasa Indonesia covers navigation and key headings only.
+- CEFR level is an estimate, not certification.
 
 See `../../docs/AUDIT_MOBILE.md` for the 64-screen audit table and gaps.

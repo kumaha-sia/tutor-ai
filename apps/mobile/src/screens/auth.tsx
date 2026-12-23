@@ -1,6 +1,7 @@
-// B1–B7 Authentication. Local demo account store (in-memory only):
-// registration, verification code, sign-in checks, reset flow, and
-// session management are real local interactions; no server is contacted.
+// B1–B7 Authentication. API mode talks to the real auth endpoints
+// (docs/bmad/04 §3): register/login/refresh/logout, email verification,
+// password reset, session list/revoke. The local account store below is
+// used ONLY in the explicit demo build (EXPO_PUBLIC_DEMO_MODE=1).
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import {
@@ -9,6 +10,16 @@ import {
 } from '../components/ui';
 import { useApp } from '../state/AppContext';
 import { emailError, passwordError, passwordStrength, ScreenProps } from './shared';
+import { DEMO_MODE } from '../data/index';
+import { AuthSession, authApi, errorMessage, fieldErrors } from '../data/api';
+import { RepositoryError } from '../data/repository';
+
+/** Session awaiting email verification (register/login response). */
+let pendingSession: AuthSession | null = null;
+const formatWhen = (value: string) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+};
 
 interface DemoAccount { name: string; password: string; verified: boolean }
 const accounts = new Map<string, DemoAccount>([
@@ -38,7 +49,7 @@ function AuthShell({ title, subtitle, onBack, children, footer }: React.PropsWit
 
 export function SignInScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
-  const [email, setEmail] = useState('alex@example.com');
+  const [email, setEmail] = useState(DEMO_MODE ? 'alex@example.com' : '');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<{ email?: string; password?: string; form?: string }>({});
   const [loading, setLoading] = useState(false);
@@ -54,8 +65,32 @@ export function SignInScreen({ nav }: ScreenProps) {
     const next = { email: emailError(email), password: password ? undefined : 'Enter your password.' };
     setErrors(next);
     if (next.email || next.password) return;
-    if (state.offline) { setErrors({ form: 'You are offline. Reconnect and try again — your entries are kept.' }); return; }
+    if (DEMO_MODE && state.offline) { setErrors({ form: 'You are offline. Reconnect and try again — your entries are kept.' }); return; }
     setLoading(true);
+    if (!DEMO_MODE) {
+      void (async () => {
+        try {
+          const session = await authApi.login(email.trim().toLowerCase(), password);
+          if (!session.emailVerified) {
+            pendingSession = session;
+            nav.navigate({ name: 'VerifyEmail', email: email.trim().toLowerCase() });
+            return;
+          }
+          await actions.completeSignIn(session);
+          actions.showToast(`Welcome back, ${session.user.name.split(' ')[0]}.`);
+          nav.enterApp();
+        } catch (e) {
+          if (e instanceof RepositoryError && e.code === 'EMAIL_NOT_VERIFIED') {
+            nav.navigate({ name: 'VerifyEmail', email: email.trim().toLowerCase() });
+            return;
+          }
+          const retryAfter = e instanceof RepositoryError ? e.details?.retryAfterSeconds : undefined;
+          if (typeof retryAfter === 'number') setLockSeconds(retryAfter);
+          setErrors({ form: errorMessage(e, 'Sign-in failed. Please try again.') });
+        } finally { setLoading(false); }
+      })();
+      return;
+    }
     setTimeout(() => {
       setLoading(false);
       const account = accounts.get(email.trim().toLowerCase());
@@ -94,8 +129,13 @@ export function SignInScreen({ nav }: ScreenProps) {
         secure autoComplete="password" placeholder="Your password" />
       <Button title="Forgot password?" variant="tertiary" size="small"
         onPress={() => nav.navigate({ name: 'ForgotPassword' })} />
-      <Banner tone="info" title="Demo account"
-        body="Use alex@example.com with password lerivo123, or create a new local account. Nothing leaves this device." />
+      {DEMO_MODE ? (
+        <Banner tone="info" title="Demo account"
+          body="Use alex@example.com with password lerivo123, or create a new local account. Nothing leaves this device." />
+      ) : (
+        <Banner tone="info" title="Your LERIVO account"
+          body="Sign in with the email and password you registered with. Your progress syncs from the server." />
+      )}
     </AuthShell>
   );
 }
@@ -117,12 +157,31 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
       email: emailError(email),
       password: passwordError(password),
       confirm: confirm !== password ? 'Passwords do not match.' : undefined,
-      form: accounts.has(email.trim().toLowerCase()) ? 'An account with this email already exists in this demo. Sign in instead.' : undefined,
+      form: DEMO_MODE && accounts.has(email.trim().toLowerCase()) ? 'An account with this email already exists in this demo. Sign in instead.' : undefined,
     };
     setErrors(next);
     if (Object.values(next).some(Boolean)) return;
-    if (state.offline) { setErrors({ form: 'You are offline. Your entries are kept — reconnect and submit again.' }); return; }
+    if (DEMO_MODE && state.offline) { setErrors({ form: 'You are offline. Your entries are kept — reconnect and submit again.' }); return; }
     setLoading(true);
+    if (!DEMO_MODE) {
+      void (async () => {
+        try {
+          const session = await authApi.register(name.trim(), email.trim().toLowerCase(), password);
+          pendingSession = session;
+          actions.setPrivacy({ marketingConsent: marketing });
+          if (session.emailVerified) {
+            await actions.completeSignIn(session);
+            actions.showToast('Welcome to LERIVO.');
+            nav.enterApp();
+          } else {
+            nav.navigate({ name: 'VerifyEmail', email: email.trim().toLowerCase() });
+          }
+        } catch (e) {
+          setErrors({ ...fieldErrors(e), form: errorMessage(e, 'Could not create your account.') });
+        } finally { setLoading(false); }
+      })();
+      return;
+    }
     setTimeout(() => {
       setLoading(false);
       accounts.set(email.trim().toLowerCase(), { name: name.trim(), password, verified: false });
@@ -159,7 +218,7 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
         </View>
       </Card>
       <AppText variant="caption" color="secondary">
-        By creating an account you agree to the demo terms and privacy note in Help and support.
+        {DEMO_MODE ? 'By creating an account you agree to the demo terms and privacy note in Help and support.' : 'By creating an account you agree to the terms and privacy policy in Help and support.'}
       </AppText>
       <Button title="I already have an account" variant="tertiary" size="small"
         onPress={() => nav.navigate({ name: 'SignIn' })} />
@@ -172,7 +231,8 @@ export function VerifyEmailScreen({ nav, email }: ScreenProps & { email: string 
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [seconds, setSeconds] = useState(30);
-  const [sentCode, setSentCode] = useState(pendingCode || newCode());
+  const [sentCode, setSentCode] = useState(DEMO_MODE ? (pendingCode || newCode()) : '');
+  const [verifying, setVerifying] = useState(false);
   const [changing, setChanging] = useState(false);
   const [newEmail, setNewEmail] = useState(email);
   useEffect(() => {
@@ -182,6 +242,25 @@ export function VerifyEmailScreen({ nav, email }: ScreenProps & { email: string 
   }, [seconds > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const verify = () => {
+    if (!DEMO_MODE) {
+      setVerifying(true); setError(undefined);
+      void (async () => {
+        try {
+          await authApi.verifyEmail(code.trim());
+          if (!pendingSession) {
+            setError('Your session is no longer available. Sign in again to continue.');
+            return;
+          }
+          await actions.completeSignIn({ ...pendingSession, emailVerified: true });
+          pendingSession = null;
+          actions.showToast('Email verified. Welcome to LERIVO.');
+          nav.enterApp();
+        } catch (e) {
+          setError(errorMessage(e, 'That code could not be verified. Request a new one and try again.'));
+        } finally { setVerifying(false); }
+      })();
+      return;
+    }
     if (code.trim() !== sentCode) { setError('That code does not match. Check the 6 digits and try again.'); return; }
     const account = accounts.get(email);
     if (account) { account.verified = true; actions.signIn(email, account.name); }
@@ -192,9 +271,14 @@ export function VerifyEmailScreen({ nav, email }: ScreenProps & { email: string 
 
   return (
     <AuthShell title="Verify your email" subtitle={`We sent a 6-digit code to ${maskEmail(email)}.`} onBack={nav.goBack}
-      footer={<Button title="Verify and continue" disabled={code.trim().length !== 6} onPress={verify} />}>
-      <Banner tone="info" title="Demo delivery"
-        body={`No email is sent in this build. Your verification code is ${sentCode}.`} />
+      footer={<Button title="Verify and continue" loading={verifying} disabled={code.trim().length !== 6} onPress={verify} />}>
+      {DEMO_MODE ? (
+        <Banner tone="info" title="Demo delivery"
+          body={`No email is sent in this build. Your verification code is ${sentCode}.`} />
+      ) : (
+        <Banner tone="info" title="Check your inbox"
+          body="Enter the 6-digit code we emailed you. It expires quickly; request a new one below if needed." />
+      )}
       <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'space-between' }} accessibilityElementsHidden>
         {[0,1,2,3,4,5].map((i) => (
           <View key={i} style={{
@@ -210,13 +294,29 @@ export function VerifyEmailScreen({ nav, email }: ScreenProps & { email: string 
         keyboardType="number-pad" maxLength={6} placeholder="6-digit code" />
       <Button title={seconds > 0 ? `Resend code in ${seconds}s` : 'Resend code'} variant="secondary"
         disabled={seconds > 0}
-        onPress={() => { setSentCode(newCode()); setSeconds(30); setError(undefined); actions.showToast('A new code was generated.', 'info'); }} />
+        onPress={() => {
+          if (!DEMO_MODE) {
+            authApi.resendVerification()
+              .then(() => { setSeconds(30); setError(undefined); actions.showToast('A new code was sent.', 'info'); })
+              .catch((e) => setError(errorMessage(e, 'Could not resend the code.')));
+            return;
+          }
+          setSentCode(newCode()); setSeconds(30); setError(undefined); actions.showToast('A new code was generated.', 'info');
+        }} />
       {changing ? (
         <Card>
           <Field label="New email address" value={newEmail} onChangeText={setNewEmail}
             keyboardType="email-address" autoCapitalize="none" error={emailError(newEmail)} />
           <Button title="Use this email" size="medium" disabled={!!emailError(newEmail)}
-            onPress={() => { nav.replace({ name: 'VerifyEmail', email: newEmail.trim().toLowerCase() }); setChanging(false); }} />
+            onPress={() => {
+              if (!DEMO_MODE) {
+                // Contract 04 has no change-email endpoint yet.
+                setError('Changing email before verification is not available yet. Sign in with the original email, or create the account again with the correct address.');
+                setChanging(false);
+                return;
+              }
+              nav.replace({ name: 'VerifyEmail', email: newEmail.trim().toLowerCase() }); setChanging(false);
+            }} />
         </Card>
       ) : (
         <Button title="Change email" variant="tertiary" size="small" onPress={() => setChanging(true)} />
@@ -245,6 +345,13 @@ export function ForgotPasswordScreen({ nav }: ScreenProps) {
     setError(e);
     if (e) return;
     setLoading(true);
+    if (!DEMO_MODE) {
+      authApi.forgotPassword(email.trim().toLowerCase())
+        .then(() => setSent(true))
+        .catch((e) => setError(errorMessage(e, 'Could not send reset instructions.')))
+        .finally(() => setLoading(false));
+      return;
+    }
     setTimeout(() => { setLoading(false); newCode(); setSent(true); }, 600);
   };
   return (
@@ -255,8 +362,11 @@ export function ForgotPasswordScreen({ nav }: ScreenProps) {
       {sent ? (
         <>
           <Banner tone="success" icon="mail-outline" title="Check your inbox"
-            body="If an account exists for that email, reset instructions are on the way. (Demo: no email is sent; continue to enter the code.)" />
-          <Button title="Resend instructions" variant="secondary" onPress={() => { newCode(); }} />
+            body={DEMO_MODE ? 'If an account exists for that email, reset instructions are on the way. (Demo: no email is sent; continue to enter the code.)' : 'If an account exists for that email, reset instructions are on the way.'} />
+          <Button title="Resend instructions" variant="secondary" onPress={() => {
+            if (DEMO_MODE) { newCode(); return; }
+            authApi.forgotPassword(email.trim().toLowerCase()).catch(() => undefined);
+          }} />
         </>
       ) : (
         <>
@@ -301,7 +411,23 @@ export function ResetPasswordScreen({ nav, email }: ScreenProps & { email: strin
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [done, setDone] = useState(false);
   const strength = passwordStrength(password);
+  const [resetting, setResetting] = useState(false);
   const submit = () => {
+    if (!DEMO_MODE) {
+      const next: Record<string, string | undefined> = {
+        code: code.trim() ? undefined : 'Enter the reset code from your email.',
+        password: passwordError(password),
+        confirm: confirm !== password ? 'Passwords do not match.' : undefined,
+      };
+      setErrors(next);
+      if (Object.values(next).some(Boolean)) return;
+      setResetting(true);
+      authApi.resetPassword(code.trim(), password)
+        .then(() => { setDone(true); actions.showToast('Password updated.'); })
+        .catch((e) => setErrors({ code: errorMessage(e, 'That reset code could not be used. Request a new one.') }))
+        .finally(() => setResetting(false));
+      return;
+    }
     const next: Record<string, string | undefined> = {
       code: code.trim() !== pendingCode ? 'That reset code does not match. Request a new one from Forgot password.' : undefined,
       password: passwordError(password),
@@ -320,14 +446,18 @@ export function ResetPasswordScreen({ nav, email }: ScreenProps & { email: strin
       <AuthShell title="Password updated" subtitle="Use your new password to sign in." onBack={nav.goBack}
         footer={<Button title="Return to sign in" onPress={() => nav.replace({ name: 'SignIn' })} />}>
         <Banner tone="success" icon="checkmark-circle-outline" title="All set"
-          body="Your password was changed in this demo account store." />
+          body={DEMO_MODE ? 'Your password was changed in this demo account store.' : 'Your password was changed and other sessions were signed out.'} />
       </AuthShell>
     );
   }
   return (
     <AuthShell title="Reset password" subtitle={`Enter the code for ${maskEmail(email)} and choose a new password.`} onBack={nav.goBack}
-      footer={<Button title="Set new password" onPress={submit} />}>
-      <Banner tone="info" title="Demo delivery" body={`Your reset code is ${pendingCode || '(request one first)'}.`} />
+      footer={<Button title="Set new password" loading={resetting} onPress={submit} />}>
+      {DEMO_MODE ? (
+        <Banner tone="info" title="Demo delivery" body={`Your reset code is ${pendingCode || '(request one first)'}.`} />
+      ) : (
+        <Banner tone="info" title="Check your inbox" body="Enter the reset code from your email and choose a new password." />
+      )}
       <Field label="Reset code" value={code} onChangeText={setCode} error={errors.code}
         keyboardType="number-pad" maxLength={6} placeholder="6-digit code" />
       <Field label="New password" value={password} onChangeText={setPassword} error={errors.password}
@@ -367,7 +497,7 @@ export function SocialSignInScreen({ nav }: ScreenProps) {
       {notice ? <Banner tone="warning" icon="alert-circle-outline" title="Provider unavailable" body={notice} /> : null}
       {providers.map((p) => (
         <Button key={p.id} title={p.label} variant="secondary" icon={p.icon}
-          onPress={() => setNotice(`${p.label.replace('Continue with ', '')} sign-in is not configured in this demo build, so no provider window was opened. Email sign-in works fully.`)} />
+          onPress={() => setNotice(`${p.label.replace('Continue with ', '')} sign-in is not configured in this build, so no provider window was opened. Email sign-in works fully.`)} />
       ))}
       <Card>
         <AppText variant="h4">What production must handle</AppText>
@@ -385,6 +515,11 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
   const [confirmed, setConfirmed] = useState(false);
   const account = accounts.get(state.session.email ?? state.user.email);
   const checkReauth = () => {
+    if (!DEMO_MODE) {
+      // Contract 04 has no re-authentication endpoint yet; do not fake it.
+      setReauthError('Re-authentication is not available yet in this build.');
+      return;
+    }
     if (account && password !== account.password) { setReauthError('Password does not match.'); return; }
     setReauth(false); setConfirmed(true); setPassword('');
     actions.showToast('Identity confirmed for sensitive actions.');
@@ -398,16 +533,16 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
       <Card>
         <AppText variant="h4">This session</AppText>
         <AppText color="secondary">{state.session.signedIn ? `Signed in as ${state.session.email}` : 'Not signed in'}</AppText>
-        <AppText variant="caption" color="tertiary">{state.session.expiresAt ?? 'Demo sessions end when the app restarts.'}</AppText>
+        <AppText variant="caption" color="tertiary">{state.session.expiresAt ? (DEMO_MODE ? state.session.expiresAt : `Access token expires ${formatWhen(state.session.expiresAt)}; it refreshes automatically.`) : (DEMO_MODE ? 'Demo sessions end when the app restarts.' : 'No active session.')}</AppText>
       </Card>
       <Card>
         <AppText variant="h4">Devices</AppText>
         {state.session.devices.map((device) => (
           <ListRow key={device.id} icon="phone-portrait-outline" title={device.name}
-            subtitle={`Last active: ${device.lastActive}`}
+            subtitle={`Last active: ${DEMO_MODE ? device.lastActive : formatWhen(device.lastActive)}`}
             right={device.current ? <IconTile icon="checkmark" size={30} toneKey="this-device" /> : (
               <Button title="Revoke" size="small" variant="secondary"
-                onPress={() => { actions.revokeDevice(device.id); actions.showToast('Device session revoked.', 'info'); }} />
+                onPress={() => { void actions.revokeDevice(device.id).then(() => actions.showToast('Device session revoked.', 'info')); }} />
             )} />
         ))}
         {state.session.devices.length === 1 ? <AppText variant="caption" color="tertiary">No other devices.</AppText> : null}
@@ -419,11 +554,11 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
           : <Button title="Confirm identity" variant="secondary" onPress={() => setReauth(true)} />}
       </Card>
       <Button title="Sign out" variant="destructive"
-        onPress={() => { actions.signOut(); nav.exitToWelcome(); }} />
+        onPress={() => { void actions.signOut(); nav.exitToWelcome(); }} />
       <Dialog visible={reauth} title="Confirm your password" confirmLabel="Confirm"
         onConfirm={checkReauth} onCancel={() => setReauth(false)}>
         <Field label="Password" value={password} onChangeText={setPassword} error={reauthError}
-          secure placeholder="Your password" hint="Demo account password: lerivo123" />
+          secure placeholder="Your password" hint={DEMO_MODE ? 'Demo account password: lerivo123' : undefined} />
       </Dialog>
     </Page>
   );

@@ -1,6 +1,9 @@
-// E1–E6 Assessment (design system §8E). Local scoring with an explicit
-// "estimate, not certification" label. Session state survives the pause
-// screen via a module store (in-memory demo).
+// E1–E6 Assessment (design system §8E). API mode: questions come from a
+// server attempt without answer keys, answers autosave to the server,
+// and scoring happens server-side on submit (contract 04 §7). Demo mode
+// keeps local scoring. Either way the level is an estimate, not
+// certification. Session state survives the pause screen via a module
+// store.
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import {
@@ -10,7 +13,8 @@ import {
   SkillBar,
 } from '../components/ui';
 import { uid, useApp, useAsync } from '../state/AppContext';
-import { repository } from '../data/mockRepository';
+import { DEMO_MODE, repository } from '../data/index';
+import { AssessmentReviewItem, assessmentApi, errorMessage } from '../data/api';
 import {
   AssessmentAnswer, AssessmentQuestion, AssessmentResult, AssessmentTypeId,
   CefrLevel, SkillKey,
@@ -18,6 +22,8 @@ import {
 import { formatDate, ScreenProps, skillLabel } from './shared';
 
 interface Session {
+  /** Server attempt id (API mode); undefined in demo mode. */
+  attemptId?: string;
   typeId: AssessmentTypeId;
   questions: AssessmentQuestion[];
   index: number;
@@ -126,15 +132,25 @@ export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { ty
     if (!type) return;
     setStarting(true); setError(null);
     try {
-      const questions = await repository.getAssessmentQuestions(typeId);
-      session = {
-        typeId, questions, index: 0, answers: {},
-        secondsLeft: type.timed ? type.durationMinutes * 60 : null,
-        startedAt: Date.now(),
-      };
+      if (DEMO_MODE) {
+        const questions = await repository.getAssessmentQuestions(typeId);
+        session = {
+          typeId, questions, index: 0, answers: {},
+          secondsLeft: type.timed ? type.durationMinutes * 60 : null,
+          startedAt: Date.now(),
+        };
+      } else {
+        const attempt = await assessmentApi.startAttempt(typeId);
+        session = {
+          attemptId: attempt.attemptId,
+          typeId, questions: attempt.questions, index: 0, answers: {},
+          secondsLeft: attempt.timeLimitSeconds ?? (type.timed ? type.durationMinutes * 60 : null),
+          startedAt: Date.now(),
+        };
+      }
       nav.replace({ name: 'AssessmentQuestion', typeId });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load questions.');
+      setError(errorMessage(e, 'Could not start the assessment.'));
     } finally { setStarting(false); }
   };
   return (
@@ -154,10 +170,10 @@ export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { ty
           </Card>
           <Card>
             <AppText variant="h4">Rules</AppText>
-            <AppText color="secondary">• {type.timed ? 'Timed — remaining time is always visible. Pausing stops the timer in this demo.' : 'Untimed — take as long as you need.'}</AppText>
+            <AppText color="secondary">• {type.timed ? (DEMO_MODE ? 'Timed — remaining time is always visible. Pausing stops the timer in this demo.' : 'Timed — remaining time is always visible and the server deadline applies.') : 'Untimed — take as long as you need.'}</AppText>
             <AppText color="secondary">• You can go back and change answers before submitting.</AppText>
             <AppText color="secondary">• {type.retakePolicy}</AppText>
-            <AppText color="secondary">• Listening questions include a transcript toggle; spoken answers are typed in this demo.</AppText>
+            <AppText color="secondary">• Listening questions include a transcript toggle; spoken answers are typed in this build.</AppText>
             <AppText color="secondary">• {type.affectsPath ? 'Your result updates your estimated level and learning path.' : 'Practice only — your path does not change.'}</AppText>
           </Card>
           {state.offline ? <Banner tone="warning" icon="cloud-offline-outline" title="You are offline"
@@ -174,6 +190,8 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
   const { state, actions } = useApp();
   const [, force] = useState(0);
   const [submitConfirm, setSubmitConfirm] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const s = session && session.typeId === typeId ? session : null;
   useEffect(() => {
     if (!s || s.secondsLeft === null) return;
@@ -207,18 +225,45 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
   const question = s.questions[s.index];
   const answer = s.answers[question.id] ?? '';
   const answeredCount = Object.keys(s.answers).filter((k) => s.answers[k]?.trim()).length;
-  const setAnswer = (value: string) => { s.answers[question.id] = value; force((n) => n + 1); };
-  const submit = () => {
-    const result = scoreSession(s);
-    actions.addAssessmentResult(result);
-    actions.addHistory({
-      title: `${typeId.replace('-', ' ')} assessment`, type: 'assessment',
-      durationMinutes: Math.max(1, Math.round((Date.now() - s.startedAt) / 60000)),
-      scoreLabel: `${result.scorePercent}/100`, xpEarned: 30,
-    });
-    actions.addXp(30, 5);
-    session = null;
-    nav.replace({ name: 'AssessmentResult', resultId: result.id });
+  const setAnswer = (value: string) => {
+    s.answers[question.id] = value;
+    force((n) => n + 1);
+    if (!DEMO_MODE && s.attemptId) {
+      assessmentApi.saveAnswer(s.attemptId, question.id, value)
+        .then(() => setSaveError(null))
+        .catch((e) => setSaveError(`Answer not saved yet: ${errorMessage(e)} It will be sent again when you submit.`));
+    }
+  };
+  const submit = async () => {
+    if (DEMO_MODE || !s.attemptId) {
+      const result = scoreSession(s);
+      actions.addAssessmentResult(result);
+      actions.addHistory({
+        title: `${typeId.replace('-', ' ')} assessment`, type: 'assessment',
+        durationMinutes: Math.max(1, Math.round((Date.now() - s.startedAt) / 60000)),
+        scoreLabel: `${result.scorePercent}/100`, xpEarned: 30,
+      });
+      actions.addXp(30, 5);
+      session = null;
+      nav.replace({ name: 'AssessmentResult', resultId: result.id });
+      return;
+    }
+    setSubmitting(true);
+    try {
+      // Re-send every answer so nothing is lost to an earlier autosave
+      // failure, then let the server score the attempt.
+      for (const q of s.questions) {
+        const value = s.answers[q.id];
+        if (value !== undefined) await assessmentApi.saveAnswer(s.attemptId, q.id, value);
+      }
+      const result = await assessmentApi.submitAttempt(s.attemptId);
+      actions.addAssessmentResult(result);
+      session = null;
+      void actions.refreshBootstrap().catch(() => undefined);
+      nav.replace({ name: 'AssessmentResult', resultId: result.id });
+    } catch (e) {
+      setSaveError(`Could not submit: ${errorMessage(e)} Your answers are kept — try again.`);
+    } finally { setSubmitting(false); }
   };
   const timeLabel = s.secondsLeft === null ? 'Untimed'
     : `${Math.floor(s.secondsLeft / 60)}:${String(s.secondsLeft % 60).padStart(2, '0')} left`;
@@ -228,7 +273,7 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
         <Button title="Previous" variant="secondary" disabled={s.index === 0} style={{ flex: 1 }}
           onPress={() => { s.index -= 1; force((n) => n + 1); }} />
         {s.index === s.questions.length - 1
-          ? <Button title="Submit assessment" style={{ flex: 2 }} onPress={() => setSubmitConfirm(true)} />
+          ? <Button title="Submit assessment" loading={submitting} style={{ flex: 2 }} onPress={() => setSubmitConfirm(true)} />
           : <Button title="Next question" style={{ flex: 2 }} disabled={!answer.trim()}
               onPress={() => { s.index += 1; force((n) => n + 1); }} />}
       </View>
@@ -246,6 +291,7 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
         </AppText>
         <Badge label={timeLabel} tone="coral" />
       </View>
+      {saveError ? <Banner tone="warning" icon="cloud-offline-outline" title="Saving problem" body={saveError} /> : null}
       {s.secondsLeft !== null && s.secondsLeft <= 60 ? (
         <Banner tone="warning" icon="timer-outline" title="One minute left"
           body="Finish this question, then submit. Unanswered questions score zero." />
@@ -271,17 +317,18 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
               autoCapitalize="none" placeholder="Type one word" />
           ) : question.kind === 'matching' ? (
             <View style={{ gap: 12 }}>
-              {(question.pairs ?? []).map((pair, i) => {
+              {(question.matchingLeft ?? (question.pairs ?? []).map((pair) => pair.left)).map((left, i) => {
                 const chosen = answer.split('|');
+                const rights = question.matchingRight ?? (question.pairs ?? []).map((pair) => pair.right);
                 return (
-                  <View key={pair.left} style={{ gap: 6 }}>
-                    <AppText variant="bodyMedium">{pair.left}</AppText>
+                  <View key={left} style={{ gap: 6 }}>
+                    <AppText variant="bodyMedium">{left}</AppText>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                      {(question.pairs ?? []).map((p) => (
-                        <Chip key={p.right} label={p.right} selected={chosen[i] === p.right}
+                      {rights.map((right) => (
+                        <Chip key={right} label={right} selected={chosen[i] === right}
                           onPress={() => {
                             const next = [...chosen];
-                            next[i] = p.right;
+                            next[i] = right;
                             setAnswer(next.join('|'));
                           }} />
                       ))}
@@ -293,7 +340,7 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
           ) : (
             <>
               {question.kind === 'spoken' ? (
-                <Banner tone="info" title="Spoken response (demo)"
+                <Banner tone="info" title="Spoken response"
                   body="No microphone capture in this build — type what you would say." />
               ) : null}
               <Field label={question.kind === 'spoken' ? 'Your spoken answer (typed)' : 'Your written answer'}
@@ -304,12 +351,12 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
           )}
       </Card>
       <AppText variant="caption" color="tertiary">
-        {answeredCount} of {s.questions.length} answered. Answers are kept if you pause or lose connection.
+        {answeredCount} of {s.questions.length} answered.{DEMO_MODE ? ' Answers are kept if you pause or lose connection.' : ' Answers autosave to the server as you go.'}
       </AppText>
       <Dialog visible={submitConfirm} title="Submit assessment?"
         body={`${answeredCount} of ${s.questions.length} questions answered. You can review explanations after submitting.`}
         confirmLabel="Submit" cancelLabel="Keep answering"
-        onConfirm={() => { setSubmitConfirm(false); submit(); }}
+        onConfirm={() => { setSubmitConfirm(false); void submit(); }}
         onCancel={() => setSubmitConfirm(false)} />
     </Page>
   );
@@ -342,7 +389,7 @@ export function AssessmentPauseScreen({ nav, typeId }: ScreenProps & { typeId: A
           sublabel="answered" />
         <AppText color="secondary" style={{ textAlign: 'center' }}>
           {s?.secondsLeft !== null && s
-            ? `Timer paused at ${Math.floor((s.secondsLeft ?? 0) / 60)}:${String((s.secondsLeft ?? 0) % 60).padStart(2, '0')} in this demo. In production the timer policy is set by the assessment rules.`
+            ? `Timer paused at ${Math.floor((s.secondsLeft ?? 0) / 60)}:${String((s.secondsLeft ?? 0) % 60).padStart(2, '0')}${DEMO_MODE ? ' in this demo. In production the timer policy is set by the assessment rules.' : '. The server deadline still applies.'}`
             : 'This assessment is untimed.'}
         </AppText>
       </Card>
@@ -361,7 +408,7 @@ export function AssessmentPauseScreen({ nav, typeId }: ScreenProps & { typeId: A
         </View>
       </Card>
       <Banner tone="info" title="Interruptions"
-        body="If the app backgrounds or the network drops, answers stay on this device in the demo and you resume from the same question." />
+        body={DEMO_MODE ? 'If the app backgrounds or the network drops, answers stay on this device in the demo and you resume from the same question.' : 'Answers autosave to the server; if the network drops, unsaved answers are re-sent when you submit.'} />
       <Dialog visible={abandon} title="Abandon this assessment?"
         body="Answers will be discarded and no result is recorded."
         confirmLabel="Abandon" cancelLabel="Keep my answers" destructive
@@ -375,23 +422,28 @@ export function AssessmentPauseScreen({ nav, typeId }: ScreenProps & { typeId: A
 export function AssessmentResultScreen({ nav, resultId }: ScreenProps & { resultId: string }) {
   const { state } = useApp();
   const result = state.assessmentResults.find((r) => r.id === resultId);
-  const questions = useAsync(() => repository.getAssessmentQuestions(result?.typeId ?? 'placement'), [result?.typeId]);
+  const questions = useAsync(
+    () => (DEMO_MODE ? repository.getAssessmentQuestions(result?.typeId ?? 'placement') : Promise.resolve([])),
+    [result?.typeId],
+  );
   if (!result) {
     return (
       <Page footer={<Button title="Assessment center" onPress={() => nav.replace({ name: 'AssessmentCenter' })} />}>
         <ScreenHeader title="Result" onBack={nav.goBack} />
         <EmptyState icon="clipboard-outline" title="Result not found"
-          body="Results live in memory in this demo and clear on restart." />
+          body={DEMO_MODE ? 'Results live in memory in this demo and clear on restart.' : 'This result could not be loaded from the server.'} />
       </Page>
     );
   }
-  const nextLessonId = state.progress.inProgressLessonId ?? 'l-grammar-1';
+  const nextLessonId = state.progress.inProgressLessonId ?? (DEMO_MODE ? 'l-grammar-1' : null);
   return (
     <Page footer={(
       <View style={{ gap: 10 }}>
         <Button title="Review answers" onPress={() => nav.navigate({ name: 'AnswerReview', resultId })} />
         <Button title="Continue learning" variant="secondary"
-          onPress={() => nav.resetToTab('learn', { name: 'LessonOverview', lessonId: nextLessonId })} />
+          onPress={() => (nextLessonId
+            ? nav.resetToTab('learn', { name: 'LessonOverview', lessonId: nextLessonId })
+            : nav.resetToTab('learn'))} />
         <Button title="Retake later" variant="tertiary" onPress={() => nav.replace({ name: 'AssessmentCenter' })} />
       </View>
     )}>
@@ -424,7 +476,9 @@ export function AssessmentResultScreen({ nav, resultId }: ScreenProps & { result
           and a weekly skill check. Your path now targets {result.estimatedLevel} material.
         </AppText>
         <AppText variant="caption" color="tertiary">
-          {questions.data ? `${questions.data.length} questions scored locally in this demo.` : ''}
+          {DEMO_MODE
+            ? (questions.data ? `${questions.data.length} questions scored locally in this demo.` : '')
+            : `${result.answers.length} questions scored by the server.`}
         </AppText>
       </Card>
     </Page>
@@ -436,8 +490,12 @@ export function AnswerReviewScreen({ nav, resultId }: ScreenProps & { resultId: 
   const { state } = useApp();
   const result = state.assessmentResults.find((r) => r.id === resultId);
   const questions = useAsync(
-    () => repository.getAssessmentQuestions(result?.typeId ?? 'placement'),
+    () => (DEMO_MODE ? repository.getAssessmentQuestions(result?.typeId ?? 'placement') : Promise.resolve([])),
     [result?.typeId],
+  );
+  const review = useAsync<AssessmentReviewItem[]>(
+    () => (DEMO_MODE ? Promise.resolve([]) : assessmentApi.review(resultId)),
+    [resultId],
   );
   const [filter, setFilter] = useState<'all' | 'mistakes'>('all');
   if (!result) {
@@ -447,9 +505,23 @@ export function AnswerReviewScreen({ nav, resultId }: ScreenProps & { resultId: 
       </Page>
     );
   }
-  const rows = (questions.data ?? []).map((q) => ({
+  const demoRows = (questions.data ?? []).map((q) => ({
     q, answer: result.answers.find((a) => a.questionId === q.id),
-  })).filter(({ answer }) => filter === 'all' || answer?.correct === false);
+  }));
+  const serverRows = (review.data ?? []).map((item) => ({
+    q: {
+      ...item.question,
+      correctIndex: item.correctIndex,
+      acceptedAnswers: item.acceptedAnswers,
+      explanation: item.explanation,
+    },
+    answer: {
+      questionId: item.question.id, value: item.yourAnswer,
+      correct: item.correct, pointsEarned: item.pointsEarned,
+    },
+  }));
+  const rows = (DEMO_MODE ? demoRows : serverRows)
+    .filter(({ answer }) => filter === 'all' || answer?.correct === false);
   const displayAnswer = (q: AssessmentQuestion, value: string) => {
     if (!value) return '(no answer)';
     if (q.options && /^\d+$/.test(value)) return q.options[Number(value)] ?? value;
@@ -478,8 +550,9 @@ export function AnswerReviewScreen({ nav, resultId }: ScreenProps & { resultId: 
         <Chip label="All questions" selected={filter === 'all'} onPress={() => setFilter('all')} />
         <Chip label="Mistakes only" selected={filter === 'mistakes'} onPress={() => setFilter('mistakes')} />
       </View>
-      {questions.loading ? <LoadingList />
-        : questions.error ? <ErrorState message={questions.error} onRetry={questions.retry} />
+      {(DEMO_MODE ? questions.loading : review.loading) ? <LoadingList />
+        : (DEMO_MODE ? questions.error : review.error)
+          ? <ErrorState message={(DEMO_MODE ? questions.error : review.error) ?? ''} onRetry={DEMO_MODE ? questions.retry : review.retry} />
         : rows.length === 0 ? (
           <EmptyState icon="checkmark-circle-outline" title="No mistakes"
             body="Every scored answer was correct. Open answers were rubric-scored." />
@@ -495,7 +568,7 @@ export function AnswerReviewScreen({ nav, resultId }: ScreenProps & { resultId: 
             <AppText variant="bodyMedium">{q.prompt}</AppText>
             <AppText color="secondary">Your answer: {displayAnswer(q, answer?.value ?? '')}</AppText>
             <AppText color="secondary">Expected: {expected(q)}</AppText>
-            <Banner tone="info" icon="bulb-outline" title="Why" body={q.explanation} />
+            {q.explanation ? <Banner tone="info" icon="bulb-outline" title="Why" body={q.explanation} /> : null}
           </Card>
         ))}
     </Page>

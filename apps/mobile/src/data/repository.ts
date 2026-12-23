@@ -1,6 +1,7 @@
 // Repository contract between screens and data. The mock implementation
-// serves local seed data; a future HTTP implementation must follow
-// docs/implementation-pack/14 (base /v1, error envelope, cursor paging).
+// serves local seed data (explicit demo mode only); the HTTP
+// implementation follows docs/bmad/04-api-contract.md (base /v1, error
+// envelope, cursor paging).
 import {
   AssessmentQuestion, AssessmentType, Course, FaqItem, Lesson, Milestone,
   Plan, Scenario, TutorMode, VocabularyItem,
@@ -9,10 +10,20 @@ import {
 export class RepositoryError extends Error {
   code: string;
   requestId: string;
-  constructor(code: string, message: string) {
+  /** HTTP status when the error came from the API; undefined for client-side errors. */
+  status?: number;
+  /** Structured server details (e.g. { fields }, { availableAt }, { resetDate }). */
+  details?: Record<string, unknown>;
+  constructor(
+    code: string,
+    message: string,
+    opts?: { status?: number; details?: Record<string, unknown>; requestId?: string },
+  ) {
     super(message);
     this.code = code;
-    this.requestId = `demo-${Math.random().toString(36).slice(2, 10)}`;
+    this.status = opts?.status;
+    this.details = opts?.details;
+    this.requestId = opts?.requestId ?? `client-${Math.random().toString(36).slice(2, 10)}`;
   }
 }
 

@@ -1,6 +1,9 @@
 // F1–F7 Subscription & billing (design system §8F).
-// Demo checkout only: no payment provider, no charge, sample prices are
-// labelled as such everywhere they appear.
+// Plans, entitlement, and usage come from the API in API mode
+// (contract 04 §8). Checkout itself is not connected yet (store IAP +
+// server receipt verification is a later slice), so API mode says so
+// honestly instead of simulating a purchase. Demo mode keeps the
+// labelled simulated checkout with sample prices.
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import {
@@ -9,10 +12,11 @@ import {
   ScreenHeader, SectionHeader, VoiceOrb,
 } from '../components/ui';
 import { useApp, useAsync } from '../state/AppContext';
-import { repository } from '../data/mockRepository';
+import { DEMO_MODE, repository } from '../data/index';
 import { formatDate, ScreenProps } from './shared';
 
 const DEMO_PRICE_NOTE = 'Sample demo prices — not an offer. No payment is processed in this build.';
+const API_PRICE_NOTE = 'Prices and limits come from the server. Checkout is not available in this build yet — your current plan and usage below are real.';
 
 export function PlanOverviewScreen({ nav }: ScreenProps) {
   const { state } = useApp();
@@ -31,7 +35,7 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
           <AchievementBadge icon="trophy" label="Pro Badge" />
         </View>
       </Card>
-      <Banner tone="info" icon="pricetag-outline" title="Demo pricing" body={DEMO_PRICE_NOTE} />
+      <Banner tone="info" icon="pricetag-outline" title={DEMO_MODE ? 'Demo pricing' : 'Pricing'} body={DEMO_MODE ? DEMO_PRICE_NOTE : API_PRICE_NOTE} />
       {plans.loading ? <LoadingList />
         : plans.error ? <ErrorState message={plans.error} onRetry={plans.retry} />
         : (plans.data ?? []).map((plan) => {
@@ -115,7 +119,7 @@ export function PlanComparisonScreen({ nav }: ScreenProps) {
                 variant={p.recommended ? 'primary' : 'secondary'}
                 onPress={() => nav.navigate({ name: 'Checkout', planId: p.id })} />
             ))}
-            <AppText variant="caption" color="tertiary">{DEMO_PRICE_NOTE}</AppText>
+            <AppText variant="caption" color="tertiary">{DEMO_MODE ? DEMO_PRICE_NOTE : API_PRICE_NOTE}</AppText>
           </>
         )}
     </Page>
@@ -133,8 +137,9 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
   const money = (minor: number) => `$${(minor / 100).toFixed(2)}`;
   return (
     <Page footer={(
-      <Button title={confirmed ? `Confirm demo checkout — ${money(plan.amountMinor + tax)}` : 'Tick “I confirm” below to continue'}
-        disabled={!confirmed}
+      <Button title={!DEMO_MODE ? 'Checkout not available yet'
+          : confirmed ? `Confirm demo checkout — ${money(plan.amountMinor + tax)}` : 'Tick “I confirm” below to continue'}
+        disabled={!DEMO_MODE || !confirmed}
         onPress={() => nav.replace({
           name: 'PaymentProcessing', planId,
           outcome: method === 'fail' ? 'failed' : 'success',
@@ -142,16 +147,29 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
     )}>
       <ScreenHeader title="Checkout confirmation" subtitle="Review everything before confirming." onBack={nav.goBack} eyebrow="ALMOST THERE" />
       <HeroCard eyebrow={plan.name.toUpperCase()} illustration="cloud" gradient="violet" minHeight={172} bubble
-        title={`${plan.priceLabel} / ${plan.interval} (demo)`}
-        subtitle={`${plan.tagline}. Total today ${money(plan.amountMinor + tax)} including demo tax — cancel any time.`} />
-      <Banner tone="warning" icon="shield-checkmark-outline" title="Demo checkout"
-        body="No card is charged and no store purchase happens. Success is shown only after the simulated confirmation step." />
+        title={DEMO_MODE ? `${plan.priceLabel} / ${plan.interval} (demo)` : `${plan.priceLabel} / ${plan.interval}`}
+        subtitle={DEMO_MODE
+          ? `${plan.tagline}. Total today ${money(plan.amountMinor + tax)} including demo tax — cancel any time.`
+          : `${plan.tagline}.`} />
+      {DEMO_MODE ? (
+        <Banner tone="warning" icon="shield-checkmark-outline" title="Demo checkout"
+          body="No card is charged and no store purchase happens. Success is shown only after the simulated confirmation step." />
+      ) : (
+        <Banner tone="warning" icon="shield-checkmark-outline" title="Checkout not available yet"
+          body="Purchases will go through the app store with server verification. That is not connected in this build, so no payment can be taken and your plan will not change here." />
+      )}
       <Card>
         <ListRow icon="ribbon-outline" title={plan.name} subtitle={plan.tagline} value={plan.priceLabel} />
         <ListRow icon="calendar-outline" title="Billing interval"
           subtitle={plan.interval === 'year' ? 'Every 12 months' : 'Every month'} value={plan.interval} />
-        <ListRow icon="receipt-outline" title="Taxes (demo estimate)" value={money(tax)} />
-        <ListRow icon="cash-outline" title="Total due today (demo)" value={money(plan.amountMinor + tax)} />
+        {DEMO_MODE ? (
+          <>
+            <ListRow icon="receipt-outline" title="Taxes (demo estimate)" value={money(tax)} />
+            <ListRow icon="cash-outline" title="Total due today (demo)" value={money(plan.amountMinor + tax)} />
+          </>
+        ) : (
+          <ListRow icon="cash-outline" title="Price" value={plan.priceLabel} />
+        )}
         <AppText variant="caption" color="tertiary">
           Renews automatically in production at {plan.priceLabel}/{plan.interval} until cancelled.
           Cancel any time; access continues to the end of the paid period.
@@ -181,7 +199,7 @@ export function PaymentProcessingScreen({ nav, planId, outcome }:
   useEffect(() => {
     const id = setTimeout(() => {
       setPhase('done');
-      if (outcome === 'success') actions.setPlan(planId);
+      if (outcome === 'success' && DEMO_MODE) actions.setPlan(planId);
     }, 1800);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -199,6 +217,15 @@ export function PaymentProcessingScreen({ nav, planId, outcome }:
           <View style={{ alignSelf: 'stretch' }}><ProgressBar value={55} label="Payment processing" onDark /></View>
           <AppText variant="caption" color="#9890C4" style={{ textAlign: 'center' }}>Pending state: if this takes long, you can safely retry without double charge (idempotency in production).</AppText>
         </Card>
+      </Page>
+    );
+  }
+  if (outcome === 'success' && !DEMO_MODE) {
+    return (
+      <Page footer={<Button title="Back to plans" onPress={() => nav.replace({ name: 'PlanOverview' })} />}>
+        <ScreenHeader title="Checkout unavailable" onBack={() => nav.replace({ name: 'PlanOverview' })} eyebrow="NO CHARGE MADE" />
+        <Banner tone="warning" icon="alert-circle-outline" title="No purchase was made"
+          body="Checkout is not connected in this build, so nothing was charged and your plan did not change." />
       </Page>
     );
   }
@@ -287,7 +314,9 @@ export function SubscriptionManageScreen({ nav }: ScreenProps) {
         <ListRow icon="refresh-outline" title="Restore purchase" subtitle="Check for an existing purchase"
           onPress={() => {
             const restored = actions.restorePurchase();
-            actions.showToast(restored ? 'Purchase found and restored (demo).' : 'No previous purchase found in this demo.', restored ? 'success' : 'info');
+            if (DEMO_MODE) {
+              actions.showToast(restored ? 'Purchase found and restored (demo).' : 'No previous purchase found in this demo.', restored ? 'success' : 'info');
+            }
           }} />
         {sub.planId !== 'free' && sub.status === 'active' ? (
           <ListRow icon="close-circle-outline" title="Cancel subscription" subtitle="Keep Pro until period end" danger
@@ -297,7 +326,7 @@ export function SubscriptionManageScreen({ nav }: ScreenProps) {
       </Card>
       <SectionHeader title="Invoices and receipts" />
       {sub.invoices.length === 0 ? (
-        <Card><AppText color="secondary">No invoices yet. Demo receipts appear here after a demo checkout.</AppText></Card>
+        <Card><AppText color="secondary">{DEMO_MODE ? 'No invoices yet. Demo receipts appear here after a demo checkout.' : 'No invoices yet.'}</AppText></Card>
       ) : sub.invoices.map((invoice) => (
         <Card key={invoice.id}>
           <ListRow icon="receipt-outline" title={invoice.amountLabel}
@@ -313,6 +342,8 @@ export function CancellationScreen({ nav }: ScreenProps) {
   const [reason, setReason] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [done, setDone] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const sub = state.subscription;
   if (sub.planId === 'free') {
     return (
@@ -348,16 +379,26 @@ export function CancellationScreen({ nav }: ScreenProps) {
       <Card>
         <AppText variant="h4">What changes</AppText>
         <AppText color="secondary">• Pro continues until {sub.renewalDate ? formatDate(sub.renewalDate) : 'the end of this period'}.</AppText>
-        <AppText color="secondary">• After that: core courses, 10 tutor minutes/month, basic insights.</AppText>
+        <AppText color="secondary">• After that: core courses and Free-plan limits apply.</AppText>
         <AppText color="secondary">• Progress, streak, saved words, and history are kept.</AppText>
-        <AppText color="secondary">• You can resubscribe any time; pause is not offered in this demo.</AppText>
+        <AppText color="secondary">• You can resubscribe any time{DEMO_MODE ? '; pause is not offered in this demo' : ''}.</AppText>
       </Card>
+      {cancelError ? <Banner tone="danger" title="Cancellation failed" body={cancelError} /> : null}
       <Field label="Reason (optional)" value={reason} onChangeText={setReason} multiline
         placeholder="What could we improve?" hint="Used only to improve the product." />
       <Dialog visible={confirm} title="Confirm cancellation?"
-        body={`Pro remains until ${sub.renewalDate ? formatDate(sub.renewalDate) : 'period end'}. No further demo renewals.`}
-        confirmLabel="Yes, cancel" cancelLabel="Keep Pro" destructive
-        onConfirm={() => { actions.cancelSubscription(); setConfirm(false); setDone(true); }}
+        body={`Pro remains until ${sub.renewalDate ? formatDate(sub.renewalDate) : 'period end'}.${DEMO_MODE ? ' No further demo renewals.' : ''}`}
+        confirmLabel={cancelling ? 'Cancelling…' : 'Yes, cancel'} cancelLabel="Keep Pro" destructive
+        onConfirm={() => {
+          setCancelling(true); setCancelError(null);
+          actions.cancelSubscription()
+            .then(() => { setConfirm(false); setDone(true); })
+            .catch((e) => {
+              setConfirm(false);
+              setCancelError(e instanceof Error ? e.message : 'Cancellation could not be completed.');
+            })
+            .finally(() => setCancelling(false));
+        }}
         onCancel={() => setConfirm(false)} />
     </Page>
   );
@@ -375,13 +416,13 @@ export function UsageQuotaScreen({ nav }: ScreenProps) {
     <Page footer={state.subscription.planId === 'free'
       ? <Button title="See Pro plans" onPress={() => nav.navigate({ name: 'PlanOverview' })} />
       : <Button title="Manage subscription" variant="secondary" onPress={() => nav.navigate({ name: 'SubscriptionManage' })} />}>
-      <ScreenHeader title="Usage and quota" subtitle={`Resets ${formatDate(usage.resetDate)}.`} onBack={nav.goBack} eyebrow="THIS PERIOD" />
+      <ScreenHeader title="Usage and quota" subtitle={usage.resetDate ? `Resets ${formatDate(usage.resetDate)}.` : 'Current period.'} onBack={nav.goBack} eyebrow="THIS PERIOD" />
       <HeroCard eyebrow="PRACTICE FUEL" illustration="coffee" gradient="sunset" minHeight={172} bubble
         title={`${Math.max(0, usage.tutorMinutesLimit - usage.tutorMinutesUsed)} tutor minutes left`}
         subtitle="Minutes refill on your reset date. Text lessons never run out." />
       {rows.map((row) => {
         const left = Math.max(0, row.limit - row.used);
-        const pct = Math.min(100, (row.used / row.limit) * 100);
+        const pct = row.limit > 0 ? Math.min(100, (row.used / row.limit) * 100) : 0;
         return (
           <Card key={row.label}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -404,7 +445,9 @@ export function UsageQuotaScreen({ nav }: ScreenProps) {
         );
       })}
       <Banner tone="info" title="How usage counts"
-        body="Tutor minutes count conversation time; voice minutes count live session time. The server is authoritative in production — this demo counts locally." />
+        body={DEMO_MODE
+          ? 'Tutor minutes count conversation time; voice minutes count live session time. The server is authoritative in production — this demo counts locally.'
+          : 'Tutor minutes count conversation time; voice minutes count live session time. Usage is metered by the server.'} />
     </Page>
   );
 }

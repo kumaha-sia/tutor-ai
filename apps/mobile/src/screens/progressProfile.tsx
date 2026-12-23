@@ -10,7 +10,14 @@ import {
   SkillBar, StatCard, SwitchRow,
 } from '../components/ui';
 import { useApp, useAsync, useStrings } from '../state/AppContext';
-import { repository } from '../data/mockRepository';
+import { DEMO_MODE, repository } from '../data/index';
+import { apiRequest } from '../data/httpClient';
+import { errorMessage } from '../data/api';
+
+const formatWhen = (value: string) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+};
 import { useTheme } from '../theme/ThemeContext';
 import { emailError, formatDate, lessonRoute, ScreenProps, skillLabel } from './shared';
 
@@ -24,10 +31,14 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
     ? state.progress.weeklyMinutes.map((d) => ({ label: d.day, minutes: d.minutes }))
     : period === 'month'
       ? state.progress.monthlyMinutes.map((w) => ({ label: w.week, minutes: w.minutes }))
-      : [
-          { label: 'Sep', minutes: 210 }, { label: 'Oct', minutes: 260 },
-          { label: 'Nov', minutes: 320 }, { label: 'Dec', minutes: 279 },
-        ];
+      : DEMO_MODE
+        ? [
+            { label: 'Sep', minutes: 210 }, { label: 'Oct', minutes: 260 },
+            { label: 'Nov', minutes: 320 }, { label: 'Dec', minutes: 279 },
+          ]
+        // No all-time series in the contract yet; show the monthly
+        // series the server did send instead of inventing months.
+        : state.progress.monthlyMinutes.map((w) => ({ label: w.week, minutes: w.minutes }));
   const totalMinutes = bars.reduce((sum, b) => sum + b.minutes, 0);
   const skill = (key: string) => state.progress.skills.find((x) => x.skill === key)?.score ?? 0;
   const speaking = state.progress.speakingMinutes;
@@ -61,12 +72,18 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <Card style={{ flex: 1.15, alignItems: 'center', paddingVertical: 16, paddingHorizontal: 6, gap: 2 }}>
           <AppText variant="label" color="primary">SKILL RADAR</AppText>
-          <RadarChart size={144} data={[
+          <RadarChart size={144} data={DEMO_MODE ? [
             { label: 'Fluency', value: skill('speaking') + 10 },
             { label: 'Vocabulary', value: skill('vocabulary') + 8 },
             { label: 'Grammar', value: skill('grammar') + 6 },
             { label: 'Confidence', value: skill('pronunciation') + 14 },
             { label: 'Listening', value: skill('listening') + 9 },
+          ] : [
+            { label: 'Speaking', value: skill('speaking') },
+            { label: 'Vocabulary', value: skill('vocabulary') },
+            { label: 'Grammar', value: skill('grammar') },
+            { label: 'Pronunciation', value: skill('pronunciation') },
+            { label: 'Listening', value: skill('listening') },
           ]} />
         </Card>
         <Card style={{ flex: 1, paddingVertical: 16, gap: 13 }}>
@@ -103,7 +120,9 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Ionicons name="sparkles" size={19} color="#FFB59E" />
           <AppText variant="h3" color="#FFFFFF" style={{ flex: 1 }}>
-            You’re speaking {state.progress.speakingGrowthPercent}% more confidently!
+            {DEMO_MODE || state.progress.speakingGrowthPercent > 0
+              ? `You’re speaking ${state.progress.speakingGrowthPercent}% more confidently!`
+              : 'Every speaking minute builds confidence!'}
           </AppText>
         </View>
         <Button title="Keep Going" variant="white" size="medium"
@@ -179,7 +198,7 @@ export function SkillDetailScreen({ nav, skill }: ScreenProps & { skill: string 
         <AppText variant="h4">Trend (recent weeks)</AppText>
         <AreaChart height={148} data={detail.trend.map((value, i) => ({ label: `W${i + 1}`, value }))} />
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          {([[`${detail.trend[0]}`, '5 weeks ago'], [`${detail.score}`, 'now'], [`${max}`, 'best week']] as const).map(([value, label]) => (
+          {([[`${detail.trend[0] ?? '—'}`, '5 weeks ago'], [`${detail.score}`, 'now'], [`${detail.trend.length ? max : '—'}`, 'best week']] as const).map(([value, label]) => (
             <View key={label} style={{ flex: 1, alignItems: 'center', gap: 1 }}>
               <AppText variant="h3">{value}</AppText>
               <AppText variant="caption" color="secondary">{label}</AppText>
@@ -187,16 +206,18 @@ export function SkillDetailScreen({ nav, skill }: ScreenProps & { skill: string 
           ))}
         </View>
         <AppText variant="caption" color="secondary">
-          {detail.trend[detail.trend.length - 1] >= detail.trend[0]
-            ? `Up ${detail.trend[detail.trend.length - 1] - detail.trend[0]} points over ${detail.trend.length} weeks.`
-            : 'A dip is normal — short regular practice brings it back.'}
+          {detail.trend.length === 0
+            ? 'No trend yet — practise this skill to start building one.'
+            : detail.trend[detail.trend.length - 1] >= detail.trend[0]
+              ? `Up ${detail.trend[detail.trend.length - 1] - detail.trend[0]} points over ${detail.trend.length} weeks.`
+              : 'A dip is normal — short regular practice brings it back.'}
         </AppText>
       </Card>
       <Card>
         <AppText variant="h4">Evidence</AppText>
-        <AppText color="secondary">{detail.evidence}</AppText>
+        <AppText color="secondary">{detail.evidence || 'No evidence yet for this skill.'}</AppText>
         <AppText variant="h4">Recommended next step</AppText>
-        <AppText color="secondary">{detail.nextStep}</AppText>
+        <AppText color="secondary">{detail.nextStep || 'Start with a short lesson in this skill.'}</AppText>
       </Card>
     </Page>
   );
@@ -317,7 +338,7 @@ export function ProfileOverviewScreen({ nav }: ScreenProps) {
         title={state.user.name} subtitle={state.user.email}>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           <Badge label={`Est. ${state.user.estimatedLevel}`} tone="white" />
-          <Badge label={state.subscription.planId === 'free' ? 'Free plan' : 'Pro (demo)'} tone="white" />
+          <Badge label={state.subscription.planId === 'free' ? 'Free plan' : DEMO_MODE ? 'Pro (demo)' : 'Pro'} tone="white" />
           <Badge label={`🔥 ${state.progress.streakDays}-day streak`} tone="white" />
           <Badge label={`${state.progress.xp} XP`} tone="white" />
         </View>
@@ -384,15 +405,23 @@ export function EditProfileScreen({ nav }: ScreenProps) {
     setErrors(next);
     if (next.name || next.email) return;
     setSaving(true);
-    setTimeout(() => {
-      setSaving(false);
-      actions.updateUser({
-        name: name.trim(), email: email.trim().toLowerCase(), locale,
-        avatarInitials: name.trim().split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase(),
-      });
-      actions.showToast('Profile saved.');
-      nav.goBack();
-    }, 550);
+    const patch = {
+      name: name.trim(), email: email.trim().toLowerCase(), locale,
+      avatarInitials: name.trim().split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase(),
+    };
+    if (DEMO_MODE) {
+      setTimeout(() => {
+        setSaving(false);
+        void actions.updateUser(patch);
+        actions.showToast('Profile saved.');
+        nav.goBack();
+      }, 550);
+      return;
+    }
+    actions.updateUser(patch)
+      .then(() => { actions.showToast('Profile saved.'); nav.goBack(); })
+      .catch((e) => setErrors({ email: errorMessage(e, 'Profile could not be saved.') }))
+      .finally(() => setSaving(false));
   };
   return (
     <Page footer={<Button title="Save changes" loading={saving} onPress={save} />}>
@@ -403,12 +432,12 @@ export function EditProfileScreen({ nav }: ScreenProps) {
           <Illustration variant="cloud" width={86} height={64} radius={18} bubble />
         </View>
         <AppText variant="h4">{name.trim() || 'Your name'}</AppText>
-        <AppText variant="caption" color="tertiary">Avatar uses your initials in this demo.</AppText>
+        <AppText variant="caption" color="tertiary">Avatar uses your initials.</AppText>
       </Card>
       <Field label="Full name" value={name} onChangeText={setName} error={errors.name} autoComplete="name" />
       <Field label="Email address" value={email} onChangeText={setEmail} error={errors.email}
         keyboardType="email-address" autoCapitalize="none" autoComplete="email"
-        hint="Changing email requires re-verification in production." />
+        hint={DEMO_MODE ? 'Changing email requires re-verification in production.' : 'Email cannot be changed in this build yet; name and locale save to your account.'} />
       <SectionHeader title="Locale" />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {['en-US', 'en-GB', 'id-ID'].map((l) => (
@@ -619,7 +648,7 @@ export function NotificationsScreen({ nav }: ScreenProps) {
         ) : state.notifications.map((n) => (
           <Card key={n.id} onPress={() => actions.markNotificationRead(n.id)}
             accessibilityLabel={`${n.title}${n.read ? '' : ', unread'}`}>
-            <ListRow icon={icons[n.kind]} title={n.title} subtitle={`${n.body}\n${n.at}`}
+            <ListRow icon={icons[n.kind]} title={n.title} subtitle={`${n.body}\n${DEMO_MODE ? n.at : formatWhen(n.at)}`}
               right={n.read ? undefined : <Badge label="New" />} />
           </Card>
         ))
@@ -645,7 +674,9 @@ export function NotificationsScreen({ nav }: ScreenProps) {
             ))}
           </View>
           <AppText variant="caption" color="tertiary">
-            Demo preferences only — no OS permission or push delivery in this build.
+            {DEMO_MODE
+              ? 'Demo preferences only — no OS permission or push delivery in this build.'
+              : 'Preferences save to your account. Push delivery is not connected yet.'}
           </AppText>
         </Card>
       )}
@@ -658,8 +689,13 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
   const [exported, setExported] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
   const privacy = state.privacy;
   const exportData = () => {
+    if (!DEMO_MODE) {
+      void actions.requestDataExport();
+      return;
+    }
     const summary = [
       `Name: ${state.user.name}`, `Email: ${state.user.email}`,
       `Estimated level: ${state.user.estimatedLevel}`, `XP: ${state.progress.xp}`,
@@ -699,12 +735,12 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
       ))}
       <AppText variant="caption" color="tertiary">
         Optional use of recordings beyond the requested feature needs explicit extra consent.
-        This demo captures no audio at all.
+        {DEMO_MODE ? 'This demo captures no audio at all.' : 'Voice capture is not connected in this build yet.'}
       </AppText>
       <Card>
-        <ListRow icon="document-text-outline" title="Privacy policy (demo)" onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'privacy' })} />
+        <ListRow icon="document-text-outline" title={DEMO_MODE ? 'Privacy policy (demo)' : 'Privacy policy'} onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'privacy' })} />
         <Divider />
-        <ListRow icon="download-outline" title="Export my data" subtitle="Prepare a summary of your demo data" onPress={exportData} />
+        <ListRow icon="download-outline" title="Export my data" subtitle={DEMO_MODE ? 'Prepare a summary of your demo data' : 'Request an export of your account data'} onPress={exportData} />
       </Card>
       {exported ? (
         <Card>
@@ -713,15 +749,22 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
         </Card>
       ) : null}
       <Button title="Delete my data" variant="destructive" onPress={() => setDeleteConfirm(true)} />
-      <Dialog visible={deleteConfirm} title="Delete demo data?"
-        body="Progress, history, saved words, and preferences in this demo session will be reset. This cannot be undone."
+      <Dialog visible={deleteConfirm} title={DEMO_MODE ? 'Delete demo data?' : 'Delete your account?'}
+        body={DEMO_MODE
+          ? 'Progress, history, saved words, and preferences in this demo session will be reset. This cannot be undone.'
+          : 'Your account and learning data will be deleted on the server. This cannot be undone. Enter your password to confirm.'}
         confirmLabel="Delete data" cancelLabel="Keep data" destructive
         onConfirm={() => {
-          actions.deleteAccountData();
-          setDeleteConfirm(false);
-          nav.exitToWelcome();
+          void actions.deleteAccountData(DEMO_MODE ? undefined : deletePassword).then((ok) => {
+            if (ok) { setDeleteConfirm(false); nav.exitToWelcome(); }
+          });
         }}
-        onCancel={() => setDeleteConfirm(false)} />
+        onCancel={() => setDeleteConfirm(false)}>
+        {!DEMO_MODE ? (
+          <Field label="Password" value={deletePassword} onChangeText={setDeletePassword}
+            secure placeholder="Your password" />
+        ) : null}
+      </Dialog>
     </Page>
   );
 }
@@ -764,36 +807,54 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
         ))}
       <SectionHeader title="Contact support" />
       {sent ? (
-        <Banner tone="success" title="Message recorded (demo)"
-          body="In production this opens a support ticket. Nothing was sent from this build." />
+        <Banner tone="warning" title="Support messaging not connected yet"
+          body={DEMO_MODE
+            ? 'In production this opens a support ticket. Nothing was sent from this build.'
+            : 'There is no support endpoint yet, so your message was not sent. Check the FAQ above or try again after an update.'} />
       ) : (
         <Card>
           <Field label="Your message" value={message} onChangeText={setMessage} multiline
             placeholder="Describe the issue…" />
           <Button title="Send message" disabled={message.trim().length < 5}
-            onPress={() => { setSent(true); actions.showToast('Support message recorded.'); }} />
+            onPress={() => { setSent(true); }} />
         </Card>
       )}
       <Card>
         <ListRow icon="flag-outline" title="Report a content issue" subtitle="Lessons, words, examples"
-          onPress={() => { actions.reportContent('content-general'); actions.showToast('Content report noted.', 'info'); }} />
+          onPress={() => { actions.reportContent('content-general'); actions.showToast(DEMO_MODE ? 'Content report noted.' : 'Report sent for review.', 'info'); }} />
         <Divider />
         <ListRow icon="chatbubble-ellipses-outline" title="Report AI feedback" subtitle="Incorrect or unhelpful correction"
-          onPress={() => { actions.reportContent('ai-feedback-general'); actions.showToast('Feedback report noted.', 'info'); }} />
+          onPress={() => { actions.reportContent('ai-feedback-general'); actions.showToast(DEMO_MODE ? 'Feedback report noted.' : 'Report sent for review.', 'info'); }} />
         <Divider />
-        <ListRow icon="document-text-outline" title="Terms (demo)" onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'terms' })} />
+        <ListRow icon="document-text-outline" title={DEMO_MODE ? 'Terms (demo)' : 'Terms'} onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'terms' })} />
         <Divider />
-        <ListRow icon="shield-checkmark-outline" title="Privacy (demo)" onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'privacy' })} />
+        <ListRow icon="shield-checkmark-outline" title={DEMO_MODE ? 'Privacy (demo)' : 'Privacy'} onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'privacy' })} />
       </Card>
-      <SectionHeader title="Demo controls" />
-      <Card>
-        <SwitchRow title="Simulate offline" subtitle="See loading, error, and retry states across the app."
-          value={state.offline} onValueChange={(v) => actions.setOffline(v)} />
-        <Divider />
-        <ListRow icon="refresh-outline" title="Reset demo data" subtitle="Restore the original sample state"
-          onPress={() => { actions.resetDemo(); actions.showToast('Demo data reset.', 'info'); }} />
-        <AppText variant="caption" color="tertiary">LERIVO mobile demo · version 2.0.0 · Expo SDK 52</AppText>
-      </Card>
+      {DEMO_MODE ? (
+        <>
+          <SectionHeader title="Demo controls" />
+          <Card>
+            <SwitchRow title="Simulate offline" subtitle="See loading, error, and retry states across the app."
+              value={state.offline} onValueChange={(v) => actions.setOffline(v)} />
+            <Divider />
+            <ListRow icon="refresh-outline" title="Reset demo data" subtitle="Restore the original sample state"
+              onPress={() => { actions.resetDemo(); actions.showToast('Demo data reset.', 'info'); }} />
+            <AppText variant="caption" color="tertiary">LERIVO mobile demo · version 2.0.0 · Expo SDK 52</AppText>
+          </Card>
+        </>
+      ) : (
+        <>
+          <SectionHeader title="Connection" />
+          <Card>
+            <ListRow icon="refresh-outline" title="Refresh my data" subtitle="Reload profile, progress, and plan from the server"
+              onPress={() => actions.resetDemo()} />
+            <AppText variant="caption" color="tertiary">
+              {state.offline ? 'You appear to be offline. Data shown is the last loaded from the server.' : 'Connected to the LERIVO API.'}
+              {' '}LERIVO mobile · version 2.0.0 · Expo SDK 52
+            </AppText>
+          </Card>
+        </>
+      )}
     </Page>
   );
 }
@@ -804,28 +865,32 @@ export function SignOutDeleteScreen({ nav }: ScreenProps) {
   const [signOutConfirm, setSignOutConfirm] = useState(false);
   const [deleteStep, setDeleteStep] = useState(0);
   const [typed, setTyped] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
   return (
     <Page>
       <ScreenHeader title="Sign out / delete account" subtitle="Deliberate, reversible where possible." onBack={nav.goBack} eyebrow="ACCOUNT" />
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="cloud" width={84} height={62} radius={18} bubble="See you soon" />
         <AppText color="secondary" style={{ flex: 1 }}>
-          Signing out keeps your progress in this demo session. Deletion is permanent — take your time.
+          {DEMO_MODE
+            ? 'Signing out keeps your progress in this demo session. Deletion is permanent — take your time.'
+            : 'Signing out keeps your progress on the server. Deletion is permanent — take your time.'}
         </AppText>
       </Card>
       <Card>
         <AppText variant="h4">Sign out</AppText>
         <AppText color="secondary">
-          Signed in as {state.session.email ?? state.user.email}. Progress stays in this demo session;
-          signing back in restores it.
+          Signed in as {state.session.email ?? state.user.email}. {DEMO_MODE
+            ? 'Progress stays in this demo session; signing back in restores it.'
+            : 'Progress stays on the server; signing back in restores it.'}
         </AppText>
         <Button title="Sign out" variant="secondary" onPress={() => setSignOutConfirm(true)} />
       </Card>
       <Card>
         <AppText variant="h4" color="danger">Delete account</AppText>
         <AppText color="secondary">
-          Permanently deletes your profile, progress, history, saved words, and subscription in production.
-          This cannot be undone. Reauthentication is required.
+          Permanently deletes your profile, progress, history, saved words, and subscription{DEMO_MODE ? ' in production' : ''}.
+          This cannot be undone. {DEMO_MODE ? 'Reauthentication is required.' : 'Your password is required.'}
         </AppText>
         {deleteStep === 0 ? (
           <Button title="Start account deletion" variant="destructive" onPress={() => setDeleteStep(1)} />
@@ -833,10 +898,16 @@ export function SignOutDeleteScreen({ nav }: ScreenProps) {
           <View style={{ gap: 12 }}>
             <Field label="Type DELETE to confirm" value={typed} onChangeText={setTyped}
               autoCapitalize="characters" placeholder="DELETE" />
-            <Button title="Permanently delete (demo)" variant="destructive" disabled={typed !== 'DELETE'}
+            {!DEMO_MODE ? (
+              <Field label="Password" value={deletePassword} onChangeText={setDeletePassword}
+                secure placeholder="Your password" />
+            ) : null}
+            <Button title={DEMO_MODE ? 'Permanently delete (demo)' : 'Permanently delete'} variant="destructive"
+              disabled={typed !== 'DELETE' || (!DEMO_MODE && !deletePassword)}
               onPress={() => {
-                actions.deleteAccountData();
-                nav.exitToWelcome();
+                void actions.deleteAccountData(DEMO_MODE ? undefined : deletePassword).then((ok) => {
+                  if (ok) nav.exitToWelcome();
+                });
               }} />
             <Button title="Cancel deletion" variant="tertiary"
               onPress={() => { setDeleteStep(0); setTyped(''); }} />
@@ -844,9 +915,9 @@ export function SignOutDeleteScreen({ nav }: ScreenProps) {
         )}
       </Card>
       <Dialog visible={signOutConfirm} title="Sign out?"
-        body="You can sign back in with the demo account any time."
+        body={DEMO_MODE ? 'You can sign back in with the demo account any time.' : 'You can sign back in any time; your progress stays on the server.'}
         confirmLabel="Sign out" cancelLabel="Stay signed in"
-        onConfirm={() => { actions.signOut(); setSignOutConfirm(false); nav.exitToWelcome(); }}
+        onConfirm={() => { void actions.signOut(); setSignOutConfirm(false); nav.exitToWelcome(); }}
         onCancel={() => setSignOutConfirm(false)} />
     </Page>
   );
@@ -858,14 +929,35 @@ export function LegalDocScreen({ nav, doc }: ScreenProps & { doc: 'terms' | 'pri
     terms: 'LERIVO demo terms. This build is a local UI demonstration: no account is created on a server, no payment is processed, and sample prices are not an offer. Production terms must be published before release.',
     privacy: 'LERIVO demo privacy note. In this build, everything you enter stays in memory on this device and is cleared when the app restarts. Production privacy policy, audio retention, and AI processing disclosures must be finalized before release.',
   }), []);
+  const remote = useAsync(
+    () => (DEMO_MODE
+      ? Promise.resolve(null)
+      : apiRequest<{ version?: string; title?: string; body: string; updatedAt?: string }>(`/legal/${doc}`)),
+    [doc],
+  );
   return (
     <Page>
-      <ScreenHeader title={doc === 'terms' ? 'Terms (demo)' : 'Privacy (demo)'} onBack={nav.goBack} eyebrow="PLAIN LANGUAGE" />
+      <ScreenHeader title={DEMO_MODE ? (doc === 'terms' ? 'Terms (demo)' : 'Privacy (demo)') : (remote.data?.title ?? (doc === 'terms' ? 'Terms' : 'Privacy'))}
+        onBack={nav.goBack} eyebrow="PLAIN LANGUAGE" />
       <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="cloud" width={76} height={56} radius={18} />
         <AppText color="secondary" style={{ flex: 1 }}>Short, honest, and readable — no fine-print games.</AppText>
       </Card>
-      <Card><AppText variant="bodyLarge">{docs[doc]}</AppText></Card>
+      {DEMO_MODE ? (
+        <Card><AppText variant="bodyLarge">{docs[doc]}</AppText></Card>
+      ) : remote.loading ? <LoadingList count={2} />
+        : remote.error ? <ErrorState message={remote.error} onRetry={remote.retry} />
+        : (
+          <Card>
+            <AppText variant="bodyLarge">{remote.data?.body}</AppText>
+            {remote.data?.version || remote.data?.updatedAt ? (
+              <AppText variant="caption" color="tertiary">
+                {remote.data.version ? `Version ${remote.data.version}` : ''}
+                {remote.data.updatedAt ? ` · Updated ${formatWhen(remote.data.updatedAt)}` : ''}
+              </AppText>
+            ) : null}
+          </Card>
+        )}
     </Page>
   );
 }
