@@ -29,8 +29,16 @@ parsial untuk navigasi/heading).
 - `metro.config.js`: `keep_classnames` wajib — modul web Expo mendaftar
   via nama class; minify default meng-crash bundle web.
 - Script: `start/android/ios/web`, `typecheck`. Verifikasi: tsc bersih,
-  export web + Android sukses, 14 screenshot di
-  `apps/mobile/docs/screenshots/`.
+  export web + Android sukses, screenshot 64 light + 12 dark +
+  contact sheet per grup di `apps/mobile/docs/screenshots/` (lokal).
+
+## Bahasa visual (redesign 23 Des 2026)
+
+Arah terpilih Juragan: **playful premium violet-coral**. Warm ivory +
+blob pastel, gradien violet→magenta→coral, kartu radius besar berlapis,
+maskot Leri si penguin vektor, ring XP, orb suara bercahaya, jalur
+berkelok, badge medali, tab bar melayang; dark navy-ink aksen sama.
+Detail + gap jujur di `docs/AUDIT_MOBILE.md`.
 
 ## Arsitektur
 

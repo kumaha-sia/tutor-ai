@@ -85,7 +85,66 @@ function previewRoute(): { route: Route; tab: TabId; main: boolean; theme?: 'lig
     appearance: { route: { name: 'Appearance' }, tab: 'profile', main: true },
   };
   const found = map[screen];
-  return found ? { ...found, theme } : null;
+  if (found) return { ...found, theme };
+  // Generic design-review deep link: ?screen=<RouteName> for every
+  // catalog screen A1–G13, with demo seed params where a route needs one.
+  const transcript = 'I had a busy week. I finished a big project on Tuesday, and this weekend I am going to practise speaking with a friend.';
+  const routes: Record<string, Route> = {
+    Splash: { name: 'Splash' }, Welcome: { name: 'Welcome' },
+    OnboardingGoal: { name: 'OnboardingGoal' }, OnboardingExperience: { name: 'OnboardingExperience' },
+    OnboardingDaily: { name: 'OnboardingDaily' }, OnboardingInterests: { name: 'OnboardingInterests' },
+    OnboardingPlan: { name: 'OnboardingPlan' }, OnboardingNotifications: { name: 'OnboardingNotifications' },
+    OnboardingMicrophone: { name: 'OnboardingMicrophone' },
+    SignIn: { name: 'SignIn' }, CreateAccount: { name: 'CreateAccount' },
+    VerifyEmail: { name: 'VerifyEmail', email: 'alex@example.com' },
+    ForgotPassword: { name: 'ForgotPassword' },
+    ResetPassword: { name: 'ResetPassword', email: 'alex@example.com' },
+    SocialSignIn: { name: 'SocialSignIn' }, SessionSecurity: { name: 'SessionSecurity' },
+    Home: { name: 'Home' }, LearningPath: { name: 'LearningPath' },
+    CourseCatalog: { name: 'CourseCatalog' }, CourseDetail: { name: 'CourseDetail', courseId: 'c-everyday' },
+    LessonOverview: { name: 'LessonOverview', lessonId: 'l-daily-2' },
+    LessonContent: { name: 'LessonContent', lessonId: 'l-daily-1' },
+    VocabularyDetail: { name: 'VocabularyDetail', vocabularyId: 'v-confident' },
+    GrammarLesson: { name: 'GrammarLesson', lessonId: 'l-grammar-1' },
+    ListeningLesson: { name: 'ListeningLesson', lessonId: 'l-listen-1' },
+    ReadingLesson: { name: 'ReadingLesson', lessonId: 'l-read-1' },
+    WritingLesson: { name: 'WritingLesson', lessonId: 'l-write-1' },
+    LessonComplete: { name: 'LessonComplete', lessonId: 'l-daily-1', xpEarned: 40 },
+    TutorHome: { name: 'TutorHome' }, ConversationSetup: { name: 'ConversationSetup', modeId: 'free-talk' },
+    TextConversation: { name: 'TextConversation', setup },
+    VoiceReady: { name: 'VoiceReady', setup }, VoiceActive: { name: 'VoiceActive', setup },
+    VoiceProcessing: { name: 'VoiceProcessing', setup, transcript, durationSeconds: 184 },
+    VoiceResults: { name: 'VoiceResults', setup, transcript, durationSeconds: 184 },
+    Roleplay: { name: 'Roleplay', scenarioId: 's-role-cafe' },
+    Pronunciation: { name: 'Pronunciation' }, TutorError: { name: 'TutorError', reason: 'network' },
+    AssessmentCenter: { name: 'AssessmentCenter' },
+    AssessmentInstructions: { name: 'AssessmentInstructions', typeId: 'placement' },
+    AssessmentQuestion: { name: 'AssessmentQuestion', typeId: 'placement' },
+    AssessmentPause: { name: 'AssessmentPause', typeId: 'placement' },
+    AssessmentResult: { name: 'AssessmentResult', resultId: 'preview-result' },
+    AnswerReview: { name: 'AnswerReview', resultId: 'preview-result' },
+    PlanOverview: { name: 'PlanOverview' }, PlanComparison: { name: 'PlanComparison' },
+    Checkout: { name: 'Checkout', planId: 'pro-annual' },
+    PaymentProcessing: { name: 'PaymentProcessing', planId: 'pro-annual', outcome: 'success' },
+    SubscriptionManage: { name: 'SubscriptionManage' }, Cancellation: { name: 'Cancellation' },
+    UsageQuota: { name: 'UsageQuota' },
+    ProgressOverview: { name: 'ProgressOverview' }, SkillDetail: { name: 'SkillDetail', skill: 'speaking' },
+    LearningHistory: { name: 'LearningHistory' }, Milestones: { name: 'Milestones' },
+    ProfileOverview: { name: 'ProfileOverview' }, EditProfile: { name: 'EditProfile' },
+    LearningPreferences: { name: 'LearningPreferences' }, Appearance: { name: 'Appearance' },
+    LanguageAccessibility: { name: 'LanguageAccessibility' }, Notifications: { name: 'Notifications' },
+    PrivacyData: { name: 'PrivacyData' }, HelpSupport: { name: 'HelpSupport' },
+    SignOutDelete: { name: 'SignOutDelete' }, LegalDoc: { name: 'LegalDoc', doc: 'privacy' },
+  };
+  const route = routes[screen];
+  if (!route) return null;
+  const authPhase = /^(Splash|Welcome|Onboarding|SignIn|CreateAccount|VerifyEmail|ForgotPassword|ResetPassword|SocialSignIn)/.test(screen);
+  const tab: TabId = /^(Tutor|Conversation|Text|Voice|Roleplay|Pronunciation)/.test(screen) ? 'tutor'
+    : /^(Assessment|Answer|Progress|Skill|LearningHistory|Milestones)/.test(screen) ? 'progress'
+    : /^(Plan|Checkout|Payment|Subscription|Cancellation|Usage|Profile|Edit|LearningPreferences|Appearance|Language|Notifications|Privacy|Help|SignOut|Legal|Session)/.test(screen) ? 'profile'
+    : /^(LearningPath|Course|Lesson|Vocabulary|Grammar|Listening|Reading|Writing)/.test(screen) ? 'learn'
+    : 'home';
+  return { route, tab, main: !authPhase, theme };
 }
 
 function renderRoute(route: Route, nav: Navigation): React.ReactNode {
@@ -187,6 +246,28 @@ function AppShell() {
   useEffect(() => {
     if (preview?.theme) { setMode(preview.theme); actions.setThemeMode(preview.theme); }
     if (preview?.main) actions.signIn('alex@example.com', 'Alex Morgan');
+    if (preview) {
+      // Design-review seed so result/review/plan screens render real demo
+      // content instead of empty states.
+      actions.setOnboarding({ goals: ['daily', 'work'], experience: 'intermediate', dailyMinutes: 10, interests: ['Daily life', 'Career'] });
+      actions.addAssessmentResult({
+        id: 'preview-result', typeId: 'placement', completedAt: '2026-12-20',
+        scorePercent: 80, estimatedLevel: 'B1',
+        skillScores: { grammar: 82, vocabulary: 78, listening: 74, reading: 86 },
+        answers: [
+          { questionId: 'aq1', value: 'goes', correct: true, pointsEarned: 10 },
+          { questionId: 'aq2', value: 'since', correct: true, pointsEarned: 10 },
+          { questionId: 'aq3', value: 'schedule', correct: true, pointsEarned: 10 },
+          { questionId: 'aq4', value: 'quiet', correct: false, pointsEarned: 0 },
+          { questionId: 'aq8', value: 'had', correct: true, pointsEarned: 10 },
+        ],
+        strengths: ['Present simple and conditionals are solid.', 'Reading for main ideas is a strength.'],
+        priorities: ['Vocabulary precision: polite vs quiet.', 'Listening detail under time pressure.'],
+      });
+      if (preview.route.name === 'SubscriptionManage' || preview.route.name === 'Cancellation') {
+        actions.setPlan('pro-annual');
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -248,34 +329,46 @@ function AppShell() {
       <OfflineBanner />
       <View style={{ flex: 1 }}>{renderRoute(route, nav)}</View>
       {showTabs ? (
-        <View style={{
-          minHeight: 66, backgroundColor: theme.colors.surface, borderTopWidth: 1,
-          borderTopColor: theme.colors.border, flexDirection: 'row', paddingBottom: 4,
-        }}>
-          {TABS.map((tab) => {
-            const active = activeTab === tab.id;
-            const label = t(tab.labelKey);
-            return (
-              <Pressable
-                key={tab.id}
-                onPress={() => nav.switchTab(tab.id)}
-                accessibilityRole="tab"
-                accessibilityLabel={label}
-                accessibilityState={{ selected: active }}
-                style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 56 }}
-              >
-                <Ionicons
-                  name={(active ? tab.activeIcon : tab.icon) as never}
-                  size={22}
-                  color={active ? theme.colors.primary : theme.colors.textTertiary}
-                />
-                <AppText variant="caption" color={active ? 'primary' : 'tertiary'}
-                  style={{ fontWeight: active ? '700' : '500', fontSize: 10 }}>
-                  {label}
-                </AppText>
-              </Pressable>
-            );
-          })}
+        <View style={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 14, backgroundColor: 'transparent' }}>
+          <View style={{
+            minHeight: 70, backgroundColor: theme.colors.surface, borderRadius: 28,
+            flexDirection: 'row', paddingHorizontal: 8, paddingVertical: 7,
+            borderWidth: 1, borderColor: theme.colors.border, ...theme.shadows.floating,
+          }}>
+            {TABS.map((tab) => {
+              const active = activeTab === tab.id;
+              const label = t(tab.labelKey);
+              return (
+                <Pressable
+                  key={tab.id}
+                  onPress={() => nav.switchTab(tab.id)}
+                  accessibilityRole="tab"
+                  accessibilityLabel={label}
+                  accessibilityState={{ selected: active }}
+                  style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 56 }}
+                >
+                  <View style={{
+                    width: 46, height: 30, borderRadius: 999, alignItems: 'center', justifyContent: 'center',
+                    backgroundColor: active ? theme.colors.lavenderSoft : 'transparent',
+                  }}>
+                    <Ionicons
+                      name={(active ? tab.activeIcon : tab.icon) as never}
+                      size={22}
+                      color={active ? theme.colors.violet : theme.colors.textTertiary}
+                    />
+                  </View>
+                  <AppText variant="caption" color={active ? 'primary' : 'tertiary'}
+                    style={{ fontWeight: active ? '800' : '600', fontSize: 10 }}>
+                    {label}
+                  </AppText>
+                  <View style={{
+                    width: active ? 16 : 4, height: 4, borderRadius: 2,
+                    backgroundColor: active ? theme.colors.coral : 'transparent',
+                  }} />
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       ) : null}
       <ToastHost />

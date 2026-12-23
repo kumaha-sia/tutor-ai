@@ -11,9 +11,27 @@ Batas itu dinyatakan di UI dan README, bukan disembunyikan.
 - `npm run typecheck` (tsc strict): bersih.
 - `npx expo export --platform web`: sukses (bundle web 1,16 MB JS).
 - `npx expo export --platform android`: sukses (Hermes bytecode 2,31 MB).
-- Screenshot 14 layar kunci light/dark: `apps/mobile/docs/screenshots/`.
+- Screenshot ulang 64 screen light + 12 dark + contact sheet per grup A–G:
+  `apps/mobile/docs/screenshots/all/` dan `.../contact-sheets/` (lokal;
+  PNG biner tidak ikut snapshot konektor).
 - Smoke test repository (koreksi tutor, feedback writing, error offline): lulus.
 - Grep placeholder: tidak ada Segera/ComingSoon/TODO di `src/` + `App.tsx`.
+
+## Redesign visual 23 Des 2026 (arah playful premium violet-coral)
+
+Juragan menilai design awal jelek/datar dan memilih arah 1 dari tiga
+konsep gambar: playful premium violet-coral. Design system dibangun ulang
+total, bukan tambal sulam: latar warm ivory `#FFF8F0` + blob pastel (dark
+navy-ink `#100D2B`), palet indigo/violet/coral/peach/lavender, kartu radius
+26–32 berbayangan berlapis, hero card gradien diagonal violet→magenta→coral,
+maskot Leri (penguin vektor dalam kode), ring XP gradien, orb suara
+bercahaya + waveform, jalur belajar berkelok dotted dengan node warna-warni,
+badge medali pastel, tombol pill gradien, tab bar melayang. Gradien dibuat
+dalam kode (strip terinterpolasi) tanpa dependensi baru/hotlink. Navigasi
+bertipe, data layer, state demo, interaktivitas, tema light/dark/system
+dipertahankan. Gap jujur: banding gradien tipis di zoom besar, maskot
+vektor sederhana bukan ilustrasi 3D, belum diuji perangkat Android fisik
+(bukti: export Android sukses, screenshot dari build web).
 
 ## Tabel 64 screen
 

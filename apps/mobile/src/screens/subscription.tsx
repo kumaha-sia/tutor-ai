@@ -4,8 +4,9 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import {
-  AppText, Badge, Banner, Button, Card, ChoiceRow, Dialog, ErrorState,
-  Field, ListRow, LoadingList, Page, ProgressBar, ScreenHeader, SectionHeader,
+  AppText, Badge, Banner, Button, Card, ChoiceRow, CircularProgress, Dialog,
+  ErrorState, Field, HeroCard, ListRow, LoadingList, Mascot, Page, ProgressBar,
+  ScreenHeader, SectionHeader, VoiceOrb,
 } from '../components/ui';
 import { useApp, useAsync } from '../state/AppContext';
 import { repository } from '../data/mockRepository';
@@ -18,31 +19,35 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
   const plans = useAsync(() => repository.listPlans(), []);
   return (
     <Page>
-      <ScreenHeader title="Plans" subtitle="Choose the practice level that fits you." onBack={nav.goBack} />
+      <ScreenHeader title="Plans" subtitle="Choose the practice level that fits you." onBack={nav.goBack} eyebrow="GO FURTHER" />
+      <HeroCard eyebrow="LERIVO PRO" mascot bubble
+        title="Speak more, grow faster"
+        subtitle="Full voice sessions, every course, and deep progress insights." />
       <Banner tone="info" icon="pricetag-outline" title="Demo pricing" body={DEMO_PRICE_NOTE} />
       {plans.loading ? <LoadingList />
         : plans.error ? <ErrorState message={plans.error} onRetry={plans.retry} />
         : (plans.data ?? []).map((plan) => {
           const current = state.subscription.planId === plan.id;
           return (
-            <Card key={plan.id} tone={plan.recommended ? 'soft' : 'surface'}>
+            <Card key={plan.id} tone={plan.recommended ? 'hero' : 'surface'}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <AppText variant="h3">{plan.name}</AppText>
-                {plan.recommended ? <Badge label="Best value" tone="success" /> : null}
-                {current ? <Badge label="Current plan" /> : null}
+                <AppText variant="h3" color={plan.recommended ? '#FFFFFF' : undefined}>{plan.name}</AppText>
+                {plan.recommended ? <Badge label="Best value" tone="white" /> : null}
+                {current ? <Badge label="Current plan" tone={plan.recommended ? 'white' : 'soft'} /> : null}
               </View>
-              <AppText color="secondary">{plan.tagline}</AppText>
-              <AppText variant="metric">
+              <AppText color={plan.recommended ? '#EDE9FF' : 'secondary'}>{plan.tagline}</AppText>
+              <AppText variant="metric" color={plan.recommended ? '#FFFFFF' : undefined}>
                 {plan.priceLabel}
-                <AppText color="secondary">{plan.interval === 'free' ? ' forever' : plan.interval === 'month' ? ' / month' : ' / year'}</AppText>
+                <AppText color={plan.recommended ? '#EDE9FF' : 'secondary'}>{plan.interval === 'free' ? ' forever' : plan.interval === 'month' ? ' / month' : ' / year'}</AppText>
               </AppText>
-              {plan.benefits.map((b) => <AppText key={b} color="secondary">✓ {b}</AppText>)}
-              <AppText variant="caption" color="tertiary">
+              {plan.benefits.map((b) => <AppText key={b} color={plan.recommended ? '#FFFFFF' : 'secondary'}>✓ {b}</AppText>)}
+              <AppText variant="caption" color={plan.recommended ? '#EDE9FF' : 'tertiary'}>
                 {plan.interval === 'free' ? 'No card required.'
                   : 'Renews automatically in production until cancelled; cancel any time and keep access to period end.'}
               </AppText>
               {!current ? (
-                <Button title={plan.id === 'free' ? 'Switch to Free' : `Choose ${plan.name}`}
+                <Button variant={plan.recommended ? 'white' : 'primary'}
+                  title={plan.id === 'free' ? 'Switch to Free' : `Choose ${plan.name}`}
                   onPress={() => plan.id === 'free'
                     ? nav.navigate({ name: 'Cancellation' })
                     : nav.navigate({ name: 'Checkout', planId: plan.id })} />
@@ -64,7 +69,11 @@ export function PlanComparisonScreen({ nav }: ScreenProps) {
   const labels = plans.data?.[0]?.limits.map((l) => l.label) ?? [];
   return (
     <Page>
-      <ScreenHeader title="Compare plans" subtitle="Meaningful limits, no vague “unlimited”." onBack={nav.goBack} />
+      <ScreenHeader title="Compare plans" subtitle="Meaningful limits, no vague “unlimited”." onBack={nav.goBack} eyebrow="SIDE BY SIDE" />
+      <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Mascot size={58} bubble="Honest limits" />
+        <AppText color="secondary" style={{ flex: 1 }}>Every limit below is a real number — pick the practice level you will actually use.</AppText>
+      </Card>
       {plans.loading ? <LoadingList />
         : plans.error ? <ErrorState message={plans.error} onRetry={plans.retry} />
         : (
@@ -81,7 +90,7 @@ export function PlanComparisonScreen({ nav }: ScreenProps) {
                 ))}
               </View>
               {labels.map((label) => (
-                <View key={label} style={{ flexDirection: 'row', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#E5E3EF' }}>
+                <View key={label} style={{ flexDirection: 'row', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: '#EDE9FE' }}>
                   <View style={{ flex: 1.2 }}><AppText variant="bodyMedium">{label}</AppText></View>
                   {(plans.data ?? []).map((p) => (
                     <View key={p.id} style={{ flex: 1 }}>
@@ -123,7 +132,10 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
           outcome: method === 'fail' ? 'failed' : 'success',
         })} />
     )}>
-      <ScreenHeader title="Checkout confirmation" subtitle="Review everything before confirming." onBack={nav.goBack} />
+      <ScreenHeader title="Checkout confirmation" subtitle="Review everything before confirming." onBack={nav.goBack} eyebrow="ALMOST THERE" />
+      <HeroCard eyebrow={plan.name.toUpperCase()} mascot bubble
+        title={`${money(plan.amountMinor + tax)} today (demo)`}
+        subtitle={`${plan.tagline} · ${plan.priceLabel}/${plan.interval}, cancel any time.`} />
       <Banner tone="warning" icon="shield-checkmark-outline" title="Demo checkout"
         body="No card is charged and no store purchase happens. Success is shown only after the simulated confirmation step." />
       <Card>
@@ -169,15 +181,16 @@ export function PaymentProcessingScreen({ nav, planId, outcome }:
   if (phase === 'processing') {
     return (
       <Page>
-        <View style={{ alignItems: 'center', gap: 16, paddingTop: 48 }}>
-          <AppText variant="h2" style={{ textAlign: 'center' }}>Processing…</AppText>
-          <AppText color="secondary" style={{ textAlign: 'center' }}>
+        <Card tone="deep" style={{ alignItems: 'center', gap: 14, paddingVertical: 34, marginTop: 30 }}>
+          <VoiceOrb size={168} active icon="card" />
+          <AppText variant="h2" color="#FFFFFF" style={{ textAlign: 'center' }}>Processing…</AppText>
+          <AppText color="#D8CCFF" style={{ textAlign: 'center' }}>
             Confirming with the payment provider (simulated). Do not close the app —
             success is never shown before confirmation.
           </AppText>
-          <ProgressBar value={55} label="Payment processing" />
-          <AppText variant="caption" color="tertiary">Pending state: if this takes long, you can safely retry without double charge (idempotency in production).</AppText>
-        </View>
+          <View style={{ alignSelf: 'stretch' }}><ProgressBar value={55} label="Payment processing" onDark /></View>
+          <AppText variant="caption" color="#9890C4" style={{ textAlign: 'center' }}>Pending state: if this takes long, you can safely retry without double charge (idempotency in production).</AppText>
+        </Card>
       </Page>
     );
   }
@@ -190,14 +203,9 @@ export function PaymentProcessingScreen({ nav, planId, outcome }:
             onPress={() => nav.replace({ name: 'SubscriptionManage' })} />
         </View>
       )}>
-        <View style={{ alignItems: 'center', gap: 12, paddingTop: 36 }}>
-          <Badge label="CONFIRMED (DEMO)" tone="success" />
-          <AppText variant="h1" style={{ textAlign: 'center' }}>{plan?.name ?? 'Pro'} is active</AppText>
-          <AppText color="secondary" style={{ textAlign: 'center' }}>
-            All courses, full voice sessions, and 300 tutor minutes are unlocked in this demo.
-            No real payment was processed.
-          </AppText>
-        </View>
+        <HeroCard eyebrow="CONFIRMED (DEMO)" mascot bubble="Welcome to Pro!"
+          title={`${plan?.name ?? 'Pro'} is active 🎉`}
+          subtitle="All courses, full voice sessions, and 300 tutor minutes are unlocked in this demo. No real payment was processed." />
       </Page>
     );
   }
@@ -209,7 +217,11 @@ export function PaymentProcessingScreen({ nav, planId, outcome }:
           <Button title="Stay on Free" variant="secondary" onPress={() => nav.replace({ name: 'PlanOverview' })} />
         </View>
       )}>
-        <ScreenHeader title="Payment failed" onBack={() => nav.replace({ name: 'PlanOverview' })} />
+        <ScreenHeader title="Payment failed" onBack={() => nav.replace({ name: 'PlanOverview' })} eyebrow="NO CHARGE MADE" />
+        <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Mascot size={62} bubble="Try again" />
+          <AppText color="secondary" style={{ flex: 1 }}>Your plan did not change and Free features stay fully available.</AppText>
+        </Card>
         <Banner tone="danger" icon="card-outline" title="Your card was declined (simulated)"
           body="No charge was made and your plan did not change. Check the payment method or try another one." />
         <Card>
@@ -223,7 +235,12 @@ export function PaymentProcessingScreen({ nav, planId, outcome }:
   }
   return (
     <Page footer={<Button title="Back to plans" onPress={() => nav.replace({ name: 'PlanOverview' })} />}>
-      <ScreenHeader title="Checkout cancelled" onBack={() => nav.replace({ name: 'PlanOverview' })} />
+      <ScreenHeader title="Checkout cancelled" onBack={() => nav.replace({ name: 'PlanOverview' })} eyebrow="ALL GOOD" />
+      <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 26 }}>
+        <Mascot size={92} bubble />
+        <AppText variant="h4" style={{ textAlign: 'center' }}>No pressure, ever</AppText>
+        <AppText color="secondary" style={{ textAlign: 'center' }}>Keep practising on Free — Leri is still in your corner.</AppText>
+      </Card>
       <Banner tone="info" title="Nothing was charged"
         body="You cancelled before confirming. Your current plan is unchanged." />
     </Page>
@@ -237,17 +254,14 @@ export function SubscriptionManageScreen({ nav }: ScreenProps) {
   const sub = state.subscription;
   return (
     <Page>
-      <ScreenHeader title="Subscription" subtitle="Plan, renewal, receipts, and controls." onBack={nav.goBack} />
-      <Card tone="deep">
-        <AppText variant="caption" color="#B9AEFF">CURRENT PLAN</AppText>
-        <AppText variant="h2" color="#FFFFFF">{plan?.name ?? sub.planId}</AppText>
-        <AppText color="#E6E2FF">
-          {sub.status === 'active' ? `Active · renews ${sub.renewalDate ? formatDate(sub.renewalDate) : ''}`
-            : sub.status === 'cancelled' ? `Cancelled · Pro until ${sub.renewalDate ? formatDate(sub.renewalDate) : 'period end'}`
-            : 'Free plan · no renewal'}
-        </AppText>
-        <AppText variant="caption" color="#B9AEFF">Billing source: {sub.billingSource}</AppText>
-      </Card>
+      <ScreenHeader title="Subscription" subtitle="Plan, renewal, receipts, and controls." onBack={nav.goBack} eyebrow="YOUR PLAN" />
+      <HeroCard eyebrow="CURRENT PLAN" mascot bubble
+        title={plan?.name ?? sub.planId}
+        subtitle={sub.status === 'active' ? `Active · renews ${sub.renewalDate ? formatDate(sub.renewalDate) : ''}`
+          : sub.status === 'cancelled' ? `Cancelled · Pro until ${sub.renewalDate ? formatDate(sub.renewalDate) : 'period end'}`
+          : 'Free plan · no renewal'}>
+        <AppText variant="caption" color="#EDE9FF">Billing source: {sub.billingSource}</AppText>
+      </HeroCard>
       <Card>
         <ListRow icon="pie-chart-outline" title="Usage and quota" subtitle="Tutor and voice minutes this period"
           onPress={() => nav.navigate({ name: 'UsageQuota' })} />
@@ -307,7 +321,13 @@ export function CancellationScreen({ nav }: ScreenProps) {
         <Button title="Cancel subscription" variant="destructive" onPress={() => setConfirm(true)} />
       </View>
     )}>
-      <ScreenHeader title="Cancel subscription" subtitle="Clear terms, no pressure." onBack={nav.goBack} />
+      <ScreenHeader title="Cancel subscription" subtitle="Clear terms, no pressure." onBack={nav.goBack} eyebrow="BEFORE YOU GO" />
+      <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Mascot size={66} bubble="We’ll miss you" />
+        <AppText color="secondary" style={{ flex: 1 }}>
+          Your streak, XP and saved words stay yours either way. Here is exactly what changes:
+        </AppText>
+      </Card>
       <Card>
         <AppText variant="h4">What changes</AppText>
         <AppText color="secondary">• Pro continues until {sub.renewalDate ? formatDate(sub.renewalDate) : 'the end of this period'}.</AppText>
@@ -338,7 +358,10 @@ export function UsageQuotaScreen({ nav }: ScreenProps) {
     <Page footer={state.subscription.planId === 'free'
       ? <Button title="See Pro plans" onPress={() => nav.navigate({ name: 'PlanOverview' })} />
       : <Button title="Manage subscription" variant="secondary" onPress={() => nav.navigate({ name: 'SubscriptionManage' })} />}>
-      <ScreenHeader title="Usage and quota" subtitle={`Resets ${formatDate(usage.resetDate)}.`} onBack={nav.goBack} />
+      <ScreenHeader title="Usage and quota" subtitle={`Resets ${formatDate(usage.resetDate)}.`} onBack={nav.goBack} eyebrow="THIS PERIOD" />
+      <HeroCard eyebrow="PRACTICE FUEL" mascot bubble
+        title={`${Math.max(0, usage.tutorMinutesLimit - usage.tutorMinutesUsed)} tutor minutes left`}
+        subtitle="Minutes refill on your reset date. Text lessons never run out." />
       {rows.map((row) => {
         const left = Math.max(0, row.limit - row.used);
         const pct = Math.min(100, (row.used / row.limit) * 100);
@@ -348,8 +371,13 @@ export function UsageQuotaScreen({ nav }: ScreenProps) {
               <AppText variant="h4">{row.label}</AppText>
               <Badge label={left === 0 ? 'Used up' : `${left} left`} tone={left === 0 ? 'danger' : pct > 80 ? 'warning' : 'success'} />
             </View>
-            <ProgressBar value={pct} label={`${row.label} ${row.used} of ${row.limit}`} />
-            <AppText color="secondary">{row.used} of {row.limit} {row.unit} used this period.</AppText>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+              <CircularProgress value={pct} size={84} label={`${Math.round(pct)}%`} sublabel="used" />
+              <View style={{ flex: 1, gap: 8 }}>
+                <ProgressBar value={pct} label={`${row.label} ${row.used} of ${row.limit}`} />
+                <AppText color="secondary">{row.used} of {row.limit} {row.unit} used this period.</AppText>
+              </View>
+            </View>
             {left === 0 ? (
               <AppText variant="caption" color="warning">
                 Limit reached. Text lessons, reviews, and saved words remain available until reset.

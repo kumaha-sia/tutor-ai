@@ -5,8 +5,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import {
   AppText, Badge, Banner, Button, Card, Chip, ChoiceRow, CircularProgress,
-  Dialog, EmptyState, ErrorState, Field, LoadingList, Page, ProgressBar,
-  SamplePlayer, ScreenHeader, SectionHeader, SkillBar,
+  Dialog, EmptyState, ErrorState, Field, HeroCard, IconTile, LoadingList,
+  Mascot, Page, ProgressBar, SamplePlayer, ScreenHeader, SectionHeader,
+  SkillBar,
 } from '../components/ui';
 import { uid, useApp, useAsync } from '../state/AppContext';
 import { repository } from '../data/mockRepository';
@@ -77,15 +78,19 @@ export function AssessmentCenterScreen({ nav }: ScreenProps) {
   const types = useAsync(() => repository.listAssessmentTypes(), []);
   return (
     <Page>
-      <ScreenHeader title="Assessment center" subtitle="Know where you stand, kindly and clearly." onBack={nav.goBack} />
-      <Banner tone="info" icon="ribbon-outline" title="Estimates, not certificates"
-        body="Results estimate your learning level to guide your path. They are not official CEFR certification." />
+      <ScreenHeader title="Assessment center" subtitle="Know where you stand, kindly and clearly." onBack={nav.goBack} eyebrow="SKILL CHECK" />
+      <HeroCard eyebrow="ESTIMATES, NOT CERTIFICATES" mascot bubble="You can do it"
+        title={`Currently estimated ${state.user.estimatedLevel}`}
+        subtitle="Results estimate your learning level to guide your path. They are not official CEFR certification." />
       {types.loading ? <LoadingList />
         : types.error ? <ErrorState message={types.error} onRetry={types.retry} />
         : (types.data ?? []).map((type) => (
           <Card key={type.id} onPress={() => nav.navigate({ name: 'AssessmentInstructions', typeId: type.id })}
             accessibilityLabel={type.title}>
-            <AppText variant="h4">{type.title}</AppText>
+            <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+              <IconTile icon="clipboard" size={50} toneKey={type.title} />
+              <AppText variant="h4" style={{ flex: 1 }}>{type.title}</AppText>
+            </View>
             <AppText color="secondary">{type.description}</AppText>
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
               <Badge label={`${type.durationMinutes} min`} tone="info" />
@@ -134,7 +139,12 @@ export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { ty
   };
   return (
     <Page footer={<Button title="I understand — start" loading={starting} disabled={!type} onPress={start} />}>
-      <ScreenHeader title={type?.title ?? 'Assessment'} subtitle="Read this before the timer starts." onBack={nav.goBack} />
+      <ScreenHeader title={type?.title ?? 'Assessment'} subtitle="Read this before the timer starts." onBack={nav.goBack} eyebrow="BEFORE YOU BEGIN" />
+      {type ? (
+        <HeroCard eyebrow={`${type.durationMinutes} MINUTES · ${type.timed ? 'TIMED' : 'UNTIMED'}`} mascot bubble
+          title="Breathe. You’ve prepared for this."
+          subtitle={type.skills.map(skillLabel).join(' · ')} />
+      ) : null}
       {types.loading ? <LoadingList count={2} /> : type ? (
         <>
           <Card>
@@ -219,6 +229,13 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
         right={<Button title="Pause" size="small" variant="secondary"
           onPress={() => nav.navigate({ name: 'AssessmentPause', typeId })} />} />
       <ProgressBar value={(answeredCount / s.questions.length) * 100} label="Questions answered" />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Mascot size={50} />
+        <AppText color="secondary" style={{ flex: 1 }}>
+          {answeredCount === 0 ? 'First question — trust your instinct.' : `${answeredCount} answered. Steady and confident!`}
+        </AppText>
+        <Badge label={timeLabel} tone="coral" />
+      </View>
       {s.secondsLeft !== null && s.secondsLeft <= 60 ? (
         <Banner tone="warning" icon="timer-outline" title="One minute left"
           body="Finish this question, then submit. Unanswered questions score zero." />
@@ -226,7 +243,7 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
       <Card>
         <AppText variant="h4">{question.prompt}</AppText>
         {question.passage ? (
-          <View style={{ backgroundColor: '#F0EFF8', borderRadius: 12, padding: 12 }}>
+          <View style={{ backgroundColor: '#F1EBFF', borderRadius: 18, padding: 16 }}>
             <AppText>{question.passage}</AppText>
           </View>
         ) : null}
@@ -301,7 +318,8 @@ export function AssessmentPauseScreen({ nav, typeId }: ScreenProps & { typeId: A
       </View>
     )}>
       <ScreenHeader title="Assessment paused" subtitle="Take a breath — your answers are saved." onBack={() => nav.replace({ name: 'AssessmentQuestion', typeId })} />
-      <Card style={{ alignItems: 'center', paddingVertical: 26 }}>
+      <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 26 }}>
+        <Mascot size={84} bubble="Take a breath" />
         <CircularProgress value={s ? (Object.keys(s.answers).length / s.questions.length) * 100 : 0}
           label={s ? `${Object.keys(s.answers).filter((k) => s.answers[k]?.trim()).length}/${s.questions.length}` : '0'}
           sublabel="answered" />
@@ -347,13 +365,14 @@ export function AssessmentResultScreen({ nav, resultId }: ScreenProps & { result
       </View>
     )}>
       <ScreenHeader title="Your result" subtitle={`${result.typeId.replace('-', ' ')} · ${formatDate(result.completedAt)}`} onBack={nav.goBack} />
-      <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 26 }}>
-        <CircularProgress value={result.scorePercent} size={120} label={`${result.scorePercent}/100`} sublabel="score" />
-        <AppText variant="h3" color="#FFFFFF">Estimated level {result.estimatedLevel}</AppText>
-        <AppText variant="caption" color="#B9AEFF" style={{ textAlign: 'center' }}>
-          A learning estimate from {result.answers.length} questions — not official CEFR certification.
-        </AppText>
-      </Card>
+      <HeroCard eyebrow="YOUR RESULT" mascot bubble="Well done!"
+        title={`Estimated level ${result.estimatedLevel}`}
+        subtitle={`A learning estimate from ${result.answers.length} questions — not official CEFR certification.`}>
+        <View style={{ alignItems: 'center' }}>
+          <CircularProgress value={result.scorePercent} size={132} onDark
+            label={`${result.scorePercent}/100`} sublabel="score" />
+        </View>
+      </HeroCard>
       <SectionHeader title="Skill breakdown" />
       <Card>
         {Object.entries(result.skillScores).map(([skill, score]) => (
@@ -415,7 +434,14 @@ export function AnswerReviewScreen({ nav, resultId }: ScreenProps & { resultId: 
       <Button title="Retry this assessment"
         onPress={() => nav.replace({ name: 'AssessmentInstructions', typeId: result.typeId })} />
     )}>
-      <ScreenHeader title="Answer review" subtitle={`${result.scorePercent}/100 · estimated ${result.estimatedLevel}`} onBack={nav.goBack} />
+      <ScreenHeader title="Answer review" subtitle={`${result.scorePercent}/100 · estimated ${result.estimatedLevel}`} onBack={nav.goBack} eyebrow="LEARN FROM EACH ONE" />
+      <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Mascot size={58} />
+        <AppText color="secondary" style={{ flex: 1 }}>
+          Every mistake below comes with the why — that is where the learning happens.
+        </AppText>
+        <CircularProgress value={result.scorePercent} size={76} label={`${result.scorePercent}%`} />
+      </Card>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Chip label="All questions" selected={filter === 'all'} onPress={() => setFilter('all')} />
         <Chip label="Mistakes only" selected={filter === 'mistakes'} onPress={() => setFilter('mistakes')} />

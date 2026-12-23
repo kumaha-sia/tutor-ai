@@ -1,18 +1,15 @@
 // A1–A9 Splash & onboarding (design system §8A)
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import {
-  AppText, Banner, Button, Card, Chip, ChoiceRow, Page, Screen, ScreenHeader,
-  StepDots, TutorAvatar, Waveform,
+  AppText, Banner, Button, Card, Chip, ChoiceRow, HeroCard, LogoMark,
+  Mascot, Page, Screen, ScreenHeader, SpeechBubble, StepDots, VoiceOrb, Waveform,
 } from '../components/ui';
-import { useTheme } from '../theme/ThemeContext';
 import { useApp } from '../state/AppContext';
 import { onboardingOptions } from '../data/seed';
 import { ScreenProps } from './shared';
 
 export function SplashScreen({ nav }: ScreenProps) {
-  const { theme } = useTheme();
   const { state } = useApp();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -25,27 +22,24 @@ export function SplashScreen({ nav }: ScreenProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.offline]);
   return (
-    <Screen style={{ alignItems: 'center', justifyContent: 'center', padding: 32, gap: 18 }}>
-      <View accessible accessibilityLabel="LERIVO logo"
-        style={{ width: 92, height: 92, borderRadius: 26, backgroundColor: theme.colors.deep, alignItems: 'center', justifyContent: 'center' }}>
-        <AppText variant="display" color="#FFFFFF">L</AppText>
-        <Waveform active={!failed} bars={9} />
-      </View>
-      <AppText variant="h1">LERIVO</AppText>
-      <AppText color="secondary">Your voice. Your growth.</AppText>
+    <Screen dark style={{ alignItems: 'center', justifyContent: 'center', padding: 32, gap: 16 }}>
+      <Mascot size={150} bubble="Hi!" />
+      <LogoMark size={64} />
+      <AppText variant="display" color="#FFFFFF">LERIVO</AppText>
+      <AppText variant="bodyLarge" color="#D8CCFF">Your voice. Your growth.</AppText>
+      <Waveform active={!failed} bars={17} dark />
       {failed ? (
         <View style={{ gap: 12, alignSelf: 'stretch' }}>
           <Banner tone="warning" icon="cloud-offline-outline" title="Offline startup"
             body="We could not check your session. You can continue with on-device demo data." />
           <Button title="Continue offline" onPress={() => nav.replace({ name: 'Welcome' })} />
         </View>
-      ) : <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Loading LERIVO" />}
+      ) : <ActivityIndicator color="#FFB59E" accessibilityLabel="Loading LERIVO" />}
     </Screen>
   );
 }
 
 export function WelcomeScreen({ nav }: ScreenProps) {
-  const { theme } = useTheme();
   return (
     <Page footer={(
       <>
@@ -53,21 +47,20 @@ export function WelcomeScreen({ nav }: ScreenProps) {
         <Button title="I already have an account" variant="secondary" onPress={() => nav.navigate({ name: 'SignIn' })} />
       </>
     )}>
-      <View style={{ alignItems: 'center', gap: 14, paddingTop: 28 }}>
-        <TutorAvatar size={104} />
-        <AppText variant="display" style={{ textAlign: 'center' }}>Speak English with confidence.</AppText>
-        <AppText variant="bodyLarge" color="secondary" style={{ textAlign: 'center' }}>
-          Build real-world English skills with a personal AI learning companion.
-        </AppText>
-      </View>
-      <Card tone="deep">
-        <AppText variant="h4" color="#FFFFFF">A smarter way to learn English</AppText>
-        <AppText color={theme.colors.secondary}>
-          Structured lessons, real conversation practice, and feedback that explains what to improve — in about ten minutes a day.
-        </AppText>
+      <HeroCard eyebrow="AI ENGLISH SPEAKING COMPANION" mascot bubble
+        title="Speak English with confidence."
+        subtitle="Build real-world English skills with Leri, your personal AI learning companion.">
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           <Chip label="CEFR A2–B2" /><Chip label="Voice practice" /><Chip label="Daily goals" />
         </View>
+      </HeroCard>
+      <SpeechBubble text="“I would like a coffee with oat milk, please.” — you, in week one." />
+      <Card>
+        <AppText variant="h4">A smarter way to learn English</AppText>
+        <AppText color="secondary">
+          Structured lessons, real conversation practice, and feedback that explains what to improve — in about ten minutes a day.
+        </AppText>
+        <Waveform active bars={24} />
       </Card>
       <Banner tone="info" title="Demo build" body="This build runs fully on-device with sample data. No account or payment is created." />
     </Page>
@@ -79,7 +72,11 @@ function OnboardingShell({ step, title, subtitle, children, onBack, footer }: Re
 }>) {
   return (
     <Page footer={footer}>
-      <ScreenHeader title={title} subtitle={subtitle} onBack={onBack} />
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+        <LogoMark size={40} />
+        <Mascot size={62} bubble={step === 0 ? 'Let’s go!' : undefined} />
+      </View>
+      <ScreenHeader title={title} subtitle={subtitle} onBack={onBack} eyebrow={`STEP ${step + 1} OF 7`} />
       <StepDots total={7} current={step} />
       {children}
     </Page>
@@ -155,7 +152,12 @@ export function OnboardingInterestsScreen({ nav }: ScreenProps) {
           <Chip key={topic} label={topic} selected={selected.includes(topic)} onPress={() => toggle(topic)} />
         ))}
       </View>
-      <AppText variant="caption" color="tertiary">{selected.length} selected — pick at least one.</AppText>
+      <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Mascot size={54} />
+        <AppText color="secondary" style={{ flex: 1 }}>
+          {selected.length} selected — pick at least one. Leri will weave these into your dialogues and roleplays.
+        </AppText>
+      </Card>
     </OnboardingShell>
   );
 }
@@ -170,11 +172,9 @@ export function OnboardingPlanScreen({ nav }: ScreenProps) {
     <OnboardingShell step={4} title="Your learning plan preview"
       subtitle="Provisional — it adapts as you practise." onBack={nav.goBack}
       footer={<Button title="Build my learning plan" onPress={() => nav.navigate({ name: 'OnboardingNotifications' })} />}>
-      <Card tone="deep">
-        <AppText variant="caption" color="#B9AEFF">ESTIMATED STARTING LEVEL</AppText>
-        <AppText variant="metric" color="#FFFFFF">{levelByExperience[state.onboarding.experience] ?? 'B1'}</AppText>
-        <AppText color="#E6E2FF">Self-estimate only. The placement test gives a better starting point.</AppText>
-      </Card>
+      <HeroCard eyebrow="ESTIMATED STARTING LEVEL" mascot bubble="Ready?"
+        title={levelByExperience[state.onboarding.experience] ?? 'B1'}
+        subtitle="Self-estimate only. The placement test gives a better starting point." />
       <Card>
         <AppText variant="h4">Daily target</AppText>
         <AppText color="secondary">{state.onboarding.dailyMinutes} minutes a day, focused on speaking first.</AppText>
@@ -209,11 +209,9 @@ export function OnboardingNotificationsScreen({ nav }: ScreenProps) {
           <Button title="Not now" variant="tertiary" onPress={() => choose('later')} />
         </>
       )}>
-      <Card style={{ alignItems: 'center', paddingVertical: 26 }}>
-        <Ionicons name="notifications-outline" size={44} color="#7562E8" />
-        <AppText variant="h4" style={{ textAlign: 'center' }}>Your daily goal is close</AppText>
-        <AppText color="secondary" style={{ textAlign: 'center' }}>6 of 10 minutes done. One short lesson finishes today.</AppText>
-      </Card>
+      <HeroCard eyebrow="GENTLE REMINDER" mascot bubble="6/10 min"
+        title="Your daily goal is close"
+        subtitle="6 of 10 minutes done. One short lesson finishes today." />
       <Banner tone="info" title="Demo note"
         body="This build records your preference only; it does not request the OS notification permission or send push notifications." />
     </OnboardingShell>
@@ -235,9 +233,10 @@ export function OnboardingMicrophoneScreen({ nav }: ScreenProps) {
           <Button title="Use text-only learning" variant="secondary" onPress={() => finish('text-only')} />
         </>
       )}>
-      <Card style={{ alignItems: 'center', paddingVertical: 24 }}>
-        <Waveform active />
-        <AppText color="secondary" style={{ textAlign: 'center' }}>
+      <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 26 }}>
+        <VoiceOrb size={168} active />
+        <Waveform active dark />
+        <AppText color="#EDE9FF" style={{ textAlign: 'center' }}>
           Speaking practice is where confidence grows. You can pause or end a session at any time, and nothing is recorded in the background.
         </AppText>
       </Card>
