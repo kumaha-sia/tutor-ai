@@ -1,19 +1,80 @@
-// LERIVO design system — playful premium (violet × coral on warm ivory).
-// Gradients, mascot and illustration are built in code from Views/icons:
-// no native gradient/SVG dependency and no hotlinked imagery, so the same
-// components render on web and Android. All components consume semantic
-// theme tokens, support light/dark, disabled/loading states, and labels.
-import React, { useEffect, useRef, useState } from 'react';
+// LERIVO design system — high-fidelity playful premium.
+// Reference board: indigo/violet/coral/peach/lavender on warm ivory,
+// radius-28 soft depth, Plus Jakarta Sans display + Inter body, real
+// LinearGradient surfaces, bundled 3D Leri illustrations, SVG orb /
+// ring / area / radar charts. No vector mascot, no strip gradients.
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Animated, Modal, Pressable, ScrollView, StyleProp,
-  Switch, Text, TextInput, TextInputProps, TextStyle, View, ViewStyle,
+  ActivityIndicator, Animated, Image, Modal, Pressable, ScrollView,
+  StyleProp, StyleSheet, Switch, Text, TextInput, TextInputProps,
+  TextStyle, View, ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, {
+  Circle, Defs, Ellipse, G, Line, Path, Polygon, RadialGradient,
+  Stop, LinearGradient as SvgLinearGradient, Text as SvgText,
+} from 'react-native-svg';
 import { useTheme } from '../theme/ThemeContext';
 import { typography, TypographyVariant } from '../theme/tokens';
 import { useApp } from '../state/AppContext';
 
 export type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+/* ---------- Fonts (loaded in App.tsx via expo-font) ---------- */
+export const FONT = {
+  display: 'PlusJakartaSans_800ExtraBold',
+  displayBold: 'PlusJakartaSans_700Bold',
+  displaySemi: 'PlusJakartaSans_600SemiBold',
+  body: 'Inter_400Regular',
+  bodyMedium: 'Inter_500Medium',
+  bodySemi: 'Inter_600SemiBold',
+  bodyBold: 'Inter_700Bold',
+  bodyExtra: 'Inter_800ExtraBold',
+} as const;
+
+/* ---------- Bundled 3D illustrations ---------- */
+export type IllustrationVariant = 'coffee' | 'cloud' | 'celebrate' | 'cafe';
+export const illustrations: Record<IllustrationVariant, number> = {
+  coffee: require('../../assets/illustrations/leri-coffee.webp'),
+  cloud: require('../../assets/illustrations/leri-cloud.webp'),
+  celebrate: require('../../assets/illustrations/leri-celebrate.webp'),
+  cafe: require('../../assets/illustrations/cafe-lesson.webp'),
+};
+const illustrationLabel: Record<IllustrationVariant, string> = {
+  coffee: 'Leri the penguin holding a coffee, speech bubbles around',
+  cloud: 'Leri the penguin sitting on a fluffy cloud',
+  celebrate: 'Leri the penguin with headphones and a gold trophy',
+  cafe: 'Café table with latte art and a croissant',
+};
+
+/**
+ * Real 3D illustration (bundled asset). `size` is the height; width
+ * defaults to a 4:3-ish crop so the penguin stays in frame.
+ */
+export function Illustration({ variant = 'cloud', size = 96, width, height, radius = 22, bubble, style }: {
+  variant?: IllustrationVariant; size?: number; width?: number; height?: number;
+  radius?: number; bubble?: boolean | string; style?: StyleProp<ViewStyle>;
+}) {
+  const { theme } = useTheme();
+  const h = height ?? size;
+  const w = width ?? Math.round(h * 1.28);
+  return (
+    <View accessible accessibilityLabel={illustrationLabel[variant]}
+      style={[{ width: w, height: h, borderRadius: radius, ...theme.shadows.floating }, style]}>
+      <Image source={illustrations[variant]} resizeMode="cover"
+        style={{ width: '100%', height: '100%', borderRadius: radius }} />
+      {typeof bubble === 'string' ? (
+        <View style={{
+          position: 'absolute', top: 8, right: 8, backgroundColor: '#FFFFFF',
+          borderRadius: 999, paddingHorizontal: 11, paddingVertical: 5, ...theme.shadows.soft,
+        }}>
+          <Text style={{ color: '#6D28D9', fontFamily: FONT.display, fontSize: 11 }}>{bubble}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
 
 /* ---------- Colour helpers ---------- */
 const hexToRgb = (hex: string): [number, number, number] => {
@@ -29,7 +90,6 @@ export const mixColor = (a: string, b: string, t: number): string => {
   const c = (x: number, y: number) => Math.round(x + (y - x) * t);
   return `rgb(${c(r1, r2)},${c(g1, g2)},${c(b1, b2)})`;
 };
-/** Colour at position t (0–1) across a multi-stop gradient. */
 export const gradientColorAt = (colors: string[], t: number): string => {
   if (colors.length === 1) return colors[0];
   const clamped = Math.max(0, Math.min(1, t));
@@ -38,73 +98,83 @@ export const gradientColorAt = (colors: string[], t: number): string => {
   return mixColor(colors[i], colors[i + 1], scaled - i);
 };
 
-/**
- * In-code gradient: interpolated colour strips clipped by the wrapper.
- * `diagonal` blends the strip colours with a translucent coral/indigo wash
- * in opposite corners so hero surfaces read violet→coral diagonally.
- */
-export function Gradient({ colors, direction = 'horizontal', style, children, pointerEvents }: React.PropsWithChildren<{
+/** Real gradient surface (expo-linear-gradient). */
+export function Gradient({ colors, direction = 'horizontal', style, children, pointerEvents, decor = false, locations }: React.PropsWithChildren<{
   colors: string[]; direction?: 'horizontal' | 'vertical' | 'diagonal';
-  style?: StyleProp<ViewStyle>; pointerEvents?: 'none' | 'auto';
+  style?: StyleProp<ViewStyle>; pointerEvents?: 'none' | 'auto'; decor?: boolean;
+  locations?: number[];
 }>) {
-  const strips = 44;
-  const vertical = direction === 'vertical';
+  const stops = (colors.length >= 2 ? colors : [colors[0], colors[0]]) as [string, string, ...string[]];
+  const start = { x: 0, y: 0 };
+  const end = direction === 'vertical' ? { x: 0, y: 1 }
+    : direction === 'diagonal' ? { x: 1, y: 1 } : { x: 1, y: 0 };
   return (
-    <View pointerEvents={pointerEvents} style={[{ overflow: 'hidden' }, style]}>
-      <View style={{
-        position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-        flexDirection: vertical ? 'column' : 'row',
-      }}>
-        {Array.from({ length: strips }).map((_, i) => (
-          <View key={i} style={{ flex: 1, backgroundColor: gradientColorAt(colors, i / (strips - 1)) }} />
-        ))}
-      </View>
-      {direction === 'diagonal' ? (
+    <LinearGradient colors={stops} locations={locations as never} start={start} end={end}
+      pointerEvents={pointerEvents}
+      style={[{ overflow: 'hidden' }, style]}>
+      {decor ? (
         <>
-          <View style={{ position: 'absolute', width: '75%', height: '130%', right: '-32%', bottom: '-55%', borderRadius: 999, backgroundColor: 'rgba(255,77,61,0.26)' }} />
-          <View style={{ position: 'absolute', width: '60%', height: '110%', left: '-25%', top: '-55%', borderRadius: 999, backgroundColor: 'rgba(59,59,214,0.24)' }} />
-          <View style={{ position: 'absolute', width: 130, height: 130, right: -34, top: -52, borderRadius: 65, borderWidth: 22, borderColor: 'rgba(255,255,255,0.14)' }} />
-          <View style={{ position: 'absolute', width: 74, height: 74, left: -22, bottom: -30, borderRadius: 37, backgroundColor: 'rgba(255,181,158,0.30)' }} />
+          <View pointerEvents="none" style={{ position: 'absolute', width: 190, height: 190, borderRadius: 95, right: -70, top: -90, backgroundColor: 'rgba(255,255,255,0.16)' }} />
+          <View pointerEvents="none" style={{ position: 'absolute', width: 150, height: 150, borderRadius: 75, right: -40, bottom: -80, backgroundColor: 'rgba(255,77,61,0.28)' }} />
+          <View pointerEvents="none" style={{ position: 'absolute', width: 110, height: 110, borderRadius: 55, borderWidth: 18, borderColor: 'rgba(255,255,255,0.13)', left: -44, bottom: -52 }} />
+          <Ionicons pointerEvents="none" name="sparkles" size={18} color="rgba(255,255,255,0.8)"
+            style={{ position: 'absolute', top: 16, right: 20 }} />
+          <Ionicons pointerEvents="none" name="sparkles" size={12} color="rgba(255,181,158,0.9)"
+            style={{ position: 'absolute', bottom: 20, right: 64 }} />
         </>
       ) : null}
       {children}
-    </View>
+    </LinearGradient>
   );
 }
 
-/** Pastel tile palette (bg + saturated icon colour), cycled by a key. */
-export function pastelPair(key: string): { bg: string; fg: string } {
+/** Pastel tile palette (bg + saturated icon colour + gradient), cycled by key. */
+export function pastelPair(key: string): { bg: string; fg: string; grad: [string, string] } {
   const { theme } = useTheme();
-  const pairs = [
-    { bg: theme.colors.lavenderSoft, fg: theme.colors.violet },
-    { bg: theme.colors.coralSoft, fg: theme.colors.coral },
-    { bg: theme.colors.goldSoft, fg: theme.colors.gold },
-    { bg: theme.colors.mintSoft, fg: theme.colors.mint },
-    { bg: theme.colors.skySoft, fg: theme.colors.sky },
-    { bg: theme.colors.pinkSoft, fg: theme.colors.pink },
-    { bg: theme.colors.peachSoft, fg: '#E86A4A' },
-    { bg: theme.colors.infoSoft, fg: theme.colors.indigo },
+  const pairs: { bg: string; fg: string; grad: [string, string] }[] = [
+    { bg: theme.colors.lavenderSoft, fg: theme.colors.violet, grad: [theme.colors.lavenderSoft, theme.colors.lavender] },
+    { bg: theme.colors.coralSoft, fg: theme.colors.coral, grad: [theme.colors.peachSoft, theme.colors.coralSoft] },
+    { bg: theme.colors.goldSoft, fg: theme.colors.gold, grad: ['#FFF7E0', theme.colors.goldSoft] },
+    { bg: theme.colors.mintSoft, fg: theme.colors.mint, grad: ['#E9FBF3', theme.colors.mintSoft] },
+    { bg: theme.colors.skySoft, fg: theme.colors.sky, grad: ['#EDF5FF', theme.colors.skySoft] },
+    { bg: theme.colors.pinkSoft, fg: theme.colors.pink, grad: ['#FFF0F7', theme.colors.pinkSoft] },
+    { bg: theme.colors.peachSoft, fg: '#E86A4A', grad: ['#FFF3EA', theme.colors.peachSoft] },
+    { bg: theme.colors.infoSoft, fg: theme.colors.indigo, grad: ['#EEEEFF', theme.colors.infoSoft] },
   ];
   let hash = 0;
   for (let i = 0; i < key.length; i += 1) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
   return pairs[hash % pairs.length];
 }
 
+/** Layered pastel icon tile: gradient, inner white disc, gloss highlight. */
 export function IconTile({ icon, size = 48, toneKey, radius }: {
   icon: IconName; size?: number; toneKey?: string; radius?: number;
 }) {
+  const { theme } = useTheme();
   const pair = pastelPair(toneKey ?? icon);
+  const r = radius ?? size * 0.36;
   return (
-    <View style={{
-      width: size, height: size, borderRadius: radius ?? size * 0.36,
-      backgroundColor: pair.bg, alignItems: 'center', justifyContent: 'center',
-    }}>
-      <Ionicons name={icon} size={size * 0.5} color={pair.fg} />
-    </View>
+    <Gradient colors={pair.grad} direction="diagonal"
+      style={{
+        width: size, height: size, borderRadius: r, alignItems: 'center', justifyContent: 'center',
+        borderWidth: 1, borderColor: 'rgba(255,255,255,0.75)', ...theme.shadows.soft,
+      }}>
+      <View style={{
+        position: 'absolute', top: size * 0.07, left: size * 0.1, width: size * 0.42, height: size * 0.2,
+        borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.65)', transform: [{ rotate: '-18deg' }],
+      }} />
+      <View style={{
+        width: size * 0.72, height: size * 0.72, borderRadius: size * 0.26,
+        backgroundColor: 'rgba(255,255,255,0.55)', alignItems: 'center', justifyContent: 'center',
+      }}>
+        <Ionicons name={icon} size={size * 0.46} color={pair.fg} />
+      </View>
+    </Gradient>
   );
 }
 
 /* ---------- Text ---------- */
+const displayVariants: TypographyVariant[] = ['display', 'h1', 'h2', 'h3', 'h4', 'metric', 'label', 'button'];
 export function AppText({ children, variant = 'body', color, style, numberOfLines, accessibilityLabel }: React.PropsWithChildren<{
   variant?: TypographyVariant; color?: string; style?: StyleProp<TextStyle>; numberOfLines?: number; accessibilityLabel?: string;
 }>) {
@@ -112,6 +182,14 @@ export function AppText({ children, variant = 'body', color, style, numberOfLine
   const { state } = useApp();
   const t = typography[variant];
   const scale = state.accessibility.textScale;
+  const flat = StyleSheet.flatten(style) as TextStyle | undefined;
+  const weight = flat?.fontWeight ?? t.weight;
+  const family = flat?.fontFamily ?? (displayVariants.includes(variant)
+    ? (weight === '600' ? FONT.displaySemi : weight === '700' ? FONT.displayBold : FONT.display)
+    : weight === '800' ? FONT.bodyExtra
+    : weight === '700' ? FONT.bodyBold
+    : weight === '600' ? FONT.bodySemi
+    : weight === '400' ? FONT.body : FONT.bodyMedium);
   const resolved = color === 'secondary' ? theme.colors.textSecondary
     : color === 'tertiary' ? theme.colors.textTertiary
     : color === 'primary' ? theme.colors.primary
@@ -126,100 +204,9 @@ export function AppText({ children, variant = 'body', color, style, numberOfLine
       accessibilityLabel={accessibilityLabel}
       style={[{
         color: resolved, fontSize: t.size * scale, lineHeight: t.lineHeight * scale,
-        fontWeight: t.weight, letterSpacing: t.tracking,
+        fontFamily: family, letterSpacing: t.tracking,
       }, style]}
     >{children}</Text>
-  );
-}
-
-/* ---------- Mascot & illustration (vector shapes in code) ---------- */
-/**
- * Leri the penguin: violet hood, white face/belly, coral beak + scarf,
- * peach cheeks/feet. Pure Views so it renders identically web/Android.
- */
-export function Mascot({ size = 96, bubble = false, style }: {
-  size?: number; bubble?: boolean | string; style?: StyleProp<ViewStyle>;
-}) {
-  const s = size;
-  return (
-    <View accessible accessibilityLabel="Leri, the LERIVO mascot"
-      style={[{ width: s * 1.18, height: s * 1.12, alignItems: 'center', justifyContent: 'flex-end' }, style]}>
-      {bubble ? (
-        <View style={{
-          position: 'absolute', top: 0, right: 0, zIndex: 3, backgroundColor: '#FFFFFF',
-          borderRadius: s * 0.16, paddingHorizontal: s * 0.11, paddingVertical: s * 0.07,
-          shadowColor: '#2E1A7A', shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 4,
-        }}>
-          {typeof bubble === 'string'
-            ? <Text style={{ color: '#3B3BD6', fontWeight: '800', fontSize: Math.max(10, s * 0.13) }}>{bubble}</Text>
-            : (
-              <View style={{ flexDirection: 'row', gap: s * 0.045, alignItems: 'center', minHeight: s * 0.16 }}>
-                {[0, 1, 2].map((i) => (
-                  <View key={i} style={{ width: s * 0.055, height: s * 0.055, borderRadius: 99, backgroundColor: ['#7C3AED', '#EC4899', '#FF4D3D'][i] }} />
-                ))}
-              </View>
-            )}
-          <View style={{
-            position: 'absolute', left: s * 0.1, bottom: -s * 0.045, width: s * 0.1, height: s * 0.1,
-            backgroundColor: '#FFFFFF', transform: [{ rotate: '45deg' }], borderBottomRightRadius: 3,
-          }} />
-        </View>
-      ) : null}
-      {/* feet */}
-      <View style={{ position: 'absolute', bottom: 0, flexDirection: 'row', gap: s * 0.3 }}>
-        {[0, 1].map((i) => (
-          <View key={i} style={{ width: s * 0.24, height: s * 0.09, borderRadius: 99, backgroundColor: '#FFB59E' }} />
-        ))}
-      </View>
-      {/* wings */}
-      <View style={{ position: 'absolute', left: s * 0.02, bottom: s * 0.3, width: s * 0.2, height: s * 0.42, borderRadius: 99, backgroundColor: '#5B21B6', transform: [{ rotate: '24deg' }] }} />
-      <View style={{ position: 'absolute', right: s * 0.1, bottom: s * 0.34, width: s * 0.2, height: s * 0.42, borderRadius: 99, backgroundColor: '#5B21B6', transform: [{ rotate: '-38deg' }] }} />
-      {/* body */}
-      <Gradient colors={['#3B3BD6', '#7C3AED', '#9333EA']} direction="diagonal"
-        style={{ width: s * 0.8, height: s * 0.98, borderRadius: s * 0.42, alignItems: 'center' }}>
-        {/* belly */}
-        <View style={{
-          position: 'absolute', bottom: s * 0.06, width: s * 0.56, height: s * 0.52,
-          borderRadius: s * 0.3, backgroundColor: '#FFF7ED',
-        }} />
-        {/* face */}
-        <View style={{
-          marginTop: s * 0.1, width: s * 0.6, height: s * 0.52, borderRadius: s * 0.3,
-          backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center',
-        }}>
-          <View style={{ flexDirection: 'row', gap: s * 0.17, marginTop: s * 0.02 }}>
-            {[0, 1].map((i) => (
-              <View key={i} style={{ width: s * 0.085, height: s * 0.115, borderRadius: 99, backgroundColor: '#211D4D', alignItems: 'center' }}>
-                <View style={{ width: s * 0.032, height: s * 0.032, borderRadius: 99, backgroundColor: '#FFFFFF', marginTop: s * 0.018 }} />
-              </View>
-            ))}
-          </View>
-          {/* beak */}
-          <View style={{
-            marginTop: s * 0.045, width: 0, height: 0, borderLeftWidth: s * 0.075, borderRightWidth: s * 0.075,
-            borderTopWidth: s * 0.09, borderLeftColor: 'transparent', borderRightColor: 'transparent',
-            borderTopColor: '#FF4D3D',
-          }} />
-          {/* cheeks */}
-          <View style={{ position: 'absolute', left: s * 0.05, top: s * 0.3, width: s * 0.13, height: s * 0.075, borderRadius: 99, backgroundColor: 'rgba(255,150,130,0.65)' }} />
-          <View style={{ position: 'absolute', right: s * 0.05, top: s * 0.3, width: s * 0.13, height: s * 0.075, borderRadius: 99, backgroundColor: 'rgba(255,150,130,0.65)' }} />
-        </View>
-        {/* scarf */}
-        <View style={{
-          position: 'absolute', top: s * 0.56, width: s * 0.66, height: s * 0.13,
-          borderRadius: 99, backgroundColor: '#FF4D3D',
-        }} />
-        <View style={{
-          position: 'absolute', top: s * 0.63, right: s * 0.16, width: s * 0.15, height: s * 0.26,
-          borderRadius: s * 0.07, backgroundColor: '#FF6B5A', transform: [{ rotate: '10deg' }],
-        }} />
-      </Gradient>
-      {/* tuft */}
-      <View style={{ position: 'absolute', top: s * 0.02, flexDirection: 'row', gap: 2 }}>
-        <View style={{ width: s * 0.09, height: s * 0.16, borderRadius: 99, backgroundColor: '#7C3AED', transform: [{ rotate: '-18deg' }] }} />
-        <View style={{ width: s * 0.09, height: s * 0.18, borderRadius: 99, backgroundColor: '#FF4D3D', transform: [{ rotate: '14deg' }] }} />
-      </View>
-    </View>
   );
 }
 
@@ -228,15 +215,16 @@ export function SpeechBubble({ text, tone = 'light' }: { text: string; tone?: 'l
   if (tone === 'gradient') {
     return (
       <Gradient colors={theme.gradients.primary} direction="diagonal"
-        style={{ borderRadius: 20, borderBottomLeftRadius: 6, padding: 14, alignSelf: 'flex-start', maxWidth: '92%' }}>
+        style={{ borderRadius: 22, borderBottomLeftRadius: 6, padding: 15, alignSelf: 'flex-start', maxWidth: '92%', ...theme.shadows.button }}>
         <AppText color="#FFFFFF" variant="bodyMedium">{text}</AppText>
       </Gradient>
     );
   }
   return (
     <View style={{
-      backgroundColor: theme.colors.surface, borderRadius: 20, borderBottomLeftRadius: 6,
-      padding: 14, alignSelf: 'flex-start', maxWidth: '92%', flexShrink: 1, ...theme.shadows.soft,
+      backgroundColor: theme.colors.surface, borderRadius: 22, borderBottomLeftRadius: 6,
+      padding: 15, alignSelf: 'flex-start', maxWidth: '92%', flexShrink: 1,
+      borderWidth: 1, borderColor: theme.colors.border, ...theme.shadows.soft,
     }}>
       <AppText variant="bodyMedium">{text}</AppText>
     </View>
@@ -247,13 +235,17 @@ export function LogoMark({ size = 56, wordmark = false }: { size?: number; wordm
   const { theme } = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-      <Gradient colors={theme.gradients.primary} direction="diagonal"
+      <Gradient colors={['#3B3BD6', '#7C3AED', '#EC4899', '#FF4D3D']} direction="diagonal"
         style={{
           width: size, height: size, borderRadius: size * 0.34, alignItems: 'center', justifyContent: 'center',
           ...theme.shadows.button,
         }}>
-        <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: size * 0.52, lineHeight: size * 0.6 }}>L</Text>
-        <View style={{ position: 'absolute', right: size * 0.14, top: size * 0.14, width: size * 0.14, height: size * 0.14, borderRadius: 99, backgroundColor: '#FFB59E' }} />
+        <View style={{
+          position: 'absolute', top: size * 0.08, left: size * 0.12, width: size * 0.4, height: size * 0.18,
+          borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.45)', transform: [{ rotate: '-20deg' }],
+        }} />
+        <Text style={{ color: '#FFFFFF', fontFamily: FONT.display, fontSize: size * 0.54, lineHeight: size * 0.62 }}>L</Text>
+        <View style={{ position: 'absolute', right: size * 0.13, top: size * 0.13, width: size * 0.15, height: size * 0.15, borderRadius: 99, backgroundColor: '#FFB59E' }} />
       </Gradient>
       {wordmark ? (
         <View>
@@ -265,23 +257,28 @@ export function LogoMark({ size = 56, wordmark = false }: { size?: number; wordm
   );
 }
 
-/** Decorative pastel blobs/dots behind every screen (never flat). */
+/** Decorative pastel blobs/dots/sparkles behind every screen (never flat). */
 export function DecorBlobs({ dark = false }: { dark?: boolean }) {
   const { theme } = useTheme();
-  const a = dark || theme.mode === 'dark' ? 'rgba(124,58,237,0.30)' : 'rgba(221,214,254,0.75)';
-  const b = dark || theme.mode === 'dark' ? 'rgba(255,77,61,0.20)' : 'rgba(255,213,196,0.85)';
-  const c = dark || theme.mode === 'dark' ? 'rgba(236,72,153,0.16)' : 'rgba(253,231,243,0.9)';
+  const isDark = dark || theme.mode === 'dark';
+  const a = isDark ? 'rgba(124,58,237,0.18)' : 'rgba(221,214,254,0.8)';
+  const b = isDark ? 'rgba(255,77,61,0.2)' : 'rgba(255,213,196,0.9)';
+  const c = isDark ? 'rgba(236,72,153,0.18)' : 'rgba(253,231,243,0.95)';
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' }}>
-      <View style={{ position: 'absolute', width: 300, height: 300, borderRadius: 150, backgroundColor: a, top: -150, right: -110 }} />
-      <View style={{ position: 'absolute', width: 210, height: 210, borderRadius: 105, backgroundColor: b, top: 190, left: -130 }} />
-      <View style={{ position: 'absolute', width: 260, height: 260, borderRadius: 130, backgroundColor: c, bottom: -140, right: -90 }} />
-      <View style={{ position: 'absolute', width: 92, height: 92, borderRadius: 46, borderWidth: 16, borderColor: a, top: 96, left: -44 }} />
+      <View style={{ position: 'absolute', width: 320, height: 320, borderRadius: 160, backgroundColor: a, top: -170, right: -120 }} />
+      <View style={{ position: 'absolute', width: 220, height: 220, borderRadius: 110, backgroundColor: b, top: 200, left: -140 }} />
+      <View style={{ position: 'absolute', width: 280, height: 280, borderRadius: 140, backgroundColor: c, bottom: -150, right: -100 }} />
+      <View style={{ position: 'absolute', width: 96, height: 96, borderRadius: 48, borderWidth: 16, borderColor: a, top: 110, left: -48 }} />
+      <Ionicons name="sparkles" size={16} color={isDark ? 'rgba(255,181,158,0.8)' : 'rgba(236,72,153,0.45)'}
+        style={{ position: 'absolute', top: 72, right: 30 }} />
+      <Ionicons name="leaf" size={15} color={isDark ? 'rgba(110,231,183,0.5)' : 'rgba(110,190,120,0.55)'}
+        style={{ position: 'absolute', top: 330, right: 18, transform: [{ rotate: '24deg' }] }} />
       {[0, 1, 2, 3].map((i) => (
         <View key={i} style={{
           position: 'absolute', width: 7, height: 7, borderRadius: 4,
-          backgroundColor: ['#FFB59E', '#DDD6FE', '#FBCFE8', '#FDE68A'][i],
-          top: 64 + i * 26, right: 26 + (i % 2) * 18, opacity: 0.9,
+          backgroundColor: ['#FFB59E', '#C4B5FD', '#F9A8D4', '#FDE68A'][i],
+          top: 96 + i * 28, right: 24 + (i % 2) * 20, opacity: 0.9,
         }} />
       ))}
     </View>
@@ -295,26 +292,29 @@ export function Screen({ children, style, dark = false }: React.PropsWithChildre
   const { theme } = useTheme();
   if (dark) {
     return (
-      <Gradient colors={theme.gradients.navy} direction="diagonal" style={[{ flex: 1 }, style]}>
+      <Gradient colors={['#120E33', '#1E1460', '#3B1470', '#5B21B6']} direction="diagonal" decor
+        style={[{ flex: 1 }, style]}>
         <DecorBlobs dark />
         {children}
       </Gradient>
     );
   }
   return (
-    <View style={[{ flex: 1, backgroundColor: theme.colors.canvas }, style]}>
+    <Gradient
+      colors={theme.mode === 'dark' ? ['#141033', '#100D2B', '#1E1A45'] : ['#FFFBF4', '#FFF6EC', '#F6EFFF']}
+      direction="diagonal" style={[{ flex: 1 }, style]}>
       <DecorBlobs />
       {children}
-    </View>
+    </Gradient>
   );
 }
 
-export function Page({ children, footer, scroll = true, dark = false }: React.PropsWithChildren<{
-  footer?: React.ReactNode; scroll?: boolean; dark?: boolean;
+export function Page({ children, footer, scroll = true, dark = false, gap = 18 }: React.PropsWithChildren<{
+  footer?: React.ReactNode; scroll?: boolean; dark?: boolean; gap?: number;
 }>) {
   const { theme } = useTheme();
   const content = (
-    <View style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: 34, gap: 18 }}>{children}</View>
+    <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 36, gap }}>{children}</View>
   );
   return (
     <Screen dark={dark}>
@@ -324,8 +324,10 @@ export function Page({ children, footer, scroll = true, dark = false }: React.Pr
       {footer ? (
         <View style={{
           paddingHorizontal: 20, paddingTop: 16, paddingBottom: 20, gap: 10,
-          backgroundColor: dark ? 'rgba(23,18,59,0.92)' : theme.colors.surface,
-          borderTopLeftRadius: 28, borderTopRightRadius: 28, ...theme.shadows.floating,
+          backgroundColor: dark ? 'rgba(20,15,54,0.96)' : theme.colors.surface,
+          borderTopLeftRadius: 32, borderTopRightRadius: 32,
+          borderTopWidth: 1, borderColor: dark ? 'rgba(167,139,250,0.25)' : theme.colors.border,
+          ...theme.shadows.floating,
         }}>
           {footer}
         </View>
@@ -346,6 +348,7 @@ export function ScreenHeader({ title, subtitle, onBack, right, eyebrow, dark = f
           style={({ pressed }) => ({
             width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center',
             backgroundColor: dark ? 'rgba(255,255,255,0.14)' : theme.colors.surface,
+            borderWidth: 1, borderColor: dark ? 'rgba(255,255,255,0.2)' : theme.colors.border,
             opacity: pressed ? 0.8 : 1, ...theme.shadows.soft,
           })}>
           <Ionicons name="chevron-back" size={22} color={dark ? '#FFFFFF' : theme.colors.textPrimary} />
@@ -367,17 +370,18 @@ export function SectionHeader({ title, actionLabel, onAction, dark = false }: {
   const { theme } = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-        <Gradient colors={theme.gradients.coral} style={{ width: 9, height: 22, borderRadius: 5 }} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9, flex: 1 }}>
+        <Gradient colors={theme.gradients.coral} direction="vertical" style={{ width: 9, height: 24, borderRadius: 5 }} />
         <AppText variant="h3" color={dark ? '#FFFFFF' : undefined}>{title}</AppText>
       </View>
       {actionLabel && onAction ? (
         <Pressable onPress={onAction} accessibilityRole="button" accessibilityLabel={actionLabel}
           style={({ pressed }) => ({
-            minHeight: 40, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 999,
-            backgroundColor: theme.colors.lavenderSoft, opacity: pressed ? 0.8 : 1,
+            minHeight: 38, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 999,
+            backgroundColor: dark ? 'rgba(255,255,255,0.14)' : theme.colors.lavenderSoft,
+            opacity: pressed ? 0.8 : 1,
           })}>
-          <AppText variant="bodyMedium" color="primary">{actionLabel}</AppText>
+          <AppText variant="bodyMedium" color={dark ? '#FFFFFF' : 'primary'}>{actionLabel}</AppText>
         </Pressable>
       ) : null}
     </View>
@@ -392,20 +396,26 @@ export function Button({ title, onPress, variant = 'primary', size = 'large', di
   disabled?: boolean; loading?: boolean; icon?: IconName; style?: StyleProp<ViewStyle>;
 }) {
   const { theme } = useTheme();
-  const height = size === 'large' ? 56 : size === 'medium' ? 50 : 42;
-  const gradient = variant === 'primary' ? theme.gradients.primary
+  const height = size === 'large' ? 58 : size === 'medium' ? 50 : 42;
+  const gradient = variant === 'primary' ? ['#4F46E5', '#7C3AED', '#C026D3', '#FF4D3D']
     : variant === 'destructive' ? theme.gradients.coral : null;
   const fg = variant === 'primary' || variant === 'destructive' ? '#FFFFFF'
-    : variant === 'white' ? theme.colors.violet : theme.colors.primary;
+    : variant === 'white' ? '#6D28D9' : theme.colors.primary;
   const inner = (
     <View style={{
       minHeight: height, alignItems: 'center', justifyContent: 'center',
-      paddingHorizontal: 20, flexDirection: 'row', gap: 8,
+      paddingHorizontal: 22, flexDirection: 'row', gap: 8,
     }}>
+      {gradient ? (
+        <View pointerEvents="none" style={{
+          position: 'absolute', top: 3, left: 18, right: 18, height: height * 0.42,
+          borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.18)',
+        }} />
+      ) : null}
       {loading ? <ActivityIndicator color={fg} /> : (
         <>
           {icon ? <Ionicons name={icon} size={19} color={fg} /> : null}
-          <Text style={{ color: fg, fontWeight: '800', fontSize: size === 'small' ? 13 : 15, textAlign: 'center' }}>{title}</Text>
+          <Text style={{ color: fg, fontFamily: FONT.display, fontSize: size === 'small' ? 13 : 15, textAlign: 'center' }}>{title}</Text>
           {variant === 'primary' && size === 'large' && !icon
             ? <Ionicons name="arrow-forward" size={17} color={fg} /> : null}
         </>
@@ -418,7 +428,7 @@ export function Button({ title, onPress, variant = 'primary', size = 'large', di
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading} onPress={onPress}
       style={({ pressed }) => [{
-        borderRadius: 999, opacity: disabled ? 0.45 : pressed ? 0.88 : 1,
+        borderRadius: 999, opacity: disabled ? 0.45 : pressed ? 0.9 : 1,
         transform: [{ scale: pressed && !disabled ? 0.985 : 1 }],
       }, style]}
     >
@@ -428,10 +438,10 @@ export function Button({ title, onPress, variant = 'primary', size = 'large', di
       ) : (
         <View style={{
           borderRadius: 999,
-          backgroundColor: variant === 'tertiary' ? 'transparent' : theme.colors.surface,
+          backgroundColor: variant === 'tertiary' ? 'transparent' : '#FFFFFF',
           borderWidth: variant === 'tertiary' ? 0 : 1.5,
           borderColor: theme.colors.lavender,
-          ...(variant === 'tertiary' ? {} : theme.shadows.soft),
+          ...(variant === 'tertiary' ? {} : theme.shadows.floating),
         }}>{inner}</View>
       )}
     </Pressable>
@@ -452,7 +462,8 @@ export function IconButton({ icon, label, onPress, badge, tone = 'surface' }: {
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label}
       style={({ pressed }) => ({
         width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center',
-        backgroundColor: bg, opacity: pressed ? 0.8 : 1, ...theme.shadows.soft,
+        backgroundColor: bg, borderWidth: 1, borderColor: theme.colors.border,
+        opacity: pressed ? 0.8 : 1, ...theme.shadows.soft,
       })}>
       <Ionicons name={icon} size={21} color={fg} />
       {badge ? (
@@ -461,7 +472,7 @@ export function IconButton({ icon, label, onPress, badge, tone = 'surface' }: {
           backgroundColor: theme.colors.coral, alignItems: 'center', justifyContent: 'center',
           paddingHorizontal: 4, borderWidth: 2, borderColor: theme.colors.canvas,
         }}>
-          <Text style={{ color: '#fff', fontSize: 10, fontWeight: '800' }}>{badge}</Text>
+          <Text style={{ color: '#fff', fontSize: 10, fontFamily: FONT.display }}>{badge}</Text>
         </View>
       ) : null}
     </Pressable>
@@ -474,77 +485,122 @@ export function Card({ children, style, onPress, accessibilityLabel, tone = 'sur
   tone?: 'surface' | 'soft' | 'deep' | 'peach' | 'hero';
 }>) {
   const { theme } = useTheme();
-  const base: ViewStyle = { borderRadius: theme.radius.xl, padding: 20, gap: 12 };
+  const base: ViewStyle = { borderRadius: 28, padding: 20, gap: 12, overflow: 'hidden' };
   let inner: React.ReactNode;
   if (tone === 'deep' || tone === 'hero') {
     inner = (
-      <Gradient colors={tone === 'hero' ? theme.gradients.hero : theme.gradients.navy} direction="diagonal"
+      <Gradient colors={tone === 'hero' ? theme.gradients.hero : theme.gradients.navy} direction="diagonal" decor
         style={[base, theme.shadows.floating, style]}>{children}</Gradient>
     );
   } else if (tone === 'soft' || tone === 'peach') {
     inner = (
       <Gradient colors={tone === 'peach' ? [theme.colors.peachSoft, theme.colors.pinkSoft] : theme.gradients.soft}
-        style={[base, theme.shadows.soft, style]}>{children}</Gradient>
+        direction="diagonal"
+        style={[base, { borderWidth: 1, borderColor: 'rgba(255,255,255,0.8)' }, theme.shadows.soft, style]}>
+        <View pointerEvents="none" style={{ position: 'absolute', width: 130, height: 130, borderRadius: 65, right: -50, top: -60, backgroundColor: 'rgba(255,255,255,0.5)' }} />
+        {children}
+      </Gradient>
     );
   } else {
     inner = (
       <View style={[base, {
         backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border,
         ...theme.shadows.card,
-      }, style]}>{children}</View>
+      }, style]}>
+        <View pointerEvents="none" style={{
+          position: 'absolute', width: 150, height: 150, borderRadius: 75, right: -70, top: -80,
+          backgroundColor: theme.mode === 'dark' ? 'rgba(124,58,237,0.16)' : 'rgba(237,233,254,0.75)',
+        }} />
+        <View pointerEvents="none" style={{
+          position: 'absolute', width: 90, height: 90, borderRadius: 45, left: -46, bottom: -52,
+          backgroundColor: theme.mode === 'dark' ? 'rgba(255,77,61,0.1)' : 'rgba(255,233,222,0.8)',
+        }} />
+        {children}
+      </View>
     );
   }
   if (!onPress) return <>{inner}</>;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel}
-      style={({ pressed }) => ({ opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.99 : 1 }] })}>
+      style={({ pressed }) => ({ opacity: pressed ? 0.92 : 1, transform: [{ scale: pressed ? 0.99 : 1 }] })}>
       {inner}
     </Pressable>
   );
 }
 
 /**
- * Signature hero surface: violet→coral gradient, decorative rings/blobs,
- * sparkles, optional mascot and eyebrow/title/subtitle. Children render
- * below the heading (actions, stats, progress…).
+ * Signature hero: bundled 3D illustration full-bleed (coffee/café photo)
+ * or bleeding in from the right (cloud/celebrate on ivory), with a real
+ * gradient overlay and text on the left — like the reference Home card.
+ * Without an illustration it is a violet→coral gradient surface.
  */
-export function HeroCard({ eyebrow, title, subtitle, mascot = false, bubble, gradient = 'hero', children, onPress, accessibilityLabel, style }: React.PropsWithChildren<{
+export function HeroCard({ eyebrow, title, subtitle, illustration, bubble, gradient = 'hero', children, onPress, accessibilityLabel, style, minHeight }: React.PropsWithChildren<{
   eyebrow?: string; title?: string; subtitle?: string;
-  mascot?: boolean; bubble?: boolean | string;
+  illustration?: IllustrationVariant | false; bubble?: boolean | string;
   gradient?: 'hero' | 'navy' | 'coral' | 'primary';
   onPress?: () => void; accessibilityLabel?: string; style?: StyleProp<ViewStyle>;
+  minHeight?: number;
 }>) {
   const { theme } = useTheme();
   const colors = gradient === 'navy' ? theme.gradients.navy
     : gradient === 'coral' ? theme.gradients.coral
     : gradient === 'primary' ? theme.gradients.primary : theme.gradients.hero;
-  const inner = (
-    <Gradient colors={colors} direction="diagonal"
-      style={[{ borderRadius: theme.radius.xxl, padding: 22, gap: 12, ...theme.shadows.floating }, style]}>
-      <Ionicons name="sparkles" size={20} color="rgba(255,255,255,0.75)"
-        style={{ position: 'absolute', top: 16, right: mascot ? 118 : 18 }} />
-      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-        <View style={{ flex: 1, gap: 6 }}>
-          {eyebrow ? (
-            <View style={{
-              alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.22)',
-              borderRadius: 999, paddingHorizontal: 11, paddingVertical: 4,
-            }}>
-              <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '800', letterSpacing: 1.1 }}>{eyebrow}</Text>
-            </View>
-          ) : null}
-          {title ? <AppText variant="h2" color="#FFFFFF">{title}</AppText> : null}
-          {subtitle ? <AppText color={theme.colors.onGradientSoft}>{subtitle}</AppText> : null}
+  const fullBleed = illustration === 'coffee' || illustration === 'cafe';
+  const sideBleed = illustration === 'cloud' || illustration === 'celebrate';
+  const content = (
+    <View style={{
+      padding: 22, gap: 10, justifyContent: 'center',
+      width: illustration ? '66%' : '100%',
+      minHeight: minHeight ?? (illustration ? 198 : undefined),
+    }}>
+      {eyebrow ? (
+        <View style={{
+          alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.22)',
+          borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)',
+          borderRadius: 999, paddingHorizontal: 11, paddingVertical: 4,
+        }}>
+          <Text style={{ color: '#FFFFFF', fontSize: 10, fontFamily: FONT.display, letterSpacing: 1.1 }}>{eyebrow}</Text>
         </View>
-        {mascot ? <Mascot size={104} bubble={bubble} /> : null}
-      </View>
+      ) : null}
+      {title ? <AppText variant="h2" color="#FFFFFF">{title}</AppText> : null}
+      {subtitle ? <AppText color={theme.colors.onGradientSoft}>{subtitle}</AppText> : null}
       {children}
-    </Gradient>
+    </View>
+  );
+  const inner = (
+    <View style={[{ borderRadius: 32, overflow: 'hidden', ...theme.shadows.floating }, style]}>
+      {illustration ? (
+        <Image source={illustrations[illustration]} resizeMode="cover" accessible
+          accessibilityLabel={illustrationLabel[illustration]}
+          style={fullBleed
+            ? { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' }
+            : { position: 'absolute', top: 0, bottom: 0, right: -14, width: '58%', height: '100%' }} />
+      ) : null}
+      <Gradient
+        colors={fullBleed
+          ? ['rgba(38,14,96,0.94)', 'rgba(91,33,182,0.72)', 'rgba(192,38,211,0.18)', 'rgba(255,77,61,0.05)']
+          : sideBleed
+            ? [colors[0], colors[1], 'rgba(124,58,237,0.25)', 'rgba(124,58,237,0)']
+            : colors}
+        locations={illustration ? [0, 0.48, 0.78, 1] : undefined}
+        direction="horizontal" decor={!illustration}
+        style={{ borderRadius: 32 }}>
+        {content}
+      </Gradient>
+      {typeof bubble === 'string' && sideBleed ? (
+        <View style={{
+          position: 'absolute', top: 14, right: 14, backgroundColor: '#FFFFFF',
+          borderRadius: 999, paddingHorizontal: 11, paddingVertical: 5, ...theme.shadows.soft,
+        }}>
+          <Text style={{ color: '#6D28D9', fontFamily: FONT.display, fontSize: 11 }}>{bubble}</Text>
+        </View>
+      ) : null}
+    </View>
   );
   if (!onPress) return inner;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? title}
-      style={({ pressed }) => ({ opacity: pressed ? 0.92 : 1, transform: [{ scale: pressed ? 0.99 : 1 }] })}>
+      style={({ pressed }) => ({ opacity: pressed ? 0.94 : 1, transform: [{ scale: pressed ? 0.99 : 1 }] })}>
       {inner}
     </Pressable>
   );
@@ -559,9 +615,10 @@ export function ListRow({ icon, title, subtitle, value, onPress, danger = false,
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 58, paddingVertical: 6 }}>
       {icon ? (danger
         ? (
-          <View style={{ width: 46, height: 46, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.coralSoft }}>
+          <Gradient colors={[theme.colors.peachSoft, theme.colors.coralSoft]} direction="diagonal"
+            style={{ width: 46, height: 46, borderRadius: 16, alignItems: 'center', justifyContent: 'center', ...theme.shadows.soft }}>
             <Ionicons name={icon} size={21} color={theme.colors.coral} />
-          </View>
+          </Gradient>
         )
         : <IconTile icon={icon} size={46} />) : null}
       <View style={{ flex: 1, gap: 1 }}>
@@ -609,14 +666,24 @@ export function SwitchRow({ title, subtitle, value, onValueChange, icon }: {
 export function StatCard({ icon, value, label, toneKey, onPress }: {
   icon: IconName; value: string; label: string; toneKey?: string; onPress?: () => void;
 }) {
+  const { theme } = useTheme();
+  const pair = pastelPair(toneKey ?? label);
   const inner = (
-    <Card style={{ flex: 1, padding: 16, gap: 8 }} onPress={onPress} accessibilityLabel={`${label}: ${value}`}>
+    <Gradient colors={[pair.grad[0], theme.colors.surface]} direction="diagonal"
+      style={{
+        flex: 1, borderRadius: 28, padding: 16, gap: 8, overflow: 'hidden',
+        borderWidth: 1, borderColor: 'rgba(255,255,255,0.85)',
+      }}>
       <IconTile icon={icon} size={42} toneKey={toneKey ?? label} />
       <AppText variant="h3">{value}</AppText>
       <AppText variant="caption" color="secondary">{label}</AppText>
-    </Card>
+    </Gradient>
   );
-  return <View style={{ flex: 1 }}>{inner}</View>;
+  if (!onPress) return <View style={{ flex: 1 }}>{inner}</View>;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}: ${value}`}
+      style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.9 : 1 })}>{inner}</Pressable>
+  );
 }
 
 /* ---------- Inputs ---------- */
@@ -630,8 +697,8 @@ export function Field({ label, error, hint, secure, dark = false, ...props }: Te
     <View style={{ gap: 8 }}>
       <AppText variant="label" color={dark ? '#C9C2E8' : 'secondary'}>{label.toUpperCase()}</AppText>
       <View style={{
-        flexDirection: 'row', alignItems: 'center', borderRadius: 18, borderWidth: 2,
-        borderColor: error ? theme.colors.coral : focused ? theme.colors.violet : 'transparent',
+        flexDirection: 'row', alignItems: 'center', borderRadius: 20, borderWidth: 2,
+        borderColor: error ? theme.colors.coral : focused ? theme.colors.violet : theme.colors.border,
         backgroundColor: theme.colors.surface, paddingHorizontal: 16, ...theme.shadows.soft,
       }}>
         <TextInput
@@ -641,7 +708,7 @@ export function Field({ label, error, hint, secure, dark = false, ...props }: Te
           accessibilityLabel={label}
           onFocus={(e) => { setFocused(true); props.onFocus?.(e); }}
           onBlur={(e) => { setFocused(false); props.onBlur?.(e); }}
-          style={[{ flex: 1, minHeight: props.multiline ? 110 : 54, color: theme.colors.textPrimary, fontSize: 15, fontWeight: '600', paddingVertical: 12, textAlignVertical: props.multiline ? 'top' : 'center' }, props.style]}
+          style={[{ flex: 1, minHeight: props.multiline ? 110 : 56, color: theme.colors.textPrimary, fontSize: 15, fontFamily: FONT.bodySemi, paddingVertical: 12, textAlignVertical: props.multiline ? 'top' : 'center' }, props.style]}
         />
         {secure ? (
           <Pressable onPress={() => setShow((v) => !v)} accessibilityRole="button"
@@ -662,13 +729,14 @@ export function SearchField({ value, onChangeText, placeholder }: { value: strin
   return (
     <View style={{
       flexDirection: 'row', alignItems: 'center', gap: 9, borderRadius: 999,
-      backgroundColor: theme.colors.surface, paddingHorizontal: 18, ...theme.shadows.soft,
+      backgroundColor: theme.colors.surface, paddingHorizontal: 18,
+      borderWidth: 1, borderColor: theme.colors.border, ...theme.shadows.soft,
     }}>
       <Ionicons name="search" size={19} color={theme.colors.coral} />
       <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder}
         placeholderTextColor={theme.colors.textTertiary} accessibilityLabel={placeholder}
         returnKeyType="search"
-        style={{ flex: 1, minHeight: 54, color: theme.colors.textPrimary, fontSize: 15, fontWeight: '600' }} />
+        style={{ flex: 1, minHeight: 56, color: theme.colors.textPrimary, fontSize: 15, fontFamily: FONT.bodySemi }} />
       {value ? (
         <Pressable onPress={() => onChangeText('')} accessibilityRole="button" accessibilityLabel="Clear search"
           style={{ width: 36, height: 44, alignItems: 'center', justifyContent: 'center' }}>
@@ -686,7 +754,7 @@ export function Chip({ label, selected, onPress, icon }: { label: string; select
     <Gradient colors={theme.gradients.primary} direction="diagonal"
       style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 42, paddingHorizontal: 16, borderRadius: 999, ...theme.shadows.button }}>
       <Ionicons name="checkmark" size={15} color="#FFFFFF" />
-      <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13 }}>{label}</Text>
+      <Text style={{ color: '#FFFFFF', fontFamily: FONT.display, fontSize: 13 }}>{label}</Text>
     </Gradient>
   ) : (
     <View style={{
@@ -694,7 +762,7 @@ export function Chip({ label, selected, onPress, icon }: { label: string; select
       backgroundColor: theme.colors.surface, borderWidth: 1.5, borderColor: theme.colors.border, ...theme.shadows.soft,
     }}>
       {icon ? <Ionicons name={icon} size={15} color={theme.colors.coral} /> : null}
-      <Text style={{ color: theme.colors.textPrimary, fontWeight: '700', fontSize: 13 }}>{label}</Text>
+      <Text style={{ color: theme.colors.textPrimary, fontFamily: FONT.bodyBold, fontSize: 13 }}>{label}</Text>
     </View>
   );
   if (!onPress) return content;
@@ -709,32 +777,44 @@ export function ChoiceRow({ title, subtitle, icon, selected, onPress, multi = fa
   title: string; subtitle?: string; icon?: IconName; selected: boolean; onPress: () => void; multi?: boolean;
 }) {
   const { theme } = useTheme();
-  return (
-    <Pressable onPress={onPress} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityLabel={title}
-      accessibilityState={{ checked: selected, selected }}
-      style={({ pressed }) => ({
-        flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 66, padding: 15,
-        borderRadius: 22, borderWidth: 2,
-        borderColor: selected ? theme.colors.violet : 'transparent',
-        backgroundColor: selected ? theme.colors.lavenderSoft : theme.colors.surface,
-        opacity: pressed ? 0.88 : 1, ...theme.shadows.soft,
-      })}>
-      {icon ? <IconTile icon={icon} size={46} toneKey={title} /> : null}
+  const inner = (
+    <>
+      {icon ? <IconTile icon={icon} size={48} toneKey={title} /> : null}
       <View style={{ flex: 1, gap: 1 }}>
         <AppText variant="bodyMedium">{title}</AppText>
         {subtitle ? <AppText variant="caption" color="secondary">{subtitle}</AppText> : null}
       </View>
       {selected ? (
-        <Gradient colors={theme.gradients.primary} style={{
-          width: 28, height: 28, borderRadius: multi ? 9 : 14, alignItems: 'center', justifyContent: 'center',
+        <Gradient colors={theme.gradients.primary} direction="diagonal" style={{
+          width: 29, height: 29, borderRadius: multi ? 9 : 15, alignItems: 'center', justifyContent: 'center',
+          ...theme.shadows.button,
         }}>
           <Ionicons name="checkmark" size={16} color="#FFFFFF" />
         </Gradient>
       ) : (
         <View style={{
-          width: 28, height: 28, borderRadius: multi ? 9 : 14,
+          width: 29, height: 29, borderRadius: multi ? 9 : 15,
           borderWidth: 2, borderColor: theme.colors.lavender, backgroundColor: theme.colors.surface,
         }} />
+      )}
+    </>
+  );
+  return (
+    <Pressable onPress={onPress} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityLabel={title}
+      accessibilityState={{ checked: selected, selected }}
+      style={({ pressed }) => ({ opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.99 : 1 }] })}>
+      {selected ? (
+        <Gradient colors={[theme.colors.lavenderSoft, theme.colors.pinkSoft]} direction="diagonal"
+          style={{
+            flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 68, padding: 15,
+            borderRadius: 24, borderWidth: 2, borderColor: theme.colors.violet, ...theme.shadows.soft,
+          }}>{inner}</Gradient>
+      ) : (
+        <View style={{
+          flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 68, padding: 15,
+          borderRadius: 24, borderWidth: 1.5, borderColor: theme.colors.border,
+          backgroundColor: theme.colors.surface, ...theme.shadows.soft,
+        }}>{inner}</View>
       )}
     </Pressable>
   );
@@ -752,7 +832,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
       {options.map((opt) => {
         const active = opt.value === value;
         const label = (
-          <Text style={{ fontWeight: '800', fontSize: 13, color: active ? '#FFFFFF' : theme.colors.textSecondary }}>
+          <Text style={{ fontFamily: FONT.display, fontSize: 13, color: active ? '#FFFFFF' : theme.colors.textSecondary }}>
             {opt.label}
           </Text>
         );
@@ -762,7 +842,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
             style={{ flex: 1 }}>
             {active ? (
               <Gradient colors={theme.gradients.primary} direction="diagonal"
-                style={{ minHeight: 44, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 }}>
+                style={{ minHeight: 44, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, ...theme.shadows.button }}>
                 {label}
               </Gradient>
             ) : (
@@ -778,8 +858,8 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
 }
 
 /* ---------- Progress ---------- */
-export function ProgressBar({ value, label, color, onDark = false }: {
-  value: number; label?: string; color?: string; onDark?: boolean;
+export function ProgressBar({ value, label, color, onDark = false, height = 12 }: {
+  value: number; label?: string; color?: string; onDark?: boolean; height?: number;
 }) {
   const { theme } = useTheme();
   const pct = Math.max(0, Math.min(100, value));
@@ -787,52 +867,56 @@ export function ProgressBar({ value, label, color, onDark = false }: {
     <View accessible accessibilityRole="progressbar" accessibilityLabel={label ?? 'Progress'}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(pct) }}
       style={{
-        height: 11, borderRadius: 999, overflow: 'hidden',
+        height, borderRadius: 999, overflow: 'hidden',
         backgroundColor: onDark ? 'rgba(255,255,255,0.25)' : theme.colors.lavenderSoft,
       }}>
       {color ? (
-        <View style={{ width: `${pct}%`, height: 11, backgroundColor: color, borderRadius: 999 }} />
+        <View style={{ width: `${pct}%`, height, backgroundColor: color, borderRadius: 999 }} />
       ) : (
-        <Gradient colors={theme.gradients.primary} style={{ width: `${pct}%`, height: 11, borderRadius: 999 }} />
+        <Gradient colors={['#3B3BD6', '#7C3AED', '#EC4899', '#FF4D3D']}
+          style={{ width: `${pct}%`, height, borderRadius: 999 }}>
+          <View style={{ height: height * 0.45, marginHorizontal: 3, marginTop: 1.5, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.35)' }} />
+        </Gradient>
       )}
     </View>
   );
 }
 
-/** Gradient dot ring (XP / score ring): filled dots sweep indigo→coral. */
+/** SVG gradient XP/score ring with round cap and raised centre disc. */
 export function CircularProgress({ value, size = 96, label, sublabel, onDark = false }: {
   value: number; size?: number; label: string; sublabel?: string; onDark?: boolean;
 }) {
   const { theme } = useTheme();
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const pct = Math.max(0, Math.min(100, value));
-  const dots = 40;
-  const filled = Math.round((pct / 100) * dots);
-  const dot = Math.max(5, size * 0.082);
-  const radius = size / 2 - dot / 2 - 1;
+  const stroke = Math.max(8, size * 0.105);
+  const r = (size - stroke) / 2 - 2;
+  const circumference = 2 * Math.PI * r;
   return (
     <View accessible accessibilityRole="progressbar" accessibilityLabel={label}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(pct) }}
       style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <View style={{
-        position: 'absolute', width: size - dot * 2.4, height: size - dot * 2.4, borderRadius: 999,
+        position: 'absolute', width: size - stroke * 1.7, height: size - stroke * 1.7, borderRadius: 999,
         backgroundColor: onDark ? 'rgba(255,255,255,0.14)' : theme.colors.surface, ...theme.shadows.soft,
       }} />
-      {Array.from({ length: dots }).map((_, i) => {
-        const angle = (i / dots) * Math.PI * 2 - Math.PI / 2;
-        const active = i < filled;
-        return (
-          <View key={i} style={{
-            position: 'absolute',
-            left: size / 2 + Math.cos(angle) * radius - dot / 2,
-            top: size / 2 + Math.sin(angle) * radius - dot / 2,
-            width: dot, height: dot, borderRadius: dot / 2,
-            backgroundColor: active
-              ? gradientColorAt(theme.gradients.ring, i / (dots - 1))
-              : onDark ? 'rgba(255,255,255,0.28)' : theme.colors.lavender,
-            opacity: active ? 1 : 0.55,
-          }} />
-        );
-      })}
+      <Svg width={size} height={size} style={{ position: 'absolute' }}>
+        <Defs>
+          <SvgLinearGradient id={`ring${uid}`} x1="0" y1="1" x2="1" y2="0">
+            <Stop offset="0" stopColor="#3B3BD6" />
+            <Stop offset="0.45" stopColor="#7C3AED" />
+            <Stop offset="0.75" stopColor="#EC4899" />
+            <Stop offset="1" stopColor="#FF4D3D" />
+          </SvgLinearGradient>
+        </Defs>
+        <Circle cx={size / 2} cy={size / 2} r={r} fill="none"
+          stroke={onDark ? 'rgba(255,255,255,0.25)' : theme.colors.lavender}
+          strokeWidth={stroke} opacity={0.65} />
+        <Circle cx={size / 2} cy={size / 2} r={r} fill="none"
+          stroke={`url(#ring${uid})`} strokeWidth={stroke} strokeLinecap="round"
+          strokeDasharray={`${(pct / 100) * circumference} ${circumference}`}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`} />
+      </Svg>
       <AppText variant={size >= 110 ? 'h2' : 'h3'} color={onDark ? '#FFFFFF' : undefined}>{label}</AppText>
       {sublabel ? <AppText variant="caption" color={onDark ? '#E9E2FF' : 'secondary'}>{sublabel}</AppText> : null}
     </View>
@@ -840,18 +924,17 @@ export function CircularProgress({ value, size = 96, label, sublabel, onDark = f
 }
 export const ProgressRing = CircularProgress;
 
-export function SkillBar({ label, score }: { label: string; score: number }) {
-  const { theme } = useTheme();
+export function SkillBar({ label, score, dark = false }: { label: string; score: number; dark?: boolean }) {
   const pair = pastelPair(label);
   return (
     <View style={{ gap: 7 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <AppText variant="bodyMedium">{label}</AppText>
-        <View style={{ backgroundColor: pair.bg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 2 }}>
-          <Text style={{ color: pair.fg, fontWeight: '800', fontSize: 12 }}>{score}/100</Text>
+        <AppText variant="bodyMedium" color={dark ? '#FFFFFF' : undefined}>{label}</AppText>
+        <View style={{ backgroundColor: dark ? 'rgba(255,255,255,0.16)' : pair.bg, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 2 }}>
+          <Text style={{ color: dark ? '#FFFFFF' : pair.fg, fontFamily: FONT.display, fontSize: 12 }}>{score}/100</Text>
         </View>
       </View>
-      <ProgressBar value={score} label={`${label} ${score} of 100`} />
+      <ProgressBar value={score} label={`${label} ${score} of 100`} onDark={dark} />
     </View>
   );
 }
@@ -874,7 +957,7 @@ export function Badge({ label, tone = 'soft' }: {
   const [bg, fg] = map[tone];
   return (
     <View style={{ alignSelf: 'flex-start', backgroundColor: bg, borderRadius: 999, paddingHorizontal: 11, paddingVertical: 5 }}>
-      <Text style={{ color: fg, fontSize: 11, fontWeight: '800' }}>{label}</Text>
+      <Text style={{ color: fg, fontSize: 11, fontFamily: FONT.display }}>{label}</Text>
     </View>
   );
 }
@@ -882,13 +965,17 @@ export function Badge({ label, tone = 'soft' }: {
 export function Avatar({ initials, size = 48 }: { initials: string; size?: number }) {
   const { theme } = useTheme();
   return (
-    <Gradient colors={theme.gradients.primary} direction="diagonal"
+    <Gradient colors={['#3B3BD6', '#7C3AED', '#EC4899', '#FF7A59']} direction="diagonal"
       style={{
         width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center',
-        borderWidth: 2.5, borderColor: '#FFFFFF', ...theme.shadows.soft,
+        borderWidth: 2.5, borderColor: '#FFFFFF', ...theme.shadows.floating,
       }}>
+      <View style={{
+        position: 'absolute', top: size * 0.08, left: size * 0.16, width: size * 0.36, height: size * 0.16,
+        borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.5)', transform: [{ rotate: '-20deg' }],
+      }} />
       <Text accessible accessibilityLabel={`Avatar ${initials}`}
-        style={{ color: '#FFFFFF', fontWeight: '800', fontSize: size * 0.36 }}>{initials}</Text>
+        style={{ color: '#FFFFFF', fontFamily: FONT.display, fontSize: size * 0.34 }}>{initials}</Text>
     </Gradient>
   );
 }
@@ -898,18 +985,19 @@ export function TutorAvatar({ size = 72, status }: { size?: number; status?: str
   return (
     <View style={{ alignItems: 'center', gap: 7 }}>
       <View style={{
-        width: size, height: size, borderRadius: size / 2, backgroundColor: theme.colors.lavenderSoft,
-        alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
-        borderWidth: 2.5, borderColor: '#FFFFFF', ...theme.shadows.soft,
+        width: size, height: size, borderRadius: size / 2, overflow: 'hidden',
+        borderWidth: 3, borderColor: '#FFFFFF', ...theme.shadows.floating,
       }}>
-        <Mascot size={size * 0.92} />
+        <Image source={illustrations.coffee} resizeMode="cover"
+          accessible accessibilityLabel="Leri, your AI tutor"
+          style={{ width: '100%', height: '100%' }} />
       </View>
       {status ? <Badge label={status} tone="success" /> : null}
     </View>
   );
 }
 
-/** Pastel achievement medallion (earned = gradient ring, locked = muted). */
+/** Layered pastel achievement medallion with ribbons. */
 export function AchievementBadge({ icon, label, sublabel, earned = true, toneKey }: {
   icon: IconName; label: string; sublabel?: string; earned?: boolean; toneKey?: string;
 }) {
@@ -918,97 +1006,247 @@ export function AchievementBadge({ icon, label, sublabel, earned = true, toneKey
   return (
     <View accessible accessibilityLabel={`${label}${earned ? ', earned' : ', not earned yet'}`}
       style={{ flex: 1, alignItems: 'center', gap: 6 }}>
-      {earned ? (
-        <Gradient colors={theme.gradients.primary} direction="diagonal"
-          style={{ width: 62, height: 62, borderRadius: 31, alignItems: 'center', justifyContent: 'center', ...theme.shadows.button }}>
-          <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: pair.bg, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name={icon} size={25} color={pair.fg} />
+      <View style={{ width: 66, height: 74, alignItems: 'center' }}>
+        {earned ? (
+          <>
+            <View style={{ position: 'absolute', bottom: 0, left: 14, width: 13, height: 24, borderRadius: 4, backgroundColor: '#7C3AED', transform: [{ rotate: '16deg' }] }} />
+            <View style={{ position: 'absolute', bottom: 0, right: 14, width: 13, height: 24, borderRadius: 4, backgroundColor: '#FF4D3D', transform: [{ rotate: '-16deg' }] }} />
+            <Gradient colors={['#3B3BD6', '#7C3AED', '#EC4899', '#FF4D3D']} direction="diagonal"
+              style={{ width: 62, height: 62, borderRadius: 31, alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: '#FFFFFF', ...theme.shadows.button }}>
+              <Gradient colors={pair.grad} direction="diagonal"
+                style={{ width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' }}>
+                <View style={{ position: 'absolute', top: 5, left: 9, width: 18, height: 8, borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.7)', transform: [{ rotate: '-18deg' }] }} />
+                <Ionicons name={icon} size={24} color={pair.fg} />
+              </Gradient>
+            </Gradient>
+          </>
+        ) : (
+          <View style={{
+            width: 62, height: 62, borderRadius: 31, backgroundColor: theme.colors.surfaceSubtle,
+            alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: theme.colors.border,
+          }}>
+            <Ionicons name="lock-closed" size={22} color={theme.colors.textTertiary} />
           </View>
-        </Gradient>
-      ) : (
-        <View style={{
-          width: 62, height: 62, borderRadius: 31, backgroundColor: theme.colors.surfaceSubtle,
-          alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: theme.colors.border,
-        }}>
-          <Ionicons name="lock-closed" size={22} color={theme.colors.textTertiary} />
-        </View>
-      )}
+        )}
+      </View>
       <AppText variant="caption" style={{ textAlign: 'center', fontWeight: '800' }}>{label}</AppText>
       {sublabel ? <AppText variant="caption" color="tertiary" style={{ textAlign: 'center' }}>{sublabel}</AppText> : null}
     </View>
   );
 }
 
-/** Gradient bar chart (violet→coral across bars, tallest in coral). */
-export function BarChart({ data, height = 118, unit = '' }: {
-  data: { label: string; value: number }[]; height?: number; unit?: string;
+/** Gradient bar chart (indigo→violet→pink→coral across bars). */
+export function BarChart({ data, height = 118, unit = '', showValues = true }: {
+  data: { label: string; value: number }[]; height?: number; unit?: string; showValues?: boolean;
 }) {
   const { theme } = useTheme();
   const max = Math.max(...data.map((d) => d.value), 1);
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, height }}>
-      {data.map((bar, i) => {
-        const isMax = bar.value === max;
-        return (
-          <View key={`${bar.label}-${i}`} style={{ flex: 1, alignItems: 'center', gap: 6, justifyContent: 'flex-end', height: '100%' }}>
-            <AppText variant="caption" color={isMax ? 'coral' : 'secondary'} style={{ fontWeight: '800' }}>
-              {bar.value}{unit}
-            </AppText>
-            <Gradient
-              colors={isMax ? theme.gradients.coral : [gradientColorAt(theme.gradients.ring, data.length <= 1 ? 0 : i / (data.length - 1)), gradientColorAt(theme.gradients.ring, Math.min(1, (i + 0.7) / Math.max(1, data.length - 1)))]}
-              direction="vertical"
-              style={{
-                width: '72%', borderRadius: 9,
-                height: Math.max(12, (bar.value / max) * (height - 52)),
-                opacity: bar.value === 0 ? 0.35 : 1,
-              }}
-            />
-            <AppText variant="caption" color="secondary">{bar.label}</AppText>
-          </View>
-        );
-      })}
+    <View>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, height }}>
+        {data.map((bar, i) => {
+          const t = data.length <= 1 ? 0 : i / (data.length - 1);
+          const top = gradientColorAt(theme.gradients.ring, Math.min(1, t + 0.18));
+          const bottom = gradientColorAt(theme.gradients.ring, t);
+          return (
+            <View key={`${bar.label}-${i}`} style={{ flex: 1, alignItems: 'center', gap: 6, justifyContent: 'flex-end', height: '100%' }}>
+              {showValues ? (
+                <AppText variant="caption" color="secondary" style={{ fontWeight: '800' }}>
+                  {bar.value}{unit}
+                </AppText>
+              ) : null}
+              <View style={{
+                width: '74%', height: Math.max(14, (bar.value / max) * (height - (showValues ? 54 : 34))),
+                borderRadius: 9, overflow: 'hidden', backgroundColor: theme.colors.lavenderSoft,
+              }}>
+                <Gradient colors={[top, bottom]} direction="vertical"
+                  style={{ flex: 1, opacity: bar.value === 0 ? 0.35 : 1 }}>
+                  <View style={{ width: '42%', height: '100%', backgroundColor: 'rgba(255,255,255,0.28)', borderRadius: 9 }} />
+                </Gradient>
+              </View>
+              <AppText variant="caption" color="secondary">{bar.label}</AppText>
+            </View>
+          );
+        })}
+      </View>
+      <View style={{ height: 1.5, backgroundColor: theme.colors.border, marginTop: 2, borderRadius: 2 }} />
     </View>
   );
 }
 
-/**
- * Winding-path node: colourful circle node + label card, alternating sides.
- * Dotted connectors are drawn by the screen between nodes.
- */
+/** Smooth SVG area chart, pink→violet gradient fill (reference Progress). */
+export function AreaChart({ data, height = 150, unit = '' }: {
+  data: { label: string; value: number }[]; height?: number; unit?: string;
+}) {
+  const { theme } = useTheme();
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const [width, setWidth] = useState(320);
+  const max = Math.max(...data.map((d) => d.value), 1) * 1.15;
+  const padX = 10;
+  const padTop = 14;
+  const chartH = height - 34;
+  const pts = data.map((d, i) => ({
+    x: padX + (i / Math.max(1, data.length - 1)) * (width - padX * 2),
+    y: padTop + (1 - d.value / max) * chartH,
+    ...d,
+  }));
+  const line = pts.map((p, i) => {
+    if (i === 0) return `M ${p.x} ${p.y}`;
+    const prev = pts[i - 1];
+    const cx = (prev.x + p.x) / 2;
+    return `C ${cx} ${prev.y}, ${cx} ${p.y}, ${p.x} ${p.y}`;
+  }).join(' ');
+  const area = `${line} L ${pts[pts.length - 1].x} ${padTop + chartH} L ${pts[0].x} ${padTop + chartH} Z`;
+  return (
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      <Svg width={width} height={height - 22}>
+        <Defs>
+          <SvgLinearGradient id={`area${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#EC4899" stopOpacity="0.45" />
+            <Stop offset="0.55" stopColor="#A855F7" stopOpacity="0.28" />
+            <Stop offset="1" stopColor="#7C3AED" stopOpacity="0.04" />
+          </SvgLinearGradient>
+          <SvgLinearGradient id={`line${uid}`} x1="0" y1="0" x2="1" y2="0">
+            <Stop offset="0" stopColor="#3B3BD6" />
+            <Stop offset="0.5" stopColor="#9333EA" />
+            <Stop offset="1" stopColor="#FF4D3D" />
+          </SvgLinearGradient>
+        </Defs>
+        {[0.25, 0.55, 0.85].map((f) => (
+          <Line key={f} x1={padX} x2={width - padX} y1={padTop + chartH * f} y2={padTop + chartH * f}
+            stroke={theme.colors.border} strokeWidth="1" strokeDasharray="3 5" />
+        ))}
+        <Path d={area} fill={`url(#area${uid})`} />
+        <Path d={line} fill="none" stroke={`url(#line${uid})`} strokeWidth="3.5" strokeLinecap="round" />
+        {pts.map((p, i) => (
+          <G key={i}>
+            <Circle cx={p.x} cy={p.y} r="6" fill="#FFFFFF" opacity="0.85" />
+            <Circle cx={p.x} cy={p.y} r="3.6"
+              fill={gradientColorAt(theme.gradients.ring, data.length <= 1 ? 0 : i / (data.length - 1))} />
+          </G>
+        ))}
+      </Svg>
+      <View style={{ flexDirection: 'row' }}>
+        {data.map((d, i) => (
+          <AppText key={`${d.label}-${i}`} variant="caption" color="secondary"
+            style={{ flex: 1, textAlign: 'center' }}>{d.label}{unit}</AppText>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** Skill radar (pentagon grid, gradient-filled polygon, labelled axes). */
+export function RadarChart({ data, size = 190 }: {
+  data: { label: string; value: number }[]; size?: number;
+}) {
+  const { theme } = useTheme();
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
+  const cx = size / 2;
+  const cy = size / 2;
+  const R = size * 0.30;
+  const point = (i: number, f: number) => {
+    const angle = (i / data.length) * Math.PI * 2 - Math.PI / 2;
+    return { x: cx + Math.cos(angle) * R * f, y: cy + Math.sin(angle) * R * f, angle };
+  };
+  const polygon = (f: (i: number) => number) =>
+    data.map((_, i) => { const p = point(i, f(i)); return `${p.x},${p.y}`; }).join(' ');
+  return (
+    <Svg width={size} height={size} accessible accessibilityLabel={`Skill radar: ${data.map((d) => `${d.label} ${d.value}`).join(', ')}`}>
+      <Defs>
+        <SvgLinearGradient id={`radar${uid}`} x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor="#7C3AED" stopOpacity="0.5" />
+          <Stop offset="1" stopColor="#EC4899" stopOpacity="0.4" />
+        </SvgLinearGradient>
+      </Defs>
+      {[1, 0.75, 0.5, 0.25].map((f) => (
+        <Polygon key={f} points={polygon(() => f)} fill="none"
+          stroke={theme.colors.lavender} strokeWidth="1.2" opacity={0.8} />
+      ))}
+      {data.map((d, i) => {
+        const p = point(i, 1);
+        return <Line key={d.label} x1={cx} y1={cy} x2={p.x} y2={p.y} stroke={theme.colors.border} strokeWidth="1" />;
+      })}
+      <Polygon points={polygon((i) => Math.max(0.08, Math.min(1, data[i].value / 100)))}
+        fill={`url(#radar${uid})`} stroke="#9333EA" strokeWidth="2.5" strokeLinejoin="round" />
+      {data.map((d, i) => {
+        const p = point(i, Math.max(0.08, Math.min(1, d.value / 100)));
+        const lp = point(i, 1.30);
+        return (
+          <G key={d.label}>
+            <Circle cx={p.x} cy={p.y} r="4" fill="#EC4899" stroke="#FFFFFF" strokeWidth="1.6" />
+            <SvgText x={Math.max(36, Math.min(size - 36, lp.x))} y={lp.y + 4} fontSize="9.5" fontFamily={FONT.bodyBold}
+              fill={theme.colors.textSecondary} textAnchor="middle">{d.label}</SvgText>
+          </G>
+        );
+      })}
+    </Svg>
+  );
+}
+
+/* ---------- Learning path ---------- */
+/** 3D-ish winding-path node: gradient sphere, gloss, ground shadow,
+ *  bounce on the current node, label in a raised pill card. */
 export function PathNode({ state, title, subtitle, level, icon, align = 'left', onPress }: {
   state: 'completed' | 'in-progress' | 'available' | 'locked' | 'review';
   title: string; subtitle: string; level?: string; icon: IconName;
   align?: 'left' | 'right'; onPress?: () => void;
 }) {
   const { theme } = useTheme();
+  const { state: appState } = useApp();
   const pair = pastelPair(title);
-  const node = state === 'in-progress' ? (
-    <Gradient colors={theme.gradients.coral} direction="diagonal"
-      style={{ width: 68, height: 68, borderRadius: 34, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: '#FFFFFF', ...theme.shadows.glow }}>
-      <Ionicons name={icon} size={30} color="#FFFFFF" />
+  const bounce = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (state !== 'in-progress' || appState.accessibility.reducedMotion) return;
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(bounce, { toValue: -7, duration: 620, useNativeDriver: true }),
+      Animated.timing(bounce, { toValue: 0, duration: 620, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [state, bounce, appState.accessibility.reducedMotion]);
+  const size = state === 'in-progress' ? 70 : 62;
+  const sphere = (colors: string[], iconName: IconName, fg: string) => (
+    <Gradient colors={colors} direction="diagonal"
+      style={{
+        width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center',
+        borderWidth: 4, borderColor: '#FFFFFF',
+        ...(state === 'in-progress' ? theme.shadows.glow : theme.shadows.button),
+      }}>
+      <View style={{
+        position: 'absolute', top: size * 0.09, left: size * 0.16, width: size * 0.38, height: size * 0.17,
+        borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.55)', transform: [{ rotate: '-20deg' }],
+      }} />
+      <Ionicons name={iconName} size={size * 0.44} color={fg} />
     </Gradient>
-  ) : state === 'completed' ? (
-    <Gradient colors={theme.gradients.primary} direction="diagonal"
-      style={{ width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: '#FFFFFF', ...theme.shadows.button }}>
-      <Ionicons name="checkmark" size={28} color="#FFFFFF" />
-    </Gradient>
-  ) : state === 'locked' ? (
-    <View style={{
-      width: 56, height: 56, borderRadius: 28, backgroundColor: theme.colors.surfaceSubtle,
-      alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: theme.colors.border,
-    }}>
-      <Ionicons name="lock-closed" size={22} color={theme.colors.textTertiary} />
-    </View>
-  ) : (
-    <View style={{
-      width: 60, height: 60, borderRadius: 30, backgroundColor: pair.bg,
-      alignItems: 'center', justifyContent: 'center', borderWidth: 4, borderColor: '#FFFFFF', ...theme.shadows.soft,
-    }}>
-      <Ionicons name={icon} size={27} color={pair.fg} />
+  );
+  const node = (
+    <View style={{ alignItems: 'center' }}>
+      <Animated.View style={{ transform: [{ translateY: bounce }] }}>
+        {state === 'in-progress' ? sphere(['#FF7A59', '#FF4D3D', '#E93D30'], icon, '#FFFFFF')
+          : state === 'completed' ? sphere(['#3B3BD6', '#7C3AED', '#9333EA'], 'checkmark', '#FFFFFF')
+          : state === 'locked' ? (
+            <View style={{
+              width: size, height: size, borderRadius: size / 2, backgroundColor: theme.colors.surfaceSubtle,
+              alignItems: 'center', justifyContent: 'center', borderWidth: 3.5, borderColor: '#FFFFFF',
+              ...theme.shadows.soft,
+            }}>
+              <Ionicons name="lock-closed" size={24} color={theme.colors.textTertiary} />
+            </View>
+          ) : sphere(pair.grad, icon, pair.fg)}
+      </Animated.View>
+      <View style={{
+        width: size * 0.62, height: 9, borderRadius: 99, marginTop: 3,
+        backgroundColor: 'rgba(76,42,158,0.18)',
+      }} />
     </View>
   );
   const label = (
-    <View style={{ flex: 1, gap: 3, alignItems: align === 'right' ? 'flex-end' : 'flex-start' }}>
+    <View style={{
+      flex: 1, gap: 3, backgroundColor: theme.colors.surface, borderRadius: 20,
+      paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: theme.colors.border,
+      alignItems: align === 'right' ? 'flex-end' : 'flex-start', ...theme.shadows.soft,
+    }}>
       <View style={{ flexDirection: 'row', gap: 7, alignItems: 'center', flexWrap: 'wrap', justifyContent: align === 'right' ? 'flex-end' : 'flex-start' }}>
         {state === 'in-progress' ? <Badge label="Current" tone="coral" /> : null}
         {level ? <Badge label={level} /> : null}
@@ -1020,7 +1258,7 @@ export function PathNode({ state, title, subtitle, level, icon, align = 'left', 
   const row = (
     <View style={{
       flexDirection: align === 'right' ? 'row-reverse' : 'row', alignItems: 'center', gap: 14,
-      paddingHorizontal: align === 'right' ? 0 : 6, paddingLeft: align === 'right' ? 44 : 6, paddingRight: align === 'right' ? 6 : 44,
+      paddingLeft: align === 'right' ? 36 : 2, paddingRight: align === 'right' ? 2 : 36,
     }}>
       {node}
       {label}
@@ -1030,25 +1268,29 @@ export function PathNode({ state, title, subtitle, level, icon, align = 'left', 
   return (
     <Pressable onPress={onPress} accessibilityRole="button"
       accessibilityLabel={`${title}, ${state}`}
-      style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>{row}</Pressable>
+      style={({ pressed }) => ({ opacity: pressed ? 0.88 : 1, transform: [{ scale: pressed ? 0.99 : 1 }] })}>{row}</Pressable>
   );
 }
 
-/** Dotted winding connector between path nodes. */
+/** Dotted winding connector between path nodes, with leaf/sparkle accents. */
 export function PathConnector({ flip = false }: { flip?: boolean }) {
   const { theme } = useTheme();
   return (
-    <View pointerEvents="none" style={{ height: 44, justifyContent: 'center' }}>
-      {Array.from({ length: 9 }).map((_, i) => {
-        const t = i / 8;
-        const x = flip ? 78 - Math.sin(t * Math.PI) * 46 : 22 + Math.sin(t * Math.PI) * 46;
+    <View pointerEvents="none" style={{ height: 48, justifyContent: 'center' }}>
+      {Array.from({ length: 10 }).map((_, i) => {
+        const t = i / 9;
+        const x = flip ? 76 - Math.sin(t * Math.PI) * 48 : 24 + Math.sin(t * Math.PI) * 48;
         return (
           <View key={i} style={{
-            position: 'absolute', left: `${x}%`, top: t * 38, width: 6, height: 6, borderRadius: 3,
-            backgroundColor: gradientColorAt(theme.gradients.ring, t), opacity: 0.75,
+            position: 'absolute', left: `${x}%`, top: t * 40, width: 5.5, height: 5.5, borderRadius: 3,
+            backgroundColor: gradientColorAt(theme.gradients.ring, t), opacity: 0.55,
           }} />
         );
       })}
+      <Ionicons name="leaf" size={16} color="rgba(110,190,120,0.8)"
+        style={{ position: 'absolute', top: 8, left: flip ? '12%' : '82%', transform: [{ rotate: flip ? '-24deg' : '24deg' }] }} />
+      <Ionicons name="sparkles" size={13} color="rgba(245,166,35,0.9)"
+        style={{ position: 'absolute', bottom: 4, left: flip ? '84%' : '8%' }} />
     </View>
   );
 }
@@ -1067,10 +1309,16 @@ export function Banner({ title, body, tone = 'info', icon = 'information-circle-
   } as const;
   const [bg, fg] = map[tone];
   return (
-    <View accessible accessibilityLabel={`${title}. ${body ?? ''}`}
-      style={{ backgroundColor: bg, borderRadius: 22, padding: 16, flexDirection: 'row', gap: 12 }}>
-      <View style={{ width: 42, height: 42, borderRadius: 15, backgroundColor: theme.colors.surface, alignItems: 'center', justifyContent: 'center' }}>
-        <Ionicons name={icon} size={21} color={fg} />
+    <Gradient colors={[bg, theme.colors.surface]} direction="diagonal"
+      style={{
+        borderRadius: 24, padding: 16, flexDirection: 'row', gap: 12,
+        borderWidth: 1, borderColor: 'rgba(255,255,255,0.8)', ...theme.shadows.soft,
+      }}>
+      <View style={{
+        width: 44, height: 44, borderRadius: 16, backgroundColor: theme.colors.surface,
+        alignItems: 'center', justifyContent: 'center', ...theme.shadows.soft,
+      }}>
+        <Ionicons name={icon} size={22} color={fg} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <AppText variant="bodyMedium">{title}</AppText>
@@ -1081,16 +1329,17 @@ export function Banner({ title, body, tone = 'info', icon = 'information-circle-
           </Pressable>
         ) : null}
       </View>
-    </View>
+    </Gradient>
   );
 }
 
-export function EmptyState({ icon, title, body, actionLabel, onAction }: {
+export function EmptyState({ icon, title, body, actionLabel, onAction, illustration = 'cloud' }: {
   icon: IconName; title: string; body: string; actionLabel?: string; onAction?: () => void;
+  illustration?: IllustrationVariant;
 }) {
   return (
-    <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 28 }}>
-      <Mascot size={84} bubble />
+    <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 24 }}>
+      <Illustration variant={illustration} width={230} height={158} radius={24} />
       <AppText variant="h4" style={{ textAlign: 'center' }}>{title}</AppText>
       <AppText color="secondary" style={{ textAlign: 'center' }}>{body}</AppText>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -1116,20 +1365,68 @@ export function Skeleton({ height = 92 }: { height?: number }) {
   useEffect(() => {
     if (state.accessibility.reducedMotion) return;
     const loop = Animated.loop(Animated.sequence([
-      Animated.timing(opacity, { toValue: 0.9, duration: 650, useNativeDriver: true }),
+      Animated.timing(opacity, { toValue: 0.95, duration: 650, useNativeDriver: true }),
       Animated.timing(opacity, { toValue: 0.45, duration: 650, useNativeDriver: true }),
     ]));
     loop.start();
     return () => loop.stop();
   }, [opacity, state.accessibility.reducedMotion]);
   return (
-    <Animated.View accessible accessibilityLabel="Loading"
-      style={{ height, borderRadius: theme.radius.xl, backgroundColor: theme.colors.lavenderSoft, opacity }} />
+    <Animated.View accessible accessibilityLabel="Loading" style={{ opacity }}>
+      <Gradient colors={[theme.colors.lavenderSoft, theme.colors.peachSoft]} direction="diagonal"
+        style={{ height, borderRadius: 28 }} />
+    </Animated.View>
   );
 }
 
 export function LoadingList({ count = 3 }: { count?: number }) {
   return <View style={{ gap: 14 }}>{Array.from({ length: count }).map((_, i) => <Skeleton key={i} />)}</View>;
+}
+
+/** Falling confetti for completion / result moments. */
+export function Confetti({ pieces = 26 }: { pieces?: number }) {
+  const { state } = useApp();
+  const progress = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (state.accessibility.reducedMotion) { progress.setValue(0.45); return; }
+    const loop = Animated.loop(
+      Animated.timing(progress, { toValue: 1, duration: 3400, useNativeDriver: true }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [progress, state.accessibility.reducedMotion]);
+  const colors = ['#7C3AED', '#EC4899', '#FF4D3D', '#FFB59E', '#F5A623', '#3B3BD6', '#3ED6A4'];
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden', zIndex: 6 }}>
+      {Array.from({ length: pieces }).map((_, i) => {
+        const seed = (i * 37) % 100;
+        const left = `${(seed * 1.7 + i * 13) % 100}%` as never;
+        const delay = (i % 10) / 14;
+        const fall = progress.interpolate({
+          inputRange: [0, 1],
+          outputRange: [-30 - delay * 220, 560 - delay * 220],
+        });
+        const sway = progress.interpolate({
+          inputRange: [0, 0.5, 1],
+          outputRange: [0, (i % 2 ? 1 : -1) * (14 + (seed % 22)), 0],
+        });
+        const rotate = progress.interpolate({
+          inputRange: [0, 1],
+          outputRange: [`${seed * 3}deg`, `${seed * 3 + 540}deg`],
+        });
+        const round = i % 3 === 0;
+        return (
+          <Animated.View key={i} style={{
+            position: 'absolute', top: 0, left,
+            width: round ? 8 : 7, height: round ? 8 : 13,
+            borderRadius: round ? 4 : 2.5,
+            backgroundColor: colors[i % colors.length], opacity: 0.92,
+            transform: [{ translateY: fall }, { translateX: sway }, { rotate }],
+          }} />
+        );
+      })}
+    </View>
+  );
 }
 
 /* ---------- Dialog & sheet ---------- */
@@ -1142,8 +1439,10 @@ export function Dialog({ visible, title, body, confirmLabel, cancelLabel = 'Canc
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <View style={{ flex: 1, backgroundColor: 'rgba(23,18,59,0.55)', justifyContent: 'center', padding: 24 }}>
         <View accessible accessibilityLabel={title}
-          style={{ backgroundColor: theme.colors.elevated, borderRadius: 30, padding: 24, gap: 13, ...theme.shadows.floating }}>
-          <View style={{ alignItems: 'center' }}><Mascot size={64} /></View>
+          style={{ backgroundColor: theme.colors.elevated, borderRadius: 32, padding: 24, gap: 13, ...theme.shadows.floating }}>
+          <View style={{ alignItems: 'center' }}>
+            <Illustration variant="cloud" width={168} height={112} radius={22} />
+          </View>
           <AppText variant="h3" style={{ textAlign: 'center' }}>{title}</AppText>
           {body ? <AppText color="secondary" style={{ textAlign: 'center' }}>{body}</AppText> : null}
           {children}
@@ -1176,7 +1475,9 @@ export function BottomSheet({ visible, title, onClose, children }: React.PropsWi
 }
 
 /* ---------- Audio / voice visuals ---------- */
-export function Waveform({ active, bars = 28, dark = false }: { active: boolean; bars?: number; dark?: boolean }) {
+export function Waveform({ active, bars = 28, dark = false, height = 58 }: {
+  active: boolean; bars?: number; dark?: boolean; height?: number;
+}) {
   const { theme } = useTheme();
   const { state } = useApp();
   const [tick, setTick] = useState(0);
@@ -1187,67 +1488,115 @@ export function Waveform({ active, bars = 28, dark = false }: { active: boolean;
   }, [active, state.accessibility.reducedMotion]);
   return (
     <View accessible accessibilityLabel={active ? 'Voice activity indicator, active' : 'Voice activity indicator, idle'}
-      style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3.5, height: 58 }}>
+      style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3.5, height }}>
       {Array.from({ length: bars }).map((_, i) => {
+        const envelope = 0.35 + Math.sin((i / Math.max(1, bars - 1)) * Math.PI) * 0.65;
         const wave = active
-          ? 12 + Math.abs(Math.sin((i + tick) * 0.65)) * 42 * (0.45 + Math.sin((i / bars) * Math.PI) * 0.55)
-          : 9 + Math.abs(Math.sin(i * 0.9)) * 16;
+          ? 10 + Math.abs(Math.sin((i + tick) * 0.65)) * (height - 14) * envelope
+          : 8 + Math.abs(Math.sin(i * 0.9)) * (height * 0.32) * envelope;
+        const t = bars <= 1 ? 0 : i / (bars - 1);
+        const colors = active || dark
+          ? [gradientColorAt(['#6366F1', '#A855F7', '#EC4899', '#FF4D3D'], Math.min(1, t + 0.22)),
+             gradientColorAt(['#6366F1', '#A855F7', '#EC4899', '#FF4D3D'], t)]
+          : [theme.colors.lavender, theme.colors.lavender];
         return (
-          <View key={i} style={{
-            width: 4.5, height: wave, borderRadius: 3,
-            backgroundColor: active || dark
-              ? gradientColorAt(theme.gradients.ring, bars <= 1 ? 0 : i / (bars - 1))
-              : theme.colors.lavender,
-            opacity: active ? 1 : 0.75,
-          }} />
+          <Gradient key={i} colors={colors} direction="vertical"
+            style={{ width: 4.5, height: wave, borderRadius: 3, opacity: active ? 1 : 0.8 }} />
         );
       })}
     </View>
   );
 }
 
-/** Glowing voice orb for the dark navy tutor surface. */
-export function VoiceOrb({ size = 190, active = true, icon = 'mic' }: {
+/**
+ * 3D voice orb: SVG radial-gradient sphere (pink core → violet → indigo),
+ * gloss highlight, tilted glowing orbit rings, halo, breathing pulse.
+ */
+export function VoiceOrb({ size = 190, active = true, icon = null }: {
   size?: number; active?: boolean; icon?: IconName | null;
 }) {
-  const { theme } = useTheme();
   const { state } = useApp();
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const pulse = useRef(new Animated.Value(1)).current;
+  const orbit = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!active || state.accessibility.reducedMotion) return;
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(pulse, { toValue: 1.06, duration: 1100, useNativeDriver: true }),
-      Animated.timing(pulse, { toValue: 1, duration: 1100, useNativeDriver: true }),
+    const pulseLoop = Animated.loop(Animated.sequence([
+      Animated.timing(pulse, { toValue: 1.055, duration: 1150, useNativeDriver: true }),
+      Animated.timing(pulse, { toValue: 1, duration: 1150, useNativeDriver: true }),
     ]));
-    loop.start();
-    return () => loop.stop();
-  }, [active, pulse, state.accessibility.reducedMotion]);
+    const orbitLoop = Animated.loop(
+      Animated.timing(orbit, { toValue: 1, duration: 16000, useNativeDriver: true }),
+    );
+    pulseLoop.start();
+    orbitLoop.start();
+    return () => { pulseLoop.stop(); orbitLoop.stop(); };
+  }, [active, pulse, orbit, state.accessibility.reducedMotion]);
+  const c = size / 2;
+  const sphereR = size * 0.29;
+  const rotate = orbit.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   return (
     <View accessible accessibilityLabel={active ? 'Voice orb, listening' : 'Voice orb, idle'}
       style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-      <View style={{ position: 'absolute', width: size, height: size, borderRadius: size / 2, backgroundColor: 'rgba(124,58,237,0.22)' }} />
-      <View style={{ position: 'absolute', width: size * 0.84, height: size * 0.84, borderRadius: size / 2, borderWidth: 2, borderColor: 'rgba(167,139,250,0.55)' }} />
-      <View style={{ position: 'absolute', width: size * 0.72, height: size * 0.72, borderRadius: size / 2, backgroundColor: 'rgba(255,77,61,0.18)' }} />
-      <Animated.View style={{ transform: [{ scale: pulse }] }}>
-        <Gradient colors={['#3B3BD6', '#7C3AED', '#EC4899', '#FF4D3D']} direction="diagonal"
-          style={{
-            width: size * 0.58, height: size * 0.58, borderRadius: size / 2,
-            alignItems: 'center', justifyContent: 'center', ...theme.shadows.glow,
-          }}>
-          <View style={{
-            position: 'absolute', top: size * 0.07, left: size * 0.1, width: size * 0.2, height: size * 0.12,
-            borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.5)', transform: [{ rotate: '-24deg' }],
-          }} />
-          {icon ? <Ionicons name={icon} size={size * 0.2} color="#FFFFFF" /> : null}
-        </Gradient>
+      <Svg width={size} height={size} style={{ position: 'absolute' }}>
+        <Defs>
+          <RadialGradient id={`halo${uid}`} cx="50%" cy="50%" r="50%">
+            <Stop offset="0" stopColor="#EC4899" stopOpacity="0.4" />
+            <Stop offset="0.55" stopColor="#7C3AED" stopOpacity="0.22" />
+            <Stop offset="1" stopColor="#3B3BD6" stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+        <Circle cx={c} cy={c} r={c} fill={`url(#halo${uid})`} />
+        <Circle cx={c} cy={c} r={size * 0.42} fill="none" stroke="rgba(167,139,250,0.4)" strokeWidth="1.6" />
+        <Circle cx={c} cy={c} r={size * 0.365} fill="none" stroke="rgba(244,114,182,0.45)" strokeWidth="2.2" />
+      </Svg>
+      <Animated.View style={{
+        position: 'absolute', width: size, height: size,
+        transform: [{ rotate }],
+      }}>
+        <Svg width={size} height={size}>
+          <Defs>
+            <SvgLinearGradient id={`orbit${uid}`} x1="0" y1="0" x2="1" y2="0">
+              <Stop offset="0" stopColor="#6366F1" stopOpacity="0.15" />
+              <Stop offset="0.5" stopColor="#EC4899" />
+              <Stop offset="1" stopColor="#FF7A59" stopOpacity="0.2" />
+            </SvgLinearGradient>
+          </Defs>
+          <Ellipse cx={c} cy={c} rx={size * 0.46} ry={size * 0.165} fill="none"
+            stroke={`url(#orbit${uid})`} strokeWidth="3" strokeLinecap="round"
+            transform={`rotate(-18 ${c} ${c})`} />
+          <Circle cx={c + size * 0.435} cy={c - size * 0.145} r="5" fill="#FFB59E" />
+        </Svg>
       </Animated.View>
-      {[0, 1, 2].map((i) => (
-        <View key={i} style={{
-          position: 'absolute', width: 8, height: 8, borderRadius: 4,
-          backgroundColor: ['#FFB59E', '#F9A8D4', '#DDD6FE'][i],
-          top: size * (0.08 + i * 0.3), right: size * (0.04 + (i % 2) * 0.08),
-        }} />
-      ))}
+      <Animated.View style={{ transform: [{ scale: pulse }] }}>
+        <Svg width={size * 0.62} height={size * 0.62}>
+          <Defs>
+            <RadialGradient id={`sphere${uid}`} cx="36%" cy="30%" r="78%">
+              <Stop offset="0" stopColor="#FFE3F1" />
+              <Stop offset="0.22" stopColor="#F9A8D4" />
+              <Stop offset="0.48" stopColor="#EC4899" />
+              <Stop offset="0.74" stopColor="#7C3AED" />
+              <Stop offset="1" stopColor="#2E1A7A" />
+            </RadialGradient>
+          </Defs>
+          <Circle cx={size * 0.31} cy={size * 0.31} r={sphereR} fill={`url(#sphere${uid})`} />
+          <Circle cx={size * 0.31} cy={size * 0.31} r={sphereR - 1.5} fill="none"
+            stroke="rgba(255,255,255,0.4)" strokeWidth="2" />
+          <Ellipse cx={size * 0.21} cy={size * 0.17} rx={size * 0.1} ry={size * 0.05}
+            fill="#FFFFFF" opacity="0.8" transform={`rotate(-24 ${size * 0.21} ${size * 0.17})`} />
+          <Ellipse cx={size * 0.42} cy={size * 0.47} rx={size * 0.07} ry={size * 0.032}
+            fill="#FFB59E" opacity="0.55" transform={`rotate(-24 ${size * 0.42} ${size * 0.47})`} />
+        </Svg>
+        {icon ? (
+          <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name={icon} size={size * 0.17} color="#FFFFFF" />
+          </View>
+        ) : null}
+      </Animated.View>
+      <Ionicons name="sparkles" size={15} color="rgba(255,181,158,0.95)"
+        style={{ position: 'absolute', top: size * 0.1, right: size * 0.08 }} />
+      <View style={{ position: 'absolute', width: 7, height: 7, borderRadius: 4, backgroundColor: '#F9A8D4', top: size * 0.72, right: size * 0.05 }} />
+      <View style={{ position: 'absolute', width: 6, height: 6, borderRadius: 3, backgroundColor: '#DDD6FE', top: size * 0.2, left: size * 0.05 }} />
     </View>
   );
 }
@@ -1281,13 +1630,14 @@ export function SamplePlayer({ title, durationSeconds, transcript, showTranscrip
           accessibilityRole="button" accessibilityLabel={playing ? `Pause ${title}` : `Play ${title}`}
           style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>
           <Gradient colors={theme.gradients.primary} direction="diagonal"
-            style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', ...theme.shadows.button }}>
+            style={{ width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: '#FFFFFF', ...theme.shadows.button }}>
+            <View style={{ position: 'absolute', top: 6, left: 11, width: 20, height: 9, borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.5)', transform: [{ rotate: '-18deg' }] }} />
             <Ionicons name={playing ? 'pause' : 'play'} size={25} color="#FFFFFF" />
           </Gradient>
         </Pressable>
         <View style={{ flex: 1, gap: 5 }}>
           <AppText variant="bodyMedium">{title}</AppText>
-          <Waveform active={playing} bars={22} />
+          <Waveform active={playing} bars={22} height={40} />
           <ProgressBar value={(elapsed / durationSeconds) * 100} label={`${title} progress`} />
           <AppText variant="caption" color="secondary">{fmt(elapsed)} / {fmt(durationSeconds)} · Demo sample — no audio file in this build; follow the transcript.</AppText>
         </View>
@@ -1303,9 +1653,10 @@ export function SamplePlayer({ title, durationSeconds, transcript, showTranscrip
         ) : null}
       </View>
       {transcript && revealed ? (
-        <View style={{ backgroundColor: theme.colors.lavenderSoft, borderRadius: 18, padding: 14 }}>
+        <Gradient colors={[theme.colors.lavenderSoft, theme.colors.pinkSoft]} direction="diagonal"
+          style={{ borderRadius: 20, padding: 15 }}>
           <AppText>{transcript}</AppText>
-        </View>
+        </Gradient>
       ) : null}
       <Button title="Report audio issue" variant="tertiary" size="small"
         onPress={() => { actions.reportContent(title); actions.showToast('Thanks — audio issue noted for review.', 'info'); }} />
@@ -1319,7 +1670,7 @@ export function StepDots({ total, current }: { total: number; current: number })
     <View accessible accessibilityLabel={`Step ${current + 1} of ${total}`}
       style={{ flexDirection: 'row', gap: 7, justifyContent: 'center', alignItems: 'center' }}>
       {Array.from({ length: total }).map((_, i) => (i === current ? (
-        <Gradient key={i} colors={theme.gradients.primary} style={{ width: 30, height: 9, borderRadius: 5 }} />
+        <Gradient key={i} colors={theme.gradients.primary} style={{ width: 32, height: 9, borderRadius: 5 }} />
       ) : (
         <View key={i} style={{
           width: 9, height: 9, borderRadius: 5,
@@ -1334,17 +1685,19 @@ export function ToastHost() {
   const { theme } = useTheme();
   const { state, actions } = useApp();
   if (!state.toast) return null;
-  const bg = state.toast.kind === 'error' ? theme.colors.coral
-    : state.toast.kind === 'info' ? theme.colors.indigo : theme.colors.mint;
+  const colors = state.toast.kind === 'error' ? theme.gradients.coral
+    : state.toast.kind === 'info' ? ['#3B3BD6', '#7C3AED'] : ['#0E9F6E', '#3ED6A4'];
   return (
     <Pressable onPress={actions.dismissToast} accessibilityRole="button" accessibilityLabel={`Notification: ${state.toast.message}`}
-      style={{
-        position: 'absolute', left: 20, right: 20, bottom: 104, backgroundColor: bg,
-        borderRadius: 999, paddingVertical: 14, paddingHorizontal: 18,
-        flexDirection: 'row', gap: 10, alignItems: 'center', ...theme.shadows.floating,
-      }}>
-      <Ionicons name={state.toast.kind === 'error' ? 'alert-circle' : 'checkmark-circle'} size={20} color="#FFFFFF" />
-      <Text style={{ color: '#FFFFFF', fontWeight: '800', flex: 1 }}>{state.toast.message}</Text>
+      style={{ position: 'absolute', left: 20, right: 20, bottom: 104, zIndex: 20 }}>
+      <Gradient colors={colors} direction="diagonal"
+        style={{
+          borderRadius: 999, paddingVertical: 14, paddingHorizontal: 18,
+          flexDirection: 'row', gap: 10, alignItems: 'center', ...theme.shadows.floating,
+        }}>
+        <Ionicons name={state.toast.kind === 'error' ? 'alert-circle' : 'checkmark-circle'} size={20} color="#FFFFFF" />
+        <Text style={{ color: '#FFFFFF', fontFamily: FONT.display, flex: 1 }}>{state.toast.message}</Text>
+      </Gradient>
     </Pressable>
   );
 }
