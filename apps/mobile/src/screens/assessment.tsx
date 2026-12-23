@@ -1,0 +1,445 @@
+// E1–E6 Assessment (design system §8E). Local scoring with an explicit
+// "estimate, not certification" label. Session state survives the pause
+// screen via a module store (in-memory demo).
+import React, { useEffect, useMemo, useState } from 'react';
+import { View } from 'react-native';
+import {
+  AppText, Badge, Banner, Button, Card, Chip, ChoiceRow, CircularProgress,
+  Dialog, EmptyState, ErrorState, Field, LoadingList, Page, ProgressBar,
+  SamplePlayer, ScreenHeader, SectionHeader, SkillBar,
+} from '../components/ui';
+import { uid, useApp, useAsync } from '../state/AppContext';
+import { repository } from '../data/mockRepository';
+import {
+  AssessmentAnswer, AssessmentQuestion, AssessmentResult, AssessmentTypeId,
+  CefrLevel, SkillKey,
+} from '../domain/types';
+import { formatDate, ScreenProps, skillLabel } from './shared';
+
+interface Session {
+  typeId: AssessmentTypeId;
+  questions: AssessmentQuestion[];
+  index: number;
+  answers: Record<string, string>;
+  secondsLeft: number | null;
+  startedAt: number;
+}
+let session: Session | null = null;
+
+const levelFor = (pct: number): CefrLevel =>
+  pct >= 90 ? 'C1' : pct >= 78 ? 'B2' : pct >= 62 ? 'B1' : pct >= 45 ? 'A2' : pct >= 28 ? 'A1' : 'Pre-A1';
+
+export function scoreSession(s: Session): AssessmentResult {
+  const answers: AssessmentAnswer[] = s.questions.map((q) => {
+    const value = s.answers[q.id] ?? '';
+    if (q.kind === 'multiple-choice' || q.kind === 'listening' || q.kind === 'reading') {
+      const correct = Number(value) === q.correctIndex;
+      return { questionId: q.id, value, correct, pointsEarned: correct ? q.points : 0 };
+    }
+    if (q.kind === 'fill-in') {
+      const correct = (q.acceptedAnswers ?? []).includes(value.trim().toLowerCase());
+      return { questionId: q.id, value, correct, pointsEarned: correct ? q.points : 0 };
+    }
+    if (q.kind === 'matching') {
+      const chosen = value.split('|');
+      const correctCount = (q.pairs ?? []).filter((p, i) => chosen[i] === p.right).length;
+      const correct = correctCount === (q.pairs ?? []).length;
+      return { questionId: q.id, value, correct, pointsEarned: Math.round((correctCount / Math.max(1, (q.pairs ?? []).length)) * q.points) };
+    }
+    // Open answers: rubric by length + linking words (demo rules).
+    const words = value.trim().split(/\s+/).filter(Boolean).length;
+    const ratio = words >= 25 ? 1 : words >= 15 ? 0.8 : words >= 8 ? 0.55 : words >= 3 ? 0.3 : 0;
+    return { questionId: q.id, value, correct: null, pointsEarned: Math.round(ratio * q.points) };
+  });
+  const total = s.questions.reduce((sum, q) => sum + q.points, 0);
+  const earned = answers.reduce((sum, a) => sum + a.pointsEarned, 0);
+  const pct = Math.round((earned / Math.max(1, total)) * 100);
+  const skillScores: Partial<Record<SkillKey, number>> = {};
+  for (const skill of [...new Set(s.questions.map((q) => q.skill))]) {
+    const qs = s.questions.filter((q) => q.skill === skill);
+    const max = qs.reduce((sum, q) => sum + q.points, 0);
+    const got = answers.filter((a) => qs.some((q) => q.id === a.questionId))
+      .reduce((sum, a) => sum + a.pointsEarned, 0);
+    skillScores[skill] = Math.round((got / Math.max(1, max)) * 100);
+  }
+  const sorted = Object.entries(skillScores).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0));
+  return {
+    id: uid('result'), typeId: s.typeId, completedAt: new Date().toISOString().slice(0, 10),
+    scorePercent: pct, estimatedLevel: levelFor(pct), skillScores, answers,
+    strengths: sorted.slice(0, 2).map(([skill, score]) => `${skillLabel(skill)} is a strength (${score}/100).`),
+    priorities: sorted.slice(-2).map(([skill, score]) => `Prioritise ${skillLabel(skill).toLowerCase()} practice (${score}/100).`),
+  };
+}
+
+/* ---------------- E1 Assessment center ---------------- */
+export function AssessmentCenterScreen({ nav }: ScreenProps) {
+  const { state } = useApp();
+  const types = useAsync(() => repository.listAssessmentTypes(), []);
+  return (
+    <Page>
+      <ScreenHeader title="Assessment center" subtitle="Know where you stand, kindly and clearly." onBack={nav.goBack} />
+      <Banner tone="info" icon="ribbon-outline" title="Estimates, not certificates"
+        body="Results estimate your learning level to guide your path. They are not official CEFR certification." />
+      {types.loading ? <LoadingList />
+        : types.error ? <ErrorState message={types.error} onRetry={types.retry} />
+        : (types.data ?? []).map((type) => (
+          <Card key={type.id} onPress={() => nav.navigate({ name: 'AssessmentInstructions', typeId: type.id })}
+            accessibilityLabel={type.title}>
+            <AppText variant="h4">{type.title}</AppText>
+            <AppText color="secondary">{type.description}</AppText>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              <Badge label={`${type.durationMinutes} min`} tone="info" />
+              <Badge label={type.timed ? 'Timed' : 'Untimed'} tone={type.timed ? 'warning' : 'success'} />
+              <Badge label={type.affectsPath ? 'Updates your path' : 'Practice only'} />
+              {type.skills.map((s) => <Badge key={s} label={skillLabel(s)} tone="info" />)}
+            </View>
+          </Card>
+        ))}
+      <SectionHeader title="Past results" />
+      {state.assessmentResults.length === 0 ? (
+        <EmptyState icon="clipboard-outline" title="No results yet"
+          body="Finish an assessment and your score, skill breakdown, and review will appear here." />
+      ) : state.assessmentResults.map((result) => (
+        <Card key={result.id} onPress={() => nav.navigate({ name: 'AssessmentResult', resultId: result.id })}
+          accessibilityLabel={`Result ${result.scorePercent} percent`}>
+          <AppText variant="bodyMedium">{result.typeId.replace('-', ' ')} · {result.scorePercent}/100</AppText>
+          <AppText variant="caption" color="secondary">{formatDate(result.completedAt)} · Estimated level {result.estimatedLevel}</AppText>
+        </Card>
+      ))}
+    </Page>
+  );
+}
+
+/* ---------------- E2 Instructions ---------------- */
+export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { typeId: AssessmentTypeId }) {
+  const { state } = useApp();
+  const types = useAsync(() => repository.listAssessmentTypes(), []);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const type = (types.data ?? []).find((t) => t.id === typeId);
+  const start = async () => {
+    if (!type) return;
+    setStarting(true); setError(null);
+    try {
+      const questions = await repository.getAssessmentQuestions(typeId);
+      session = {
+        typeId, questions, index: 0, answers: {},
+        secondsLeft: type.timed ? type.durationMinutes * 60 : null,
+        startedAt: Date.now(),
+      };
+      nav.replace({ name: 'AssessmentQuestion', typeId });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load questions.');
+    } finally { setStarting(false); }
+  };
+  return (
+    <Page footer={<Button title="I understand — start" loading={starting} disabled={!type} onPress={start} />}>
+      <ScreenHeader title={type?.title ?? 'Assessment'} subtitle="Read this before the timer starts." onBack={nav.goBack} />
+      {types.loading ? <LoadingList count={2} /> : type ? (
+        <>
+          <Card>
+            <AppText variant="h4">Format</AppText>
+            <AppText color="secondary">{type.description}</AppText>
+            <AppText color="secondary">Skills: {type.skills.map(skillLabel).join(', ')}. About {type.durationMinutes} minutes.</AppText>
+          </Card>
+          <Card>
+            <AppText variant="h4">Rules</AppText>
+            <AppText color="secondary">• {type.timed ? 'Timed — remaining time is always visible. Pausing stops the timer in this demo.' : 'Untimed — take as long as you need.'}</AppText>
+            <AppText color="secondary">• You can go back and change answers before submitting.</AppText>
+            <AppText color="secondary">• {type.retakePolicy}</AppText>
+            <AppText color="secondary">• Listening questions include a transcript toggle; spoken answers are typed in this demo.</AppText>
+            <AppText color="secondary">• {type.affectsPath ? 'Your result updates your estimated level and learning path.' : 'Practice only — your path does not change.'}</AppText>
+          </Card>
+          {state.offline ? <Banner tone="warning" icon="cloud-offline-outline" title="You are offline"
+            body="Questions cannot load until you reconnect. Nothing is lost." /> : null}
+          {error ? <Banner tone="danger" title="Could not start" body={error} /> : null}
+        </>
+      ) : <ErrorState message="Assessment type not found." onRetry={types.retry} />}
+    </Page>
+  );
+}
+
+/* ---------------- E3 Question screens ---------------- */
+export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId: AssessmentTypeId }) {
+  const { state, actions } = useApp();
+  const [, force] = useState(0);
+  const [submitConfirm, setSubmitConfirm] = useState(false);
+  const s = session && session.typeId === typeId ? session : null;
+  useEffect(() => {
+    if (!s || s.secondsLeft === null) return;
+    const id = setInterval(() => {
+      if (session && session.secondsLeft !== null) {
+        session.secondsLeft = Math.max(0, session.secondsLeft - 1);
+        force((n) => n + 1);
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [s?.typeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!s) {
+    return (
+      <Page footer={<Button title="Go to assessment center" onPress={() => nav.replace({ name: 'AssessmentCenter' })} />}>
+        <ScreenHeader title="Assessment" onBack={nav.goBack} />
+        <EmptyState icon="clipboard-outline" title="No assessment in progress"
+          body="Start from the assessment center so instructions and timing are clear." />
+      </Page>
+    );
+  }
+  const question = s.questions[s.index];
+  const answer = s.answers[question.id] ?? '';
+  const answeredCount = Object.keys(s.answers).filter((k) => s.answers[k]?.trim()).length;
+  const setAnswer = (value: string) => { s.answers[question.id] = value; force((n) => n + 1); };
+  const submit = () => {
+    const result = scoreSession(s);
+    actions.addAssessmentResult(result);
+    actions.addHistory({
+      title: `${typeId.replace('-', ' ')} assessment`, type: 'assessment',
+      durationMinutes: Math.max(1, Math.round((Date.now() - s.startedAt) / 60000)),
+      scoreLabel: `${result.scorePercent}/100`, xpEarned: 30,
+    });
+    actions.addXp(30, 5);
+    session = null;
+    nav.replace({ name: 'AssessmentResult', resultId: result.id });
+  };
+  const timeLabel = s.secondsLeft === null ? 'Untimed'
+    : `${Math.floor(s.secondsLeft / 60)}:${String(s.secondsLeft % 60).padStart(2, '0')} left`;
+  return (
+    <Page footer={(
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Button title="Previous" variant="secondary" disabled={s.index === 0} style={{ flex: 1 }}
+          onPress={() => { s.index -= 1; force((n) => n + 1); }} />
+        {s.index === s.questions.length - 1
+          ? <Button title="Submit assessment" style={{ flex: 2 }} onPress={() => setSubmitConfirm(true)} />
+          : <Button title="Next question" style={{ flex: 2 }} disabled={!answer.trim()}
+              onPress={() => { s.index += 1; force((n) => n + 1); }} />}
+      </View>
+    )}>
+      <ScreenHeader title={`Question ${s.index + 1} of ${s.questions.length}`}
+        subtitle={`${skillLabel(question.skill)} · ${question.kind.replace('-', ' ')} · ${timeLabel}`}
+        onBack={() => nav.navigate({ name: 'AssessmentPause', typeId })}
+        right={<Button title="Pause" size="small" variant="secondary"
+          onPress={() => nav.navigate({ name: 'AssessmentPause', typeId })} />} />
+      <ProgressBar value={(answeredCount / s.questions.length) * 100} label="Questions answered" />
+      {s.secondsLeft !== null && s.secondsLeft <= 60 ? (
+        <Banner tone="warning" icon="timer-outline" title="One minute left"
+          body="Finish this question, then submit. Unanswered questions score zero." />
+      ) : null}
+      <Card>
+        <AppText variant="h4">{question.prompt}</AppText>
+        {question.passage ? (
+          <View style={{ backgroundColor: '#F0EFF8', borderRadius: 12, padding: 12 }}>
+            <AppText>{question.passage}</AppText>
+          </View>
+        ) : null}
+        {question.kind === 'listening' && question.transcript ? (
+          <SamplePlayer title="Listening question" durationSeconds={20}
+            transcript={question.transcript} showTranscript={state.accessibility.captions} />
+        ) : null}
+        {(question.kind === 'multiple-choice' || question.kind === 'listening' || question.kind === 'reading')
+          ? (question.options ?? []).map((option, i) => (
+            <ChoiceRow key={option} title={option} selected={answer === String(i)}
+              onPress={() => setAnswer(String(i))} />
+          ))
+          : question.kind === 'fill-in' ? (
+            <Field label="Your answer" value={answer} onChangeText={setAnswer}
+              autoCapitalize="none" placeholder="Type one word" />
+          ) : question.kind === 'matching' ? (
+            <View style={{ gap: 12 }}>
+              {(question.pairs ?? []).map((pair, i) => {
+                const chosen = answer.split('|');
+                return (
+                  <View key={pair.left} style={{ gap: 6 }}>
+                    <AppText variant="bodyMedium">{pair.left}</AppText>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      {(question.pairs ?? []).map((p) => (
+                        <Chip key={p.right} label={p.right} selected={chosen[i] === p.right}
+                          onPress={() => {
+                            const next = [...chosen];
+                            next[i] = p.right;
+                            setAnswer(next.join('|'));
+                          }} />
+                      ))}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          ) : (
+            <>
+              {question.kind === 'spoken' ? (
+                <Banner tone="info" title="Spoken response (demo)"
+                  body="No microphone capture in this build — type what you would say." />
+              ) : null}
+              <Field label={question.kind === 'spoken' ? 'Your spoken answer (typed)' : 'Your written answer'}
+                value={answer} onChangeText={setAnswer} multiline
+                placeholder="Write 2–3 sentences…"
+                hint={`${answer.trim() ? answer.trim().split(/\s+/).length : 0} words`} />
+            </>
+          )}
+      </Card>
+      <AppText variant="caption" color="tertiary">
+        {answeredCount} of {s.questions.length} answered. Answers are kept if you pause or lose connection.
+      </AppText>
+      <Dialog visible={submitConfirm} title="Submit assessment?"
+        body={`${answeredCount} of ${s.questions.length} questions answered. You can review explanations after submitting.`}
+        confirmLabel="Submit" cancelLabel="Keep answering"
+        onConfirm={() => { setSubmitConfirm(false); submit(); }}
+        onCancel={() => setSubmitConfirm(false)} />
+    </Page>
+  );
+}
+
+/* ---------------- E4 Pause ---------------- */
+export function AssessmentPauseScreen({ nav, typeId }: ScreenProps & { typeId: AssessmentTypeId }) {
+  const [abandon, setAbandon] = useState(false);
+  const s = session && session.typeId === typeId ? session : null;
+  return (
+    <Page footer={(
+      <View style={{ gap: 10 }}>
+        <Button title="Resume assessment" disabled={!s}
+          onPress={() => nav.replace({ name: 'AssessmentQuestion', typeId })} />
+        <Button title="Abandon assessment" variant="destructive" onPress={() => setAbandon(true)} />
+      </View>
+    )}>
+      <ScreenHeader title="Assessment paused" subtitle="Take a breath — your answers are saved." onBack={() => nav.replace({ name: 'AssessmentQuestion', typeId })} />
+      <Card style={{ alignItems: 'center', paddingVertical: 26 }}>
+        <CircularProgress value={s ? (Object.keys(s.answers).length / s.questions.length) * 100 : 0}
+          label={s ? `${Object.keys(s.answers).filter((k) => s.answers[k]?.trim()).length}/${s.questions.length}` : '0'}
+          sublabel="answered" />
+        <AppText color="secondary" style={{ textAlign: 'center' }}>
+          {s?.secondsLeft !== null && s
+            ? `Timer paused at ${Math.floor((s.secondsLeft ?? 0) / 60)}:${String((s.secondsLeft ?? 0) % 60).padStart(2, '0')} in this demo. In production the timer policy is set by the assessment rules.`
+            : 'This assessment is untimed.'}
+        </AppText>
+      </Card>
+      <Banner tone="info" title="Interruptions"
+        body="If the app backgrounds or the network drops, answers stay on this device in the demo and you resume from the same question." />
+      <Dialog visible={abandon} title="Abandon this assessment?"
+        body="Answers will be discarded and no result is recorded."
+        confirmLabel="Abandon" cancelLabel="Keep my answers" destructive
+        onConfirm={() => { session = null; setAbandon(false); nav.replace({ name: 'AssessmentCenter' }); }}
+        onCancel={() => setAbandon(false)} />
+    </Page>
+  );
+}
+
+/* ---------------- E5 Result ---------------- */
+export function AssessmentResultScreen({ nav, resultId }: ScreenProps & { resultId: string }) {
+  const { state } = useApp();
+  const result = state.assessmentResults.find((r) => r.id === resultId);
+  const questions = useAsync(() => repository.getAssessmentQuestions(result?.typeId ?? 'placement'), [result?.typeId]);
+  if (!result) {
+    return (
+      <Page footer={<Button title="Assessment center" onPress={() => nav.replace({ name: 'AssessmentCenter' })} />}>
+        <ScreenHeader title="Result" onBack={nav.goBack} />
+        <EmptyState icon="clipboard-outline" title="Result not found"
+          body="Results live in memory in this demo and clear on restart." />
+      </Page>
+    );
+  }
+  const nextLessonId = state.progress.inProgressLessonId ?? 'l-grammar-1';
+  return (
+    <Page footer={(
+      <View style={{ gap: 10 }}>
+        <Button title="Review answers" onPress={() => nav.navigate({ name: 'AnswerReview', resultId })} />
+        <Button title="Continue learning" variant="secondary"
+          onPress={() => nav.resetToTab('learn', { name: 'LessonOverview', lessonId: nextLessonId })} />
+        <Button title="Retake later" variant="tertiary" onPress={() => nav.replace({ name: 'AssessmentCenter' })} />
+      </View>
+    )}>
+      <ScreenHeader title="Your result" subtitle={`${result.typeId.replace('-', ' ')} · ${formatDate(result.completedAt)}`} onBack={nav.goBack} />
+      <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 26 }}>
+        <CircularProgress value={result.scorePercent} size={120} label={`${result.scorePercent}/100`} sublabel="score" />
+        <AppText variant="h3" color="#FFFFFF">Estimated level {result.estimatedLevel}</AppText>
+        <AppText variant="caption" color="#B9AEFF" style={{ textAlign: 'center' }}>
+          A learning estimate from {result.answers.length} questions — not official CEFR certification.
+        </AppText>
+      </Card>
+      <SectionHeader title="Skill breakdown" />
+      <Card>
+        {Object.entries(result.skillScores).map(([skill, score]) => (
+          <SkillBar key={skill} label={skillLabel(skill)} score={score ?? 0} />
+        ))}
+      </Card>
+      <Card>
+        <AppText variant="h4">Strengths</AppText>
+        {result.strengths.map((s) => <AppText key={s} color="secondary">• {s}</AppText>)}
+        <AppText variant="h4">Improvement priorities</AppText>
+        {result.priorities.map((p) => <AppText key={p} color="secondary">• {p}</AppText>)}
+      </Card>
+      <Card>
+        <AppText variant="h4">Recommended plan</AppText>
+        <AppText color="secondary">
+          {state.learningPrefs.dailyGoalMinutes} minutes a day: one lesson, one short tutor conversation,
+          and a weekly skill check. Your path now targets {result.estimatedLevel} material.
+        </AppText>
+        <AppText variant="caption" color="tertiary">
+          {questions.data ? `${questions.data.length} questions scored locally in this demo.` : ''}
+        </AppText>
+      </Card>
+    </Page>
+  );
+}
+
+/* ---------------- E6 Answer review ---------------- */
+export function AnswerReviewScreen({ nav, resultId }: ScreenProps & { resultId: string }) {
+  const { state } = useApp();
+  const result = state.assessmentResults.find((r) => r.id === resultId);
+  const questions = useAsync(
+    () => repository.getAssessmentQuestions(result?.typeId ?? 'placement'),
+    [result?.typeId],
+  );
+  const [filter, setFilter] = useState<'all' | 'mistakes'>('all');
+  if (!result) {
+    return (
+      <Page><ScreenHeader title="Answer review" onBack={nav.goBack} />
+        <EmptyState icon="clipboard-outline" title="Result not found" body="Take an assessment to review answers here." />
+      </Page>
+    );
+  }
+  const rows = (questions.data ?? []).map((q) => ({
+    q, answer: result.answers.find((a) => a.questionId === q.id),
+  })).filter(({ answer }) => filter === 'all' || answer?.correct === false);
+  const displayAnswer = (q: AssessmentQuestion, value: string) => {
+    if (!value) return '(no answer)';
+    if (q.options && /^\d+$/.test(value)) return q.options[Number(value)] ?? value;
+    return value.replace(/\|/g, ' · ');
+  };
+  const expected = (q: AssessmentQuestion) => {
+    if (q.options && q.correctIndex !== undefined) return q.options[q.correctIndex];
+    if (q.acceptedAnswers) return q.acceptedAnswers[0];
+    if (q.pairs) return q.pairs.map((p) => `${p.left} → ${p.right}`).join(' · ');
+    return 'Rubric: clear structure, accurate forms, enough detail.';
+  };
+  return (
+    <Page footer={(
+      <Button title="Retry this assessment"
+        onPress={() => nav.replace({ name: 'AssessmentInstructions', typeId: result.typeId })} />
+    )}>
+      <ScreenHeader title="Answer review" subtitle={`${result.scorePercent}/100 · estimated ${result.estimatedLevel}`} onBack={nav.goBack} />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Chip label="All questions" selected={filter === 'all'} onPress={() => setFilter('all')} />
+        <Chip label="Mistakes only" selected={filter === 'mistakes'} onPress={() => setFilter('mistakes')} />
+      </View>
+      {questions.loading ? <LoadingList />
+        : questions.error ? <ErrorState message={questions.error} onRetry={questions.retry} />
+        : rows.length === 0 ? (
+          <EmptyState icon="checkmark-circle-outline" title="No mistakes"
+            body="Every scored answer was correct. Open answers were rubric-scored." />
+        ) : rows.map(({ q, answer }) => (
+          <Card key={q.id}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}>
+              <Badge label={`${skillLabel(q.skill)} · ${q.kind.replace('-', ' ')}`} tone="info" />
+              <Badge
+                label={answer?.correct === null ? `Rubric ${answer?.pointsEarned}/${q.points}`
+                  : answer?.correct ? `Correct · ${answer.pointsEarned}/${q.points}` : `Review · ${answer?.pointsEarned ?? 0}/${q.points}`}
+                tone={answer?.correct ? 'success' : answer?.correct === null ? 'info' : 'warning'} />
+            </View>
+            <AppText variant="bodyMedium">{q.prompt}</AppText>
+            <AppText color="secondary">Your answer: {displayAnswer(q, answer?.value ?? '')}</AppText>
+            <AppText color="secondary">Expected: {expected(q)}</AppText>
+            <Banner tone="info" icon="bulb-outline" title="Why" body={q.explanation} />
+          </Card>
+        ))}
+    </Page>
+  );
+}

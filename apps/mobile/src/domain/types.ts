@@ -1,0 +1,315 @@
+// Domain types for LERIVO mobile. Screens consume these through the
+// repository interface (src/data/repository.ts) and app state
+// (src/state/AppContext.tsx) — never hardcoded content in components.
+
+export type CefrLevel = 'Pre-A1' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
+export type SkillKey = 'speaking' | 'listening' | 'reading' | 'writing' | 'vocabulary' | 'grammar' | 'pronunciation';
+export type ThemeMode = 'light' | 'dark' | 'system';
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  email: string;
+  avatarInitials: string;
+  locale: string;
+  estimatedLevel: CefrLevel;
+  joinedAt: string;
+}
+
+export interface OnboardingAnswers {
+  goals: string[];
+  experience: string;
+  dailyMinutes: number;
+  interests: string[];
+  notificationsChoice: 'enabled' | 'later' | null;
+  microphoneChoice: 'allowed' | 'text-only' | null;
+  completed: boolean;
+}
+
+export interface VocabularyItem {
+  id: string;
+  word: string;
+  partOfSpeech: string;
+  phonetic: string;
+  definition: string;
+  example: string;
+  translationId: string;
+  related: string[];
+  level: CefrLevel;
+}
+
+export type LessonKind = 'vocabulary' | 'grammar' | 'listening' | 'reading' | 'writing' | 'speaking' | 'mixed';
+
+export interface LessonBlock {
+  id: string;
+  kind: 'explanation' | 'dialogue' | 'vocabulary' | 'grammar' | 'audio' | 'video' | 'question' | 'speaking' | 'writing';
+  title: string;
+  body: string;
+  detail?: string;
+  vocabularyId?: string;
+  question?: QuizQuestion;
+}
+
+export interface QuizQuestion {
+  id: string;
+  prompt: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface Lesson {
+  id: string;
+  courseId: string;
+  title: string;
+  objective: string;
+  kind: LessonKind;
+  skill: SkillKey;
+  durationMinutes: number;
+  xpReward: number;
+  level: CefrLevel;
+  blocks: LessonBlock[];
+  vocabularyIds: string[];
+  transcript?: string;
+  article?: string;
+  writingPrompt?: string;
+}
+
+export interface Course {
+  id: string;
+  title: string;
+  outcome: string;
+  description: string;
+  levelFrom: CefrLevel;
+  levelTo: CefrLevel;
+  topics: string[];
+  skills: SkillKey[];
+  lessonIds: string[];
+  prerequisites: string;
+  icon: string;
+  proOnly: boolean;
+}
+
+export type PathNodeState = 'completed' | 'in-progress' | 'available' | 'locked' | 'review';
+
+export interface TutorMode {
+  id: string;
+  title: string;
+  description: string;
+  icon: string;
+  proOnly: boolean;
+  defaultScenarioId: string;
+}
+
+export interface Scenario {
+  id: string;
+  modeId: string;
+  title: string;
+  context: string;
+  learnerRole: string;
+  tutorRole: string;
+  objective: string;
+  hints: string[];
+  openingLine: string;
+  level: CefrLevel;
+}
+
+export interface ConversationMessage {
+  id: string;
+  speaker: 'learner' | 'tutor' | 'system';
+  text: string;
+  correction?: string;
+  explanation?: string;
+  at: string;
+  reported?: boolean;
+}
+
+export interface Conversation {
+  id: string;
+  modeId: string;
+  scenarioId: string;
+  title: string;
+  startedAt: string;
+  durationMinutes: number;
+  messages: ConversationMessage[];
+  summary?: string;
+}
+
+export interface ConversationSetup {
+  modeId: string;
+  scenarioId: string;
+  difficulty: CefrLevel;
+  style: 'guided' | 'free-flow';
+  voice: string;
+  accent: string;
+  correction: 'gentle' | 'balanced' | 'detailed';
+  durationMinutes: number;
+}
+
+export type AssessmentTypeId = 'placement' | 'skill-check' | 'lesson-quiz' | 'periodic-review';
+
+export interface AssessmentType {
+  id: AssessmentTypeId;
+  title: string;
+  description: string;
+  durationMinutes: number;
+  skills: SkillKey[];
+  affectsPath: boolean;
+  timed: boolean;
+  retakePolicy: string;
+}
+
+export type QuestionKind = 'multiple-choice' | 'fill-in' | 'matching' | 'listening' | 'reading' | 'spoken' | 'writing';
+
+export interface AssessmentQuestion {
+  id: string;
+  kind: QuestionKind;
+  skill: SkillKey;
+  prompt: string;
+  passage?: string;
+  transcript?: string;
+  options?: string[];
+  correctIndex?: number;
+  acceptedAnswers?: string[];
+  pairs?: { left: string; right: string }[];
+  explanation: string;
+  points: number;
+}
+
+export interface AssessmentAnswer {
+  questionId: string;
+  value: string;
+  correct: boolean | null; // null = rubric-scored open answer
+  pointsEarned: number;
+}
+
+export interface AssessmentResult {
+  id: string;
+  typeId: AssessmentTypeId;
+  completedAt: string;
+  scorePercent: number;
+  estimatedLevel: CefrLevel;
+  skillScores: Partial<Record<SkillKey, number>>;
+  answers: AssessmentAnswer[];
+  strengths: string[];
+  priorities: string[];
+}
+
+export interface Plan {
+  id: string;
+  name: string;
+  tagline: string;
+  priceLabel: string;
+  amountMinor: number;
+  currency: string;
+  interval: 'free' | 'month' | 'year';
+  benefits: string[];
+  limits: { label: string; value: string }[];
+  recommended?: boolean;
+}
+
+export interface SubscriptionState {
+  planId: string;
+  status: 'active' | 'cancelled' | 'free';
+  renewalDate: string | null;
+  billingSource: string;
+  usage: { tutorMinutesUsed: number; tutorMinutesLimit: number; voiceMinutesUsed: number; voiceMinutesLimit: number; assessmentsUsed: number; assessmentsLimit: number; resetDate: string };
+  invoices: { id: string; date: string; amountLabel: string; status: string }[];
+}
+
+export interface SkillProgress {
+  skill: SkillKey;
+  score: number; // 0-100
+  trend: number[]; // recent weekly scores
+  evidence: string;
+  nextStep: string;
+}
+
+export interface HistoryEntry {
+  id: string;
+  date: string;
+  title: string;
+  type: 'lesson' | 'voice' | 'assessment' | 'writing' | 'conversation';
+  durationMinutes: number;
+  scoreLabel?: string;
+  xpEarned: number;
+  lessonId?: string;
+}
+
+export interface Milestone {
+  id: string;
+  title: string;
+  description: string;
+  icon: string;
+  target: number;
+  metric: 'xp' | 'lessons' | 'streak' | 'conversations' | 'words';
+}
+
+export interface AppNotification {
+  id: string;
+  title: string;
+  body: string;
+  at: string;
+  read: boolean;
+  kind: 'reminder' | 'recommendation' | 'subscription' | 'product';
+}
+
+export interface FaqItem {
+  id: string;
+  question: string;
+  answer: string;
+  category: string;
+}
+
+export interface NotificationPrefs {
+  reminders: boolean;
+  recommendations: boolean;
+  subscription: boolean;
+  productUpdates: boolean; // marketing, opt-in only
+  reminderTime: string;
+}
+
+export interface LearningPrefs {
+  dailyGoalMinutes: number;
+  topics: string[];
+  targetAccent: string;
+  correctionStyle: 'gentle' | 'balanced' | 'detailed';
+  difficulty: CefrLevel;
+}
+
+export interface AccessibilityPrefs {
+  appLanguage: 'en' | 'id';
+  learningLanguage: string;
+  subtitles: boolean;
+  textScale: number; // 0.9 | 1 | 1.15 | 1.3
+  reducedMotion: boolean;
+  captions: boolean;
+  audioSpeed: number;
+}
+
+export interface PrivacyPrefs {
+  analyticsConsent: boolean;
+  recordingRetention: 'session-only' | '30-days' | 'until-deleted';
+  aiProcessingConsent: boolean;
+  marketingConsent: boolean;
+}
+
+export interface ProgressState {
+  xp: number;
+  xpGoal: number;
+  streakDays: number;
+  minutesToday: number;
+  weeklyMinutes: { day: string; minutes: number }[];
+  monthlyMinutes: { week: string; minutes: number }[];
+  completedLessonIds: string[];
+  inProgressLessonId: string | null;
+  lessonStep: Record<string, number>;
+  skills: SkillProgress[];
+}
+
+export interface SessionState {
+  signedIn: boolean;
+  email: string | null;
+  expiresAt: string | null;
+  devices: { id: string; name: string; lastActive: string; current: boolean }[];
+}

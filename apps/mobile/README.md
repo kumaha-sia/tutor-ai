@@ -1,66 +1,59 @@
-# LERIVO Mobile — Complete UI Starter v2.0
+# LERIVO Mobile — Complete UI (64 screens)
 
-Premium-modern English learning app UI built with Expo, React Native and TypeScript. This version expands the original v1 starter into complete interactive demo flows for onboarding, authentication, learning, AI voice, assessment, subscription and profile settings.
+Premium-modern English learning app UI: Expo SDK 52, React Native 0.76.5,
+TypeScript strict. Implements all 64 screens (A1–G13) of
+`docs/LERIVO_Complete_UI_Design_System_v1.0.md` as a fully interactive
+local demo: onboarding, auth, home/learning, AI tutor + voice flows,
+assessment, subscription, progress/profile — light/dark/system themes.
 
-## Design source of truth
-- `docs/LERIVO_Complete_UI_Design_System_v1.0.md`
-- `assets/reference/lerivo-brand-board.webp`
-- `assets/reference/lerivo-mobile-ui-reference.webp`
+## Run
 
-The implementation follows the supplied LERIVO design system: warm ivory / deep ink themes, iris-violet brand accent, Inter-oriented typography, rounded cards, five-tab navigation and explicit voice states.
-
-## Included
-- Expo + React Native + TypeScript strict mode
-- Light, Dark and System theme selection
-- Welcome and five-step onboarding flow
-- Sign in, create account, forgot password, email verification and reset-password UI
-- Home dashboard and learning catalog
-- Interactive lesson flow: vocabulary, grammar, practice and completion
-- AI Tutor modes and voice-session state flow with feedback screen
-- Interactive sample assessment with answer explanations
-- Free / Pro Monthly / Pro Annual plan selection
-- Progress dashboard
-- Profile edit, learning preferences, notifications, privacy/help and theme selection
-- Reusable buttons, fields, cards, headers, progress bars and choice rows
-
-## Requirements
-- Node.js LTS (Node 20+ recommended)
-- npm
-- Expo Go, Android Studio emulator, or Xcode simulator
-
-## Run on Windows PowerShell
-```powershell
-cd LERIVO_React_Native_Starter_v2.0
+```bash
 npm install
-npx expo start
-```
-Scan the QR code with Expo Go. Press `a` to open an Android emulator if configured.
-
-## Type check
-```powershell
-npm run typecheck
-```
-Run after `npm install` so Expo's TypeScript base config and React Native type packages are present.
-
-## Important: demo vs production
-This is a runnable UI starter, not a production-connected application. Auth, profile, learning data, assessment, voice, and subscription are demo flows. The voice UI does not capture microphone audio or use WebRTC. Sample subscription prices are not actual offers. No Go API or AI provider is connected. See `docs/IMPLEMENTATION_STATUS_v2.md` for the exact boundaries and next integration phase.
-
-## Project structure
-```text
-App.tsx
-src/
-  components/UI.tsx
-  screens/Screens.tsx
-  screens/CompleteFlows.tsx
-  theme/tokens.ts
-  theme/ThemeContext.tsx
-docs/
-  LERIVO_Complete_UI_Design_System_v1.0.md
-  IMPLEMENTATION_STATUS_v2.md
-assets/reference/
-  lerivo-brand-board.webp
-  lerivo-mobile-ui-reference.webp
+npm start          # Expo Go / emulator
+npm run web        # web preview
+npm run typecheck  # tsc strict
+npx expo export --platform web      # web bundle check
+npx expo export --platform android  # Android Hermes bundle check
 ```
 
-## Architecture notes
-The current shell uses a lightweight local screen-state router to keep the prototype dependency-light. For production, migrate to React Navigation native stack + bottom tabs, typed route params, deep links, and navigation-state restoration. Keep UI components independent from Go API/business logic.
+Web design-review deep links: `?screen=home|learn|lesson|tutor|voice|
+assessment|plans|progress|profile|welcome|onboarding|signin&theme=dark`.
+Screenshots: `docs/screenshots/`. Demo account: `alex@example.com` /
+`lerivo123` (or register a local account; the verification code is shown
+in-app because no email is sent).
+
+## Architecture
+
+- `src/domain/types.ts` — domain types.
+- `src/data/seed.ts` — the only place sample content lives.
+- `src/data/repository.ts` + `mockRepository.ts` — repository interface
+  with an in-memory mock (latency, simulated offline, rule-based tutor).
+  Screens never hardcode content; swap in an HTTP client per
+  `docs/implementation-pack/14` without touching screens.
+- `src/state/AppContext.tsx` — global state/actions; XP, progress,
+  answers, subscription, settings, and theme change for real across
+  screens. **In-memory only**: restart resets (no storage dependency).
+- `src/navigation/routes.ts` — typed `Route` union, per-tab stacks,
+  64-screen catalog. No navigation library.
+- `src/components/ui.tsx` — design-system components from theme tokens.
+- `src/screens/` — one file per screen group A–G.
+- `metro.config.js` — `keep_classnames` is required or the minified web
+  bundle crashes (Expo web modules register by class name).
+
+## Honest demo boundaries
+
+This is a complete UI, not a production-connected app:
+
+- No backend: auth, profile, curriculum, progress, entitlement are local.
+- No audio: voice sessions use typed turns (labelled in-session, no fake
+  recording indicator); sample player has no audio file; tutor replies
+  are local rules, not an AI provider.
+- No payments: checkout is simulated, prices are labelled samples.
+- Assessment scores are local heuristics; CEFR level is an estimate,
+  not certification.
+- Social sign-in providers are not configured; notification/microphone
+  OS permissions are not requested; Bahasa Indonesia covers navigation
+  and key headings only.
+
+See `../../docs/AUDIT_MOBILE.md` for the 64-screen audit table and gaps.

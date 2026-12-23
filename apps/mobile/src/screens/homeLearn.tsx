@@ -1,0 +1,761 @@
+// C1–C12 Home & learning (design system §8C)
+import React, { useMemo, useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import {
+  AppText, Avatar, Badge, Banner, Button, Card, Chip, CircularProgress,
+  EmptyState, ErrorState, Field, IconButton, ListRow, LoadingList, Page,
+  ProgressBar, SamplePlayer, ScreenHeader, SearchField, SectionHeader,
+  SegmentedControl, SkillBar,
+} from '../components/ui';
+import { useApp, useAsync, useStrings } from '../state/AppContext';
+import { repository } from '../data/mockRepository';
+import { Course, Lesson, LessonBlock, PathNodeState, SkillKey } from '../domain/types';
+import { lessonRoute, ScreenProps, skillLabel } from './shared';
+import { useTheme } from '../theme/ThemeContext';
+
+/* ---------------- C1 Home ---------------- */
+export function HomeScreen({ nav }: ScreenProps) {
+  const { state } = useApp();
+  const t = useStrings();
+  const { theme } = useTheme();
+  const lessons = useAsync(() => repository.listLessons(), []);
+  const unread = state.notifications.filter((n) => !n.read).length;
+  const goal = state.learningPrefs.dailyGoalMinutes;
+  const goalPct = Math.min(100, (state.progress.minutesToday / goal) * 100);
+  const nextLesson = lessons.data?.find((l) => l.id === state.progress.inProgressLessonId)
+    ?? lessons.data?.find((l) => !state.progress.completedLessonIds.includes(l.id));
+  const skills = [...state.progress.skills].sort((a, b) => a.score - b.score).slice(0, 3);
+  return (
+    <Page>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <Avatar initials={state.user.avatarInitials} />
+        <View style={{ flex: 1 }}>
+          <AppText variant="caption" color="secondary">{t('greeting')},</AppText>
+          <AppText variant="h3">{state.user.name.split(' ')[0]}</AppText>
+        </View>
+        <IconButton icon="notifications-outline" label={`Notifications, ${unread} unread`} badge={unread || undefined}
+          onPress={() => nav.navigate({ name: 'Notifications' })} />
+      </View>
+
+      <Card tone="deep">
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <View style={{ gap: 4 }}>
+            <AppText variant="caption" color="#B9AEFF">ESTIMATED LEVEL</AppText>
+            <AppText variant="metric" color="#FFFFFF">{state.user.estimatedLevel}</AppText>
+            <AppText variant="caption" color="#E6E2FF">Learning estimate, not a certificate.</AppText>
+          </View>
+          <View style={{ alignItems: 'flex-end', gap: 4 }}>
+            <Badge label={`${state.progress.streakDays}-day streak`} tone="warning" />
+            <AppText variant="h3" color="#FFFFFF">{state.progress.xp} XP</AppText>
+            <AppText variant="caption" color="#E6E2FF">of {state.progress.xpGoal} XP goal</AppText>
+          </View>
+        </View>
+        <ProgressBar value={(state.progress.xp / state.progress.xpGoal) * 100} label="XP progress" color="#B9AEFF" />
+      </Card>
+
+      <Card>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+          <CircularProgress value={goalPct} label={`${state.progress.minutesToday}/${goal}`} sublabel="minutes" />
+          <View style={{ flex: 1, gap: 6 }}>
+            <AppText variant="h4">{t('dailyGoal')}</AppText>
+            <AppText color="secondary">
+              {state.progress.minutesToday >= goal
+                ? 'Goal reached — great work. Extra practice still counts.'
+                : `${goal - state.progress.minutesToday} more minutes to reach today's goal.`}
+            </AppText>
+            <Button title={nextLesson ? 'Continue lesson' : 'Browse lessons'} size="medium"
+              onPress={() => nextLesson
+                ? nav.navigate({ name: 'LessonOverview', lessonId: nextLesson.id })
+                : nav.switchTab('learn')} />
+          </View>
+        </View>
+      </Card>
+
+      <SectionHeader title={t('recommended')} actionLabel="Learning path"
+        onAction={() => nav.navigate({ name: 'LearningPath' })} />
+      {lessons.loading ? <LoadingList count={2} />
+        : lessons.error ? <ErrorState message={lessons.error} onRetry={lessons.retry} />
+        : nextLesson ? (
+          <Card onPress={() => nav.navigate({ name: 'LessonOverview', lessonId: nextLesson.id })}
+            accessibilityLabel={`Recommended lesson ${nextLesson.title}`}>
+            <Badge label={`${nextLesson.level} · ${skillLabel(nextLesson.skill)}`} />
+            <AppText variant="h4">{nextLesson.title}</AppText>
+            <AppText color="secondary">{nextLesson.objective}</AppText>
+            <AppText variant="caption" color="tertiary">{nextLesson.durationMinutes} min · {nextLesson.xpReward} XP</AppText>
+          </Card>
+        ) : (
+          <EmptyState icon="checkmark-circle-outline" title="All sample lessons completed"
+            body="Review a lesson or take an assessment to keep progressing."
+            actionLabel="Open assessments" onAction={() => nav.navigate({ name: 'AssessmentCenter' })} />
+        )}
+
+      <SectionHeader title="Quick practice" />
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        {([
+          { label: 'Free Talk', icon: 'chatbubbles-outline' as const, go: () => nav.switchTab('tutor') },
+          { label: 'Pronunciation', icon: 'mic-outline' as const, go: () => nav.navigate({ name: 'Pronunciation' }) },
+          { label: 'Skill check', icon: 'clipboard-outline' as const, go: () => nav.navigate({ name: 'AssessmentCenter' }) },
+        ]).map((item) => (
+          <Pressable key={item.label} onPress={item.go} accessibilityRole="button" accessibilityLabel={item.label}
+            style={{ flex: 1, backgroundColor: theme.colors.surface, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 16, padding: 14, alignItems: 'center', gap: 8, minHeight: 92, justifyContent: 'center' }}>
+            <Ionicons name={item.icon} size={24} color={theme.colors.primary} />
+            <AppText variant="caption" style={{ textAlign: 'center', fontWeight: '600' }}>{item.label}</AppText>
+          </Pressable>
+        ))}
+      </View>
+
+      <SectionHeader title="Skills to grow" actionLabel={t('yourProgress')} onAction={() => nav.switchTab('progress')} />
+      <Card>
+        {skills.map((s) => <SkillBar key={s.skill} label={skillLabel(s.skill)} score={s.score} />)}
+      </Card>
+
+      <Card>
+        <AppText variant="h4">This week</AppText>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, height: 84 }}>
+          {state.progress.weeklyMinutes.map((d) => (
+            <View key={d.day} style={{ flex: 1, alignItems: 'center', gap: 6 }}>
+              <View accessible accessibilityLabel={`${d.day}: ${d.minutes} minutes`}
+                style={{ width: '70%', height: Math.max(8, d.minutes * 3), borderRadius: 6, backgroundColor: d.minutes >= goal ? theme.colors.primary : theme.colors.secondary }} />
+              <AppText variant="caption" color="secondary">{d.day}</AppText>
+            </View>
+          ))}
+        </View>
+        <AppText variant="caption" color="tertiary">Minutes per day. Bars at or above your daily goal are darker.</AppText>
+      </Card>
+    </Page>
+  );
+}
+
+/* ---------------- C2 Learning path ---------------- */
+export function LearningPathScreen({ nav }: ScreenProps) {
+  const { state } = useApp();
+  const { theme } = useTheme();
+  const courses = useAsync(() => repository.listCourses(), []);
+  const lessons = useAsync(() => repository.listLessons(), []);
+  const [lockedInfo, setLockedInfo] = useState<string | null>(null);
+  const isPro = state.subscription.planId !== 'free';
+  const nodeState = (lesson: Lesson, course: Course, index: number): PathNodeState => {
+    if (state.progress.completedLessonIds.includes(lesson.id)) return 'completed';
+    if (state.progress.inProgressLessonId === lesson.id) return 'in-progress';
+    if (course.proOnly && !isPro) return 'locked';
+    const prev = course.lessonIds[index - 1];
+    if (index > 0 && prev && !state.progress.completedLessonIds.includes(prev)) return 'locked';
+    return 'available';
+  };
+  const icons: Record<PathNodeState, string> = {
+    completed: 'checkmark-circle', 'in-progress': 'play-circle', available: 'ellipse-outline',
+    locked: 'lock-closed-outline', review: 'refresh-circle-outline',
+  };
+  return (
+    <Page>
+      <ScreenHeader title="Learning path" subtitle="Your sequence toward confident speaking." onBack={nav.goBack} />
+      {lockedInfo ? <Banner tone="warning" icon="lock-closed-outline" title="Why is this locked?" body={lockedInfo} /> : null}
+      {courses.loading || lessons.loading ? <LoadingList />
+        : courses.error ? <ErrorState message={courses.error} onRetry={courses.retry} />
+        : (courses.data ?? []).map((course) => (
+          <View key={course.id} style={{ gap: 10 }}>
+            <SectionHeader title={course.title} actionLabel="Course"
+              onAction={() => nav.navigate({ name: 'CourseDetail', courseId: course.id })} />
+            {(lessons.data ?? []).filter((l) => l.courseId === course.id).map((lesson, index) => {
+              const st = nodeState(lesson, course, index);
+              return (
+                <Card key={lesson.id}
+                  onPress={() => {
+                    if (st === 'locked') {
+                      setLockedInfo(course.proOnly && !isPro
+                        ? `${course.title} is part of Pro in this demo. Open Plans to unlock it, or continue with free courses.`
+                        : `Finish the previous lesson in ${course.title} to unlock “${lesson.title}”.`);
+                      return;
+                    }
+                    nav.navigate({ name: 'LessonOverview', lessonId: lesson.id });
+                  }}
+                  accessibilityLabel={`${lesson.title}, ${st}`}>
+                  <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+                    <Ionicons name={icons[st] as never} size={28}
+                      color={st === 'completed' ? theme.colors.success : st === 'locked' ? theme.colors.textTertiary : theme.colors.primary} />
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <AppText variant="bodyMedium">{lesson.title}</AppText>
+                      <AppText variant="caption" color="secondary">
+                        {st === 'completed' ? 'Completed — tap to review' : st === 'in-progress' ? 'In progress — resume where you left off'
+                          : st === 'locked' ? 'Locked — tap to see how to unlock' : 'Available now'}
+                        {' · '}{lesson.durationMinutes} min · {lesson.xpReward} XP
+                      </AppText>
+                    </View>
+                    <Badge label={lesson.level} />
+                  </View>
+                </Card>
+              );
+            })}
+          </View>
+        ))}
+    </Page>
+  );
+}
+
+/* ---------------- C3 Catalog ---------------- */
+export function CourseCatalogScreen({ nav }: ScreenProps) {
+  const { state, actions } = useApp();
+  const t = useStrings();
+  const courses = useAsync(() => repository.listCourses(), []);
+  const lessons = useAsync(() => repository.listLessons(), []);
+  const [query, setQuery] = useState('');
+  const [skill, setSkill] = useState<'all' | SkillKey>('all');
+  const [level, setLevel] = useState<'all' | 'A2' | 'B1' | 'B2'>('all');
+  const [topic, setTopic] = useState('all');
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [sort, setSort] = useState<'recommended' | 'shortest' | 'title'>('recommended');
+  const topics = useMemo(() => [...new Set((courses.data ?? []).flatMap((c) => c.topics))], [courses.data]);
+  const duration = (course: Course) => (lessons.data ?? []).filter((l) => course.lessonIds.includes(l.id))
+    .reduce((sum, l) => sum + l.durationMinutes, 0);
+  const filtered = (courses.data ?? [])
+    .filter((c) => !query || `${c.title} ${c.description} ${c.topics.join(' ')}`.toLowerCase().includes(query.toLowerCase()))
+    .filter((c) => skill === 'all' || c.skills.includes(skill))
+    .filter((c) => level === 'all' || c.levelFrom === level || c.levelTo === level)
+    .filter((c) => topic === 'all' || c.topics.includes(topic))
+    .filter((c) => !savedOnly || c.lessonIds.some((id) => state.bookmarkedLessonIds.includes(id)))
+    .sort((a, b) => sort === 'title' ? a.title.localeCompare(b.title)
+      : sort === 'shortest' ? duration(a) - duration(b) : 0);
+  const reset = () => { setQuery(''); setSkill('all'); setLevel('all'); setTopic('all'); setSavedOnly(false); };
+  const isPro = state.subscription.planId !== 'free';
+  return (
+    <Page>
+      <ScreenHeader title={t('tabLearn')} subtitle="Courses matched to your goal and level."
+        right={<IconButton icon="map-outline" label="Open learning path" onPress={() => nav.navigate({ name: 'LearningPath' })} />} />
+      <SearchField value={query} onChangeText={setQuery} placeholder="Search courses or topics" />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Chip label="All skills" selected={skill === 'all'} onPress={() => setSkill('all')} />
+        {(['speaking', 'listening', 'reading', 'writing', 'grammar'] as SkillKey[]).map((s) => (
+          <Chip key={s} label={skillLabel(s)} selected={skill === s} onPress={() => setSkill(s)} />
+        ))}
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {(['all', 'A2', 'B1', 'B2'] as const).map((l) => (
+          <Chip key={l} label={l === 'all' ? 'Any level' : l} selected={level === l} onPress={() => setLevel(l)} />
+        ))}
+        <Chip label="Saved" icon="bookmark-outline" selected={savedOnly} onPress={() => setSavedOnly((v) => !v)} />
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Chip label="All topics" selected={topic === 'all'} onPress={() => setTopic('all')} />
+        {topics.map((tp) => <Chip key={tp} label={tp} selected={topic === tp} onPress={() => setTopic(tp)} />)}
+      </View>
+      <SegmentedControl value={sort} onChange={setSort} options={[
+        { value: 'recommended', label: 'Recommended' }, { value: 'shortest', label: 'Shortest' }, { value: 'title', label: 'A–Z' },
+      ]} />
+      {courses.loading ? <LoadingList />
+        : courses.error ? <ErrorState message={courses.error} onRetry={courses.retry} />
+        : filtered.length === 0 ? (
+          <EmptyState icon="search-outline" title="No courses match"
+            body="Try a different search, or reset the filters to see the full catalog."
+            actionLabel="Reset filters" onAction={reset} />
+        ) : filtered.map((course) => {
+          const done = course.lessonIds.filter((id) => state.progress.completedLessonIds.includes(id)).length;
+          return (
+            <Card key={course.id} onPress={() => nav.navigate({ name: 'CourseDetail', courseId: course.id })}
+              accessibilityLabel={`Course ${course.title}`}>
+              <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+                <View style={{ width: 48, height: 48, borderRadius: 14, backgroundColor: '#EEEAFE', alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name={course.icon as never} size={24} color="#7562E8" />
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <AppText variant="h4">{course.title}</AppText>
+                  <AppText variant="caption" color="secondary">{course.outcome}</AppText>
+                </View>
+                {course.proOnly && !isPro ? <Badge label="PRO" tone="warning" /> : null}
+              </View>
+              <AppText color="secondary">{course.description}</AppText>
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                <Badge label={`${course.levelFrom}–${course.levelTo}`} />
+                <Badge label={`${course.lessonIds.length} lessons`} tone="info" />
+                <Badge label={`${duration(course)} min`} tone="info" />
+                {done ? <Badge label={`${done}/${course.lessonIds.length} done`} tone="success" /> : null}
+              </View>
+              <ProgressBar value={(done / Math.max(1, course.lessonIds.length)) * 100} label={`${course.title} completion`} />
+            </Card>
+          );
+        })}
+      <Button title="Review saved words" variant="secondary" icon="bookmark-outline"
+        onPress={() => {
+          const first = state.savedVocabularyIds[0];
+          if (first) nav.navigate({ name: 'VocabularyDetail', vocabularyId: first });
+          else actions.showToast('No saved words yet. Save words during lessons.', 'info');
+        }} />
+    </Page>
+  );
+}
+
+/* ---------------- C4 Course detail ---------------- */
+export function CourseDetailScreen({ nav, courseId }: ScreenProps & { courseId: string }) {
+  const { state } = useApp();
+  const course = useAsync(() => repository.getCourse(courseId), [courseId]);
+  const lessons = useAsync(() => repository.listLessons(courseId), [courseId]);
+  const isPro = state.subscription.planId !== 'free';
+  if (course.loading || lessons.loading) return <Page><ScreenHeader title="Course" onBack={nav.goBack} /><LoadingList /></Page>;
+  if (course.error || !course.data) return <Page><ScreenHeader title="Course" onBack={nav.goBack} /><ErrorState message={course.error ?? 'Course not found.'} onRetry={course.retry} /></Page>;
+  const c = course.data;
+  const locked = c.proOnly && !isPro;
+  const next = (lessons.data ?? []).find((l) => !state.progress.completedLessonIds.includes(l.id)) ?? lessons.data?.[0];
+  return (
+    <Page footer={locked ? (
+      <Button title="See Pro plans" onPress={() => nav.navigate({ name: 'PlanOverview' })} />
+    ) : next ? (
+      <Button title={state.progress.completedLessonIds.includes(next.id) ? 'Review first lesson' : 'Start next lesson'}
+        onPress={() => nav.navigate({ name: 'LessonOverview', lessonId: next.id })} />
+    ) : undefined}>
+      <ScreenHeader title={c.title} subtitle={c.outcome} onBack={nav.goBack} />
+      <Card tone="deep">
+        <AppText variant="h3" color="#FFFFFF">{c.levelFrom}–{c.levelTo} · {c.lessonIds.length} lessons</AppText>
+        <AppText color="#E6E2FF">{c.description}</AppText>
+        <AppText variant="caption" color="#B9AEFF">Progress depends on regular practice — no fixed-time fluency promise.</AppText>
+      </Card>
+      {locked ? <Banner tone="warning" icon="lock-closed-outline" title="Part of Pro (demo)"
+        body="This course unlocks when you choose a Pro plan in the demo checkout. Free courses stay fully available." /> : null}
+      <Card>
+        <AppText variant="h4">Skills covered</AppText>
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          {c.skills.map((s) => <Badge key={s} label={skillLabel(s)} />)}
+          {c.topics.map((tp) => <Badge key={tp} label={tp} tone="info" />)}
+        </View>
+        <AppText color="secondary">Before you start: {c.prerequisites}</AppText>
+      </Card>
+      <SectionHeader title="Lessons" />
+      {(lessons.data ?? []).map((lesson) => {
+        const done = state.progress.completedLessonIds.includes(lesson.id);
+        return (
+          <Card key={lesson.id}
+            onPress={() => locked ? nav.navigate({ name: 'PlanOverview' }) : nav.navigate({ name: 'LessonOverview', lessonId: lesson.id })}
+            accessibilityLabel={`Lesson ${lesson.title}`}>
+            <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+              <Ionicons name={done ? 'checkmark-circle' : locked ? 'lock-closed-outline' : 'play-circle-outline'}
+                size={26} color={done ? '#168A65' : '#7562E8'} />
+              <View style={{ flex: 1 }}>
+                <AppText variant="bodyMedium">{lesson.title}</AppText>
+                <AppText variant="caption" color="secondary">{lesson.objective}</AppText>
+                <AppText variant="caption" color="tertiary">{lesson.durationMinutes} min · {lesson.xpReward} XP · {skillLabel(lesson.skill)}</AppText>
+              </View>
+            </View>
+          </Card>
+        );
+      })}
+    </Page>
+  );
+}
+
+/* ---------------- C5 Lesson overview ---------------- */
+export function LessonOverviewScreen({ nav, lessonId }: ScreenProps & { lessonId: string }) {
+  const { state, actions } = useApp();
+  const lesson = useAsync(() => repository.getLesson(lessonId), [lessonId]);
+  const vocab = useAsync(() => repository.listVocabulary(), []);
+  if (lesson.loading) return <Page><ScreenHeader title="Lesson" onBack={nav.goBack} /><LoadingList /></Page>;
+  if (lesson.error || !lesson.data) return <Page><ScreenHeader title="Lesson" onBack={nav.goBack} /><ErrorState message={lesson.error ?? 'Lesson not found.'} onRetry={lesson.retry} /></Page>;
+  const l = lesson.data;
+  const done = state.progress.completedLessonIds.includes(l.id);
+  const step = state.progress.lessonStep[l.id] ?? 0;
+  const bookmarked = state.bookmarkedLessonIds.includes(l.id);
+  return (
+    <Page footer={(
+      <Button title={done ? 'Review lesson' : step > 0 ? 'Resume lesson' : 'Start lesson'}
+        onPress={() => nav.navigate(lessonRoute(l))} />
+    )}>
+      <ScreenHeader title={l.title} subtitle={`${l.level} · ${skillLabel(l.skill)} · ${l.durationMinutes} min`} onBack={nav.goBack}
+        right={<IconButton icon={bookmarked ? 'bookmark' : 'bookmark-outline'}
+          label={bookmarked ? 'Remove bookmark' : 'Bookmark lesson'}
+          onPress={() => { actions.toggleBookmark(l.id); actions.showToast(bookmarked ? 'Bookmark removed.' : 'Lesson bookmarked.'); }} />} />
+      <Card tone="soft">
+        <AppText variant="caption" color="primary">LEARNING OBJECTIVE</AppText>
+        <AppText variant="h4">{l.objective}</AppText>
+        <AppText color="secondary">{l.xpReward} XP on first completion.</AppText>
+        {done ? <Badge label="Completed" tone="success" /> : step > 0 ? <Badge label={`In progress · step ${step + 1}`} tone="info" /> : null}
+      </Card>
+      <SectionHeader title="In this lesson" />
+      <Card>
+        {l.blocks.map((block, i) => (
+          <ListRow key={block.id} icon={done || i < step ? 'checkmark-circle-outline' : 'ellipse-outline'}
+            title={block.title} subtitle={block.kind} />
+        ))}
+      </Card>
+      <SectionHeader title="Vocabulary preview" />
+      {(vocab.data ?? []).filter((v) => l.vocabularyIds.includes(v.id)).map((v) => (
+        <Card key={v.id} onPress={() => nav.navigate({ name: 'VocabularyDetail', vocabularyId: v.id })}
+          accessibilityLabel={`Word ${v.word}`}>
+          <AppText variant="h4">{v.word} <AppText variant="caption" color="tertiary">{v.phonetic}</AppText></AppText>
+          <AppText color="secondary">{v.definition}</AppText>
+        </Card>
+      ))}
+    </Page>
+  );
+}
+
+/* ---------------- C6 Lesson content player ---------------- */
+function QuestionBlock({ block, onAnswered }: { block: LessonBlock; onAnswered: (correct: boolean) => void }) {
+  const [selected, setSelected] = useState<number | null>(null);
+  const q = block.question;
+  if (!q) return null;
+  return (
+    <Card>
+      <AppText variant="h4">{block.title}</AppText>
+      <AppText variant="bodyLarge">{q.prompt}</AppText>
+      {q.options.map((option, i) => {
+        const isCorrect = selected !== null && i === q.correctIndex;
+        const isWrongPick = selected === i && i !== q.correctIndex;
+        return (
+          <Pressable key={option} disabled={selected !== null}
+            onPress={() => { setSelected(i); onAnswered(i === q.correctIndex); }}
+            accessibilityRole="radio" accessibilityLabel={option} accessibilityState={{ checked: selected === i }}
+            style={{
+              minHeight: 52, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 12, borderWidth: 1.5,
+              borderColor: isCorrect ? '#168A65' : isWrongPick ? '#C34D5A' : '#E5E3EF',
+              backgroundColor: isCorrect ? '#E2F3EC' : isWrongPick ? '#FAE7E9' : 'transparent',
+            }}>
+            <AppText variant="bodyMedium">{option}{isCorrect ? '  ✓' : isWrongPick ? '  ✕' : ''}</AppText>
+          </Pressable>
+        );
+      })}
+      {selected !== null ? (
+        <Banner tone={selected === q.correctIndex ? 'success' : 'warning'}
+          title={selected === q.correctIndex ? 'Great work.' : 'Almost — here is why.'} body={q.explanation} />
+      ) : null}
+    </Card>
+  );
+}
+
+function SpeakingBlock({ block, lesson }: { block: LessonBlock; lesson: Lesson }) {
+  const { state, actions } = useApp();
+  const [text, setText] = useState('');
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const submit = async () => {
+    if (text.trim().split(/\s+/).length < 4) { actions.showToast('Write a fuller sentence first (4+ words).', 'error'); return; }
+    setLoading(true);
+    try {
+      const scenario = await repository.getScenario('s-free-day');
+      const reply = await repository.tutorReply(text, scenario, state.learningPrefs.correctionStyle);
+      setFeedback([reply.text, reply.correction ? `Try: “${reply.correction}”` : '', reply.explanation ?? ''].filter(Boolean).join('\n'));
+      actions.bumpSkill('speaking', 1);
+    } catch (e) {
+      setFeedback(e instanceof Error ? e.message : 'Feedback unavailable.');
+    } finally { setLoading(false); }
+  };
+  return (
+    <Card>
+      <AppText variant="h4">{block.title}</AppText>
+      <AppText color="secondary">{block.body}</AppText>
+      <Banner tone="info" title="Demo speaking practice"
+        body="No microphone capture in this build — type what you would say and get the same feedback flow." />
+      <Field label="Your spoken response (typed)" value={text} onChangeText={setText} multiline
+        placeholder="Type your sentences here…" />
+      <Button title="Get feedback" loading={loading} disabled={!text.trim()} onPress={submit} />
+      {feedback ? <Banner tone="success" icon="chatbubble-ellipses-outline" title="Tutor feedback" body={feedback} /> : null}
+      <AppText variant="caption" color="tertiary">Lesson: {lesson.title}</AppText>
+    </Card>
+  );
+}
+
+export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: string; mode: 'content' | 'grammar' | 'listening' | 'reading' }) {
+  const { state, actions } = useApp();
+  const lesson = useAsync(() => repository.getLesson(lessonId), [lessonId]);
+  const vocab = useAsync(() => repository.listVocabulary(), []);
+  const [step, setStep] = useState(state.progress.lessonStep[lessonId] ?? 0);
+  const [answered, setAnswered] = useState<Record<string, boolean>>({});
+  const [reported, setReported] = useState(false);
+  const [textSize, setTextSize] = useState(16);
+  if (lesson.loading) return <Page><ScreenHeader title="Lesson" onBack={nav.goBack} /><LoadingList /></Page>;
+  if (lesson.error || !lesson.data) return <Page><ScreenHeader title="Lesson" onBack={nav.goBack} /><ErrorState message={lesson.error ?? 'Lesson not found.'} onRetry={lesson.retry} /></Page>;
+  const l = lesson.data;
+  const blocks = l.blocks;
+  const block = blocks[Math.min(step, blocks.length - 1)];
+  const isLast = step >= blocks.length - 1;
+  const bookmarked = state.bookmarkedLessonIds.includes(l.id);
+  const finish = () => {
+    const firstTime = !state.progress.completedLessonIds.includes(l.id);
+    actions.completeLesson(l.id, l.xpReward, l.durationMinutes, l.title);
+    actions.bumpSkill(l.skill, 2);
+    nav.replace({ name: 'LessonComplete', lessonId: l.id, xpEarned: firstTime ? l.xpReward : Math.round(l.xpReward / 4) });
+  };
+  const goStep = (next: number) => {
+    const clamped = Math.max(0, Math.min(blocks.length - 1, next));
+    setStep(clamped);
+    actions.setLessonStep(l.id, clamped);
+  };
+  const vocabItem = block.vocabularyId ? (vocab.data ?? []).find((v) => v.id === block.vocabularyId) : undefined;
+  return (
+    <Page footer={(
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Button title="Previous" variant="secondary" disabled={step === 0} onPress={() => goStep(step - 1)} style={{ flex: 1 }} />
+        {isLast
+          ? <Button title="Finish lesson" onPress={finish} style={{ flex: 2 }} />
+          : <Button title="Next" onPress={() => goStep(step + 1)} style={{ flex: 2 }} />}
+      </View>
+    )}>
+      <ScreenHeader title={l.title} subtitle={`Step ${step + 1} of ${blocks.length} · ${l.objective}`} onBack={nav.goBack}
+        right={(
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <IconButton icon={bookmarked ? 'bookmark' : 'bookmark-outline'} label="Bookmark lesson"
+              onPress={() => actions.toggleBookmark(l.id)} />
+            <IconButton icon="flag-outline" label="Report content"
+              onPress={() => { actions.reportContent(l.id); setReported(true); }} />
+          </View>
+        )} />
+      <ProgressBar value={((step + 1) / blocks.length) * 100} label="Lesson progress" />
+      {reported ? <Banner tone="info" title="Thanks for reporting" body="This lesson was flagged for content review in the demo." /> : null}
+
+      {mode === 'listening' && l.transcript ? (
+        <SamplePlayer title="Listening sample" durationSeconds={45} transcript={l.transcript}
+          showTranscript={state.accessibility.captions} />
+      ) : null}
+      {mode === 'reading' && l.article ? (
+        <Card>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <AppText variant="h4">Article</AppText>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Chip label="A−" onPress={() => setTextSize((s) => Math.max(13, s - 1))} />
+              <Chip label="A+" onPress={() => setTextSize((s) => Math.min(22, s + 1))} />
+            </View>
+          </View>
+          <AppText style={{ fontSize: textSize, lineHeight: textSize * 1.55 }}>{l.article}</AppText>
+          <AppText variant="caption" color="tertiary">Tap a word below for its meaning.</AppText>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {(vocab.data ?? []).filter((v) => l.vocabularyIds.includes(v.id)).map((v) => (
+              <Chip key={v.id} label={v.word} onPress={() => nav.navigate({ name: 'VocabularyDetail', vocabularyId: v.id })} />
+            ))}
+          </View>
+        </Card>
+      ) : null}
+      {mode === 'grammar' ? (
+        <Banner tone="info" icon="construct-outline" title="Grammar focus"
+          body="Pattern first, then examples, the common mistake, and short practice — one step at a time." />
+      ) : null}
+
+      {block.kind === 'question' ? (
+        <QuestionBlock key={block.id} block={block}
+          onAnswered={(correct) => setAnswered((a) => ({ ...a, [block.id]: correct }))} />
+      ) : block.kind === 'speaking' ? (
+        <SpeakingBlock key={block.id} block={block} lesson={l} />
+      ) : block.kind === 'vocabulary' && vocabItem ? (
+        <Card onPress={() => nav.navigate({ name: 'VocabularyDetail', vocabularyId: vocabItem.id })}
+          accessibilityLabel={`Word ${vocabItem.word}`}>
+          <AppText variant="h3">{vocabItem.word}</AppText>
+          <AppText color="secondary">{vocabItem.partOfSpeech} · {vocabItem.phonetic}</AppText>
+          <AppText>{vocabItem.definition}</AppText>
+          <AppText color="secondary">“{vocabItem.example}”</AppText>
+          <AppText variant="caption" color="primary">Tap for full detail and saving</AppText>
+        </Card>
+      ) : block.kind === 'audio' || block.kind === 'video' ? (
+        <View style={{ gap: 12 }}>
+          <Card>
+            <AppText variant="h4">{block.title}</AppText>
+            <AppText color="secondary">{block.body}</AppText>
+          </Card>
+          {l.transcript ? (
+            <SamplePlayer title={block.title} durationSeconds={45} transcript={l.transcript}
+              showTranscript={state.accessibility.captions} />
+          ) : null}
+        </View>
+      ) : block.kind === 'writing' ? (
+        <Card>
+          <AppText variant="h4">{block.title}</AppText>
+          <AppText color="secondary">{block.body}</AppText>
+          <Button title="Open writing editor" onPress={() => nav.navigate({ name: 'WritingLesson', lessonId: l.id })} />
+        </Card>
+      ) : (
+        <Card>
+          <AppText variant="h4">{block.title}</AppText>
+          <AppText variant="bodyLarge">{block.body}</AppText>
+          {block.detail ? <Banner tone="warning" icon="bulb-outline" title="Watch out" body={block.detail} /> : null}
+        </Card>
+      )}
+      {Object.keys(answered).length ? (
+        <AppText variant="caption" color="secondary">
+          Questions answered: {Object.values(answered).filter(Boolean).length} correct of {Object.keys(answered).length}.
+        </AppText>
+      ) : null}
+    </Page>
+  );
+}
+
+export const LessonContentScreen = (p: ScreenProps & { lessonId: string }) => <LessonPlayer {...p} mode="content" />;
+export const GrammarLessonScreen = (p: ScreenProps & { lessonId: string }) => <LessonPlayer {...p} mode="grammar" />;
+export const ListeningLessonScreen = (p: ScreenProps & { lessonId: string }) => <LessonPlayer {...p} mode="listening" />;
+export const ReadingLessonScreen = (p: ScreenProps & { lessonId: string }) => <LessonPlayer {...p} mode="reading" />;
+
+/* ---------------- C7 Vocabulary detail ---------------- */
+export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vocabularyId: string }) {
+  const { state, actions } = useApp();
+  const item = useAsync(() => repository.getVocabulary(vocabularyId), [vocabularyId]);
+  const all = useAsync(() => repository.listVocabulary(), []);
+  const [showTranslation, setShowTranslation] = useState(false);
+  if (item.loading) return <Page><ScreenHeader title="Vocabulary" onBack={nav.goBack} /><LoadingList count={2} /></Page>;
+  if (item.error || !item.data) return <Page><ScreenHeader title="Vocabulary" onBack={nav.goBack} /><ErrorState message={item.error ?? 'Word not found.'} onRetry={item.retry} /></Page>;
+  const v = item.data;
+  const saved = state.savedVocabularyIds.includes(v.id);
+  const related = (all.data ?? []).filter((w) => v.related.includes(w.word));
+  return (
+    <Page footer={(
+      <Button title={saved ? 'Saved — tap to remove' : 'Save word'} icon={saved ? 'bookmark' : 'bookmark-outline'}
+        variant={saved ? 'secondary' : 'primary'}
+        onPress={() => { actions.toggleSavedVocabulary(v.id); actions.showToast(saved ? 'Removed from saved words.' : `“${v.word}” saved for review.`); }} />
+    )}>
+      <ScreenHeader title="Vocabulary" onBack={nav.goBack} />
+      <Card tone="soft">
+        <AppText variant="display">{v.word}</AppText>
+        <AppText color="secondary">{v.partOfSpeech} · {v.phonetic} · {v.level}</AppText>
+        <SamplePlayer title={`Pronunciation: ${v.word}`} durationSeconds={4} showTranscript={false}
+          transcript={`${v.word} ${v.phonetic} — ${v.example}`} />
+      </Card>
+      <Card>
+        <AppText variant="h4">Meaning</AppText>
+        <AppText variant="bodyLarge">{v.definition}</AppText>
+        <AppText color="secondary">Example: “{v.example}”</AppText>
+        {showTranslation
+          ? <AppText color="secondary">Bahasa Indonesia: {v.translationId}</AppText>
+          : <Button title="Show Indonesian translation" variant="tertiary" size="small" onPress={() => setShowTranslation(true)} />}
+      </Card>
+      <SectionHeader title="Related words" />
+      {related.length ? related.map((w) => (
+        <Card key={w.id} onPress={() => nav.navigate({ name: 'VocabularyDetail', vocabularyId: w.id })}
+          accessibilityLabel={`Related word ${w.word}`}>
+          <AppText variant="bodyMedium">{w.word}</AppText>
+          <AppText variant="caption" color="secondary">{w.definition}</AppText>
+        </Card>
+      )) : <AppText color="secondary">{v.related.join(' · ')}</AppText>}
+      <Card>
+        <AppText variant="h4">Your saved words ({state.savedVocabularyIds.length})</AppText>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {(all.data ?? []).filter((w) => state.savedVocabularyIds.includes(w.id)).map((w) => (
+            <Chip key={w.id} label={w.word} selected={w.id === v.id}
+              onPress={() => nav.navigate({ name: 'VocabularyDetail', vocabularyId: w.id })} />
+          ))}
+          {state.savedVocabularyIds.length === 0
+            ? <AppText color="secondary">Save useful words during lessons to build your list.</AppText> : null}
+        </View>
+      </Card>
+    </Page>
+  );
+}
+
+/* ---------------- C11 Writing lesson ---------------- */
+export function WritingLessonScreen({ nav, lessonId }: ScreenProps & { lessonId: string }) {
+  const { state, actions } = useApp();
+  const lesson = useAsync(() => repository.getLesson(lessonId), [lessonId]);
+  const [feedback, setFeedback] = useState<{ summary: string; strengths: string[]; suggestions: string[] } | null>(null);
+  const [original, setOriginal] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (lesson.loading) return <Page><ScreenHeader title="Writing" onBack={nav.goBack} /><LoadingList /></Page>;
+  if (lesson.error || !lesson.data) return <Page><ScreenHeader title="Writing" onBack={nav.goBack} /><ErrorState message={lesson.error ?? 'Lesson not found.'} onRetry={lesson.retry} /></Page>;
+  const l = lesson.data;
+  const draft = state.writingDrafts[l.id] ?? '';
+  const words = draft.trim() ? draft.trim().split(/\s+/).length : 0;
+  const prompt = l.writingPrompt ?? l.blocks.find((b) => b.kind === 'writing')?.body ?? l.objective;
+  const requestFeedback = async () => {
+    if (words < 10) { setError('Write at least 10 words before requesting feedback.'); return; }
+    setError(null); setLoading(true); setOriginal(draft);
+    try {
+      const result = await repository.writingFeedback(draft, prompt);
+      setFeedback(result);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Feedback unavailable. Your draft is kept.');
+    } finally { setLoading(false); }
+  };
+  const submit = () => {
+    const firstTime = !state.progress.completedLessonIds.includes(l.id);
+    actions.completeLesson(l.id, l.xpReward, l.durationMinutes, l.title);
+    actions.bumpSkill('writing', 2);
+    nav.replace({ name: 'LessonComplete', lessonId: l.id, xpEarned: firstTime ? l.xpReward : Math.round(l.xpReward / 4) });
+  };
+  return (
+    <Page footer={(
+      <View style={{ gap: 10 }}>
+        <Button title="Get feedback" variant="secondary" loading={loading} onPress={requestFeedback} />
+        <Button title="Submit writing" disabled={words < 10} onPress={submit} />
+      </View>
+    )}>
+      <ScreenHeader title={l.title} subtitle="Draft, feedback, revise — your original stays yours." onBack={nav.goBack} />
+      <Card tone="soft">
+        <AppText variant="caption" color="primary">PROMPT</AppText>
+        <AppText variant="bodyLarge">{prompt}</AppText>
+      </Card>
+      {error ? <Banner tone="danger" icon="alert-circle-outline" title="Writing check" body={error} /> : null}
+      <Field label="Your writing" value={draft} multiline
+        onChangeText={(text) => actions.setWritingDraft(l.id, text)}
+        placeholder="Write here. Your draft autosaves in this demo session."
+        hint={`${words} words · ${draft ? 'Draft saved in session' : 'Start typing — autosave is on'}`} />
+      {feedback ? (
+        <Card>
+          <AppText variant="h4">Feedback</AppText>
+          <AppText>{feedback.summary}</AppText>
+          <AppText variant="bodyMedium" color="success">Strengths</AppText>
+          {feedback.strengths.map((s) => <AppText key={s} color="secondary">• {s}</AppText>)}
+          <AppText variant="bodyMedium" color="warning">Suggestions (AI-style, demo rules)</AppText>
+          {feedback.suggestions.length
+            ? feedback.suggestions.map((s) => <AppText key={s} color="secondary">• {s}</AppText>)
+            : <AppText color="secondary">No changes needed.</AppText>}
+          {original && original !== draft ? (
+            <>
+              <AppText variant="bodyMedium">Your original (unchanged)</AppText>
+              <AppText color="secondary">{original}</AppText>
+            </>
+          ) : null}
+          <AppText variant="caption" color="tertiary">Suggestions never overwrite your text. Revise above, then submit.</AppText>
+        </Card>
+      ) : null}
+    </Page>
+  );
+}
+
+/* ---------------- C12 Lesson completion ---------------- */
+export function LessonCompleteScreen({ nav, lessonId, xpEarned }: ScreenProps & { lessonId: string; xpEarned: number }) {
+  const { state } = useApp();
+  const lesson = useAsync(() => repository.getLesson(lessonId), [lessonId]);
+  const lessons = useAsync(() => repository.listLessons(), []);
+  const l = lesson.data;
+  const next = (lessons.data ?? []).find((x) => !state.progress.completedLessonIds.includes(x.id));
+  return (
+    <Page footer={(
+      <>
+        {next ? <Button title={`Next: ${next.title}`} onPress={() => nav.replace({ name: 'LessonOverview', lessonId: next.id })} /> : null}
+        <Button title="Back to Home" variant="secondary" onPress={() => nav.resetToTab('home')} />
+        <Button title="Practise speaking" variant="tertiary" onPress={() => nav.resetToTab('tutor')} />
+      </>
+    )}>
+      <View style={{ alignItems: 'center', gap: 12, paddingTop: 24 }}>
+        <View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: '#E2F3EC', alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="checkmark" size={42} color="#168A65" />
+        </View>
+        <AppText variant="h1" style={{ textAlign: 'center' }}>Lesson complete</AppText>
+        <AppText color="secondary" style={{ textAlign: 'center' }}>
+          {l ? `You worked on: ${l.objective}` : 'Great work.'}
+        </AppText>
+      </View>
+      <Card tone="deep">
+        <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
+          <View style={{ alignItems: 'center' }}>
+            <AppText variant="metric" color="#FFFFFF">+{xpEarned}</AppText>
+            <AppText variant="caption" color="#B9AEFF">XP EARNED</AppText>
+          </View>
+          <View style={{ alignItems: 'center' }}>
+            <AppText variant="metric" color="#FFFFFF">{state.progress.xp}</AppText>
+            <AppText variant="caption" color="#B9AEFF">TOTAL XP</AppText>
+          </View>
+          <View style={{ alignItems: 'center' }}>
+            <AppText variant="metric" color="#FFFFFF">{state.progress.streakDays}</AppText>
+            <AppText variant="caption" color="#B9AEFF">DAY STREAK</AppText>
+          </View>
+        </View>
+        <ProgressBar value={(state.progress.xp / state.progress.xpGoal) * 100} label="XP goal progress" color="#B9AEFF" />
+      </Card>
+      <Card>
+        <AppText variant="h4">One useful insight</AppText>
+        <AppText color="secondary">
+          {l?.skill === 'grammar' ? 'Finished-time markers (yesterday, last week) are your signal for past simple.'
+            : l?.skill === 'listening' ? 'Listen first for times and numbers — they carry the action items.'
+            : l?.skill === 'writing' ? 'A clear structure (done → next → blocker) makes short writing feel professional.'
+            : 'Short, complete sentences sound confident. Add “because” to extend your ideas.'}
+        </AppText>
+        <AppText variant="caption" color="tertiary">
+          Daily goal: {state.progress.minutesToday}/{state.learningPrefs.dailyGoalMinutes} minutes today.
+        </AppText>
+      </Card>
+    </Page>
+  );
+}

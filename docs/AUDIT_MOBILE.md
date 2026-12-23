@@ -1,101 +1,172 @@
-# Audit Frontend Mobile — LERIVO Starter v2.0
+# Audit Frontend Mobile — LERIVO UI Lengkap (64 layar)
 
-Audit `apps/mobile/` terhadap implementation pack (terutama 12 Mobile dan
-14 Contracts), 23 Des 2026. Starter ini jujur soal batas demonya di README
-dan IMPLEMENTATION_STATUS — audit ini menilai jaraknya ke produk, bukan
-menuduh stub diklaim fitur.
+Audit implementasi `apps/mobile/` terhadap design system v1.0 (64 screen
+A1–G13) dan implementation pack 12/14, 23 Des 2026. Status di bawah adalah
+status **demo lokal interaktif**: semua layar berfungsi penuh di perangkat
+dengan data layer mock bertipe, tanpa backend/AI/audio/pembayaran nyata.
+Batas itu dinyatakan di UI dan README, bukan disembunyikan.
 
-## Kritis (menghalangi integrasi/produksi)
+## Bukti verifikasi
 
-1. **Tidak ada data layer sama sekali.** Nol fetch/API client/DTO; semua
-   layar membaca mock hardcoded. Tidak ada satu pun asumsi kontrak
-   dokumen 14 yang terwujud (base `/v1`, envelope error
-   `code/message/details/request_id`, cursor pagination, idempotency,
-   auth header). Integrasi backend berarti membangun lapisan ini dari nol
-   dan membongkar mock dari komponen.
-2. **Auth dan sesi tidak ada.** Login/register tidak membuat akun, tidak
-   ada token storage aman, refresh rotasi, atau logout server — padahal
-   dokumen 03/12 mewajibkannya. Onboarding selesai sebelum akun dibuat
-   dan hasilnya dibuang, jadi profil learner (04) tidak pernah terisi.
-3. **Voice adalah simulasi.** Tidak ada permission mikrofon, capture,
-   WebRTC, kredensial ephemeral, transkrip, atau feedback AI — inti
-   proposisi produk dan modul 07 belum tersentuh. Indikator "recording"
-   tampil tanpa capture nyata; status dokumen sendiri melarang ini di
-   produksi.
-4. **Keputusan produk belum menyatu:** tiga nama (tutor-ai / AI English
-   Companion / LERIVO), dua bahasa UI (kode Inggris vs referensi
-   Indonesia), dua persona/level contoh (Alex B1 vs Raka A2). Segmen,
-   bahasa UI, dan nama final harus diputuskan sebelum konten dan i18n
-   dibangun di atasnya.
+- `npm run typecheck` (tsc strict): bersih.
+- `npx expo export --platform web`: sukses (bundle web 1,16 MB JS).
+- `npx expo export --platform android`: sukses (Hermes bytecode 2,31 MB).
+- Screenshot 14 layar kunci light/dark: `apps/mobile/docs/screenshots/`.
+- Smoke test repository (koreksi tutor, feedback writing, error offline): lulus.
+- Grep placeholder: tidak ada Segera/ComingSoon/TODO di `src/` + `App.tsx`.
 
-## Sedang
+## Tabel 64 screen
 
-5. **Navigasi string bebas** tanpa tipe rute, deep link, back Android,
-   atau restorasi; fallback rute asing membuka Settings. Migrasi React
-   Navigation (disarankan README sendiri) sebaiknya sebelum layar
-   bertambah.
-6. **Tidak ada persistensi** tema/preferensi/onboarding; tidak ada
-   offline resilience, cache, retry, atau loading/empty/error state
-   untuk data backend — semua dituntut dokumen 12.
-7. **Kode mati** `Auth`/`Voice`/`Detail` di Screens.tsx menduplikasi
-   CompleteFlows; dua file layar raksasa ber-JSX satu baris menyulitkan
-   review dan test.
-8. **Subscription hanya pilihan lokal** dengan harga contoh dolar;
-   tidak ada entitlement/quota/usage (11), verifikasi pembelian, atau
-   gerbang fitur Pro. Harga contoh berisiko terbawa ke produksi.
-9. **Assessment 3 soal hardcoded** dengan kunci jawaban di client;
-   bukan placement adaptif (06) dan melanggar prinsip scoring di server.
-10. **Build belum siap rilis:** tanpa bundle id/package, icon/splash
-    image, permission, EAS config, OTA, atau matriks device; Expo SDK 52
-    perlu dicek kesegarannya saat integrasi dimulai.
-11. **Tidak ada test** (unit/komponen/navigasi/aksesibilitas/visual) dan
-    tidak ada lint; typecheck satu-satunya gerbang.
+### A. Splash & onboarding
 
-## Kecil
+| ID | Screen | Route | Status demo lokal |
+|---|---|---|---|
+| A1 | Splash | `Splash` | ✅ Splash + routing sesi/onboarding, state offline startup |
+| A2 | Welcome | `Welcome` | ✅ Welcome, CTA onboarding/sign-in |
+| A3 | Learning goal | `OnboardingGoal` | ✅ Goal multi-select, validasi min 1 |
+| A4 | Current experience | `OnboardingExperience` | ✅ Self-estimate level, bukan klaim CEFR |
+| A5 | Daily commitment | `OnboardingDaily` | ✅ Target harian 5–30 mnt tersimpan ke prefs |
+| A6 | Learning interests | `OnboardingInterests` | ✅ Interests chips multi-select |
+| A7 | Learning plan preview | `OnboardingPlan` | ✅ Plan preview dari jawaban onboarding nyata |
+| A8 | Notifications permission | `OnboardingNotifications` | ✅ Pilihan reminder tersimpan; OS prompt tidak dipanggil (demo jujur) |
+| A9 | Microphone permission pre-prompt | `OnboardingMicrophone` | ✅ Pre-prompt mic + alternatif text-only |
 
-12. `baseUrl` deprecated di tsconfig dan alias `@/*` tidak dipakai;
-    font brand (Plus Jakarta Sans) belum dimuat; token spacing/radius
-    sering dilewati nilai hardcoded; `any` di beberapa style/ikon;
-    teks "demo" masih tampil di beberapa Alert (jujur, tapi harus hilang
-    bersama integrasinya); aset referensi WebP ikut ter-bundle di repo
-    (referensi, bukan aset produksi).
+### B. Authentication
 
-## Yang sudah benar
+| ID | Screen | Route | Status demo lokal |
+|---|---|---|---|
+| B1 | Sign in | `SignIn` | ✅ Validasi, invalid creds, rate-limit 3x→30s, offline |
+| B2 | Create account | `CreateAccount` | ✅ Validasi lengkap, strength meter, consent marketing opt-in |
+| B3 | Email verification | `VerifyEmail` | ✅ Kode 6 digit (demo tampil), resend timer, ganti email |
+| B4 | Forgot password | `ForgotPassword` | ✅ Copy privacy-preserving, resend |
+| B5 | Reset password | `ResetPassword` | ✅ Kode reset + password baru + strength + sukses |
+| B6 | Social sign-in | `SocialSignIn` | ✅ Provider belum dikonfigurasi — jujur + jalur email |
+| B7 | Session and account security | `SessionSecurity` | ✅ Device list/revoke, reauth password, sign out |
 
-- Design system token light/dark konsisten dengan brand board; lima tab
-  sesuai dokumen 12; komponen dasar (Button/Field/Card/ProgressBar)
-  dipakai ulang dan punya state disabled/loading.
-- Batas demo dinyatakan eksplisit di README + IMPLEMENTATION_STATUS,
-  termasuk larangan indikator recording palsu dan klaim pembayaran
-  sebelum verifikasi — sejalan standar kejujuran proyek.
-- Struktur folder kecil dan jelas; dependensi minim; TypeScript strict.
+### C. Home & learning
 
-## Rekomendasi integrasi pertama
+| ID | Screen | Route | Status demo lokal |
+|---|---|---|---|
+| C1 | Home dashboard | `Home` | ✅ Greeting, level/XP/streak, daily goal, rekomendasi, quick practice, skill, chart mingguan |
+| C2 | Learning path | `LearningPath` | ✅ Path per kursus, state completed/in-progress/available/locked + alasan lock |
+| C3 | Course catalog | `CourseCatalog` | ✅ Search + filter skill/level/topic/saved + sort + empty/reset |
+| C4 | Course detail | `CourseDetail` | ✅ Outcome, level, skill, prasyarat, daftar lesson, gate Pro |
+| C5 | Lesson overview | `LessonOverview` | ✅ Objective, isi lesson, vocab preview, bookmark, resume |
+| C6 | Lesson content | `LessonContent` | ✅ Player blok: explanation/dialogue/vocab/question/speaking/audio/writing, prev/next, report |
+| C7 | Vocabulary detail | `VocabularyDetail` | ✅ Definisi, fonetik, contoh, terjemahan ID opsional, related, save word |
+| C8 | Grammar lesson | `GrammarLesson` | ✅ Grammar pattern + common mistake + practice |
+| C9 | Listening lesson | `ListeningLesson` | ✅ Sample player + transcript toggle + comprehension |
+| C10 | Reading lesson | `ReadingLesson` | ✅ Artikel, text-size, tap vocab, comprehension |
+| C11 | Writing lesson | `WritingLesson` | ✅ Editor, word count, autosave draft, feedback, revisi, submit |
+| C12 | Lesson completion | `LessonComplete` | ✅ XP nyata, insight, next lesson/Home/tutor |
 
-1. Putuskan nama produk, bahasa UI, segmen (menutup kritis 4 dan gap
-   dokumen induk).
-2. Migrasi navigasi bertipe + hapus kode mati + pisah layar per file,
-   sebelum menambah fitur.
-3. Bangun data layer dari kontrak 14: client bertipe dari OpenAPI Go,
-   envelope error, token storage aman, loading/empty/error state.
-4. Irisan vertikal teks pertama: auth nyata (03) → onboarding tersimpan
-   sebagai learner profile (04) → katalog kursus (05) → satu lesson
-   attempt + assessment satu task_type (06/09) → progress nyata (10).
-5. Voice (07) sesudah spike provider: permission, WebRTC, kredensial
-   ephemeral, transkrip/feedback; subscription (11) dengan entitlement
+### D. AI Tutor & voice
+
+| ID | Screen | Route | Status demo lokal |
+|---|---|---|---|
+| D1 | AI Tutor landing | `TutorHome` | ✅ Tutor, usage minutes, 6 mode, recent conversations |
+| D2 | Conversation setup | `ConversationSetup` | ✅ Scenario/difficulty/style/voice/accent/correction/durasi |
+| D3 | Text conversation | `TextConversation` | ✅ Chat nyata rule-based, koreksi, suggested replies, retry, report, regenerate, end+save |
+| D4 | Voice session — ready | `VoiceReady` | ✅ Ready state, device/mic/quota, privacy note |
+| D5 | Voice session — active | `VoiceActive` | ✅ Timer, mute/pause/end, reconnect sim, transcript toggle, typed turn jujur |
+| D6 | Voice session — processing | `VoiceProcessing` | ✅ Processing + cancel, mic off ditegaskan |
+| D7 | Voice session — results | `VoiceResults` | ✅ Skor pronunciation/fluency/grammar, vocab, next steps, transcript/replay |
+| D8 | Roleplay | `Roleplay` | ✅ Context/role/objective/hints/pause-restart-exit confirm |
+| D9 | Pronunciation practice | `Pronunciation` | ✅ Frasa, model player, attempt, skor clarity, next/prev |
+| D10 | AI tutor error states | `TutorError` | ✅ 7 error state + recovery path masing-masing |
+
+### E. Assessment
+
+| ID | Screen | Route | Status demo lokal |
+|---|---|---|---|
+| E1 | Assessment center | `AssessmentCenter` | ✅ 4 tipe assessment + past results |
+| E2 | Assessment instructions | `AssessmentInstructions` | ✅ Format/timing/retake/audio, konfirmasi sebelum timer |
+| E3 | Question screens | `AssessmentQuestion` | ✅ MC/fill-in/matching/listening/reading/spoken/writing, timer, prev/next |
+| E4 | Assessment pause / interruption | `AssessmentPause` | ✅ Pause, timer policy, resume/abandon confirm |
+| E5 | Assessment result | `AssessmentResult` | ✅ Skor, estimasi CEFR, skill breakdown, strengths/priorities, plan |
+| E6 | Answer review | `AnswerReview` | ✅ Review jawaban vs expected + penjelasan, filter mistakes, retry |
+
+### F. Subscription & billing
+
+| ID | Screen | Route | Status demo lokal |
+|---|---|---|---|
+| F1 | Plan overview | `PlanOverview` | ✅ Free/Pro Monthly/Annual, harga demo berlabel, renewal terms |
+| F2 | Plan comparison | `PlanComparison` | ✅ Tabel perbandingan limit bermakna |
+| F3 | Checkout confirmation | `Checkout` | ✅ Konfirmasi eksplisit, pajak demo, metode, cancel |
+| F4 | Payment processing | `PaymentProcessing` | ✅ Processing→success/failed/cancelled, tanpa sukses sebelum konfirmasi |
+| F5 | Subscription management | `SubscriptionManage` | ✅ Plan/renewal/source/invoice/upgrade/cancel/restore/support |
+| F6 | Cancellation | `Cancellation` | ✅ Konsekuensi jelas, alasan opsional, tanpa dark pattern |
+| F7 | Usage and quota | `UsageQuota` | ✅ Usage tutor/voice/assessment, sisa, reset date |
+
+### G. Progress & profile
+
+| ID | Screen | Route | Status demo lokal |
+|---|---|---|---|
+| G1 | Progress overview | `ProgressOverview` | ✅ Level/XP/streak/lessons, filter week/month/all, chart, skill |
+| G2 | Skill detail | `SkillDetail` | ✅ Skor, trend, evidence, next step |
+| G3 | Learning history | `LearningHistory` | ✅ History kronologis + filter + review lesson |
+| G4 | Milestones | `Milestones` | ✅ Earned/next milestone dari state nyata |
+| G5 | Profile overview | `ProfileOverview` | ✅ Profil, goal, level, plan, semua entry settings |
+| G6 | Edit profile | `EditProfile` | ✅ Edit nama/email/locale + validasi + save state |
+| G7 | Learning preferences | `LearningPreferences` | ✅ Daily goal/topics/accent/correction/difficulty/reminder |
+| G8 | Appearance | `Appearance` | ✅ System/Light/Dark + preview, apply langsung semua layar |
+| G9 | Language and accessibility | `LanguageAccessibility` | ✅ Bahasa en/id parsial, text scale nyata, subtitles/captions/reduced motion/audio speed |
+| G10 | Notifications | `Notifications` | ✅ Inbox + granular prefs, marketing opt-in terpisah, reminder time |
+| G11 | Privacy and data | `PrivacyData` | ✅ Consent, retensi audio, export nyata, delete confirm |
+| G12 | Help and support | `HelpSupport` | ✅ FAQ search, contact, report content/AI, legal, demo controls offline/reset |
+| G13 | Sign out / delete account | `SignOutDelete` | ✅ Sign-out confirm, delete type-DELETE flow |
+
+Ekstra di luar 64: `LegalDoc` (terms/privacy demo) dari G11/G12.
+
+## Yang sudah benar sekarang (vs audit starter)
+
+1. **Data layer satu pintu**: `src/domain/types.ts` + `src/data/repository.ts`
+   (interface) + `mockRepository.ts` + `seed.ts` terpisah. Layar tidak
+   hardcode konten; loading/empty/error/retry nyata (simulasi offline di
+   Help → Demo controls). Interface siap diganti client HTTP kontrak 14
+   (`/v1`, envelope error `code/message/request_id` sudah dimodelkan).
+2. **Navigasi bertipe**: `Route` union + params, stack per tab (state tab
+   terjaga), back Android, tab bar 5, immersive flow tanpa tab bar.
+   Kode mati Auth/Voice/Detail starter dihapus.
+3. **State demo berubah nyata & konsisten antar-layar**: XP, daily goal,
+   progress lesson, jawaban assessment, subscription/usage, settings,
+   tema light/dark/system, saved words, history, notifikasi.
+4. **Design system komponen lengkap** dari token: Button/Input/Card/Chip/
+   Choice/Segmented/Progress/Circular/SkillBar/Badge/Avatar/Banner/Toast/
+   Dialog/BottomSheet/Empty/Error/Skeleton/Waveform/SamplePlayer, a11y label,
+   touch target ≥44dp, status tidak hanya warna.
+5. **Kejujuran demo**: voice = typed turn berlabel (tanpa indikator recording
+   palsu), checkout = demo tanpa charge, harga = sample berlabel, level =
+   estimasi bukan sertifikat, social login = belum dikonfigurasi.
+
+## Gap jujur ke produksi (belum dikerjakan)
+
+1. **Backend belum terhubung**: auth/akun, profil, kurikulum, attempt,
+   progress, entitlement semuanya lokal in-memory; restart = reset.
+   Tidak ada persistensi (tidak ada dependensi storage) dan tidak ada
+   secure token storage/refresh.
+2. **Voice/AI belum nyata**: tanpa permission mic OS, capture audio, WebRTC,
+   transkrip ASR, atau provider AI. Tutor = rule-based lokal; feedback
+   writing/pronunciation = heuristik lokal. Sample player tanpa file audio.
+3. **Pembayaran belum nyata**: tanpa IAP/store billing, verifikasi receipt,
+   entitlement server, atau harga final (harga contoh dolar).
+4. **Assessment belum tervalidasi**: soal contoh, scoring di client, estimasi
+   CEFR heuristik — bukan placement adaptif tervalidasi.
+5. **Platform belum siap rilis**: tanpa bundle id/package, icon/splash image,
+   permission mic/notifikasi, EAS config, push, deep link produksi, OTA,
+   crash reporting, matriks device. Expo SDK 52.
+6. **i18n parsial**: Bahasa Indonesia baru navigasi + heading kunci; sisa UI
+   Inggris. Font brand (Inter/Plus Jakarta Sans) belum dimuat — font sistem.
+7. **Test terbatas**: typecheck + export + screenshot + smoke repository;
+   belum ada unit/komponen/e2e/a11y/visual regression test otomatis.
+8. **Keputusan produk terbuka**: nama LERIVO belum legal clearance; bahasa UI
+   final dan segmen belum diputuskan (persona disatukan: Alex, B1, Inggris).
+
+## Rekomendasi integrasi berikutnya
+
+1. Client HTTP bertipe dari OpenAPI Go (kontrak 14) menggantikan
+   `MockRepository` di balik interface yang sama; secure storage untuk token.
+2. Irisan vertikal: auth nyata (03) → profil learner (04) → katalog (05) →
+   lesson attempt + assessment (06/09) → progress (10).
+3. Voice (07) setelah spike provider; subscription (11) dengan entitlement
    server sebelum harga ditampilkan sebagai penawaran.
-
-## Tambahan audit design system vs dokumen 12/14
-
-- LERIVO masih working brand candidate tanpa legal clearance; nama
-  belum final untuk store/bundle.
-- Design system mendefinisikan 64 layar, jauh melampaui acceptance
-  dokumen 12; sebaliknya barge-in, transcript partial retry, secure
-  storage, dan performa startup dituntut 12 tapi tidak eksplisit di
-  design system.
-- Kontrak yang belum ada untuk frontend: auth header/refresh, transport
-  voice, push token/deep link, offline sync/conflict, error-code →
-  pesan UI, parameter pagination, model XP/streak/quota/entitlement,
-  receipt validation store, kontrak assessment pause/resume, pemisahan
-  analytics UI dari domain event backend, locale header, retensi
-  audio/consent versioning.

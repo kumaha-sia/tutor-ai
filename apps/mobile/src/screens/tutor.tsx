@@ -1,0 +1,723 @@
+// D1–D10 AI Tutor & voice (design system §8D).
+// Honest demo boundary: no microphone capture, WebRTC, or AI provider.
+// Voice sessions use typed turns with explicit labelling; tutor replies
+// come from the local rule-based engine in the mock repository.
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import {
+  AppText, Badge, Banner, Button, Card, Chip, ChoiceRow, Dialog, EmptyState,
+  ErrorState, Field, IconButton, ListRow, LoadingList, Page, ProgressBar,
+  SamplePlayer, ScreenHeader, SectionHeader, TutorAvatar, Waveform,
+} from '../components/ui';
+import { uid, useApp, useAsync } from '../state/AppContext';
+import { repository } from '../data/mockRepository';
+import { pronunciationPhrases } from '../data/seed';
+import { ConversationMessage, ConversationSetup } from '../domain/types';
+import { ScreenProps } from './shared';
+import { useTheme } from '../theme/ThemeContext';
+
+const defaultSetup = (modeId: string, scenarioId: string): ConversationSetup => ({
+  modeId, scenarioId, difficulty: 'B1', style: 'guided', voice: 'Warm', accent: 'American',
+  correction: 'balanced', durationMinutes: 5,
+});
+
+/* ---------------- D1 Tutor landing ---------------- */
+export function TutorHomeScreen({ nav }: ScreenProps) {
+  const { state, actions } = useApp();
+  const modes = useAsync(() => repository.listTutorModes(), []);
+  const isPro = state.subscription.planId !== 'free';
+  const usage = state.subscription.usage;
+  return (
+    <Page>
+      <ScreenHeader title="AI Tutor" subtitle="Practise speaking and writing with feedback." />
+      <Card tone="deep">
+        <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
+          <TutorAvatar size={76} status="Available" />
+          <View style={{ flex: 1, gap: 4 }}>
+            <AppText variant="h3" color="#FFFFFF">Meet Leri, your tutor</AppText>
+            <AppText color="#E6E2FF">Guided practice at your level, with corrections explained — never judged.</AppText>
+            <AppText variant="caption" color="#B9AEFF">
+              Tutor minutes: {usage.tutorMinutesUsed}/{usage.tutorMinutesLimit} this period
+            </AppText>
+            <ProgressBar value={(usage.tutorMinutesUsed / usage.tutorMinutesLimit) * 100} label="Tutor minutes used" color="#B9AEFF" />
+          </View>
+        </View>
+      </Card>
+      {usage.tutorMinutesUsed >= usage.tutorMinutesLimit ? (
+        <Banner tone="warning" icon="time-outline" title="Tutor minutes used up"
+          body="Text lessons and reviews stay available. Minutes reset on your usage date."
+          actionLabel="See usage and plans" onAction={() => nav.navigate({ name: 'UsageQuota' })} />
+      ) : null}
+      <SectionHeader title="Practice modes" />
+      {modes.loading ? <LoadingList />
+        : modes.error ? <ErrorState message={modes.error} onRetry={modes.retry} />
+        : (modes.data ?? []).map((mode) => {
+          const locked = mode.proOnly && !isPro;
+          return (
+            <Card key={mode.id}
+              onPress={() => locked
+                ? nav.navigate({ name: 'PlanOverview' })
+                : mode.id === 'pronunciation'
+                  ? nav.navigate({ name: 'Pronunciation' })
+                  : nav.navigate({ name: 'ConversationSetup', modeId: mode.id })}
+              accessibilityLabel={`${mode.title}${locked ? ', Pro' : ''}`}>
+              <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+                <View style={{ width: 48, height: 48, borderRadius: 14, backgroundColor: '#EEEAFE', alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name={mode.icon as never} size={24} color="#7562E8" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <AppText variant="h4">{mode.title}</AppText>
+                  <AppText variant="caption" color="secondary">{mode.description}</AppText>
+                </View>
+                {locked ? <Badge label="PRO" tone="warning" /> : <Ionicons name="chevron-forward" size={18} color="#9291A2" />}
+              </View>
+            </Card>
+          );
+        })}
+      <SectionHeader title="Recent conversations" />
+      {state.conversations.length === 0 ? (
+        <EmptyState icon="chatbubbles-outline" title="No conversations yet"
+          body="Start Free Talk and your sessions will appear here." />
+      ) : state.conversations.slice(0, 4).map((conv) => (
+        <Card key={conv.id} onPress={() => nav.navigate({ name: 'Roleplay', scenarioId: conv.scenarioId })}
+          accessibilityLabel={`Conversation ${conv.title}`}>
+          <AppText variant="bodyMedium">{conv.title}</AppText>
+          <AppText variant="caption" color="secondary">{conv.startedAt} · {conv.durationMinutes} min · {conv.messages.length} messages</AppText>
+          {conv.summary ? <AppText variant="caption" color="tertiary">{conv.summary}</AppText> : null}
+        </Card>
+      ))}
+      <Button title="Voice practice needs help?" variant="tertiary" size="small"
+        onPress={() => nav.navigate({ name: 'TutorError', reason: 'help' })} />
+      <AppText variant="caption" color="tertiary">
+        Demo tutor: replies are generated locally by simple rules. {actions ? '' : ''}
+      </AppText>
+    </Page>
+  );
+}
+
+/* ---------------- D2 Conversation setup ---------------- */
+export function ConversationSetupScreen({ nav, modeId }: ScreenProps & { modeId: string }) {
+  const { state } = useApp();
+  const modes = useAsync(() => repository.listTutorModes(), []);
+  const scenarios = useAsync(() => repository.listScenarios(modeId), [modeId]);
+  const mode = (modes.data ?? []).find((m) => m.id === modeId);
+  const [setup, setSetup] = useState<ConversationSetup>(() => ({
+    ...defaultSetup(modeId, ''),
+    difficulty: state.learningPrefs.difficulty,
+    accent: state.learningPrefs.targetAccent,
+    correction: state.learningPrefs.correctionStyle,
+  }));
+  useEffect(() => {
+    if (!setup.scenarioId && scenarios.data?.length) {
+      setSetup((s) => ({ ...s, scenarioId: mode?.defaultScenarioId ?? scenarios.data![0].id }));
+    }
+  }, [scenarios.data, mode, setup.scenarioId]);
+  const ready = !!setup.scenarioId;
+  return (
+    <Page footer={(
+      <View style={{ gap: 10 }}>
+        <Button title="Start voice session" icon="mic-outline" disabled={!ready}
+          onPress={() => nav.navigate({ name: 'VoiceReady', setup })} />
+        <Button title="Start text conversation" variant="secondary" disabled={!ready}
+          onPress={() => nav.navigate({ name: 'TextConversation', setup })} />
+      </View>
+    )}>
+      <ScreenHeader title={mode?.title ?? 'Conversation setup'} subtitle="Sensible defaults — start in one tap." onBack={nav.goBack} />
+      <SectionHeader title="Topic or scenario" />
+      {scenarios.loading ? <LoadingList count={1} />
+        : scenarios.error ? <ErrorState message={scenarios.error} onRetry={scenarios.retry} />
+        : (scenarios.data ?? []).map((scenario) => (
+          <ChoiceRow key={scenario.id} title={scenario.title} subtitle={scenario.objective}
+            selected={setup.scenarioId === scenario.id}
+            onPress={() => setSetup((s) => ({ ...s, scenarioId: scenario.id }))} />
+        ))}
+      <SectionHeader title="Difficulty" />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {(['A2', 'B1', 'B2', 'C1'] as const).map((level) => (
+          <Chip key={level} label={level} selected={setup.difficulty === level}
+            onPress={() => setSetup((s) => ({ ...s, difficulty: level }))} />
+        ))}
+      </View>
+      <SectionHeader title="Style" />
+      <ChoiceRow title="Guided" subtitle="Tutor leads with questions and hints."
+        selected={setup.style === 'guided'} onPress={() => setSetup((s) => ({ ...s, style: 'guided' }))} />
+      <ChoiceRow title="Free-flow" subtitle="You lead; tutor follows your topics."
+        selected={setup.style === 'free-flow'} onPress={() => setSetup((s) => ({ ...s, style: 'free-flow' }))} />
+      <SectionHeader title="Voice and accent" />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {['Warm', 'Calm', 'Energetic'].map((voice) => (
+          <Chip key={voice} label={voice} selected={setup.voice === voice}
+            onPress={() => setSetup((s) => ({ ...s, voice }))} />
+        ))}
+        {['American', 'British', 'Australian'].map((accent) => (
+          <Chip key={accent} label={`${accent} accent`} selected={setup.accent === accent}
+            onPress={() => setSetup((s) => ({ ...s, accent }))} />
+        ))}
+      </View>
+      <SectionHeader title="Corrections" />
+      {(['gentle', 'balanced', 'detailed'] as const).map((style) => (
+        <ChoiceRow key={style} title={style[0].toUpperCase() + style.slice(1)}
+          subtitle={style === 'gentle' ? 'Only the most important fix.' : style === 'balanced' ? 'Fix plus short explanation.' : 'Fix, explanation, and alternatives.'}
+          selected={setup.correction === style} onPress={() => setSetup((s) => ({ ...s, correction: style }))} />
+      ))}
+      <SectionHeader title="Session length" />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {[3, 5, 10].map((minutes) => (
+          <Chip key={minutes} label={`${minutes} min`} selected={setup.durationMinutes === minutes}
+            onPress={() => setSetup((s) => ({ ...s, durationMinutes: minutes }))} />
+        ))}
+      </View>
+    </Page>
+  );
+}
+
+/* ---------------- D3 Text conversation ---------------- */
+export function TextConversationScreen({ nav, setup }: ScreenProps & { setup: ConversationSetup }) {
+  const { state, actions } = useApp();
+  const { theme } = useTheme();
+  const scenario = useAsync(() => repository.getScenario(setup.scenarioId), [setup.scenarioId]);
+  const [messages, setMessages] = useState<ConversationMessage[]>([]);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [failedText, setFailedText] = useState<string | null>(null);
+  const [endConfirm, setEndConfirm] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+  useEffect(() => {
+    if (scenario.data && messages.length === 0) {
+      setMessages([{ id: uid('m'), speaker: 'tutor', text: scenario.data.openingLine, at: new Date().toISOString() }]);
+    }
+  }, [scenario.data, messages.length]);
+  const suggestions = useMemo(() => [
+    'It was good, because I finished an important task.',
+    'I went to the market yesterday.',
+    'Could you help me say that more naturally?',
+  ], []);
+  const send = async (raw: string) => {
+    const text = raw.trim();
+    if (!text || sending || !scenario.data) return;
+    setDraft(''); setFailedText(null); setSending(true);
+    const learnerMsg: ConversationMessage = { id: uid('m'), speaker: 'learner', text, at: new Date().toISOString() };
+    setMessages((m) => [...m, learnerMsg]);
+    try {
+      const reply = await repository.tutorReply(text, scenario.data, setup.correction);
+      setMessages((m) => [...m, {
+        id: uid('m'), speaker: 'tutor', text: reply.text,
+        correction: reply.correction, explanation: reply.explanation, at: new Date().toISOString(),
+      }]);
+    } catch {
+      setFailedText(text);
+    } finally {
+      setSending(false);
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
+    }
+  };
+  const endSession = () => {
+    if (!scenario.data) return;
+    const minutes = Math.max(1, Math.round(messages.filter((m) => m.speaker === 'learner').length * 1.5));
+    actions.addConversation({
+      id: uid('conv'), modeId: setup.modeId, scenarioId: setup.scenarioId,
+      title: scenario.data.title, startedAt: new Date().toISOString().slice(0, 10),
+      durationMinutes: minutes, messages,
+      summary: 'Session saved. Review corrections in the transcript.',
+    });
+    actions.addHistory({ title: `Text conversation — ${scenario.data.title}`, type: 'conversation', durationMinutes: minutes, scoreLabel: 'Feedback given', xpEarned: 20 });
+    actions.addXp(20, minutes);
+    actions.useTutorMinutes(minutes, false);
+    actions.bumpSkill('speaking', 1);
+    actions.showToast('Conversation saved. +20 XP');
+    nav.resetToTab('tutor');
+  };
+  return (
+    <Page scroll={false} footer={(
+      <View style={{ gap: 8 }}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {suggestions.map((s) => <Chip key={s} label={s} onPress={() => send(s)} />)}
+        </View>
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
+          <View style={{ flex: 1 }}>
+            <Field label="Message" value={draft} onChangeText={setDraft} placeholder="Type in English…"
+              multiline returnKeyType="send" onSubmitEditing={() => send(draft)} />
+          </View>
+          <IconButton icon="mic-outline" label="Switch to voice session"
+            onPress={() => nav.navigate({ name: 'VoiceReady', setup })} />
+          <Button title="Send" size="medium" loading={sending} disabled={!draft.trim()} onPress={() => send(draft)} />
+        </View>
+      </View>
+    )}>
+      <ScreenHeader title={scenario.data?.title ?? 'Conversation'}
+        subtitle={`${setup.difficulty} · ${setup.style} · ${setup.correction} corrections`}
+        onBack={() => setEndConfirm(true)}
+        right={<Button title="End" size="small" variant="secondary" onPress={() => setEndConfirm(true)} />} />
+      {scenario.loading ? <LoadingList count={2} />
+        : scenario.error ? <ErrorState message={scenario.error} onRetry={scenario.retry} />
+        : (
+          <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ gap: 10, paddingBottom: 12 }}>
+            {messages.map((msg) => (
+              <View key={msg.id} style={{ alignSelf: msg.speaker === 'learner' ? 'flex-end' : 'flex-start', maxWidth: '88%', gap: 6 }}>
+                <AppText variant="caption" color="tertiary">
+                  {msg.speaker === 'learner' ? state.user.name.split(' ')[0] : 'Leri (tutor)'}
+                </AppText>
+                <View style={{
+                  backgroundColor: msg.speaker === 'learner' ? theme.colors.primary : theme.colors.surface,
+                  borderWidth: 1, borderColor: theme.colors.border, borderRadius: 18, padding: 13,
+                }}>
+                  <AppText color={msg.speaker === 'learner' ? '#FFFFFF' : undefined}>{msg.text}</AppText>
+                  {msg.correction ? (
+                    <View style={{ marginTop: 8, gap: 2 }}>
+                      <AppText variant="bodyMedium" color="success">Try: “{msg.correction}”</AppText>
+                      {msg.explanation ? <AppText variant="caption" color="secondary">{msg.explanation}</AppText> : null}
+                    </View>
+                  ) : null}
+                </View>
+                {msg.speaker === 'tutor' ? (
+                  <View style={{ flexDirection: 'row', gap: 14 }}>
+                    <Pressable accessibilityRole="button" accessibilityLabel="Report this response"
+                      onPress={() => { actions.reportContent(msg.id); actions.showToast('Response reported for review.', 'info'); }}
+                      style={{ minHeight: 36, justifyContent: 'center' }}>
+                      <AppText variant="caption" color="tertiary">Report</AppText>
+                    </Pressable>
+                    <Pressable accessibilityRole="button" accessibilityLabel="Regenerate response"
+                      onPress={() => {
+                        const lastLearner = [...messages].reverse().find((m) => m.speaker === 'learner');
+                        if (lastLearner) send(lastLearner.text);
+                        else actions.showToast('Send a message first.', 'info');
+                      }}
+                      style={{ minHeight: 36, justifyContent: 'center' }}>
+                      <AppText variant="caption" color="tertiary">Regenerate</AppText>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
+            ))}
+            {sending ? <AppText color="secondary">Preparing your practice…</AppText> : null}
+            {failedText ? (
+              <Banner tone="danger" icon="cloud-offline-outline" title="Message not sent"
+                body="Connection problem. Your message is kept below."
+                actionLabel="Retry sending" onAction={() => send(failedText)} />
+            ) : null}
+          </ScrollView>
+        )}
+      <Dialog visible={endConfirm} title="End this conversation?"
+        body="The transcript and feedback will be saved to your history."
+        confirmLabel="End and save" cancelLabel="Keep practising"
+        onConfirm={() => { setEndConfirm(false); endSession(); }}
+        onCancel={() => setEndConfirm(false)} />
+    </Page>
+  );
+}
+
+/* ---------------- D4 Voice ready ---------------- */
+export function VoiceReadyScreen({ nav, setup }: ScreenProps & { setup: ConversationSetup }) {
+  const { state } = useApp();
+  const scenario = useAsync(() => repository.getScenario(setup.scenarioId), [setup.scenarioId]);
+  const usage = state.subscription.usage;
+  const quotaLeft = usage.voiceMinutesLimit - usage.voiceMinutesUsed;
+  return (
+    <Page footer={(
+      <View style={{ gap: 10 }}>
+        <Button title="Start speaking" icon="mic" disabled={!scenario.data || quotaLeft <= 0}
+          onPress={() => nav.navigate({ name: 'VoiceActive', setup })} />
+        <Button title="Use text instead" variant="secondary"
+          onPress={() => nav.navigate({ name: 'TextConversation', setup })} />
+      </View>
+    )}>
+      <ScreenHeader title="Voice session" subtitle="Ready when you are." onBack={nav.goBack} />
+      <Card style={{ alignItems: 'center', paddingVertical: 26 }}>
+        <TutorAvatar size={96} status="Ready" />
+        <AppText variant="h3" style={{ textAlign: 'center' }}>{scenario.data?.title ?? 'Loading scenario…'}</AppText>
+        <AppText color="secondary" style={{ textAlign: 'center' }}>{scenario.data?.objective}</AppText>
+        <Waveform active={false} />
+      </Card>
+      <Card>
+        <ListRow icon="mic-outline" title="Microphone" subtitle={state.onboarding.microphoneChoice === 'text-only'
+          ? 'You chose text-only during onboarding — voice uses typed turns here.'
+          : 'Demo build: no audio capture. You type each spoken turn.'} />
+        <ListRow icon="headset-outline" title="Audio device" subtitle="Default output (demo)" />
+        <ListRow icon="time-outline" title="Session length" subtitle={`${setup.durationMinutes} minutes · ${setup.accent} accent · ${setup.voice} voice`} />
+        <ListRow icon="pie-chart-outline" title="Voice minutes left" subtitle={`${Math.max(0, quotaLeft)} of ${usage.voiceMinutesLimit} this period`} />
+      </Card>
+      {quotaLeft <= 0 ? (
+        <Banner tone="warning" icon="time-outline" title="Voice quota reached"
+          body="Text conversation and lessons remain available."
+          actionLabel="See usage" onAction={() => nav.navigate({ name: 'UsageQuota' })} />
+      ) : null}
+      <Banner tone="info" icon="shield-checkmark-outline" title="Privacy"
+        body={`Recording retention: ${state.privacy.recordingRetention}. Nothing is captured in the background; the indicator is visible for the whole session.`} />
+    </Page>
+  );
+}
+
+/* ---------------- D5 Voice active ---------------- */
+export function VoiceActiveScreen({ nav, setup }: ScreenProps & { setup: ConversationSetup }) {
+  const { state, actions } = useApp();
+  const { theme } = useTheme();
+  const scenario = useAsync(() => repository.getScenario(setup.scenarioId), [setup.scenarioId]);
+  const [seconds, setSeconds] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [connection, setConnection] = useState<'connected' | 'reconnecting'>('connected');
+  const [showTranscript, setShowTranscript] = useState(state.accessibility.captions);
+  const [turns, setTurns] = useState<{ speaker: string; text: string }[]>([]);
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (scenario.data && turns.length === 0) setTurns([{ speaker: 'Leri', text: scenario.data.openingLine }]);
+  }, [scenario.data, turns.length]);
+  useEffect(() => {
+    if (paused) return;
+    const id = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, [paused]);
+  const fmt = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  const sendTurn = async () => {
+    if (!draft.trim() || busy || !scenario.data || muted || paused) return;
+    const text = draft.trim();
+    setDraft(''); setBusy(true);
+    setTurns((t) => [...t, { speaker: 'You', text }]);
+    try {
+      const reply = await repository.tutorReply(text, scenario.data, setup.correction);
+      setTurns((t) => [...t, { speaker: 'Leri', text: reply.correction ? `${reply.text} Try: “${reply.correction}”` : reply.text }]);
+    } catch {
+      setConnection('reconnecting');
+      setTimeout(() => setConnection('connected'), 2500);
+    } finally { setBusy(false); }
+  };
+  const end = () => {
+    const transcript = turns.map((t) => `${t.speaker}: ${t.text}`).join('\n');
+    nav.replace({ name: 'VoiceProcessing', setup, transcript, durationSeconds: Math.max(seconds, 20) });
+  };
+  return (
+    <Page footer={(
+      <View style={{ gap: 10 }}>
+        <Field label="Your spoken turn (typed in demo)" value={draft} onChangeText={setDraft}
+          placeholder={muted ? 'Microphone muted — unmute to speak' : 'Type what you would say…'}
+          editable={!muted && !paused} />
+        <Button title="Send turn" loading={busy} disabled={!draft.trim() || muted || paused} onPress={sendTurn} />
+        <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
+          <IconButton icon={muted ? 'mic-off' : 'mic'} label={muted ? 'Unmute microphone' : 'Mute microphone'}
+            tone={muted ? 'danger' : 'soft'} onPress={() => setMuted((m) => !m)} />
+          <IconButton icon={paused ? 'play' : 'pause'} label={paused ? 'Resume session' : 'Pause session'}
+            tone="soft" onPress={() => setPaused((p) => !p)} />
+          <IconButton icon="call" label="End session" tone="danger" onPress={end} />
+        </View>
+      </View>
+    )}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Badge label={paused ? 'PAUSED' : muted ? 'MUTED' : '● LIVE (DEMO)'} tone={paused || muted ? 'warning' : 'danger'} />
+        <AppText variant="h3">{fmt}</AppText>
+        <Badge label={connection === 'connected' ? 'Connected' : 'Reconnecting…'}
+          tone={connection === 'connected' ? 'success' : 'warning'} />
+      </View>
+      <Card style={{ alignItems: 'center', paddingVertical: 24 }}>
+        <TutorAvatar size={92} />
+        <AppText variant="h4">{scenario.data?.title ?? 'Voice session'}</AppText>
+        <Waveform active={!paused && !muted && connection === 'connected'} />
+        <AppText variant="caption" color="secondary" style={{ textAlign: 'center' }}>
+          {paused ? 'Session paused. Timer stopped.'
+            : muted ? 'You are muted. The tutor cannot hear you.'
+            : 'Demo session: no audio is captured. Type each turn below.'}
+        </AppText>
+      </Card>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Chip label={showTranscript ? 'Hide transcript' : 'Show transcript'} selected={showTranscript}
+          onPress={() => setShowTranscript((v) => !v)} />
+        <Chip label="Simulate reconnect" onPress={() => {
+          setConnection('reconnecting');
+          setTimeout(() => { setConnection('connected'); actions.showToast('Reconnected. Session continued.'); }, 2200);
+        }} />
+      </View>
+      {showTranscript ? (
+        <Card>
+          <AppText variant="h4">Live transcript</AppText>
+          {turns.map((turn, i) => (
+            <AppText key={i} color={turn.speaker === 'You' ? undefined : 'secondary'}>
+              <AppText variant="bodyMedium">{turn.speaker}: </AppText>{turn.text}
+            </AppText>
+          ))}
+          {busy ? <AppText color="secondary">Leri is preparing a reply…</AppText> : null}
+        </Card>
+      ) : null}
+      <AppText variant="caption" color="tertiary">
+        Barge-in: send a new turn any time to interrupt. End keeps your transcript for feedback.
+      </AppText>
+      <View style={{ height: 2, backgroundColor: theme.colors.border }} />
+    </Page>
+  );
+}
+
+/* ---------------- D6 Voice processing ---------------- */
+export function VoiceProcessingScreen({ nav, setup, transcript, durationSeconds }:
+  ScreenProps & { setup: ConversationSetup; transcript: string; durationSeconds: number }) {
+  const [cancelled, setCancelled] = useState(false);
+  useEffect(() => {
+    if (cancelled) return;
+    const id = setTimeout(() => nav.replace({ name: 'VoiceResults', setup, transcript, durationSeconds }), 2200);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cancelled]);
+  if (cancelled) {
+    return (
+      <Page footer={<Button title="Back to AI Tutor" onPress={() => nav.resetToTab('tutor')} />}>
+        <ScreenHeader title="Review cancelled" onBack={() => nav.resetToTab('tutor')} />
+        <Banner tone="info" title="Session ended without feedback"
+          body="Your transcript was not saved. The tutor is no longer listening." />
+        <Card><AppText variant="h4">Transcript</AppText><AppText color="secondary">{transcript}</AppText></Card>
+      </Page>
+    );
+  }
+  return (
+    <Page footer={<Button title="Cancel review" variant="secondary" onPress={() => setCancelled(true)} />}>
+      <View style={{ alignItems: 'center', gap: 16, paddingTop: 40 }}>
+        <TutorAvatar size={92} />
+        <AppText variant="h2" style={{ textAlign: 'center' }}>Reviewing your conversation…</AppText>
+        <AppText color="secondary" style={{ textAlign: 'center' }}>
+          The session has ended — the microphone is off. We are preparing pronunciation, fluency, and grammar feedback.
+        </AppText>
+        <Waveform active={false} />
+        <ProgressBar value={65} label="Review progress" />
+      </View>
+    </Page>
+  );
+}
+
+/* ---------------- D7 Voice results ---------------- */
+export function VoiceResultsScreen({ nav, setup, transcript, durationSeconds }:
+  ScreenProps & { setup: ConversationSetup; transcript: string; durationSeconds: number }) {
+  const { actions } = useApp();
+  const scenario = useAsync(() => repository.getScenario(setup.scenarioId), [setup.scenarioId]);
+  const [saved, setSaved] = useState(false);
+  const [showTranscript, setShowTranscript] = useState(false);
+  const learnerWords = transcript.split('\n').filter((l) => l.startsWith('You:'))
+    .join(' ').split(/\s+/).filter(Boolean).length;
+  const fluency = Math.min(92, 52 + learnerWords);
+  const grammar = transcript.includes('Try:') ? 68 : 82;
+  const pronunciation = 74;
+  const save = () => {
+    if (saved || !scenario.data) return;
+    const minutes = Math.max(1, Math.round(durationSeconds / 60));
+    actions.addConversation({
+      id: uid('conv'), modeId: setup.modeId, scenarioId: setup.scenarioId,
+      title: scenario.data.title, startedAt: new Date().toISOString().slice(0, 10),
+      durationMinutes: minutes,
+      messages: transcript.split('\n').map((line, i) => ({
+        id: `vm-${i}`, speaker: line.startsWith('You:') ? 'learner' as const : 'tutor' as const,
+        text: line.replace(/^(You|Leri): /, ''), at: new Date().toISOString(),
+      })),
+      summary: `Fluency ${fluency}/100 · Grammar ${grammar}/100 (demo feedback)`,
+    });
+    actions.addHistory({ title: `Voice session — ${scenario.data.title}`, type: 'voice', durationMinutes: minutes, scoreLabel: `${fluency}/100 fluency`, xpEarned: 30 });
+    actions.addXp(30, minutes);
+    actions.useTutorMinutes(minutes, true);
+    actions.bumpSkill('speaking', 2);
+    actions.bumpSkill('pronunciation', 1);
+    setSaved(true);
+    actions.showToast('Session saved. +30 XP');
+  };
+  useEffect(() => { save(); }, [scenario.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Page footer={(
+      <View style={{ gap: 10 }}>
+        <Button title="Practice again" onPress={() => nav.replace({ name: 'VoiceReady', setup })} />
+        <Button title="Return Home" variant="secondary" onPress={() => nav.resetToTab('home')} />
+      </View>
+    )}>
+      <ScreenHeader title="Session results" subtitle="Automated demo feedback — not a formal certification." onBack={() => nav.resetToTab('tutor')} />
+      <Card tone="deep">
+        <AppText variant="h3" color="#FFFFFF">{scenario.data?.title ?? 'Voice session'}</AppText>
+        <AppText color="#E6E2FF">
+          {Math.floor(durationSeconds / 60)}m {durationSeconds % 60}s · {learnerWords} words spoken (typed) · Objective: {scenario.data?.objective}
+        </AppText>
+      </Card>
+      <Card>
+        {[
+          ['Pronunciation clarity', pronunciation, 'Clear stressed words. Keep final consonants audible.'],
+          ['Fluency', fluency, learnerWords > 25 ? 'Good turn length. Fewer pauses before connectors.' : 'Extend turns with “because” and “then”.'],
+          ['Grammar', grammar, grammar < 75 ? 'One correction was flagged in the transcript — review it below.' : 'Past and present forms were used accurately.'],
+        ].map(([label, score, note]) => (
+          <View key={label as string} style={{ gap: 5 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <AppText variant="bodyMedium">{label}</AppText>
+              <AppText color="secondary">{score}/100</AppText>
+            </View>
+            <ProgressBar value={score as number} label={`${label} ${score} of 100`} />
+            <AppText variant="caption" color="secondary">{note}</AppText>
+          </View>
+        ))}
+      </Card>
+      <Card>
+        <AppText variant="h4">Useful vocabulary</AppText>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <Chip label="confident" onPress={() => nav.navigate({ name: 'VocabularyDetail', vocabularyId: 'v-confident' })} />
+          <Chip label="although" onPress={() => nav.navigate({ name: 'VocabularyDetail', vocabularyId: 'v-although' })} />
+          <Chip label="schedule" onPress={() => nav.navigate({ name: 'VocabularyDetail', vocabularyId: 'v-schedule' })} />
+        </View>
+        <AppText variant="h4">Next improvements</AppText>
+        <AppText color="secondary">1. Add a reason to each answer with “because”.</AppText>
+        <AppText color="secondary">2. Practise polite-request intonation in Pronunciation.</AppText>
+      </Card>
+      <Button title={showTranscript ? 'Hide transcript' : 'Show transcript and replay'} variant="secondary"
+        onPress={() => setShowTranscript((v) => !v)} />
+      {showTranscript ? (
+        <>
+          <SamplePlayer title="Session replay" durationSeconds={Math.max(20, durationSeconds)}
+            transcript={transcript} showTranscript />
+        </>
+      ) : null}
+    </Page>
+  );
+}
+
+/* ---------------- D8 Roleplay ---------------- */
+export function RoleplayScreen({ nav, scenarioId }: ScreenProps & { scenarioId: string }) {
+  const { actions } = useApp();
+  const scenario = useAsync(() => repository.getScenario(scenarioId), [scenarioId]);
+  const [showHints, setShowHints] = useState(false);
+  const [exitConfirm, setExitConfirm] = useState(false);
+  const [restartKey, setRestartKey] = useState(0);
+  if (scenario.loading) return <Page><ScreenHeader title="Roleplay" onBack={nav.goBack} /><LoadingList /></Page>;
+  if (scenario.error || !scenario.data) return <Page><ScreenHeader title="Roleplay" onBack={nav.goBack} /><ErrorState message={scenario.error ?? 'Scenario not found.'} onRetry={scenario.retry} /></Page>;
+  const s = scenario.data;
+  const setup = defaultSetup(s.modeId, s.id);
+  return (
+    <Page key={restartKey} footer={(
+      <View style={{ gap: 10 }}>
+        <Button title="Start roleplay (voice)" icon="mic-outline"
+          onPress={() => nav.navigate({ name: 'VoiceReady', setup })} />
+        <Button title="Start roleplay (text)" variant="secondary"
+          onPress={() => nav.navigate({ name: 'TextConversation', setup })} />
+      </View>
+    )}>
+      <ScreenHeader title={s.title} subtitle={`${s.level} roleplay`} onBack={() => setExitConfirm(true)} />
+      <Card tone="soft">
+        <AppText variant="caption" color="primary">SITUATION</AppText>
+        <AppText variant="bodyLarge">{s.context}</AppText>
+        <AppText color="secondary">You: {s.learnerRole} · Tutor: {s.tutorRole}</AppText>
+      </Card>
+      <Card>
+        <AppText variant="h4">Your objective</AppText>
+        <AppText color="secondary">{s.objective}</AppText>
+        <AppText variant="bodyMedium">Opening line</AppText>
+        <AppText color="secondary">“{s.openingLine}”</AppText>
+      </Card>
+      <Button title={showHints ? 'Hide hints' : 'Show hints'} variant="secondary"
+        onPress={() => setShowHints((v) => !v)} />
+      {showHints ? (
+        <Card>
+          {s.hints.map((hint) => <AppText key={hint} color="secondary">• {hint}</AppText>)}
+        </Card>
+      ) : null}
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Button title="Restart" variant="secondary" style={{ flex: 1 }}
+          onPress={() => { setRestartKey((k) => k + 1); setShowHints(false); actions.showToast('Roleplay reset.', 'info'); }} />
+        <Button title="Exit" variant="tertiary" style={{ flex: 1 }} onPress={() => setExitConfirm(true)} />
+      </View>
+      <Dialog visible={exitConfirm} title="Exit roleplay?"
+        body="Progress in this scenario preview will be lost. Saved conversations stay in history."
+        confirmLabel="Exit" cancelLabel="Stay" destructive
+        onConfirm={() => { setExitConfirm(false); nav.goBack(); }}
+        onCancel={() => setExitConfirm(false)} />
+    </Page>
+  );
+}
+
+/* ---------------- D9 Pronunciation ---------------- */
+export function PronunciationScreen({ nav }: ScreenProps) {
+  const { state, actions } = useApp();
+  const [index, setIndex] = useState(0);
+  const [attempt, setAttempt] = useState('');
+  const [result, setResult] = useState<{ score: number; note: string } | null>(null);
+  const phrase = pronunciationPhrases[index];
+  const check = () => {
+    const normalize = (t: string) => t.toLowerCase().replace(/[^a-z\s]/g, '').split(/\s+/).filter(Boolean);
+    const target = normalize(phrase.phrase);
+    const got = normalize(attempt);
+    if (got.length === 0) { actions.showToast('Type the phrase as you would say it first.', 'error'); return; }
+    const matched = target.filter((w) => got.includes(w)).length;
+    const score = Math.round((matched / target.length) * 100);
+    setResult({
+      score,
+      note: score >= 90 ? 'Very clear. Stress and word order sound natural.'
+        : score >= 60 ? `Mostly clear. Focus: ${phrase.focus}.`
+        : `Keep going — clarity first. Focus: ${phrase.focus}. Listen to the model and retry.`,
+    });
+    if (score >= 60) { actions.bumpSkill('pronunciation', 1); actions.addXp(5, 1); }
+  };
+  return (
+    <Page footer={(
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Button title="Previous phrase" variant="secondary" disabled={index === 0} style={{ flex: 1 }}
+          onPress={() => { setIndex((i) => i - 1); setResult(null); setAttempt(''); }} />
+        <Button title={index === pronunciationPhrases.length - 1 ? 'Finish' : 'Next phrase'} style={{ flex: 1 }}
+          onPress={() => {
+            if (index === pronunciationPhrases.length - 1) { actions.showToast('Pronunciation set complete.'); nav.goBack(); }
+            else { setIndex((i) => i + 1); setResult(null); setAttempt(''); }
+          }} />
+      </View>
+    )}>
+      <ScreenHeader title="Pronunciation practice"
+        subtitle={`Phrase ${index + 1} of ${pronunciationPhrases.length} · clarity, not accent`}
+        onBack={nav.goBack} />
+      <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 24 }}>
+        <AppText variant="caption" color="primary">TARGET PHRASE</AppText>
+        <AppText variant="h3" style={{ textAlign: 'center' }}>{phrase.phrase}</AppText>
+        <AppText color="secondary">Focus: {phrase.focus}</AppText>
+        <Waveform active={!!result} />
+      </Card>
+      <SamplePlayer title="Model phrase" durationSeconds={5} transcript={phrase.phrase}
+        showTranscript={state.accessibility.captions} />
+      <Banner tone="info" title="Demo recording"
+        body="No microphone capture in this build. Type the phrase exactly as you would say it; clarity is scored by word match." />
+      <Field label="Your attempt (typed)" value={attempt} onChangeText={setAttempt}
+        placeholder="Type the phrase…" multiline />
+      <Button title="Check clarity" icon="mic-outline" disabled={!attempt.trim()} onPress={check} />
+      {result ? (
+        <Card>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <AppText variant="h4">Intelligibility</AppText>
+            <AppText variant="h4" color={result.score >= 60 ? 'success' : 'warning'}>{result.score}/100</AppText>
+          </View>
+          <ProgressBar value={result.score} label={`Clarity ${result.score} of 100`} />
+          <AppText color="secondary">{result.note}</AppText>
+          <AppText variant="caption" color="tertiary">No accent is “better” — the goal is being understood comfortably.</AppText>
+        </Card>
+      ) : null}
+    </Page>
+  );
+}
+
+/* ---------------- D10 Tutor error states ---------------- */
+export function TutorErrorScreen({ nav, reason }: ScreenProps & { reason: string }) {
+  const { state, actions } = useApp();
+  const cases = [
+    { id: 'mic-denied', icon: 'mic-off-outline' as const, title: 'Microphone denied', body: 'Voice needs microphone permission. Text practice gives the same feedback flow.', action: 'Use text conversation' },
+    { id: 'audio-route', icon: 'headset-outline' as const, title: 'Audio route unavailable', body: 'Headphones disconnected mid-session. Reconnect or continue on speaker.', action: 'Continue on speaker' },
+    { id: 'network', icon: 'cloud-offline-outline' as const, title: 'Network lost', body: 'Your transcript is kept on screen. Reconnect to resume without losing turns.', action: 'Reconnect' },
+    { id: 'timeout', icon: 'hourglass-outline' as const, title: 'Tutor timed out', body: 'The reply took too long. Retry — your message is preserved.', action: 'Retry' },
+    { id: 'interrupted', icon: 'pause-circle-outline' as const, title: 'Session interrupted', body: 'A call or app switch paused the session. Resume when ready.', action: 'Resume session' },
+    { id: 'locale', icon: 'globe-outline' as const, title: 'Locale not supported yet', body: 'Voice feedback for this locale is limited. Text feedback remains available.', action: 'Use text feedback' },
+    { id: 'quota', icon: 'pie-chart-outline' as const, title: 'Usage quota reached', body: 'Tutor minutes for this period are used. Lessons and reviews stay open.', action: 'See usage and plans' },
+  ];
+  const [selected, setSelected] = useState(reason === 'help' ? 'mic-denied' : reason);
+  const current = cases.find((c) => c.id === selected) ?? cases[0];
+  const recover = () => {
+    if (current.id === 'quota') nav.navigate({ name: 'UsageQuota' });
+    else if (current.id === 'network') { actions.setOffline(false); actions.showToast('Reconnected.'); nav.resetToTab('tutor'); }
+    else nav.navigate({ name: 'ConversationSetup', modeId: 'free-talk' });
+  };
+  return (
+    <Page footer={<Button title={current.action} onPress={recover} />}>
+      <ScreenHeader title="Voice help" subtitle="Every problem has a recovery path." onBack={nav.goBack} />
+      <Banner tone="warning" icon={current.icon} title={current.title} body={current.body} />
+      <SectionHeader title="All error states" />
+      {cases.map((c) => (
+        <ChoiceRow key={c.id} title={c.title} subtitle={c.body} icon={c.icon}
+          selected={selected === c.id} onPress={() => setSelected(c.id)} />
+      ))}
+      <AppText variant="caption" color="tertiary">
+        Current demo state: {state.offline ? 'offline (simulated)' : 'online'} · microphone choice: {state.onboarding.microphoneChoice ?? 'not chosen yet'}.
+      </AppText>
+    </Page>
+  );
+}
