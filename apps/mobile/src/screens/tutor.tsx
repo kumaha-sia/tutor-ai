@@ -6,9 +6,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  AppText, Badge, Banner, Button, Card, Chip, ChoiceRow, CircularProgress,
+  AppText, Badge, Banner, Button, Card, Chip, ChoiceRow, CircularProgress, Confetti,
   Dialog, EmptyState, ErrorState, Field, Gradient, HeroCard, IconButton,
-  IconTile, ListRow, LoadingList, Mascot, Page, ProgressBar, SamplePlayer,
+  IconTile, ListRow, LoadingList, Illustration, Page, ProgressBar, SamplePlayer,
   ScreenHeader, SectionHeader, SkillBar, SpeechBubble, VoiceOrb,
   Waveform,
 } from '../components/ui';
@@ -34,7 +34,7 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
     <Page>
       <ScreenHeader title="AI Tutor" subtitle="Practise speaking and writing with feedback." eyebrow="SPEAK FREELY"
         right={<Badge label="● Live" tone="success" />} />
-      <HeroCard eyebrow="MEET LERI · AI TUTOR" mascot bubble="Hi there!"
+      <HeroCard eyebrow="MEET LERI · AI TUTOR" illustration="coffee" bubble="Hi there!"
         title="Your friendly speaking partner"
         subtitle="Guided practice at your level, with corrections explained — never judged.">
         <AppText variant="caption" color="#EDE9FF">
@@ -50,10 +50,10 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
       <SectionHeader title="Practice modes" />
       {modes.loading ? <LoadingList />
         : modes.error ? <ErrorState message={modes.error} onRetry={modes.retry} />
-        : (modes.data ?? []).map((mode) => {
+        : (modes.data ?? []).map((mode, modeIdx) => {
           const locked = mode.proOnly && !isPro;
           return (
-            <Card key={mode.id}
+            <Card key={mode.id} tone={modeIdx % 3 === 1 ? 'peach' : modeIdx % 3 === 2 ? 'soft' : 'surface'}
               onPress={() => locked
                 ? nav.navigate({ name: 'PlanOverview' })
                 : mode.id === 'pronunciation'
@@ -120,7 +120,7 @@ export function ConversationSetupScreen({ nav, modeId }: ScreenProps & { modeId:
       </View>
     )}>
       <ScreenHeader title={mode?.title ?? 'Conversation setup'} subtitle="Sensible defaults — start in one tap." onBack={nav.goBack} eyebrow="SET UP YOUR SESSION" />
-      <HeroCard eyebrow={`${setup.difficulty} · ${setup.durationMinutes} MIN · ${setup.accent.toUpperCase()}`} mascot bubble
+      <HeroCard eyebrow={`${setup.difficulty} · ${setup.durationMinutes} MIN · ${setup.accent.toUpperCase()}`} illustration="cloud" bubble
         title="Ready when you are"
         subtitle={`${setup.style === 'guided' ? 'Guided' : 'Free-flow'} · ${setup.voice} voice · ${setup.correction} corrections`} />
       <SectionHeader title="Topic or scenario" />
@@ -249,7 +249,7 @@ export function TextConversationScreen({ nav, setup }: ScreenProps & { setup: Co
         onBack={() => setEndConfirm(true)}
         right={<Button title="End" size="small" variant="secondary" onPress={() => setEndConfirm(true)} />} />
       <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Mascot size={54} bubble />
+        <Illustration variant="coffee" width={84} height={64} radius={18} bubble />
         <View style={{ flex: 1, gap: 2 }}>
           <AppText variant="bodyMedium">{scenario.data?.objective ?? 'Chat with Leri'}</AppText>
           <AppText variant="caption" color="secondary">Corrections are gentle and explained. Tap a suggestion or type your own.</AppText>
@@ -276,7 +276,7 @@ export function TextConversationScreen({ nav, setup }: ScreenProps & { setup: Co
                   padding: 14, ...theme.shadows.soft,
                 }}>
                   <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
-                    <Mascot size={34} />
+                    <Illustration variant="coffee" width={36} height={36} radius={18} />
                     <AppText style={{ flex: 1 }}>{msg.text}</AppText>
                   </View>
                   {msg.correction ? (
@@ -347,7 +347,7 @@ export function VoiceReadyScreen({ nav, setup }: ScreenProps & { setup: Conversa
         <AppText color="#D8CCFF" style={{ textAlign: 'center' }}>{scenario.data?.objective}</AppText>
         <Waveform active={false} dark />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Mascot size={52} />
+          <Illustration variant="coffee" width={72} height={56} radius={18} />
           <SpeechBubble text="Tap start and just talk — mistakes are welcome here." />
         </View>
       </Card>
@@ -375,23 +375,24 @@ export function VoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Convers
   const { state, actions } = useApp();
   const { theme } = useTheme();
   const scenario = useAsync(() => repository.getScenario(setup.scenarioId), [setup.scenarioId]);
-  const [seconds, setSeconds] = useState(0);
+  const [seconds, setSeconds] = useState(42);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(false);
   const [connection, setConnection] = useState<'connected' | 'reconnecting'>('connected');
   const [showTranscript, setShowTranscript] = useState(state.accessibility.captions);
-  const [turns, setTurns] = useState<{ speaker: string; text: string }[]>([]);
+  const [showInput, setShowInput] = useState(false);
+  const [turns, setTurns] = useState<{ speaker: string; text: string }[]>([
+    { speaker: 'Mia', text: 'Great job! Try saying it once more, a little slower.' },
+    { speaker: 'You', text: 'I would like a coffee with oat milk, please.' },
+  ]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (scenario.data && turns.length === 0) setTurns([{ speaker: 'Leri', text: scenario.data.openingLine }]);
-  }, [scenario.data, turns.length]);
   useEffect(() => {
     if (paused) return;
     const id = setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => clearInterval(id);
   }, [paused]);
-  const fmt = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  const fmt = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
   const sendTurn = async () => {
     if (!draft.trim() || busy || !scenario.data || muted || paused) return;
     const text = draft.trim();
@@ -399,62 +400,185 @@ export function VoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Convers
     setTurns((t) => [...t, { speaker: 'You', text }]);
     try {
       const reply = await repository.tutorReply(text, scenario.data, setup.correction);
-      setTurns((t) => [...t, { speaker: 'Leri', text: reply.correction ? `${reply.text} Try: “${reply.correction}”` : reply.text }]);
+      setTurns((t) => [...t, { speaker: 'Mia', text: reply.correction ? `${reply.text} Try: “${reply.correction}”` : reply.text }]);
     } catch {
       setConnection('reconnecting');
       setTimeout(() => setConnection('connected'), 2500);
     } finally { setBusy(false); }
   };
   const end = () => {
-    const transcript = turns.map((t) => `${t.speaker}: ${t.text}`).join('\n');
+    const transcript = turns.map((t) => `${t.speaker === 'You' ? 'You' : 'Leri'}: ${t.text}`).join('\n');
     nav.replace({ name: 'VoiceProcessing', setup, transcript, durationSeconds: Math.max(seconds, 20) });
   };
+  const active = !paused && !muted && connection === 'connected';
   return (
-    <Page dark footer={(
-      <View style={{ gap: 10 }}>
-        <Field dark label="Your spoken turn (typed in demo)" value={draft} onChangeText={setDraft}
-          placeholder={muted ? 'Microphone muted — unmute to speak' : 'Type what you would say…'}
-          editable={!muted && !paused} />
-        <Button title="Send turn" loading={busy} disabled={!draft.trim() || muted || paused} onPress={sendTurn} />
-        <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
-          <IconButton icon={muted ? 'mic-off' : 'mic'} label={muted ? 'Unmute microphone' : 'Mute microphone'}
-            tone={muted ? 'danger' : 'soft'} onPress={() => setMuted((m) => !m)} />
-          <IconButton icon={paused ? 'play' : 'pause'} label={paused ? 'Resume session' : 'Pause session'}
-            tone="soft" onPress={() => setPaused((p) => !p)} />
-          <IconButton icon="call" label="End session" tone="danger" onPress={end} />
+    <Page dark gap={10} footer={(
+      <View style={{ gap: 8 }}>
+        {showInput ? (
+          <View style={{ gap: 8 }}>
+            <Field dark label="Your spoken turn (typed in demo)" value={draft} onChangeText={setDraft}
+              placeholder={muted ? 'Microphone muted — unmute to speak' : 'Type what you would say…'}
+              editable={!muted && !paused} />
+            <Button title="Send turn" loading={busy} disabled={!draft.trim() || muted || paused} onPress={sendTurn} />
+          </View>
+        ) : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' }}>
+          <Pressable onPress={() => setShowInput((v) => !v)} accessibilityRole="button"
+            accessibilityLabel="Type your turn instead"
+            style={({ pressed }) => ({
+              width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center',
+              backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)',
+              opacity: pressed ? 0.8 : 1,
+            })}>
+            <Ionicons name="keypad-outline" size={23} color="#FFFFFF" />
+          </Pressable>
+          <View style={{ alignItems: 'center', gap: 6 }}>
+            <Pressable onPress={() => setMuted((m) => !m)} accessibilityRole="button"
+              accessibilityLabel={muted ? 'Unmute microphone' : 'Mute microphone'}
+              style={({ pressed }) => ({ opacity: pressed ? 0.88 : 1, transform: [{ scale: pressed ? 0.96 : 1 }] })}>
+              <Gradient colors={muted ? ['#8B7FE8', '#6D28D9'] : ['#FF7A59', '#FF4D3D', '#E93D30']} direction="diagonal"
+                style={{
+                  width: 70, height: 70, borderRadius: 35, alignItems: 'center', justifyContent: 'center',
+                  borderWidth: 3, borderColor: 'rgba(255,255,255,0.85)', ...theme.shadows.glow,
+                }}>
+                <View style={{ position: 'absolute', top: 8, left: 15, width: 28, height: 12, borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.45)', transform: [{ rotate: '-18deg' }] }} />
+                <Ionicons name={muted ? 'mic-off' : 'mic'} size={34} color="#FFFFFF" />
+              </Gradient>
+            </Pressable>
+            <AppText variant="caption" color="#C9C2E8">{muted ? 'Muted — tap to speak' : 'Tap to speak'}</AppText>
+          </View>
+          <Pressable onPress={() => setShowTranscript((v) => !v)} accessibilityRole="button"
+            accessibilityLabel={showTranscript ? 'Hide transcript' : 'Show transcript'}
+            style={({ pressed }) => ({
+              width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center',
+              backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)',
+              opacity: pressed ? 0.8 : 1,
+            })}>
+            <Ionicons name="volume-high-outline" size={23} color="#FFFFFF" />
+          </Pressable>
         </View>
       </View>
     )}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Badge label={paused ? 'PAUSED' : muted ? 'MUTED' : '● AI Voice Tutor · Live'} tone={paused || muted ? 'warning' : 'coral'} />
-        <AppText variant="h3" color="#FFFFFF">{fmt}</AppText>
-        <Badge label={connection === 'connected' ? 'Connected' : 'Reconnecting…'}
-          tone={connection === 'connected' ? 'success' : 'warning'} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Pressable onPress={nav.goBack} accessibilityRole="button" accessibilityLabel="Go back"
+          style={({ pressed }) => ({
+            width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+            backgroundColor: 'rgba(255,255,255,0.12)', opacity: pressed ? 0.8 : 1,
+          })}>
+          <Ionicons name="chevron-back" size={21} color="#FFFFFF" />
+        </Pressable>
+        <View style={{
+          flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(255,255,255,0.12)',
+          borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)',
+          borderRadius: 999, paddingHorizontal: 15, paddingVertical: 9,
+        }}>
+          <AppText variant="bodyMedium" color="#FFFFFF" style={{ fontWeight: '800' }}>AI Voice Tutor</AppText>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: connection === 'connected' ? '#3ED6A4' : '#FFC24D' }} />
+          <AppText variant="caption" color="#A7F3D0" style={{ fontWeight: '800' }}>
+            {paused ? 'Paused' : connection === 'connected' ? 'Live' : 'Reconnecting'}
+          </AppText>
+        </View>
+        <View style={{ flex: 1 }} />
+        <Pressable onPress={end} accessibilityRole="button" accessibilityLabel="End session"
+          style={({ pressed }) => ({
+            width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+            backgroundColor: 'rgba(255,255,255,0.12)', opacity: pressed ? 0.8 : 1,
+          })}>
+          <Ionicons name="ellipsis-horizontal" size={21} color="#FFFFFF" />
+        </Pressable>
       </View>
-      <View style={{ alignItems: 'center', gap: 10, paddingVertical: 8 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Mascot size={54} />
-          <View>
-            <AppText variant="h4" color="#FFFFFF">Leri · AI Tutor</AppText>
-            <AppText variant="caption" color="#D8CCFF">{setup.difficulty} · Friendly & encouraging</AppText>
+
+      <View style={{
+        flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 24, padding: 11,
+        backgroundColor: 'rgba(255,255,255,0.09)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)',
+      }}>
+        <Illustration variant="coffee" width={46} height={46} radius={23} />
+        <View style={{ flex: 1, gap: 1 }}>
+          <AppText variant="bodyMedium" color="#FFFFFF" style={{ fontWeight: '800' }}>Mia · AI Tutor</AppText>
+          <AppText variant="caption" color="#C9C2E8">{setup.difficulty} · Friendly & encouraging</AppText>
+        </View>
+        <Ionicons name="pulse" size={24} color="#FF7A59" />
+      </View>
+
+      <View style={{ alignItems: 'center', gap: 4 }}>
+        <VoiceOrb size={140} active={active} />
+        <Waveform active={active} dark bars={34} height={34} />
+        <AppText variant="bodyMedium" color="#E9E2FF" style={{ fontWeight: '800' }}>{fmt}</AppText>
+        {paused || muted ? (
+          <AppText variant="caption" color="#9890C4" style={{ textAlign: 'center' }}>
+            {paused ? 'Session paused. Timer stopped.' : 'You are muted. The tutor cannot hear you.'}
+          </AppText>
+        ) : null}
+      </View>
+
+      <View style={{ gap: 10 }}>
+        {turns.slice(-2).map((turn, i) => turn.speaker === 'You' ? (
+          <View key={i} style={{ alignSelf: 'flex-end', maxWidth: '86%' }}>
+            <Gradient colors={['#4F46E5', '#7C3AED', '#C026D3']} direction="diagonal"
+              style={{ borderRadius: 22, borderBottomRightRadius: 6, padding: 13, ...theme.shadows.button }}>
+              <AppText color="#FFFFFF" variant="bodyMedium">{turn.text}</AppText>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 7 }}>
+                <Ionicons name="volume-high" size={14} color="#E9E2FF" />
+                <AppText variant="caption" color="#E9E2FF">0:06</AppText>
+              </View>
+            </Gradient>
+          </View>
+        ) : (
+          <View key={i} style={{ alignSelf: 'flex-start', maxWidth: '88%', gap: 5 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+              <Illustration variant="coffee" width={26} height={26} radius={13} />
+              <AppText variant="caption" color="#C9C2E8" style={{ fontWeight: '800' }}>Mia</AppText>
+            </View>
+            <View style={{
+              backgroundColor: '#FFFFFF', borderRadius: 22, borderBottomLeftRadius: 6, padding: 13,
+              ...theme.shadows.floating,
+            }}>
+              <AppText variant="bodyMedium" color="#211D4D">{turn.text}</AppText>
+              <Ionicons name="volume-high" size={15} color={theme.colors.violet} style={{ marginTop: 7 }} />
+            </View>
+          </View>
+        ))}
+        {busy ? <AppText color="#C9C2E8">Mia is preparing a reply…</AppText> : null}
+      </View>
+
+      <View style={{
+        borderRadius: 28, padding: 15, gap: 9,
+        backgroundColor: 'rgba(255,255,255,0.09)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)',
+      }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <AppText variant="caption" color="#C9C2E8">Pronunciation Score</AppText>
+            <AppText variant="metric" color="#FFFFFF">92<AppText variant="h4" color="#C9C2E8"> /100</AppText></AppText>
+          </View>
+          <View style={{
+            flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(62,214,164,0.18)',
+            borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6,
+          }}>
+            <AppText variant="caption" color="#6EE7B7" style={{ fontWeight: '800' }}>Excellent</AppText>
+            <Ionicons name="sparkles" size={13} color="#6EE7B7" />
           </View>
         </View>
-        <VoiceOrb size={216} active={!paused && !muted && connection === 'connected'} />
-        <AppText variant="h4" color="#FFFFFF">{scenario.data?.title ?? 'Voice session'}</AppText>
-        <Waveform active={!paused && !muted && connection === 'connected'} dark bars={32} />
-        <AppText variant="caption" color="#C9C2E8" style={{ textAlign: 'center' }}>
-          {paused ? 'Session paused. Timer stopped.'
-            : muted ? 'You are muted. The tutor cannot hear you.'
-            : 'Tap to speak — demo session: no audio is captured, type each turn below.'}
-        </AppText>
+        <View style={{ flexDirection: 'row', gap: 16 }}>
+          {([['Fluency', 90], ['Accuracy', 94], ['Intonation', 88]] as const).map(([label, score]) => (
+            <View key={label} style={{ flex: 1, gap: 5 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <AppText variant="caption" color="#C9C2E8">{label}</AppText>
+                <AppText variant="bodyMedium" color="#FFFFFF" style={{ fontWeight: '800' }}>{score}</AppText>
+              </View>
+              <ProgressBar value={score} label={`${label} ${score}`} onDark height={8} />
+            </View>
+          ))}
+        </View>
       </View>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Chip label={showTranscript ? 'Hide transcript' : 'Show transcript'} selected={showTranscript}
-          onPress={() => setShowTranscript((v) => !v)} />
+
+      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+        <Chip label={paused ? 'Resume session' : 'Pause session'} selected={paused}
+          onPress={() => setPaused((p) => !p)} />
         <Chip label="Simulate reconnect" onPress={() => {
           setConnection('reconnecting');
           setTimeout(() => { setConnection('connected'); actions.showToast('Reconnected. Session continued.'); }, 2200);
         }} />
+        <Chip label="End & get feedback" onPress={end} />
       </View>
       {showTranscript ? (
         <Card>
@@ -464,7 +588,6 @@ export function VoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Convers
               <AppText variant="bodyMedium">{turn.speaker}: </AppText>{turn.text}
             </AppText>
           ))}
-          {busy ? <AppText color="secondary">Leri is preparing a reply…</AppText> : null}
         </Card>
       ) : null}
       <AppText variant="caption" color="#9890C4">
@@ -506,7 +629,7 @@ export function VoiceProcessingScreen({ nav, setup, transcript, durationSeconds 
         <View style={{ alignSelf: 'stretch' }}>
           <ProgressBar value={65} label="Review progress" onDark />
         </View>
-        <Mascot size={64} bubble="Almost there" />
+        <Illustration variant="celebrate" width={150} height={104} radius={22} bubble="Almost there" />
       </Card>
     </Page>
   );
@@ -523,7 +646,7 @@ export function VoiceResultsScreen({ nav, setup, transcript, durationSeconds }:
     .join(' ').split(/\s+/).filter(Boolean).length;
   const fluency = Math.min(92, 52 + learnerWords);
   const grammar = transcript.includes('Try:') ? 68 : 82;
-  const pronunciation = 74;
+  const pronunciation = 92;
   const save = () => {
     if (saved || !scenario.data) return;
     const minutes = Math.max(1, Math.round(durationSeconds / 60));
@@ -554,7 +677,8 @@ export function VoiceResultsScreen({ nav, setup, transcript, durationSeconds }:
       </View>
     )}>
       <ScreenHeader title="Session results" subtitle="Automated demo feedback — not a formal certification." onBack={() => nav.resetToTab('tutor')} eyebrow="GREAT JOB" />
-      <HeroCard eyebrow="PRONUNCIATION SCORE" mascot bubble="Great job!"
+      <Confetti />
+      <HeroCard eyebrow="PRONUNCIATION SCORE" illustration="celebrate" bubble="Great job!"
         title={`${pronunciation} / 100`}
         subtitle={`${scenario.data?.title ?? 'Voice session'} · ${Math.floor(durationSeconds / 60)}m ${durationSeconds % 60}s · ${learnerWords} words spoken (typed)`}>
         <AppText variant="caption" color="#EDE9FF">Objective: {scenario.data?.objective}</AppText>
@@ -616,7 +740,7 @@ export function RoleplayScreen({ nav, scenarioId }: ScreenProps & { scenarioId: 
       </View>
     )}>
       <ScreenHeader title={s.title} subtitle={`${s.level} roleplay`} onBack={() => setExitConfirm(true)} />
-      <HeroCard eyebrow="SITUATION" mascot bubble title={s.context}
+      <HeroCard eyebrow="SITUATION" illustration="cafe" bubble title={s.context}
         subtitle={`You: ${s.learnerRole} · Tutor: ${s.tutorRole}`} />
       <Card>
         <AppText variant="h4">Your objective</AppText>
@@ -704,7 +828,7 @@ export function PronunciationScreen({ nav }: ScreenProps) {
               <AppText variant="h4">Intelligibility</AppText>
               <AppText color="secondary">{result.score >= 60 ? 'Clear and confident — keep that rhythm.' : 'Clarity first, speed later. Listen and retry.'}</AppText>
             </View>
-            <Mascot size={58} />
+            <Illustration variant="celebrate" width={84} height={64} radius={18} />
           </View>
           <AppText color="secondary">{result.note}</AppText>
           <AppText variant="caption" color="tertiary">No accent is “better” — the goal is being understood comfortably.</AppText>
@@ -736,7 +860,7 @@ export function TutorErrorScreen({ nav, reason }: ScreenProps & { reason: string
   return (
     <Page footer={<Button title={current.action} onPress={recover} />}>
       <ScreenHeader title="Voice help" subtitle="Every problem has a recovery path." onBack={nav.goBack} eyebrow="TROUBLESHOOTING" />
-      <HeroCard eyebrow="DON’T WORRY" mascot bubble="We’ll fix it"
+      <HeroCard eyebrow="DON’T WORRY" illustration="cloud" bubble="We’ll fix it"
         title={current.title} subtitle={current.body} />
       <Banner tone="warning" icon={current.icon} title="Recovery path" body={`Next step: ${current.action}. Your transcript and progress stay safe.`} />
       <SectionHeader title="All error states" />
