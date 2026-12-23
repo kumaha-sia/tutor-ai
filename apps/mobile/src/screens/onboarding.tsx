@@ -1,8 +1,10 @@
 // A1–A9 Splash & onboarding (design system §8A)
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
-  AppText, Banner, Button, Card, Chip, ChoiceRow, HeroCard, IconTile, LogoMark,
+  AppText, Banner, Button, Card, Chip, ChoiceRow, Floaty, HeroCard, IconTile, LogoMark,
   Illustration, Page, Screen, ScreenHeader, SpeechBubble, StepDots, Tagline, VoiceOrb, Waveform, Wordmark,
 } from '../components/ui';
 import { useApp } from '../state/AppContext';
@@ -48,7 +50,37 @@ export function WelcomeScreen({ nav }: ScreenProps) {
       </>
     )}>
       <LogoMark size={46} wordmark />
-      <Illustration variant="welcome" height={272} radius={36} style={{ width: '100%' }} bubble="Hi, I’m Leri!" />
+      <View style={{ position: 'relative' }}>
+        <Illustration variant="welcome" height={272} radius={36} style={{ width: '100%' }} />
+        {/* Leri's greeting as a real chat bubble: gradient body, tail
+            pointing down-left toward her raised flipper, tucked in
+            beside her head so it reads as part of the composition
+            instead of floating detached in the corner. */}
+        <Floaty amount={4} duration={1800} sway={1.2}
+          style={{ position: 'absolute', top: 30, right: 0, zIndex: 2 }}>
+          <View style={{ transform: [{ rotate: '-2deg' }] }}>
+            {/* Chat tail, angled toward the mascot. */}
+            <View style={{
+              position: 'absolute', left: 14, bottom: -6, width: 16, height: 16,
+              backgroundColor: '#9D3FE0', borderBottomRightRadius: 4,
+              transform: [{ rotate: '45deg' }, { skewX: '-12deg' }],
+            }} />
+            <LinearGradient
+              colors={['#7C3AED', '#B14BF4', '#FF7A59']}
+              start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+              style={{
+                flexDirection: 'row', alignItems: 'center', gap: 7,
+                borderRadius: 24, borderBottomLeftRadius: 8,
+                paddingHorizontal: 16, paddingVertical: 11,
+                shadowColor: '#7C3AED', shadowOpacity: 0.38, shadowRadius: 16,
+                shadowOffset: { width: 0, height: 8 }, elevation: 6,
+              }}>
+              <Ionicons name="heart" size={15} color="#FFFFFF" />
+              <AppText variant="button" color="#FFFFFF">Hi, I’m Leri!</AppText>
+            </LinearGradient>
+          </View>
+        </Floaty>
+      </View>
       <View style={{ gap: 6 }}>
         <AppText variant="label" color="coral">AI ENGLISH SPEAKING COMPANION</AppText>
         <AppText variant="display">Speak English with confidence.</AppText>
