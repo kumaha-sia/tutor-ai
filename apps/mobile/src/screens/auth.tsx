@@ -9,17 +9,14 @@ import {
   IconTile, Illustration, Page, ProgressBar, ScreenHeader, SwitchRow,
 } from '../components/ui';
 import { useApp } from '../state/AppContext';
-import { emailError, passwordError, passwordStrength, ScreenProps } from './shared';
+import { emailError, formatDateTime, passwordError, passwordStrength, ScreenProps } from './shared';
 import { DEMO_MODE } from '../data/index';
 import { AuthSession, authApi, errorMessage, fieldErrors, userApi } from '../data/api';
 import { RepositoryError } from '../data/repository';
 
 /** Session awaiting email verification (register/login response). */
 let pendingSession: AuthSession | null = null;
-const formatWhen = (value: string) => {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-};
+const formatWhen = (value: string) => formatDateTime(value) || value;
 
 interface DemoAccount { name: string; password: string; verified: boolean }
 const accounts = new Map<string, DemoAccount>([
@@ -39,7 +36,7 @@ function AuthShell({ title, subtitle, onBack, children, footer }: React.PropsWit
     <Page footer={footer}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <LogoMark size={42} wordmark />
-        <Illustration variant="coffee" width={96} height={68} radius={20} bubble />
+        <Illustration variant="coffee" width={84} height={60} radius={20} />
       </View>
       <ScreenHeader title={title} subtitle={subtitle} onBack={onBack} />
       {children}
@@ -98,7 +95,7 @@ export function SignInScreen({ nav }: ScreenProps) {
         const count = attempts + 1;
         setAttempts(count);
         if (count >= 3) { setLockSeconds(30); setAttempts(0); setErrors({ form: 'Too many attempts. Wait 30 seconds before trying again.' }); }
-        else setErrors({ form: 'Email or password does not match our demo records. Check both and try again.' });
+        else setErrors({ form: 'Email or password does not match our records. Check both and try again.' });
         return;
       }
       if (!account.verified) { newCode(); nav.navigate({ name: 'VerifyEmail', email: email.trim().toLowerCase() }); return; }
@@ -117,9 +114,13 @@ export function SignInScreen({ nav }: ScreenProps) {
           <Button title="Create an account" variant="tertiary" onPress={() => nav.navigate({ name: 'CreateAccount' })} />
         </>
       )}>
-      <HeroCard eyebrow="TODAY’S MISSION" illustration="coffee" gradient="sunset" minHeight={168} bubble
-        title="Order your favorite coffee"
-        subtitle="Speak naturally for 2 minutes — your streak is waiting." />
+      <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }}>
+        <Illustration variant="welcome" width={76} height={60} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <AppText variant="bodyMedium">Your streak is waiting</AppText>
+          <AppText variant="caption" color="secondary">Sign in and pick up today's mission where you left it.</AppText>
+        </View>
+      </Card>
       {errors.form ? <Banner tone="danger" icon="alert-circle-outline" title="Sign-in problem" body={errors.form} /> : null}
       <Field label="Email address" value={email} onChangeText={setEmail} error={errors.email}
         keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="you@example.com"
@@ -127,11 +128,15 @@ export function SignInScreen({ nav }: ScreenProps) {
       <Field label="Password" value={password} onChangeText={setPassword} error={errors.password}
         secure autoComplete="password" placeholder="Your password"
         returnKeyType="go" onSubmitEditing={submit} />
-      <Button title="Forgot password?" variant="tertiary" size="small"
-        onPress={() => nav.navigate({ name: 'ForgotPassword' })} />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Button title="Forgot password?" variant="tertiary" size="small" style={{ flex: 1 }}
+          onPress={() => nav.navigate({ name: 'ForgotPassword' })} />
+        <Button title="Google / Apple sign-in" variant="tertiary" size="small" style={{ flex: 1 }}
+          onPress={() => nav.navigate({ name: 'SocialSignIn' })} />
+      </View>
       {DEMO_MODE ? (
-        <Banner tone="info" title="Demo account"
-          body="Use alex@example.com with password lerivo123, or create a new local account. Nothing leaves this device." />
+        <Banner tone="info" title="Preview account"
+          body="Use alex@example.com with password lerivo123, or create a new account. Nothing leaves this device." />
       ) : (
         <Banner tone="info" title="Your LERIVO account"
           body="Sign in with the email and password you registered with. Your progress syncs from the server." />
@@ -157,7 +162,7 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
       email: emailError(email),
       password: passwordError(password),
       confirm: confirm !== password ? 'Passwords do not match.' : undefined,
-      form: DEMO_MODE && accounts.has(email.trim().toLowerCase()) ? 'An account with this email already exists in this demo. Sign in instead.' : undefined,
+      form: DEMO_MODE && accounts.has(email.trim().toLowerCase()) ? 'An account with this email already exists. Sign in instead.' : undefined,
     };
     setErrors(next);
     if (Object.values(next).some(Boolean)) return;
@@ -201,6 +206,14 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
     <AuthShell title="Create your account" subtitle="Your plan, progress, and tutor stay in sync." onBack={nav.goBack}
       footer={<Button title="Create account" loading={loading} onPress={submit} />}>
       {errors.form ? <Banner tone="danger" icon="alert-circle-outline" title="Could not create account" body={errors.form} /> : null}
+      {state.onboardingRestored && state.onboarding.completed ? (
+        <Banner tone="info" icon="refresh-outline" title="Your plan was restored"
+          body="Your onboarding answers survived the refresh and will be saved to your new account." />
+      ) : state.onboardingRestored ? (
+        <Banner tone="warning" icon="alert-circle-outline" title="Onboarding not finished"
+          body="Some onboarding answers were restored, but the plan is not complete yet. Go back to finish it so your level and goal are set correctly."
+          actionLabel="Finish onboarding" onAction={() => nav.navigate({ name: 'OnboardingGoal' })} />
+      ) : null}
       <Field label="Full name" value={name} onChangeText={setName} error={errors.name} autoComplete="name" placeholder="Your name"
         returnKeyType="go" onSubmitEditing={submit} />
       <Field label="Email address" value={email} onChangeText={setEmail} error={errors.email}
@@ -228,7 +241,7 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
         </View>
       </Card>
       <AppText variant="caption" color="secondary">
-        {DEMO_MODE ? 'By creating an account you agree to the demo terms and privacy note in Help and support.' : 'By creating an account you agree to the terms and privacy policy in Help and support.'}
+        {DEMO_MODE ? 'By creating an account you agree to the terms and privacy note in Help and support.' : 'By creating an account you agree to the terms and privacy policy in Help and support.'}
       </AppText>
       <Button title="I already have an account" variant="tertiary" size="small"
         onPress={() => nav.navigate({ name: 'SignIn' })} />
@@ -283,21 +296,18 @@ export function VerifyEmailScreen({ nav, email }: ScreenProps & { email: string 
     <AuthShell title="Verify your email" subtitle={`We sent a 6-digit code to ${maskEmail(email)}.`} onBack={nav.goBack}
       footer={<Button title="Verify and continue" loading={verifying} disabled={code.trim().length !== 6} onPress={verify} />}>
       {DEMO_MODE ? (
-        <Banner tone="info" title="Demo delivery"
-          body={`No email is sent in this build. Your verification code is ${sentCode}.`} />
+        <Banner tone="info" title="Your code"
+          body={`Email delivery is not set up yet, so here is your verification code: ${sentCode}.`} />
       ) : (
         <Banner tone="info" title="Check your inbox"
           body="Enter the 6-digit code we emailed you. It expires in 15 minutes; request a new one below if needed. If email delivery is not set up, the operator can give you a manual code." />
       )}
-      <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'space-between' }} accessibilityElementsHidden>
+      <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }} accessibilityElementsHidden>
         {[0,1,2,3,4,5].map((i) => (
           <View key={i} style={{
-            flex: 1, height: 58, borderRadius: 18, alignItems: 'center', justifyContent: 'center',
-            borderWidth: 2, borderColor: code[i] ? '#7C3AED' : 'rgba(139,124,246,0.4)',
-            backgroundColor: code[i] ? 'rgba(124,58,237,0.12)' : 'rgba(139,124,246,0.06)',
-          }}>
-            <AppText variant="h3" color={code[i] ? 'primary' : 'tertiary'}>{code[i] ?? '·'}</AppText>
-          </View>
+            width: 14, height: 14, borderRadius: 7,
+            backgroundColor: code[i] ? '#7C3AED' : 'rgba(139,124,246,0.3)',
+          }} />
         ))}
       </View>
       <Field label="Verification code" value={code} onChangeText={setCode} error={error}
@@ -339,7 +349,7 @@ export function VerifyEmailScreen({ nav, email }: ScreenProps & { email: string 
         <View style={{ flex: 1, gap: 3 }}>
           <AppText variant="bodyMedium">Almost there</AppText>
           <AppText variant="caption" color="secondary">
-            Codes expire quickly for your safety. In production, check spam or promotions if it does not arrive in a minute.
+            Codes expire quickly for your safety. Check spam or promotions if it does not arrive in a minute.
           </AppText>
         </View>
       </Card>
@@ -388,7 +398,7 @@ export function ForgotPasswordScreen({ nav }: ScreenProps) {
       ) : sent ? (
         <>
           <Banner tone="success" icon="mail-outline" title="Check your inbox"
-            body={DEMO_MODE ? 'If an account exists for that email, reset instructions are on the way. (Demo: no email is sent; continue to enter the code.)' : 'If an account exists for that email, reset instructions are on the way.'} />
+            body={DEMO_MODE ? 'If an account exists for that email, reset instructions are on the way. Continue to enter the code on the next screen.' : 'If an account exists for that email, reset instructions are on the way.'} />
           <Button title="Resend instructions" variant="secondary" onPress={() => {
             if (DEMO_MODE) { newCode(); return; }
             authApi.forgotPassword(email.trim().toLowerCase()).catch(() => undefined);
@@ -420,13 +430,6 @@ export function ForgotPasswordScreen({ nav }: ScreenProps) {
               <AppText color="secondary" style={{ flex: 1 }}>{i + 1}. {text}</AppText>
             </View>
           ))}
-        </Card>
-        <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Illustration variant="reading" width={96} height={86} radius={18} />
-          <View style={{ flex: 1, gap: 3 }}>
-            <AppText variant="bodyMedium">While you wait…</AppText>
-            <AppText variant="caption" color="secondary">Leri keeps your place in the lesson. Nothing is lost.</AppText>
-          </View>
         </Card>
         </>
       )}
@@ -477,7 +480,7 @@ export function ResetPasswordScreen({ nav, email }: ScreenProps & { email: strin
       <AuthShell title="Password updated" subtitle="Use your new password to sign in." onBack={nav.goBack}
         footer={<Button title="Return to sign in" onPress={() => nav.replace({ name: 'SignIn' })} />}>
         <Banner tone="success" icon="checkmark-circle-outline" title="All set"
-          body={DEMO_MODE ? 'Your password was changed in this demo account store.' : 'Your password was changed and other sessions were signed out.'} />
+          body={DEMO_MODE ? 'Your password was changed.' : 'Your password was changed and other sessions were signed out.'} />
       </AuthShell>
     );
   }
@@ -485,7 +488,7 @@ export function ResetPasswordScreen({ nav, email }: ScreenProps & { email: strin
     <AuthShell title="Reset password" subtitle={`Enter the code for ${maskEmail(email)} and choose a new password.`} onBack={nav.goBack}
       footer={<Button title="Set new password" loading={resetting} onPress={submit} />}>
       {DEMO_MODE ? (
-        <Banner tone="info" title="Demo delivery" body={`Your reset code is ${pendingCode || '(request one first)'}.`} />
+        <Banner tone="info" title="Your reset code" body={`Email delivery is not set up yet, so here is your code: ${pendingCode || '(request one first)'}.`} />
       ) : (
         <Banner tone="info" title="Enter your recovery code" body="Enter the 6-digit code from your email — or the manual code from the operator — and choose a new password. All other sessions will be signed out." />
       )}
@@ -531,10 +534,19 @@ export function SocialSignInScreen({ nav }: ScreenProps) {
             onPress={() => nav.replace({ name: 'CreateAccount' })} />
         </>
       )}>
-      <HeroCard eyebrow="COMING LATER" illustration="travel" gradient="violet" minHeight={172} title="One tap in, soon"
-        subtitle="Google and Apple sign-in are not set up yet, so we do not show buttons that cannot work." />
-      <Banner tone="info" icon="mail-outline" title="Use your email for now"
-        body="Your plan, streak and tutor history stay in sync with your LERIVO email account." />
+      <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 18, gap: 8 }}>
+        <Illustration variant="welcome" width={210} height={168} />
+        <AppText variant="h3" style={{ textAlign: 'center' }}>Email sign-in is the way in</AppText>
+        <AppText color="secondary" style={{ textAlign: 'center' }}>
+          Google and Apple sign-in are not set up yet, so we do not show
+          buttons that cannot work. Your email account does everything:
+        </AppText>
+      </Card>
+      <Card>
+        <ListRow icon="sync-outline" title="Plan and progress in sync" subtitle="Streak, XP and saved words on every device" />
+        <ListRow icon="chatbubbles-outline" title="Tutor history kept" subtitle="Conversations and corrections stay with your account" />
+        <ListRow icon="shield-checkmark-outline" title="You stay in control" subtitle="Export or delete your data any time in Privacy" />
+      </Card>
     </AuthShell>
   );
 }
@@ -579,7 +591,7 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
       if (account && currentPw !== account.password) { setChangeError('Current password does not match.'); return; }
       if (account) account.password = newPw;
       setChanging(false); setCurrentPw(''); setNewPw(''); setConfirmPw('');
-      actions.showToast('Password changed (demo).');
+      actions.showToast('Password changed.');
       return;
     }
     setChangeBusy(true);
@@ -594,13 +606,13 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
   return (
     <Page>
       <ScreenHeader title="Session and security" subtitle="Devices, expiry, and sensitive actions." onBack={nav.goBack} eyebrow="ACCOUNT SAFETY" />
-      <HeroCard eyebrow="PROTECTED" illustration="coffee" gradient="violet" minHeight={176} bubble="Safe!"
+      <HeroCard variant="soft" illustration="coffee" minHeight={116}
         title={state.session.signedIn ? 'You are signed in securely' : 'No active session'}
         subtitle="Sensitive actions always ask for your password again." />
       <Card>
         <AppText variant="h4">This session</AppText>
         <AppText color="secondary">{state.session.signedIn ? `Signed in as ${state.session.email}` : 'Not signed in'}</AppText>
-        <AppText variant="caption" color="tertiary">{state.session.expiresAt ? (DEMO_MODE ? state.session.expiresAt : `Access token expires ${formatWhen(state.session.expiresAt)}; it refreshes automatically.`) : (DEMO_MODE ? 'Demo sessions end when the app restarts.' : 'No active session.')}</AppText>
+        <AppText variant="caption" color="tertiary">{state.session.expiresAt ? (DEMO_MODE ? state.session.expiresAt : `Access token expires ${formatWhen(state.session.expiresAt)}; it refreshes automatically.`) : (DEMO_MODE ? 'Sessions end when the app restarts.' : 'No active session.')}</AppText>
       </Card>
       <Card>
         <AppText variant="h4">Devices</AppText>
@@ -648,7 +660,7 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
       <Dialog visible={reauth} title="Confirm your password" confirmLabel="Confirm"
         onConfirm={checkReauth} onCancel={() => setReauth(false)}>
         <Field label="Password" value={password} onChangeText={setPassword} error={reauthError}
-          secure autoComplete="password" placeholder="Your password" hint={DEMO_MODE ? 'Demo account password: lerivo123' : undefined}
+          secure autoComplete="password" placeholder="Your password" hint={DEMO_MODE ? 'Preview account password: lerivo123' : undefined}
           returnKeyType="go" onSubmitEditing={checkReauth} />
       </Dialog>
     </Page>

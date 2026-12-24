@@ -37,6 +37,14 @@ func streakDays(activity map[string]bool, now time.Time, loc *time.Location) int
 
 var allSkills = []string{"speaking", "listening", "reading", "writing", "vocabulary", "grammar", "pronunciation"}
 
+func priceLabel(currency string, priceCents int64) string {
+	symbol := map[string]string{"USD": "$", "IDR": "Rp", "EUR": "€", "GBP": "£"}[currency]
+	if symbol == "" {
+		return fmt.Sprintf("%s %.2f", currency, float64(priceCents)/100)
+	}
+	return fmt.Sprintf("%s%.2f", symbol, float64(priceCents)/100)
+}
+
 func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 	userID := claims(r).Subject
 	ctx := r.Context()
@@ -119,8 +127,15 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 		skill    string
 		at       time.Time
 	}
+	// Only the visible windows are loaded row-by-row; all-time
+	// figures come from SQL aggregates below (audit M-2).
+	windowStart := weekStart.AddDate(0, 0, -7)
+	if monthStart.Before(windowStart) {
+		windowStart = monthStart
+	}
 	erows, err := s.pool.Query(ctx, `SELECT kind,duration_seconds,score_percent,skill,created_at
-		FROM learning_activity_events WHERE user_id=$1 ORDER BY created_at`, userID)
+		FROM learning_activity_events WHERE user_id=$1 AND created_at>=$2 ORDER BY created_at`,
+		userID, windowStart)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -143,20 +158,24 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 	// Voice minutes from settled sessions (also recorded as activity
 	// when the session closes; count activity events to avoid doubles,
 	// falling back to sessions for pre-activity history).
-	minutesToday, speakingSeconds, speakingWeek, speakingPrevWeek := 0, 0, 0, 0
+	minutesToday, speakingWeek, speakingPrevWeek := 0, 0, 0
+	var speakingSeconds, scoreSum, scoreCount int
+	_ = s.pool.QueryRow(ctx, `SELECT
+		COALESCE(SUM(duration_seconds) FILTER (WHERE kind IN ('voice','conversation')),0),
+		COALESCE(SUM(score_percent),0), COUNT(score_percent)
+		FROM learning_activity_events WHERE user_id=$1`, userID).
+		Scan(&speakingSeconds, &scoreSum, &scoreCount)
 	sessionsThisWeek := 0
 	weekly := make([]int, 7)
 	weeklySpeaking := make([]int, 7)
 	monthly := make([]int, 4)
-	scoreSum, scoreCount := 0, 0
 	skillScores := map[string][]int{}
 	skillWeekly := map[string][]int{}
 	for _, e := range events {
 		atLocal := e.at.In(loc)
-		mins := (e.duration + 59) / 60
-		if e.duration == 0 && e.kind == "lesson" {
-			mins = 0 // unknown duration stays 0, never invented
-		}
+		// Nearest minute, not always rounded up (audit M-12);
+		// unknown duration (0) stays 0, never invented.
+		mins := (e.duration + 30) / 60
 		if !atLocal.Before(todayStart) {
 			minutesToday += mins
 		}
@@ -175,25 +194,20 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 			monthly[weekIdx] += mins
 		}
 		if e.kind == "voice" || e.kind == "conversation" {
-			speakingSeconds += e.duration
 			if !atLocal.Before(weekStart) {
 				speakingWeek += e.duration
 				// Speaking chart series: speaking minutes only, never
 				// all learning minutes relabelled as speaking.
 				dayIdx := int(atLocal.Sub(weekStart).Hours() / 24)
 				if dayIdx >= 0 && dayIdx < 7 {
-					weeklySpeaking[dayIdx] += (e.duration + 59) / 60
+					weeklySpeaking[dayIdx] += (e.duration + 30) / 60
 				}
 			} else if !atLocal.Before(weekStart.AddDate(0, 0, -7)) {
 				speakingPrevWeek += e.duration
 			}
 		}
-		if e.score != nil {
-			scoreSum += *e.score
-			scoreCount++
-			if e.skill != "" {
-				skillScores[e.skill] = append(skillScores[e.skill], *e.score)
-			}
+		if e.score != nil && e.skill != "" {
+			skillScores[e.skill] = append(skillScores[e.skill], *e.score)
 		}
 	}
 	// Assessment skill scores are evidence too.
@@ -215,11 +229,30 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 		arows.Close()
 	}
 	_ = skillWeekly
+	// All-time per-skill evidence counts (window rows above only
+	// carry the recent trend).
+	skillEvidence := map[string]int{}
+	if erows2, err := s.pool.Query(ctx, `SELECT skill,COUNT(*) FROM learning_activity_events
+		WHERE user_id=$1 AND score_percent IS NOT NULL AND skill<>''
+		GROUP BY skill`, userID); err == nil {
+		for erows2.Next() {
+			var skill string
+			var n int
+			if erows2.Scan(&skill, &n) == nil {
+				skillEvidence[skill] = n
+			}
+		}
+		erows2.Close()
+	}
 	skills := []map[string]any{}
 	for _, skill := range allSkills {
 		scores := skillScores[skill]
 		score, trend := 0, []int{}
 		evidence, nextStep := "", ""
+		evidenceTotal := len(scores)
+		if n := skillEvidence[skill]; n > evidenceTotal {
+			evidenceTotal = n
+		}
 		if len(scores) > 0 {
 			sum := 0
 			for _, v := range scores {
@@ -231,7 +264,7 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 				start = len(scores) - 4
 			}
 			trend = append(trend, scores[start:]...)
-			evidence = fmt.Sprintf("Based on %d scored activities", len(scores))
+			evidence = fmt.Sprintf("Based on %d scored activities", evidenceTotal)
 			if score < 55 {
 				nextStep = "Practise " + skill + " with a lesson or skill check"
 			} else {
@@ -244,7 +277,7 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 		skills = append(skills, map[string]any{
 			"skill": skill, "score": score, "trend": trend,
 			"evidence": evidence, "nextStep": nextStep,
-			"evidenceCount": len(scores),
+			"evidenceCount": evidenceTotal,
 		})
 	}
 	var wordsLearned, milestonesEarned int
@@ -294,7 +327,8 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 		"speakingGrowthPercent": growth,
 		"weeklySpeakingMinutes": weeklySpeakingMinutes,
 		"sessionsThisWeek":      sessionsThisWeek,
-		"wordsLearned":          wordsLearned,
+		"wordsLearned":          wordsLearned, // legacy name; equals wordsSaved
+		"wordsSaved":            wordsLearned,
 		"avgScore":              avgScore,
 		"minutesToday":          minutesToday,
 		"weeklyMinutes":         weeklyMinutes,
@@ -413,7 +447,7 @@ func (s *Server) listPlans(w http.ResponseWriter, r *http.Request) {
 		}
 		items = append(items, map[string]any{
 			"id": slug, "name": name, "tagline": tagline,
-			"priceLabel":            fmt.Sprintf("$%.2f", float64(price)/100),
+			"priceLabel":            priceLabel(currency, price),
 			"voiceSecondsPerPeriod": secs, "amountMinor": price,
 			"currency": currency, "interval": interval,
 			"benefits": benefits, "limits": limits, "recommended": recommended,
@@ -452,9 +486,9 @@ func (s *Server) subscriptionJSON(ctx context.Context, tx pgx.Tx, userID string,
 	var textToday, writingToday, assessmentsPeriod int
 	err = tx.QueryRow(ctx, `SELECT
 		(SELECT COUNT(*) FROM ai_usage_events WHERE user_id=$1 AND kind='text_message'
-		 AND created_at >= date_trunc('day', now())),
+		 AND status IN ('pending','completed') AND created_at >= date_trunc('day', now())),
 		(SELECT COUNT(*) FROM ai_usage_events WHERE user_id=$1 AND kind='writing_feedback'
-		 AND created_at >= date_trunc('day', now())),
+		 AND status IN ('pending','completed') AND created_at >= date_trunc('day', now())),
 		(SELECT COUNT(*) FROM assessment_attempts WHERE user_id=$1 AND status='submitted'
 		 AND submitted_at >= $2)`, userID, ent.StartsAt).
 		Scan(&textToday, &writingToday, &assessmentsPeriod)
@@ -485,7 +519,9 @@ func (s *Server) subscriptionJSON(ctx context.Context, tx pgx.Tx, userID string,
 		"usage": map[string]any{
 			// tutorMinutes* now carry the real text-tutor daily usage
 			// (messages), no longer a copy of voice minutes.
+			// Legacy field names: these count text messages, not minutes.
 			"tutorMinutesUsed": textToday, "tutorMinutesLimit": msgLimit,
+			"tutorMessagesUsed": textToday, "tutorMessagesLimit": msgLimit,
 			"voiceMinutesUsed": voiceUsedMin, "voiceMinutesLimit": ent.PlanSecs / 60,
 			"assessmentsUsed": assessmentsPeriod, "assessmentsLimit": 0,
 			"assessmentsUnlimited":  true,

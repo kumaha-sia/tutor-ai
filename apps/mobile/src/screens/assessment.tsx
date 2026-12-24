@@ -19,7 +19,9 @@ import {
   AssessmentAnswer, AssessmentQuestion, AssessmentResult, AssessmentTypeId,
   CefrLevel, SkillKey,
 } from '../domain/types';
-import { formatDate, ScreenProps, skillLabel } from './shared';
+import { formatDate, formatDateTime, ScreenProps, skillLabel } from './shared';
+import { assessmentDraftKey, clearDraft, readDraft, writeDraft } from '../data/localDrafts';
+import { parseAssessmentDraft } from '../domain/format';
 
 interface Session {
   /** Server attempt id (API mode); undefined in demo mode. */
@@ -38,6 +40,62 @@ const secondsLeftOf = (s: Session): number | null => (s.deadlineAtMs
   ? Math.max(0, Math.round((s.deadlineAtMs - Date.now()) / 1000))
   : s.secondsLeft);
 let session: Session | null = null;
+
+/** Persist the in-progress attempt so a refresh restores it (audit T1).
+ *  Keyed by user id: another account never sees these answers. */
+function persistSession(userId: string) {
+  if (!session || !userId) return;
+  writeDraft(assessmentDraftKey(userId, session.typeId), JSON.stringify({
+    attemptId: session.attemptId, typeId: session.typeId, userId,
+    questions: session.questions, index: session.index, answers: session.answers,
+    deadlineAtMs: session.deadlineAtMs ?? null, startedAt: session.startedAt,
+    savedAt: Date.now(),
+  }));
+}
+
+function clearPersistedSession(userId: string, typeId: AssessmentTypeId) {
+  if (userId) clearDraft(assessmentDraftKey(userId, typeId));
+}
+
+/** Restore after refresh/restart. Uses persisted questions when present;
+ *  otherwise re-fetches the same server attempt (start returns the active
+ *  attempt) and merges the locally saved answers/index. Returns null
+ *  when there is no resumable attempt for this user+type. */
+async function restoreSession(userId: string, typeId: AssessmentTypeId): Promise<Session | null> {
+  if (session && session.typeId === typeId) return session;
+  if (!userId) return null;
+  const draft = parseAssessmentDraft(await readDraft(assessmentDraftKey(userId, typeId)), userId, typeId);
+  if (!draft) return null;
+  if (draft.questions.length > 0) {
+    session = {
+      attemptId: draft.attemptId, typeId,
+      questions: draft.questions as AssessmentQuestion[],
+      index: Math.min(draft.index, draft.questions.length - 1),
+      answers: draft.answers, secondsLeft: null,
+      deadlineAtMs: draft.deadlineAtMs, startedAt: draft.startedAt,
+    };
+    session.secondsLeft = secondsLeftOf(session);
+    return session;
+  }
+  if (DEMO_MODE || !draft.attemptId) return null;
+  const attempt = await assessmentApi.startAttempt(typeId);
+  if (attempt.attemptId !== draft.attemptId) {
+    // The saved attempt is closed; do not resurrect its answers into a
+    // different attempt.
+    clearPersistedSession(userId, typeId);
+    return null;
+  }
+  const ids = new Set(attempt.questions.map((q) => q.id));
+  session = {
+    attemptId: attempt.attemptId, typeId, questions: attempt.questions,
+    index: Math.min(draft.index, Math.max(0, attempt.questions.length - 1)),
+    answers: Object.fromEntries(Object.entries(draft.answers).filter(([k]) => ids.has(k))),
+    secondsLeft: attempt.timeLimitSeconds ?? null,
+    deadlineAtMs: attempt.deadlineAt ? new Date(attempt.deadlineAt).getTime() : draft.deadlineAtMs,
+    startedAt: draft.startedAt,
+  };
+  return session;
+}
 
 const levelFor = (pct: number): CefrLevel =>
   pct >= 90 ? 'C1' : pct >= 78 ? 'B2' : pct >= 62 ? 'B1' : pct >= 45 ? 'A2' : pct >= 28 ? 'A1' : 'Pre-A1';
@@ -91,7 +149,7 @@ export function AssessmentCenterScreen({ nav }: ScreenProps) {
   return (
     <Page>
       <ScreenHeader title="Assessment center" subtitle="Know where you stand, kindly and clearly." onBack={nav.goBack} eyebrow="SKILL CHECK" />
-      <HeroCard eyebrow="LEVEL ESTIMATE" illustration="reading" gradient="violet" minHeight={172} bubble="You can do it"
+      <HeroCard variant="soft" illustration="reading" minHeight={118} bubble="You can do it"
         title={`Currently estimated ${state.user.estimatedLevel}`}
         subtitle="Results estimate your learning level to guide your path. They are not official CEFR certification." />
       {types.loading ? <LoadingList />
@@ -122,7 +180,7 @@ export function AssessmentCenterScreen({ nav }: ScreenProps) {
       ) : state.assessmentResults.map((result) => (
         <Card key={result.id} onPress={() => nav.navigate({ name: 'AssessmentResult', resultId: result.id })}
           accessibilityLabel={`Result ${result.scorePercent} percent`}>
-          <AppText variant="bodyMedium">{result.typeId.replace('-', ' ')} · {result.scorePercent}/100</AppText>
+          <AppText variant="bodyMedium">{result.typeId.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())} · {result.scorePercent}/100</AppText>
           <AppText variant="caption" color="secondary">{formatDate(result.completedAt)} · Estimated level {result.estimatedLevel}</AppText>
         </Card>
       ))}
@@ -136,7 +194,20 @@ export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { ty
   const types = useAsync(() => repository.listAssessmentTypes(), []);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [resumable, setResumable] = useState(0);
   const type = (types.data ?? []).find((t) => t.id === typeId);
+  useEffect(() => {
+    let alive = true;
+    const userId = DEMO_MODE ? 'demo' : state.user.id;
+    if (!userId) return undefined;
+    void readDraft(assessmentDraftKey(userId, typeId)).then((raw) => {
+      const draft = parseAssessmentDraft(raw, userId, typeId);
+      if (alive && draft) {
+        setResumable(Object.values(draft.answers).filter((v) => v.trim()).length);
+      }
+    });
+    return () => { alive = false; };
+  }, [state.user.id, typeId]);
   const start = async () => {
     if (!type) return;
     setStarting(true); setError(null);
@@ -150,14 +221,28 @@ export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { ty
         };
       } else {
         const attempt = await assessmentApi.startAttempt(typeId);
+        // Start returns the existing active attempt: merge any locally
+        // saved answers/index for that same attempt (refresh resume),
+        // never carry answers into a different attempt.
+        const userId = state.user.id;
+        const draft = parseAssessmentDraft(
+          await readDraft(assessmentDraftKey(userId, typeId)), userId, typeId,
+        );
+        const sameAttempt = draft?.attemptId === attempt.attemptId;
+        const ids = new Set(attempt.questions.map((q) => q.id));
         session = {
           attemptId: attempt.attemptId,
-          typeId, questions: attempt.questions, index: 0, answers: {},
+          typeId, questions: attempt.questions,
+          index: sameAttempt ? Math.min(draft.index, Math.max(0, attempt.questions.length - 1)) : 0,
+          answers: sameAttempt
+            ? Object.fromEntries(Object.entries(draft.answers).filter(([k]) => ids.has(k))) : {},
           secondsLeft: attempt.timeLimitSeconds ?? null,
           deadlineAtMs: attempt.deadlineAt ? new Date(attempt.deadlineAt).getTime() : null,
-          startedAt: Date.now(),
+          startedAt: sameAttempt ? draft.startedAt : Date.now(),
         };
+        if (draft && !sameAttempt) clearPersistedSession(userId, typeId);
       }
+      persistSession(DEMO_MODE ? 'demo' : state.user.id);
       nav.replace({ name: 'AssessmentQuestion', typeId });
     } catch (e) {
       setError(errorMessage(e, 'Could not start the assessment.'));
@@ -167,12 +252,12 @@ export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { ty
     ? type.availableAt : null;
   return (
     <Page footer={(
-      <Button title={cooldownUntil ? `Retake from ${formatDate(cooldownUntil.slice(0, 10))}` : 'I understand — start'}
+      <Button title={cooldownUntil ? `Retake from ${formatDate(cooldownUntil)}` : resumable > 0 ? `Resume assessment (${resumable} answered)` : 'I understand — start'}
         loading={starting} disabled={!type || Boolean(cooldownUntil)} onPress={start} />
     )}>
       <ScreenHeader title={type?.title ?? 'Assessment'} subtitle="Read this before the timer starts." onBack={nav.goBack} eyebrow="BEFORE YOU BEGIN" />
       {type ? (
-        <HeroCard eyebrow={`${type.durationMinutes} MINUTES · ${type.timed ? 'TIMED' : 'UNTIMED'}`} illustration="cloud" gradient="sunset" minHeight={172} bubble
+        <HeroCard variant="soft" illustration="cloud" minHeight={112}
           title="Breathe. You’ve prepared for this."
           subtitle={type.skills.map(skillLabel).join(' · ')} />
       ) : null}
@@ -185,7 +270,7 @@ export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { ty
           </Card>
           <Card>
             <AppText variant="h4">Rules</AppText>
-            <AppText color="secondary">• {type.timed ? (DEMO_MODE ? 'Timed — remaining time is always visible. Pausing stops the timer in this demo.' : 'Timed — remaining time is always visible and the server deadline applies.') : 'Untimed — take as long as you need.'}</AppText>
+            <AppText color="secondary">• {type.timed ? (DEMO_MODE ? 'Timed — remaining time is always visible. Pausing stops the timer.' : 'Timed — remaining time is always visible and the server deadline applies.') : 'Untimed — take as long as you need.'}</AppText>
             <AppText color="secondary">• You can go back and change answers before submitting.</AppText>
             <AppText color="secondary">• {type.retakePolicy}</AppText>
             <AppText color="secondary">• Listening questions show a transcript (no lesson audio yet); spoken/written answers are typed and rubric-scored, labelled as such.</AppText>
@@ -195,8 +280,10 @@ export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { ty
             body="Questions cannot load until you reconnect. Nothing is lost." /> : null}
           {cooldownUntil ? (
             <Banner tone="warning" icon="time-outline" title="Retake cooldown"
-              body={`You took this recently. It opens again on ${new Date(cooldownUntil).toLocaleString()} so the result stays meaningful.`} />
+              body={`You took this recently. It opens again on ${formatDateTime(cooldownUntil)} so the result stays meaningful.`} />
           ) : null}
+          {resumable > 0 ? <Banner tone="info" icon="refresh-outline" title="Assessment in progress"
+            body={`You have ${resumable} saved answer${resumable === 1 ? '' : 's'} from before. Resuming keeps them and the original server deadline.`} /> : null}
           {error ? <Banner tone="danger" title="Could not start" body={error} /> : null}
         </>
       ) : <ErrorState message="Assessment type not found." onRetry={types.retry} />}
@@ -213,7 +300,36 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
   const [submitting, setSubmitting] = useState(false);
   const autoSubmittedRef = React.useRef(false);
   const submitRef = React.useRef<() => Promise<void>>(async () => undefined);
+  const [restoring, setRestoring] = useState(!(session && session.typeId === typeId));
+  const [restored, setRestored] = useState(false);
   const s = session && session.typeId === typeId ? session : null;
+  // Refresh mid-assessment: restore attempt + answers + index (T1)
+  // instead of "No assessment in progress" while the deadline runs.
+  useEffect(() => {
+    if (session && session.typeId === typeId) { setRestoring(false); return undefined; }
+    let alive = true;
+    const userId = DEMO_MODE ? 'demo' : state.user.id;
+    if (!userId) {
+      // Bootstrap still loading after refresh: keep the restoring state
+      // until we know whose attempt to restore.
+      if (state.bootStatus !== 'loading') setRestoring(false);
+      return undefined;
+    }
+    void restoreSession(userId, typeId)
+      .then((restoredSession) => {
+        if (!alive) return;
+        if (restoredSession) setRestored(true);
+        setRestoring(false);
+        force((n) => n + 1);
+      })
+      .catch((e) => {
+        if (!alive) return;
+        setSaveError(`Could not restore your assessment: ${errorMessage(e)} Your saved answers are kept on this device — try again.`);
+        setRestoring(false);
+      });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typeId, state.user.id, state.bootStatus]);
   useEffect(() => {
     if (!s || (s.secondsLeft === null && !s.deadlineAtMs)) return;
     const id = setInterval(() => {
@@ -231,6 +347,16 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
     }, 1000);
     return () => clearInterval(id);
   }, [s?.typeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!s && restoring) {
+    return (
+      <Page>
+        <ScreenHeader title="Assessment" onBack={nav.goBack} />
+        <Banner tone="info" icon="refresh-outline" title="Restoring your assessment"
+          body="Bringing back your saved answers and the remaining time…" />
+        <LoadingList count={2} />
+      </Page>
+    );
+  }
   if (!s) {
     return (
       <Page footer={<Button title="Go to assessment center" onPress={() => nav.replace({ name: 'AssessmentCenter' })} />}>
@@ -241,6 +367,10 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
           accessibilityLabel="Placement test, 12 minutes, timed">
           <ListRow icon="clipboard-outline" title="Placement test"
             subtitle="12 min · Timed · Updates your path" />
+        </Card>
+        <Card tone="soft">
+          <AppText variant="h4">Before you start</AppText>
+          <AppText color="secondary">Find a quiet minute, answer honestly, and remember: this estimates your level to guide practice — it is not a pass/fail exam.</AppText>
         </Card>
         <Card onPress={() => nav.replace({ name: 'AssessmentInstructions', typeId: 'skill-check' })}
           accessibilityLabel="Skill check, 6 minutes, untimed">
@@ -255,6 +385,7 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
   const answeredCount = Object.keys(s.answers).filter((k) => s.answers[k]?.trim()).length;
   const setAnswer = (value: string) => {
     s.answers[question.id] = value;
+    persistSession(DEMO_MODE ? 'demo' : state.user.id);
     force((n) => n + 1);
     if (!DEMO_MODE && s.attemptId) {
       assessmentApi.saveAnswer(s.attemptId, question.id, value)
@@ -272,6 +403,7 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
         scoreLabel: `${result.scorePercent}/100`, xpEarned: 30,
       });
       actions.addXp(30, 5);
+      clearPersistedSession('demo', typeId);
       session = null;
       nav.replace({ name: 'AssessmentResult', resultId: result.id });
       return;
@@ -286,6 +418,7 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
       }
       const result = await assessmentApi.submitAttempt(s.attemptId);
       actions.addAssessmentResult(result);
+      clearPersistedSession(state.user.id, typeId);
       session = null;
       void actions.refreshBootstrap().catch(() => undefined);
       nav.replace({ name: 'AssessmentResult', resultId: result.id });
@@ -300,11 +433,11 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
     <Page footer={(
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Button title="Previous" variant="secondary" disabled={s.index === 0} style={{ flex: 1 }}
-          onPress={() => { s.index -= 1; force((n) => n + 1); }} />
+          onPress={() => { s.index -= 1; persistSession(DEMO_MODE ? 'demo' : state.user.id); force((n) => n + 1); }} />
         {s.index === s.questions.length - 1
           ? <Button title="Submit assessment" loading={submitting} style={{ flex: 2 }} onPress={() => setSubmitConfirm(true)} />
           : <Button title="Next question" style={{ flex: 2 }} disabled={!answer.trim()}
-              onPress={() => { s.index += 1; force((n) => n + 1); }} />}
+              onPress={() => { s.index += 1; persistSession(DEMO_MODE ? 'demo' : state.user.id); force((n) => n + 1); }} />}
       </View>
     )}>
       <ScreenHeader title={`Question ${s.index + 1} of ${s.questions.length}`}
@@ -320,6 +453,8 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
         </AppText>
         <Badge label={timeLabel} tone="coral" />
       </View>
+      {restored ? <Banner tone="info" icon="refresh-outline" title="Assessment restored"
+        body="Your saved answers and remaining time were restored after the refresh." /> : null}
       {saveError ? <Banner tone="warning" icon="cloud-offline-outline" title="Saving problem" body={saveError} /> : null}
       {s.secondsLeft !== null && s.secondsLeft <= 60 ? (
         <Banner tone="warning" icon="timer-outline" title="One minute left"
@@ -353,8 +488,8 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
                   <View key={left} style={{ gap: 6 }}>
                     <AppText variant="bodyMedium">{left}</AppText>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                      {rights.map((right) => (
-                        <Chip key={right} label={right} selected={chosen[i] === right}
+                      {rights.map((right, ri) => (
+                        <Chip key={`${right}-${ri}`} label={right} selected={chosen[i] === right}
                           onPress={() => {
                             const next = [...chosen];
                             next[i] = right;
@@ -393,10 +528,16 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
 
 /* ---------------- E4 Pause ---------------- */
 export function AssessmentPauseScreen({ nav, typeId }: ScreenProps & { typeId: AssessmentTypeId }) {
-  const { actions } = useApp();
+  const { state, actions } = useApp();
   const [abandon, setAbandon] = useState(false);
   const [, force] = useState(0);
   const s = session && session.typeId === typeId ? session : null;
+  useEffect(() => {
+    if (session && session.typeId === typeId) return;
+    const userId = DEMO_MODE ? 'demo' : state.user.id;
+    if (userId) void restoreSession(userId, typeId).then(() => force((n) => n + 1)).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typeId, state.user.id]);
   useEffect(() => {
     if (!s?.deadlineAtMs) return;
     const id = setInterval(() => {
@@ -421,40 +562,27 @@ export function AssessmentPauseScreen({ nav, typeId }: ScreenProps & { typeId: A
       </View>
     )}>
       <ScreenHeader title="Assessment paused" subtitle="Take a breath — your answers are saved." onBack={() => nav.replace({ name: 'AssessmentQuestion', typeId })} />
-      <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 20 }}>
-        <Illustration variant="cloud" width={200} height={176} radius={24} bubble="Take a breath" />
+      <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 16 }}>
+        <Illustration variant="cloud" width={176} height={132} radius={24} bubble="Take a breath" />
         <CircularProgress value={s ? (Object.keys(s.answers).length / s.questions.length) * 100 : 0}
           label={s ? `${Object.keys(s.answers).filter((k) => s.answers[k]?.trim()).length}/${s.questions.length}` : '0'}
           sublabel="answered" />
         <AppText color="secondary" style={{ textAlign: 'center' }}>
           {s?.secondsLeft !== null && s
             ? DEMO_MODE
-              ? `Timer paused at ${Math.floor((s.secondsLeft ?? 0) / 60)}:${String((s.secondsLeft ?? 0) % 60).padStart(2, '0')} in this demo.`
+              ? `Timer paused at ${Math.floor((s.secondsLeft ?? 0) / 60)}:${String((s.secondsLeft ?? 0) % 60).padStart(2, '0')} `
               : `${Math.floor((s.secondsLeft ?? 0) / 60)}:${String((s.secondsLeft ?? 0) % 60).padStart(2, '0')} left — pausing does not stop the server deadline.`
             : 'This assessment is untimed.'}
         </AppText>
       </Card>
-      <Card>
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          {([
-            ['Answered', s ? `${Object.keys(s.answers).filter((k) => s.answers[k]?.trim()).length}` : '0'],
-            ['Questions', s ? `${s.questions.length}` : '—'],
-            ['Timer', s?.secondsLeft != null ? `${Math.floor(s.secondsLeft / 60)}:${String(s.secondsLeft % 60).padStart(2, '0')}` : 'Untimed'],
-          ] as const).map(([label, value]) => (
-            <View key={label} style={{ flex: 1, alignItems: 'center', gap: 2 }}>
-              <AppText variant="h3">{value}</AppText>
-              <AppText variant="caption" color="secondary">{label}</AppText>
-            </View>
-          ))}
-        </View>
-      </Card>
       <Banner tone="info" title="Interruptions"
-        body={DEMO_MODE ? 'If the app backgrounds or the network drops, answers stay on this device in the demo and you resume from the same question.' : 'Answers autosave to the server; if the network drops, unsaved answers are re-sent when you submit.'} />
+        body={DEMO_MODE ? 'If the app backgrounds or the network drops, answers stay on this device and you resume from the same question.' : 'Answers autosave to the server; if the network drops, unsaved answers are re-sent when you submit.'} />
       <Dialog visible={abandon} title="Abandon this assessment?"
         body="Answers will be discarded and no result is recorded."
         confirmLabel="Abandon" cancelLabel="Keep my answers" destructive
         onConfirm={() => {
           const attemptId = s?.attemptId;
+          clearPersistedSession(DEMO_MODE ? 'demo' : state.user.id, typeId);
           session = null; setAbandon(false);
           if (!DEMO_MODE && attemptId) {
             assessmentApi.abandonAttempt(attemptId)
@@ -488,7 +616,7 @@ export function AssessmentResultScreen({ nav, resultId }: ScreenProps & { result
           : fetched.error ? <ErrorState message={fetched.error} onRetry={fetched.retry} />
           : (
             <EmptyState icon="clipboard-outline" title="Result not found"
-              body={DEMO_MODE ? 'Results live in memory in this demo and clear on restart.' : 'This result could not be loaded from the server.'} />
+              body={DEMO_MODE ? 'This result could not be loaded.' : 'This result could not be loaded from the server.'} />
           )}
       </Page>
     );
@@ -499,25 +627,19 @@ export function AssessmentResultScreen({ nav, resultId }: ScreenProps & { result
   const nextLessonId = state.progress.inProgressLessonId ?? (DEMO_MODE ? 'l-grammar-1' : null);
   return (
     <Page footer={(
-      <View style={{ gap: 10 }}>
-        <Button title="Review answers" onPress={() => nav.navigate({ name: 'AnswerReview', resultId })} />
-        <Button title="Continue learning" variant="secondary"
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Button title="Continue learning" variant="secondary" style={{ flex: 1 }}
           onPress={() => (nextLessonId
             ? nav.resetToTab('learn', { name: 'LessonOverview', lessonId: nextLessonId })
             : nav.resetToTab('learn'))} />
-        <Button title="Retake later" variant="tertiary" onPress={() => nav.replace({ name: 'AssessmentCenter' })} />
+        <Button title="Review answers" style={{ flex: 1.2 }} onPress={() => nav.navigate({ name: 'AnswerReview', resultId })} />
       </View>
     )}>
-      <ScreenHeader title="Your result" subtitle={`${result.typeId.replace('-', ' ')} · ${formatDate(result.completedAt)}`} onBack={nav.goBack} />
+      <ScreenHeader title="Your result" subtitle={`${result.typeId.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())} · ${formatDate(result.completedAt)}`} onBack={nav.goBack} />
       <Confetti />
-      <HeroCard eyebrow="YOUR RESULT" illustration="celebrate" gradient="sunset" bubble="Well done!"
-        title={`Estimated level ${result.estimatedLevel}`}
-        subtitle={`A learning estimate from ${result.answers.length} questions — not official CEFR certification.`}>
-        <View style={{ alignItems: 'center' }}>
-          <CircularProgress value={result.scorePercent} size={104} onDark
-            label={`${result.scorePercent}/100`} sublabel="score" />
-        </View>
-      </HeroCard>
+      <HeroCard variant="compact" illustration="celebrate" gradient="sunset" bubble="Well done!" minHeight={132}
+        title={`Level ${result.estimatedLevel} · ${result.scorePercent}/100`}
+        subtitle={`A learning estimate from ${result.answers.length} questions — not official CEFR certification.`} />
       {result.submittedLate ? (
         <Banner tone="warning" icon="timer-outline" title="Submitted after the deadline"
           body="Your answers were scored as they were when time ran out." />
@@ -546,7 +668,7 @@ export function AssessmentResultScreen({ nav, resultId }: ScreenProps & { result
         </AppText>
         <AppText variant="caption" color="tertiary">
           {DEMO_MODE
-            ? (questions.data ? `${questions.data.length} questions scored locally in this demo.` : '')
+            ? (questions.data ? `${questions.data.length} questions scored locally ` : '')
             : `${result.answers.length} questions scored by the server.${result.xpEarned ? ` +${result.xpEarned} XP.` : ''}${result.scoringNote ? ` ${result.scoringNote}` : ''}`}
         </AppText>
       </Card>

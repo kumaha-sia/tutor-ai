@@ -28,9 +28,17 @@ let accessTokenExpiresAt: string | null = null;
 let refreshToken: string | null = null;
 let refreshInFlight: Promise<boolean> | null = null;
 let sessionExpiredHandler: (() => void) | null = null;
+let connectivityHandler: ((online: boolean) => void) | null = null;
 
 export function setSessionExpiredHandler(handler: (() => void) | null) {
   sessionExpiredHandler = handler;
+}
+
+/** Transport reachability for the offline banner (audit S8): called
+ *  false on unreachable/timeout/gateway-waking, true on any HTTP
+ *  response from the API (even 4xx proves reachability). */
+export function setConnectivityHandler(handler: ((online: boolean) => void) | null) {
+  connectivityHandler = handler;
 }
 
 export function getAccessTokenExpiresAt(): string | null {
@@ -115,6 +123,7 @@ async function rawRequest<T>(path: string, opts: RequestOptions): Promise<T> {
       signal: controller.signal,
     });
   } catch {
+    connectivityHandler?.(false);
     // Our own abort = timeout (host slow/waking), anything else =
     // unreachable. The copy must not blame the user's connection for
     // a server that simply did not answer in time.
@@ -125,6 +134,9 @@ async function rawRequest<T>(path: string, opts: RequestOptions): Promise<T> {
     clearTimeout(timer);
   }
 
+  // Gateway 502/503/504 without envelope is handled below as waking;
+  // any other HTTP response means the API itself answered.
+  if (!(response.status >= 502 && response.status <= 504)) connectivityHandler?.(true);
   if (response.status === 204) return undefined as T;
   const text = await response.text().catch(() => '');
   let parsed: unknown = null;
@@ -139,6 +151,7 @@ async function rawRequest<T>(path: string, opts: RequestOptions): Promise<T> {
     // (e.g. provider not configured), which always carries an envelope.
     const gatewayWaking = !envelope
       && (response.status === 502 || response.status === 503 || response.status === 504);
+    connectivityHandler?.(!gatewayWaking);
     throw new RepositoryError(
       envelope?.code ?? (gatewayWaking ? 'SERVER_WAKING'
         : response.status === 404 ? 'NOT_FOUND' : 'SERVICE_UNAVAILABLE'),
@@ -285,6 +298,7 @@ export async function apiDownloadText(path: string): Promise<string> {
         signal: controller.signal,
       });
     } catch {
+      connectivityHandler?.(false);
       throw timedOut
         ? new RepositoryError('NETWORK_TIMEOUT', TIMEOUT_MESSAGE)
         : new RepositoryError('NETWORK_OFFLINE', OFFLINE_MESSAGE);

@@ -108,11 +108,11 @@ export function Illustration({ variant = 'cloud', size = 96, width, height, radi
         style={{ width: '100%', height: '100%' }} />
       {typeof bubble === 'string' ? (
         <View style={{
-          position: 'absolute', top: w < 130 ? -14 : -4, right: w < 130 ? -8 : -2, backgroundColor: '#FFFFFF',
+          position: 'absolute', top: w < 130 ? -14 : -4, right: w < 130 ? -8 : -2, backgroundColor: theme.colors.surface,
           borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4,
           borderWidth: 1, borderColor: theme.colors.border, ...theme.shadows.soft,
         }}>
-          <Text style={{ color: '#6D28D9', fontFamily: FONT.display, fontSize: 11 }}>{bubble}</Text>
+          <Text style={{ color: theme.colors.primary, fontFamily: FONT.display, fontSize: 11 }}>{bubble}</Text>
         </View>
       ) : null}
     </View>
@@ -233,10 +233,10 @@ export const gradientColorAt = (colors: string[], t: number): string => {
 };
 
 /** Real gradient surface (expo-linear-gradient). */
-export function Gradient({ colors, direction = 'horizontal', style, children, pointerEvents, decor = false, locations }: React.PropsWithChildren<{
+export function Gradient({ colors, direction = 'horizontal', style, children, pointerEvents, decor = false, locations, accessibilityLiveRegion }: React.PropsWithChildren<{
   colors: string[]; direction?: 'horizontal' | 'vertical' | 'diagonal';
   style?: StyleProp<ViewStyle>; pointerEvents?: 'none' | 'auto'; decor?: boolean;
-  locations?: number[];
+  locations?: number[]; accessibilityLiveRegion?: 'none' | 'polite' | 'assertive';
 }>) {
   const stops = (colors.length >= 2 ? colors : [colors[0], colors[0]]) as [string, string, ...string[]];
   const start = { x: 0, y: 0 };
@@ -244,7 +244,7 @@ export function Gradient({ colors, direction = 'horizontal', style, children, po
     : direction === 'diagonal' ? { x: 1, y: 1 } : { x: 1, y: 0 };
   return (
     <LinearGradient colors={stops} locations={locations as never} start={start} end={end}
-      pointerEvents={pointerEvents}
+      pointerEvents={pointerEvents} accessibilityLiveRegion={accessibilityLiveRegion}
       style={[{ overflow: 'hidden' }, style]}>
       {decor ? (
         <>
@@ -272,7 +272,7 @@ export function pastelPair(key: string): { bg: string; fg: string; grad: [string
     { bg: theme.colors.mintSoft, fg: theme.colors.mint, grad: [theme.colors.mintSoft, theme.colors.skySoft] },
     { bg: theme.colors.skySoft, fg: theme.colors.sky, grad: [theme.colors.skySoft, theme.colors.lavenderSoft] },
     { bg: theme.colors.pinkSoft, fg: theme.colors.pink, grad: [theme.colors.pinkSoft, theme.colors.coralSoft] },
-    { bg: theme.colors.peachSoft, fg: '#E86A4A', grad: [theme.colors.peachSoft, theme.colors.coralSoft] },
+    { bg: theme.colors.peachSoft, fg: theme.mode === 'dark' ? '#FFB59E' : '#B54708', grad: [theme.colors.peachSoft, theme.colors.coralSoft] },
     { bg: theme.colors.infoSoft, fg: theme.colors.indigo, grad: [theme.colors.infoSoft, theme.colors.lavenderSoft] },
   ];
   let hash = 0;
@@ -309,8 +309,9 @@ export function IconTile({ icon, size = 48, toneKey, radius }: {
 
 /* ---------- Text ---------- */
 const displayVariants: TypographyVariant[] = ['display', 'h1', 'h2', 'h3', 'h4', 'metric', 'label', 'button'];
-export function AppText({ children, variant = 'body', color, style, numberOfLines, accessibilityLabel }: React.PropsWithChildren<{
+export function AppText({ children, variant = 'body', color, style, numberOfLines, accessibilityLabel, accessibilityLiveRegion }: React.PropsWithChildren<{
   variant?: TypographyVariant; color?: string; style?: StyleProp<TextStyle>; numberOfLines?: number; accessibilityLabel?: string;
+  accessibilityLiveRegion?: 'none' | 'polite' | 'assertive';
 }>) {
   const { theme } = useTheme();
   const { state } = useApp();
@@ -336,10 +337,15 @@ export function AppText({ children, variant = 'body', color, style, numberOfLine
     <Text
       numberOfLines={numberOfLines}
       accessibilityLabel={accessibilityLabel}
+      accessibilityLiveRegion={accessibilityLiveRegion}
       style={[{
-        color: resolved, fontSize: t.size * scale, lineHeight: t.lineHeight * scale,
-        fontFamily: family, letterSpacing: t.tracking,
-      }, style]}
+        color: resolved, fontFamily: family, letterSpacing: t.tracking,
+      }, style, {
+        // textScale applies over inline fontSize too (audit M-15):
+        // an inline size is a base size, not an opt-out.
+        fontSize: (typeof flat?.fontSize === 'number' ? flat.fontSize : t.size) * scale,
+        lineHeight: (typeof flat?.lineHeight === 'number' ? flat.lineHeight : t.lineHeight) * scale,
+      }]}
     >{children}</Text>
   );
 }
@@ -488,22 +494,31 @@ export function Screen({ children, style, dark = false }: React.PropsWithChildre
   );
 }
 
-export function Page({ children, footer, scroll = true, dark = false, gap = 18 }: React.PropsWithChildren<{
+export function Page({ children, footer, scroll = true, dark = false, gap = 15 }: React.PropsWithChildren<{
   footer?: React.ReactNode; scroll?: boolean; dark?: boolean; gap?: number;
 }>) {
   const { theme } = useTheme();
   const content = (
-    <View style={[{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 36, gap },
-      scroll ? undefined : { flex: 1, paddingBottom: 12 }]}>{children}</View>
+    <View style={[{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: 30, gap },
+      scroll ? undefined : { flex: 1, paddingBottom: 10 }]}>{children}</View>
   );
+  const fade = dark || theme.mode === 'dark'
+    ? ['rgba(16,13,43,0)', 'rgba(16,13,43,0.92)']
+    : ['rgba(255,248,240,0)', 'rgba(255,248,240,0.94)'];
   return (
     <Screen dark={dark}>
-      {scroll
-        ? <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{content}</ScrollView>
-        : <View style={{ flex: 1 }}>{content}</View>}
+      {scroll ? (
+        <View style={{ flex: 1 }}>
+          <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{content}</ScrollView>
+          {/* Soft fade at the fold: content dissolving under the footer
+              reads as "scroll for more", not as a hard cut mid-card. */}
+          <Gradient pointerEvents="none" colors={fade} direction="vertical"
+            style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 34 }} />
+        </View>
+      ) : <View style={{ flex: 1 }}>{content}</View>}
       {footer ? (
         <View style={{
-          paddingHorizontal: 20, paddingTop: 12, paddingBottom: 14, gap: 9,
+          paddingHorizontal: 20, paddingTop: 10, paddingBottom: 11, gap: 8,
           backgroundColor: dark ? 'rgba(20,15,54,0.96)' : theme.colors.surface,
           borderTopLeftRadius: 28, borderTopRightRadius: 28,
           borderTopWidth: 1, borderColor: dark ? 'rgba(167,139,250,0.25)' : theme.colors.border,
@@ -516,8 +531,9 @@ export function Page({ children, footer, scroll = true, dark = false, gap = 18 }
   );
 }
 
-export function ScreenHeader({ title, subtitle, onBack, right, eyebrow, dark = false }: {
+export function ScreenHeader({ title, subtitle, onBack, right, dark = false }: {
   title: string; subtitle?: string; onBack?: () => void; right?: React.ReactNode;
+  /** Accepted for call-site compatibility; not rendered — headers stay label-light. */
   eyebrow?: string; dark?: boolean;
 }) {
   const { theme } = useTheme();
@@ -535,7 +551,6 @@ export function ScreenHeader({ title, subtitle, onBack, right, eyebrow, dark = f
         </Pressable>
       ) : null}
       <View style={{ flex: 1, gap: 1 }}>
-        {eyebrow ? <AppText variant="label" color={dark ? '#FFB59E' : 'coral'}>{eyebrow}</AppText> : null}
         {/* Title wraps instead of truncating: numberOfLines={1} cut
             "What would you like to achieve?" to "…ach…" on a real
             phone width. Long titles shrink a step and wrap. */}
@@ -562,7 +577,7 @@ export function SectionHeader({ title, actionLabel, onAction, dark = false }: {
       {actionLabel && onAction ? (
         <Pressable onPress={onAction} accessibilityRole="button" accessibilityLabel={actionLabel}
           style={({ pressed }) => ({
-            minHeight: 38, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 999,
+            minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 999,
             backgroundColor: dark ? 'rgba(255,255,255,0.14)' : theme.colors.lavenderSoft,
             opacity: pressed ? 0.8 : 1,
           })}>
@@ -576,16 +591,18 @@ export function SectionHeader({ title, actionLabel, onAction, dark = false }: {
 /* ---------- Buttons ---------- */
 export function Button({ title, onPress, variant = 'primary', size = 'large', disabled = false, loading = false, icon, style }: {
   title: string; onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'tertiary' | 'destructive' | 'white';
+  variant?: 'primary' | 'secondary' | 'tertiary' | 'destructive' | 'destructiveGhost' | 'white';
   size?: 'large' | 'medium' | 'small';
   disabled?: boolean; loading?: boolean; icon?: IconName; style?: StyleProp<ViewStyle>;
 }) {
   const { theme } = useTheme();
-  const height = size === 'large' ? 58 : size === 'medium' ? 50 : 42;
-  const gradient = variant === 'primary' ? ['#4F46E5', '#7C3AED', '#C026D3', '#FF4D3D']
+  const { state } = useApp();
+  const height = size === 'large' ? 58 : size === 'medium' ? 50 : 44;
+  const gradient = variant === 'primary' ? ['#4F46E5', '#7C3AED', '#C026D3', '#D92D20']
     : variant === 'destructive' ? theme.gradients.coral : null;
   const fg = variant === 'primary' || variant === 'destructive' ? '#FFFFFF'
-    : variant === 'white' ? '#6D28D9' : theme.colors.primary;
+    : variant === 'white' ? '#6D28D9'
+    : variant === 'destructiveGhost' ? theme.colors.danger : theme.colors.primary;
   const inner = (
     <View style={{
       minHeight: height, alignItems: 'center', justifyContent: 'center',
@@ -600,7 +617,7 @@ export function Button({ title, onPress, variant = 'primary', size = 'large', di
       {loading ? <ActivityIndicator color={fg} /> : (
         <>
           {icon ? <Ionicons name={icon} size={19} color={fg} /> : null}
-          <Text style={{ color: fg, fontFamily: FONT.display, fontSize: size === 'small' ? 13 : 15, textAlign: 'center' }}>{title}</Text>
+          <Text style={{ color: fg, fontFamily: FONT.display, fontSize: (size === 'small' ? 13 : 15) * state.accessibility.textScale, textAlign: 'center' }}>{title}</Text>
           {variant === 'primary' && size === 'large' && !icon
             ? <Ionicons name="arrow-forward" size={17} color={fg} /> : null}
         </>
@@ -613,7 +630,7 @@ export function Button({ title, onPress, variant = 'primary', size = 'large', di
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading} onPress={onPress}
       style={({ pressed }) => [{
-        borderRadius: 999, opacity: disabled ? 0.45 : pressed ? 0.9 : 1,
+        borderRadius: 999, opacity: disabled ? 0.66 : pressed ? 0.9 : 1,
         transform: [{ scale: pressed && !disabled ? 0.985 : 1 }],
       }, style]}
     >
@@ -623,11 +640,11 @@ export function Button({ title, onPress, variant = 'primary', size = 'large', di
       ) : (
         <View style={{
           borderRadius: 999,
-          backgroundColor: variant === 'tertiary' ? 'transparent'
-            : variant === 'white' ? '#FFFFFF' : theme.colors.surface,
-          borderWidth: variant === 'tertiary' ? 0 : 1.5,
-          borderColor: theme.mode === 'dark' ? theme.colors.borderStrong : theme.colors.lavender,
-          ...(variant === 'tertiary' ? {} : theme.shadows.floating),
+          backgroundColor: variant === 'tertiary' || variant === 'destructiveGhost' ? 'transparent'
+            : variant === 'white' ? '#EDE9FE' : theme.colors.surface,
+          borderWidth: variant === 'tertiary' || variant === 'destructiveGhost' ? 0 : 1.5,
+          borderColor: theme.colors.borderStrong,
+          ...(variant === 'tertiary' || variant === 'destructiveGhost' ? {} : theme.shadows.floating),
         }}>{inner}</View>
       )}
     </Pressable>
@@ -671,7 +688,7 @@ export function Card({ children, style, onPress, accessibilityLabel, tone = 'sur
   tone?: 'surface' | 'soft' | 'deep' | 'peach' | 'hero';
 }>) {
   const { theme } = useTheme();
-  const base: ViewStyle = { borderRadius: 28, padding: 20, gap: 12, overflow: 'hidden' };
+  const base: ViewStyle = { borderRadius: 28, padding: 18, gap: 11, overflow: 'hidden' };
   let inner: React.ReactNode;
   if (tone === 'deep' || tone === 'hero') {
     inner = (
@@ -722,15 +739,23 @@ export function Card({ children, style, onPress, accessibilityLabel, tone = 'sur
  * gradient overlay and text on the left — like the reference Home card.
  * Without an illustration it is a violet→coral gradient surface.
  */
-export function HeroCard({ eyebrow, title, subtitle, illustration, bubble, gradient = 'hero', children, onPress, accessibilityLabel, style, minHeight }: React.PropsWithChildren<{
+export function HeroCard({ eyebrow, title, subtitle, illustration, bubble, gradient = 'hero', children, onPress, accessibilityLabel, style, minHeight, variant = 'hero' }: React.PropsWithChildren<{
   eyebrow?: string; title?: string; subtitle?: string;
   illustration?: IllustrationVariant | false; bubble?: boolean | string;
   gradient?: 'hero' | 'navy' | 'coral' | 'primary' | 'sunset' | 'violet';
   onPress?: () => void; accessibilityLabel?: string; style?: StyleProp<ViewStyle>;
   minHeight?: number;
+  /** hero = full gradient moment; compact = shorter gradient;
+   *  soft = light lavender-peach surface for utility/settings screens
+   *  so not every screen shouts the same saturated template. */
+  variant?: 'hero' | 'compact' | 'soft';
 }>) {
   const { theme } = useTheme();
-  const colors = gradient === 'navy' ? theme.gradients.navy
+  const soft = variant === 'soft';
+  const compact = variant !== 'hero';
+  const colors = soft
+    ? (theme.mode === 'dark' ? ['#2E2768', '#43265E', '#4E2A52'] : ['#EDE9FE', '#FDE7F3', '#FFE9DE'])
+    : gradient === 'navy' ? theme.gradients.navy
     : gradient === 'coral' ? theme.gradients.coral
     : gradient === 'sunset' ? ['#7C3AED', '#DB2777', '#FF7A59']
     : gradient === 'violet' ? ['#312E81', '#6D28D9', '#9333EA']
@@ -739,21 +764,23 @@ export function HeroCard({ eyebrow, title, subtitle, illustration, bubble, gradi
   const sideBleed = illustration !== undefined && illustration !== false && illustration !== 'cafe';
   const content = (
     <View style={{
-      padding: 22, gap: 10, justifyContent: 'center',
-      width: illustration ? '58%' : '100%',
-      minHeight: minHeight ?? (illustration ? 186 : undefined),
+      padding: compact ? 18 : 22, gap: 8, justifyContent: 'center',
+      width: illustration ? (compact ? '66%' : '58%') : '100%',
+      minHeight: minHeight ?? (illustration ? (compact ? 122 : 168) : undefined),
     }}>
       {eyebrow ? (
         <View style={{
-          alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.22)',
-          borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)',
+          alignSelf: 'flex-start',
+          backgroundColor: soft ? theme.colors.surface : 'rgba(255,255,255,0.22)',
+          borderWidth: 1, borderColor: soft ? theme.colors.border : 'rgba(255,255,255,0.35)',
           borderRadius: 999, paddingHorizontal: 11, paddingVertical: 4,
         }}>
-          <Text style={{ color: '#FFFFFF', fontSize: 10, fontFamily: FONT.display, letterSpacing: 1.1 }}>{eyebrow}</Text>
+          <Text style={{ color: soft ? theme.colors.primary : '#FFFFFF', fontSize: 10, fontFamily: FONT.display, letterSpacing: 1.1 }}>{eyebrow}</Text>
         </View>
       ) : null}
-      {title ? <AppText variant="h2" color="#FFFFFF">{title}</AppText> : null}
-      {subtitle ? <AppText color={theme.colors.onGradientSoft}>{subtitle}</AppText> : null}
+      {title ? <AppText variant={compact ? 'h3' : 'h2'} color={soft ? undefined : '#FFFFFF'}
+        style={compact ? { fontSize: 21, lineHeight: 26 } : undefined}>{title}</AppText> : null}
+      {subtitle ? <AppText color={soft ? 'secondary' : theme.colors.onGradientSoft}>{subtitle}</AppText> : null}
       {children}
     </View>
   );
@@ -769,13 +796,13 @@ export function HeroCard({ eyebrow, title, subtitle, illustration, bubble, gradi
           ? ['rgba(38,14,96,0.94)', 'rgba(91,33,182,0.72)', 'rgba(192,38,211,0.18)', 'rgba(255,77,61,0.05)']
           : colors}
         locations={fullBleed ? [0, 0.48, 0.78, 1] : undefined}
-        direction={sideBleed ? 'diagonal' : 'horizontal'} decor={!illustration || sideBleed}
+        direction={sideBleed ? 'diagonal' : 'horizontal'} decor={!soft && (!illustration || sideBleed)}
         style={{ borderRadius: 32 }}>
         {content}
       </Gradient>
       {sideBleed && illustration ? (
         <Floaty amount={6} duration={1700} sway={1.2}
-          style={{ position: 'absolute', bottom: -4, right: -4, width: '46%', height: '102%' }}>
+          style={{ position: 'absolute', bottom: -4, right: -4, width: compact ? '38%' : '46%', height: '102%' }}>
           <Image source={mascotCutouts[illustration]} resizeMode="contain" accessible
             accessibilityLabel={illustrationLabel[illustration]}
             style={{ width: '100%', height: '100%' }} />
@@ -783,10 +810,11 @@ export function HeroCard({ eyebrow, title, subtitle, illustration, bubble, gradi
       ) : null}
       {typeof bubble === 'string' && sideBleed ? (
         <View style={{
-          position: 'absolute', top: 14, right: 14, backgroundColor: '#FFFFFF',
+          position: 'absolute', top: 12, right: 12, backgroundColor: theme.colors.surface,
+          borderWidth: 1, borderColor: theme.colors.border,
           borderRadius: 999, paddingHorizontal: 11, paddingVertical: 5, ...theme.shadows.soft,
         }}>
-          <Text style={{ color: '#6D28D9', fontFamily: FONT.display, fontSize: 11 }}>{bubble}</Text>
+          <Text style={{ color: theme.colors.primary, fontFamily: FONT.display, fontSize: 11 }}>{bubble}</Text>
         </View>
       ) : null}
     </View>
@@ -851,7 +879,7 @@ export function SwitchRow({ title, subtitle, value, onValueChange, icon }: {
         {subtitle ? <AppText variant="caption" color="secondary">{subtitle}</AppText> : null}
       </View>
       <Switch value={value} onValueChange={onValueChange} accessibilityLabel={title}
-        trackColor={{ false: theme.colors.lavender, true: theme.colors.violet }}
+        trackColor={{ false: theme.colors.borderStrong, true: theme.colors.violet }}
         thumbColor="#FFFFFF" />
     </View>
   );
@@ -885,11 +913,12 @@ export function Field({ label, error, hint, secure, dark = false, ...props }: Te
   label: string; error?: string; hint?: string; secure?: boolean; dark?: boolean;
 }) {
   const { theme } = useTheme();
+  const { state } = useApp();
   const [show, setShow] = useState(false);
   const [focused, setFocused] = useState(false);
   return (
     <View style={{ gap: 8 }}>
-      <AppText variant="label" color={dark ? '#C9C2E8' : 'secondary'}>{label.toUpperCase()}</AppText>
+      <AppText variant="bodyMedium" color={dark ? '#C9C2E8' : 'secondary'}>{label}</AppText>
       <View style={{
         flexDirection: 'row', alignItems: 'center', borderRadius: 20, borderWidth: 2,
         borderColor: error ? theme.colors.coral : focused ? theme.colors.violet : theme.colors.border,
@@ -900,9 +929,11 @@ export function Field({ label, error, hint, secure, dark = false, ...props }: Te
           secureTextEntry={secure && !show}
           placeholderTextColor={theme.colors.textTertiary}
           accessibilityLabel={label}
+          accessibilityHint={error ? `Error: ${error}` : hint}
+          aria-invalid={Boolean(error)}
           onFocus={(e) => { setFocused(true); props.onFocus?.(e); }}
           onBlur={(e) => { setFocused(false); props.onBlur?.(e); }}
-          style={[{ flex: 1, minHeight: props.multiline ? 110 : 56, color: theme.colors.textPrimary, fontSize: 15, fontFamily: FONT.bodySemi, paddingVertical: 12, textAlignVertical: props.multiline ? 'top' : 'center' }, props.style]}
+          style={[{ flex: 1, minHeight: props.multiline ? 110 : 56, color: theme.colors.textPrimary, fontSize: 15 * state.accessibility.textScale, fontFamily: FONT.bodySemi, paddingVertical: 12, textAlignVertical: props.multiline ? 'top' : 'center' }, props.style]}
         />
         {secure ? (
           <Pressable onPress={() => setShow((v) => !v)} accessibilityRole="button"
@@ -912,7 +943,7 @@ export function Field({ label, error, hint, secure, dark = false, ...props }: Te
           </Pressable>
         ) : null}
       </View>
-      {error ? <AppText variant="caption" color="danger">{error}</AppText>
+      {error ? <AppText variant="caption" color="danger" accessibilityLiveRegion="polite">{error}</AppText>
         : hint ? <AppText variant="caption" color={dark ? '#9890C4' : 'tertiary'}>{hint}</AppText> : null}
     </View>
   );
@@ -920,6 +951,7 @@ export function Field({ label, error, hint, secure, dark = false, ...props }: Te
 
 export function SearchField({ value, onChangeText, placeholder }: { value: string; onChangeText: (v: string) => void; placeholder: string }) {
   const { theme } = useTheme();
+  const { state } = useApp();
   return (
     <View style={{
       flexDirection: 'row', alignItems: 'center', gap: 9, borderRadius: 999,
@@ -930,10 +962,10 @@ export function SearchField({ value, onChangeText, placeholder }: { value: strin
       <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder}
         placeholderTextColor={theme.colors.textTertiary} accessibilityLabel={placeholder}
         returnKeyType="search"
-        style={{ flex: 1, minHeight: 56, color: theme.colors.textPrimary, fontSize: 15, fontFamily: FONT.bodySemi }} />
+        style={{ flex: 1, minHeight: 56, color: theme.colors.textPrimary, fontSize: 15 * state.accessibility.textScale, fontFamily: FONT.bodySemi }} />
       {value ? (
         <Pressable onPress={() => onChangeText('')} accessibilityRole="button" accessibilityLabel="Clear search"
-          style={{ width: 36, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+          hitSlop={8} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="close-circle" size={19} color={theme.colors.textTertiary} />
         </Pressable>
       ) : null}
@@ -944,19 +976,20 @@ export function SearchField({ value, onChangeText, placeholder }: { value: strin
 /* ---------- Chips, choices, segmented ---------- */
 export function Chip({ label, selected, onPress, icon }: { label: string; selected?: boolean; onPress?: () => void; icon?: IconName }) {
   const { theme } = useTheme();
+  const { state } = useApp();
   const content = selected ? (
     <Gradient colors={theme.gradients.primary} direction="diagonal"
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 42, paddingHorizontal: 16, borderRadius: 999, ...theme.shadows.button }}>
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 16, borderRadius: 999, ...theme.shadows.button }}>
       <Ionicons name="checkmark" size={15} color="#FFFFFF" />
-      <Text style={{ color: '#FFFFFF', fontFamily: FONT.display, fontSize: 13 }}>{label}</Text>
+      <Text style={{ color: '#FFFFFF', fontFamily: FONT.display, fontSize: 13 * state.accessibility.textScale }}>{label}</Text>
     </Gradient>
   ) : (
     <View style={{
-      flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 42, paddingHorizontal: 16, borderRadius: 999,
+      flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 16, borderRadius: 999,
       backgroundColor: theme.colors.surface, borderWidth: 1.5, borderColor: theme.colors.border, ...theme.shadows.soft,
     }}>
       {icon ? <Ionicons name={icon} size={15} color={theme.colors.coral} /> : null}
-      <Text style={{ color: theme.colors.textPrimary, fontFamily: FONT.bodyBold, fontSize: 13 }}>{label}</Text>
+      <Text style={{ color: theme.colors.textPrimary, fontFamily: FONT.bodyBold, fontSize: 13 * state.accessibility.textScale }}>{label}</Text>
     </View>
   );
   if (!onPress) return content;
@@ -988,8 +1021,11 @@ export function ChoiceRow({ title, subtitle, icon, selected, onPress, multi = fa
       ) : (
         <View style={{
           width: 29, height: 29, borderRadius: multi ? 9 : 15,
-          borderWidth: 2, borderColor: theme.colors.lavender, backgroundColor: theme.colors.surface,
-        }} />
+          borderWidth: 2, borderColor: theme.colors.borderStrong, backgroundColor: theme.colors.surface,
+          alignItems: 'center', justifyContent: 'center',
+        }}>
+          <View style={{ width: 9, height: 9, borderRadius: multi ? 3 : 5, backgroundColor: theme.colors.lavender }} />
+        </View>
       )}
     </>
   );
@@ -1000,12 +1036,12 @@ export function ChoiceRow({ title, subtitle, icon, selected, onPress, multi = fa
       {selected ? (
         <Gradient colors={[theme.colors.lavenderSoft, theme.colors.pinkSoft]} direction="diagonal"
           style={{
-            flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 68, padding: 15,
+            flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, padding: 13,
             borderRadius: 24, borderWidth: 2, borderColor: theme.colors.violet, ...theme.shadows.soft,
           }}>{inner}</Gradient>
       ) : (
         <View style={{
-          flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 68, padding: 15,
+          flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, padding: 13,
           borderRadius: 24, borderWidth: 1.5, borderColor: theme.colors.border,
           backgroundColor: theme.colors.surface, ...theme.shadows.soft,
         }}>{inner}</View>
@@ -1018,6 +1054,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
   options: { value: T; label: string }[]; value: T; onChange: (v: T) => void;
 }) {
   const { theme } = useTheme();
+  const { state } = useApp();
   return (
     <View style={{
       flexDirection: 'row', backgroundColor: theme.colors.lavenderSoft,
@@ -1026,7 +1063,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
       {options.map((opt) => {
         const active = opt.value === value;
         const label = (
-          <Text style={{ fontFamily: FONT.display, fontSize: 13, color: active ? '#FFFFFF' : theme.colors.textSecondary }}>
+          <Text style={{ fontFamily: FONT.display, fontSize: 13 * state.accessibility.textScale, color: active ? '#FFFFFF' : theme.colors.textSecondary }}>
             {opt.label}
           </Text>
         );
@@ -1142,16 +1179,18 @@ export function Badge({ label, tone = 'soft' }: {
     soft: [theme.colors.lavenderSoft, theme.colors.violet],
     success: [theme.colors.mintSoft, theme.colors.mint],
     warning: [theme.colors.goldSoft, theme.colors.warning],
-    danger: [theme.colors.coralSoft, theme.colors.coral],
+    danger: [theme.colors.coralSoft, theme.colors.danger],
     info: [theme.colors.infoSoft, theme.colors.indigo],
     coral: [theme.colors.coral, '#FFFFFF'],
-    peach: [theme.colors.peachSoft, '#E86A4A'],
-    white: ['rgba(255,255,255,0.24)', '#FFFFFF'],
+    peach: [theme.colors.peachSoft, theme.mode === 'dark' ? '#FFB59E' : '#B54708'],
+    white: ['rgba(255,255,255,0.26)', '#FFFFFF'],
   } as const;
   const [bg, fg] = map[tone];
+  const { state } = useApp();
   return (
-    <View style={{ alignSelf: 'flex-start', backgroundColor: bg, borderRadius: 999, paddingHorizontal: 11, paddingVertical: 5 }}>
-      <Text style={{ color: fg, fontSize: 11, fontFamily: FONT.display }}>{label}</Text>
+    <View style={{ alignSelf: 'flex-start', backgroundColor: bg, borderRadius: 999, paddingHorizontal: 11, paddingVertical: 5,
+      borderWidth: tone === 'white' ? 1 : 0, borderColor: 'rgba(255,255,255,0.4)' }}>
+      <Text style={{ color: fg, fontSize: 12 * state.accessibility.textScale, fontFamily: FONT.display }}>{label}</Text>
     </View>
   );
 }
@@ -1223,7 +1262,7 @@ export function AchievementBadge({ icon, label, sublabel, earned = true, toneKey
           </View>
         )}
       </View>
-      <AppText variant="caption" style={{ textAlign: 'center', fontWeight: '800' }}>{label}</AppText>
+      <AppText variant="caption" style={{ textAlign: 'center', fontWeight: '800', fontSize: 13, lineHeight: 16 }}>{label}</AppText>
       {sublabel ? <AppText variant="caption" color="tertiary" style={{ textAlign: 'center' }}>{sublabel}</AppText> : null}
     </View>
   );
@@ -1348,7 +1387,7 @@ export function RadarChart({ data, size = 190 }: {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const cx = size / 2;
   const cy = size / 2;
-  const R = size * 0.30;
+  const R = size * 0.31;
   const point = (i: number, f: number) => {
     const angle = (i / data.length) * Math.PI * 2 - Math.PI / 2;
     return { x: cx + Math.cos(angle) * R * f, y: cy + Math.sin(angle) * R * f, angle };
@@ -1375,12 +1414,12 @@ export function RadarChart({ data, size = 190 }: {
         fill={`url(#radar${uid})`} stroke="#9333EA" strokeWidth="2.5" strokeLinejoin="round" />
       {data.map((d, i) => {
         const p = point(i, Math.max(0.08, Math.min(1, d.value / 100)));
-        const lp = point(i, 1.30);
+        const lp = point(i, 1.34);
         return (
           <G key={d.label}>
             <Circle cx={p.x} cy={p.y} r="4" fill="#EC4899" stroke="#FFFFFF" strokeWidth="1.6" />
-            <SvgText x={Math.max(36, Math.min(size - 36, lp.x))} y={lp.y + 4} fontSize="9.5" fontFamily={FONT.bodyBold}
-              fill={theme.colors.textSecondary} textAnchor="middle">{d.label}</SvgText>
+            <SvgText x={Math.max(48, Math.min(size - 48, lp.x))} y={lp.y + 4} fontSize="12.5" fontFamily={FONT.bodyExtra}
+              fill={theme.colors.textPrimary} textAnchor="middle">{d.label}</SvgText>
           </G>
         );
       })}
@@ -1503,8 +1542,6 @@ export function PathConnector({ flip = false }: { flip?: boolean }) {
           fill="none" stroke={theme.mode === 'dark' ? 'rgba(167,139,250,0.65)' : 'rgba(139,124,246,0.55)'}
           strokeWidth={4} strokeLinecap="round" strokeDasharray="0.1 10" />
       </Svg>
-      <Ionicons name="leaf" size={15} color="rgba(94,178,110,0.85)"
-        style={{ position: 'absolute', top: 4, left: flip ? '38%' : '58%', transform: [{ rotate: flip ? '-28deg' : '28deg' }] }} />
       <Ionicons name="sparkles" size={12} color="rgba(245,166,35,0.95)"
         style={{ position: 'absolute', bottom: 2, left: flip ? '60%' : '36%' }} />
     </View>
@@ -1521,17 +1558,18 @@ export function Banner({ title, body, tone = 'info', icon = 'information-circle-
     info: [theme.colors.infoSoft, theme.colors.indigo],
     success: [theme.colors.mintSoft, theme.colors.mint],
     warning: [theme.colors.goldSoft, theme.colors.warning],
-    danger: [theme.colors.coralSoft, theme.colors.coral],
+    danger: [theme.colors.coralSoft, theme.colors.danger],
   } as const;
   const [bg, fg] = map[tone];
   return (
     <Gradient colors={[bg, theme.colors.surface]} direction="diagonal"
+      accessibilityLiveRegion={tone === 'danger' || tone === 'warning' ? 'polite' : undefined}
       style={{
-        borderRadius: 24, padding: 16, flexDirection: 'row', gap: 12,
+        borderRadius: 24, padding: 14, flexDirection: 'row', gap: 12,
         borderWidth: 1, borderColor: 'rgba(255,255,255,0.8)', ...theme.shadows.soft,
       }}>
       <View style={{
-        width: 44, height: 44, borderRadius: 16, backgroundColor: theme.colors.surface,
+        width: 40, height: 40, borderRadius: 14, backgroundColor: theme.colors.surface,
         alignItems: 'center', justifyContent: 'center', ...theme.shadows.soft,
       }}>
         <Ionicons name={icon} size={22} color={fg} />
@@ -1540,7 +1578,7 @@ export function Banner({ title, body, tone = 'info', icon = 'information-circle-
         <AppText variant="bodyMedium">{title}</AppText>
         {body ? <AppText variant="caption" color="secondary">{body}</AppText> : null}
         {actionLabel && onAction ? (
-          <Pressable onPress={onAction} accessibilityRole="button" style={{ minHeight: 40, justifyContent: 'center' }}>
+          <Pressable onPress={onAction} accessibilityRole="button" accessibilityLabel={actionLabel} hitSlop={6} style={{ minHeight: 44, justifyContent: 'center' }}>
             <AppText variant="bodyMedium" color="primary">{actionLabel}</AppText>
           </Pressable>
         ) : null}
@@ -1554,13 +1592,13 @@ export function EmptyState({ icon, title, body, actionLabel, onAction, illustrat
   illustration?: IllustrationVariant;
 }) {
   return (
-    <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 20, gap: 8 }}>
-      <Illustration variant={illustration} width={190} height={168} radius={24} />
+    <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 16, gap: 7 }}>
+      <Illustration variant={illustration} width={168} height={128} radius={24} />
       <AppText variant="h4" style={{ textAlign: 'center' }}>{title}</AppText>
       <AppText color="secondary" style={{ textAlign: 'center' }}>{body}</AppText>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Ionicons name={icon} size={16} color="#FF4D3D" />
-        <AppText variant="caption" color="tertiary">Leri is cheering you on</AppText>
+        <Ionicons name="sparkles" size={14} color="#8B5CF6" />
+        <AppText variant="caption" color="secondary">Leri is cheering you on</AppText>
       </View>
       {actionLabel && onAction ? <Button title={actionLabel} onPress={onAction} size="medium" /> : null}
     </Card>
@@ -1613,7 +1651,7 @@ export function Confetti({ pieces = 26 }: { pieces?: number }) {
   }, [progress, state.accessibility.reducedMotion]);
   const colors = ['#7C3AED', '#EC4899', '#FF4D3D', '#FFB59E', '#F5A623', '#3B3BD6', '#3ED6A4'];
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden', zIndex: 6 }}>
+    <View pointerEvents="none" style={{ position: 'absolute', top: 96, left: 0, right: 0, height: 330, overflow: 'hidden', zIndex: 6 }}>
       {Array.from({ length: pieces }).map((_, i) => {
         const seed = (i * 37) % 100;
         const left = `${(seed * 1.7 + i * 13) % 100}%` as never;
@@ -1636,7 +1674,7 @@ export function Confetti({ pieces = 26 }: { pieces?: number }) {
             position: 'absolute', top: 0, left,
             width: round ? 8 : 7, height: round ? 8 : 13,
             borderRadius: round ? 4 : 2.5,
-            backgroundColor: colors[i % colors.length], opacity: 0.92,
+            backgroundColor: colors[i % colors.length], opacity: 0.8,
             transform: [{ translateY: fall }, { translateX: sway }, { rotate }],
           }} />
         );
@@ -1826,6 +1864,11 @@ export function VoiceOrb({ size = 190, active = true, icon = null }: {
           </View>
         ) : null}
       </Animated.View>
+      <Image source={mascotCutouts.coffee} resizeMode="contain" accessible={false}
+        style={{
+          position: 'absolute', bottom: -size * 0.02, right: -size * 0.04,
+          width: size * 0.38, height: size * 0.38,
+        }} />
       <Ionicons name="sparkles" size={15} color="rgba(255,181,158,0.95)"
         style={{ position: 'absolute', top: size * 0.1, right: size * 0.08 }} />
       <View style={{ position: 'absolute', width: 7, height: 7, borderRadius: 4, backgroundColor: '#F9A8D4', top: size * 0.72, right: size * 0.05 }} />
@@ -1857,9 +1900,7 @@ export function SamplePlayer({ title, transcript, showTranscript }: {
         <View style={{ flex: 1, gap: 5 }}>
           <AppText variant="bodyMedium">{title}</AppText>
           <AppText variant="caption" color="secondary">
-            {DEMO_MODE
-              ? 'Demo transcript — no audio file in this build.'
-              : 'Transcript only — lesson audio is not available yet, so nothing plays here.'}
+            {'Read along — lesson audio is not available yet, so nothing plays here.'}
           </AppText>
         </View>
       </View>
@@ -1903,15 +1944,15 @@ export function ToastHost() {
   const colors = state.toast.kind === 'error' ? theme.gradients.coral
     : state.toast.kind === 'info' ? ['#3B3BD6', '#7C3AED'] : ['#0E9F6E', '#3ED6A4'];
   return (
-    <Pressable onPress={actions.dismissToast} accessibilityRole="button" accessibilityLabel={`Notification: ${state.toast.message}`}
-      style={{ position: 'absolute', left: 20, right: 20, bottom: 104, zIndex: 20 }}>
+    <Pressable onPress={actions.dismissToast} accessibilityRole="button" accessibilityLiveRegion="polite" accessibilityLabel={`Notification: ${state.toast.message}`}
+      style={{ position: 'absolute', left: 20, right: 20, top: 12, zIndex: 20 }}>
       <Gradient colors={colors} direction="diagonal"
         style={{
           borderRadius: 999, paddingVertical: 14, paddingHorizontal: 18,
           flexDirection: 'row', gap: 10, alignItems: 'center', ...theme.shadows.floating,
         }}>
         <Ionicons name={state.toast.kind === 'error' ? 'alert-circle' : 'checkmark-circle'} size={20} color="#FFFFFF" />
-        <Text style={{ color: '#FFFFFF', fontFamily: FONT.display, flex: 1 }}>{state.toast.message}</Text>
+        <Text style={{ color: '#FFFFFF', fontFamily: FONT.display, flex: 1, fontSize: 14 * state.accessibility.textScale }}>{state.toast.message}</Text>
       </Gradient>
     </Pressable>
   );
@@ -1927,7 +1968,10 @@ export function OfflineBanner() {
     if (DEMO_MODE) { actions.setOffline(false); return; }
     setRetrying(true);
     setRetryError(null);
-    actions.refreshBootstrap()
+    // Signed out (cold-start offline): re-run session restore, not an
+    // authenticated bootstrap that would just 401.
+    const attempt = state.session.signedIn ? actions.refreshBootstrap() : actions.retryBootstrap();
+    attempt
       .then(() => { setRetryError(null); })
       .catch((e: unknown) => {
         // Stay honest: still offline, say why the retry failed
@@ -1939,7 +1983,7 @@ export function OfflineBanner() {
   return (
     <View style={{ paddingHorizontal: 20, paddingTop: 8 }}>
       <Banner tone="warning" icon="cloud-offline-outline"
-        title={DEMO_MODE ? 'You are offline (simulated)'
+        title={DEMO_MODE ? 'You are offline'
           : retrying ? 'Trying to reconnect…'
           : retryError ? 'Still cannot reach the server'
           : 'Connection problem'}

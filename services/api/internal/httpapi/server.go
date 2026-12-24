@@ -72,7 +72,7 @@ func New(cfg *platform.Config, pool *pgxpool.Pool) *Server {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", s.health)
-	mux.HandleFunc("GET /healthz", s.health)
+	mux.HandleFunc("GET /healthz", s.liveness)
 	mux.HandleFunc("POST /v1/auth/register", s.register)
 	mux.HandleFunc("POST /v1/auth/login", s.login)
 	mux.HandleFunc("POST /v1/auth/refresh", s.refresh)
@@ -178,7 +178,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		enveloped.ServeHTTP(w, r)
 	})
-	return s.withRequestID(s.withCORS(handler))
+	return s.withRequestID(s.withSecurityHeaders(s.withCORS(handler)))
 }
 
 func isVoiceStreamPath(path string) bool {
@@ -268,12 +268,57 @@ func (s *Server) corsOriginAllowed(origin string) bool {
 	return host == "localhost" || host == "127.0.0.1" || host == "[::1]"
 }
 
+// health is readiness (database reachable); liveness never touches
+// the database so an orchestrator can tell a wedged process from a
+// database outage.
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	if err := s.pool.Ping(r.Context()); err != nil {
 		writeErr(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "Database unreachable", nil)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+func (s *Server) liveness(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+}
+
+// withSecurityHeaders sets conservative headers on every API response.
+// The API serves JSON (and one WebSocket upgrade), never HTML.
+func (s *Server) withSecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		h.Set("Cache-Control", "no-store")
+		if r.TLS != nil || s.forwardedProto(r) == "https" {
+			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// forwardedProto returns X-Forwarded-Proto only when the immediate
+// peer is a configured trusted proxy; otherwise "".
+func (s *Server) forwardedProto(r *http.Request) string {
+	if !s.cfg.IsTrustedProxy(remoteIP(r)) {
+		return ""
+	}
+	proto := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0])
+	if proto == "https" || proto == "http" {
+		return proto
+	}
+	return ""
+}
+
+func remoteIP(r *http.Request) net.IP {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	return net.ParseIP(host)
 }
 
 // --- envelope / errors (04-api-contract.md §1.1) ---
@@ -333,10 +378,23 @@ func claims(r *http.Request) *platform.Claims {
 	return r.Context().Value(ctxClaims).(*platform.Claims)
 }
 
+func validRequestID(id string) bool {
+	if id == "" || len(id) > 128 {
+		return false
+	}
+	for _, c := range id {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ||
+			c == '-' || c == '_' || c == '.') {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Server) withRequestID(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get("X-Request-Id")
-		if id == "" {
+		if !validRequestID(id) {
 			id = "req_" + platform.NewUUID()
 		}
 		w.Header().Set("X-Request-Id", id)
@@ -355,14 +413,19 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 			writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Token is invalid or has expired", nil)
 			return
 		}
-		var active bool
+		// Session must still be active, and the role is read fresh
+		// from the database so demoting an admin takes effect
+		// immediately instead of at access-token expiry.
+		var role string
 		err = s.pool.QueryRow(r.Context(),
-			`SELECT EXISTS(SELECT 1 FROM auth_sessions WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL)`,
-			cl.SessionID, cl.Subject).Scan(&active)
-		if err != nil || !active {
+			`SELECT u.role FROM auth_sessions s JOIN users u ON u.id=s.user_id
+			 WHERE s.id=$1 AND s.user_id=$2 AND s.revoked_at IS NULL`,
+			cl.SessionID, cl.Subject).Scan(&role)
+		if err != nil {
 			writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "This session was revoked", nil)
 			return
 		}
+		cl.Role = role
 		ctx := context.WithValue(r.Context(), ctxClaims, cl)
 		next(w, r.WithContext(ctx))
 	}
@@ -371,7 +434,7 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc {
 	return s.auth(func(w http.ResponseWriter, r *http.Request) {
 		if claims(r).Role != "admin" {
-			writeErr(w, r, http.StatusForbidden, "FORBIDDEN", "khusus admin", nil)
+			writeErr(w, r, http.StatusForbidden, "FORBIDDEN", "Admin only", nil)
 			return
 		}
 		next(w, r)
@@ -379,15 +442,29 @@ func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	if ct := r.Header.Get("Content-Type"); ct != "" &&
+		!strings.HasPrefix(strings.ToLower(ct), "application/json") {
+		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR",
+			"Content-Type must be application/json", nil)
+		return false
+	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid request body: "+err.Error(), nil)
+		// Never echo parser internals to the client.
+		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid request body", nil)
+		return false
+	}
+	if dec.More() {
+		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR",
+			"Request body must be a single JSON object", nil)
 		return false
 	}
 	return true
 }
 
+// pagination parses limit/cursor. An invalid limit is a client error
+// (ok=false), not a silent default.
 func pagination(r *http.Request) (cursor string, limit int) {
 	limit = 20
 	if v := r.URL.Query().Get("limit"); v != "" {
@@ -398,17 +475,76 @@ func pagination(r *http.Request) (cursor string, limit int) {
 	return r.URL.Query().Get("cursor"), limit
 }
 
-func clientIP(r *http.Request) string {
-	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
-		return host
+func paginationOK(w http.ResponseWriter, r *http.Request) (string, int, bool) {
+	if v := r.URL.Query().Get("limit"); v != "" {
+		if n, err := strconv.Atoi(v); err != nil || n < 1 || n > 100 {
+			writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR",
+				"limit must be an integer between 1 and 100", nil)
+			return "", 0, false
+		}
 	}
-	return r.RemoteAddr
+	cursor, limit := pagination(r)
+	return cursor, limit, true
 }
 
-// rateLimiter: in-memory token window per key (single instance slice).
+// timeCursor is the opaque composite cursor for (created_at DESC,
+// id DESC) lists: "<rfc3339nano>|<id>". A bare timestamp (older
+// clients) is still accepted.
+func parseTimeCursor(cursor string) (time.Time, string, error) {
+	if cursor == "" {
+		return time.Time{}, "", nil
+	}
+	ts, id, _ := strings.Cut(cursor, "|")
+	at, err := time.Parse(time.RFC3339Nano, ts)
+	if err != nil {
+		// Older cursors were whole-second RFC3339.
+		at, err = time.Parse(time.RFC3339, ts)
+		if err != nil {
+			return time.Time{}, "", err
+		}
+	}
+	return at, id, nil
+}
+
+func makeTimeCursor(at time.Time, id string) string {
+	return at.UTC().Format(time.RFC3339Nano) + "|" + id
+}
+
+// clientIP is the rate-limit identity. X-Forwarded-For is believed
+// only when the immediate peer is a configured trusted proxy; then
+// the chain is walked right-to-left past trusted hops and the first
+// untrusted address is the client. Without trusted proxies the
+// header is ignored entirely (spoof-proof default).
+func (s *Server) clientIP(r *http.Request) string {
+	peer := remoteIP(r)
+	if peer == nil {
+		return r.RemoteAddr
+	}
+	if !s.cfg.IsTrustedProxy(peer) {
+		return peer.String()
+	}
+	parts := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+	for i := len(parts) - 1; i >= 0; i-- {
+		ip := net.ParseIP(strings.TrimSpace(parts[i]))
+		if ip == nil {
+			continue
+		}
+		if !s.cfg.IsTrustedProxy(ip) {
+			return ip.String()
+		}
+	}
+	return peer.String()
+}
+
+// rateLimiter: in-memory sliding window per key (single instance).
+// Keys are evicted once their window empties and the whole map is
+// swept periodically, so attacker-chosen keys (emails, IPs) cannot
+// grow memory without bound.
 type rateLimiter struct {
-	mu   sync.Mutex
-	hits map[string][]time.Time
+	mu        sync.Mutex
+	hits      map[string][]time.Time
+	maxWindow time.Duration
+	lastSweep time.Time
 }
 
 func newRateLimiter() *rateLimiter { return &rateLimiter{hits: map[string][]time.Time{}} }
@@ -416,6 +552,18 @@ func newRateLimiter() *rateLimiter { return &rateLimiter{hits: map[string][]time
 func (rl *rateLimiter) allow(key string, max int, window time.Duration, now time.Time) bool {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
+	if window > rl.maxWindow {
+		rl.maxWindow = window
+	}
+	if len(rl.hits) > 4096 && now.Sub(rl.lastSweep) > time.Minute {
+		rl.lastSweep = now
+		cut := now.Add(-rl.maxWindow)
+		for k, times := range rl.hits {
+			if len(times) == 0 || !times[len(times)-1].After(cut) {
+				delete(rl.hits, k)
+			}
+		}
+	}
 	cut := now.Add(-window)
 	kept := rl.hits[key][:0]
 	for _, t := range rl.hits[key] {
@@ -424,16 +572,32 @@ func (rl *rateLimiter) allow(key string, max int, window time.Duration, now time
 		}
 	}
 	if len(kept) >= max {
-		rl.hits[key] = kept
+		if len(kept) == 0 {
+			delete(rl.hits, key)
+		} else {
+			rl.hits[key] = kept
+		}
 		return false
 	}
 	rl.hits[key] = append(kept, now)
 	return true
 }
 
+// rateLimitUser is the shared per-account limiter for sensitive
+// password-bearing endpoints (change/export/delete/reauth).
+func (s *Server) rateLimitUser(w http.ResponseWriter, r *http.Request, scope, userID string, max int, window time.Duration) bool {
+	if !s.rl.allow(scope+":"+userID, max, window, s.now()) ||
+		!s.rl.allow(scope+"-ip:"+s.clientIP(r), max*3, window, s.now()) {
+		w.Header().Set("Retry-After", "60")
+		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many attempts", nil)
+		return false
+	}
+	return true
+}
+
 func (s *Server) rateLimitAuth(w http.ResponseWriter, r *http.Request, email string) bool {
 	now := s.now()
-	if !s.rl.allow("ip:"+clientIP(r), 30, time.Minute, now) ||
+	if !s.rl.allow("ip:"+s.clientIP(r), 30, time.Minute, now) ||
 		(email != "" && !s.rl.allow("email:"+email, 10, time.Minute, now)) {
 		w.Header().Set("Retry-After", "60")
 		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many attempts", nil)

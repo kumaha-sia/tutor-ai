@@ -47,7 +47,7 @@ export function SplashScreen({ nav }: ScreenProps) {
   }, [minTimePassed, state.bootStatus, state.offline]);
   return (
     <Screen dark style={{ alignItems: 'center', justifyContent: 'center', padding: 28, gap: 28 }}>
-      <Illustration variant="coffee" width={300} height={236} radius={36} bubble="Hi!" />
+      <Illustration variant="coffee" width={280} height={220} radius={36} bubble="Hi!" />
       <View style={{ alignItems: 'center', gap: 10 }}>
         <Wordmark size={54} onDark />
         <Tagline size={19} onDark />
@@ -57,7 +57,7 @@ export function SplashScreen({ nav }: ScreenProps) {
         <View style={{ gap: 12, alignSelf: 'stretch' }}>
           <Banner tone="warning" icon="cloud-offline-outline" title="Offline startup"
             body={DEMO_MODE
-              ? 'We could not check your session. You can continue with on-device demo data.'
+              ? 'We could not check your session. You can continue offline.'
               : (state.bootError ?? 'We could not reach the LERIVO server to check your session. No sample data is shown instead.')} />
           {DEMO_MODE ? (
             <Button title="Continue offline" onPress={() => nav.replace({ name: 'Welcome' })} />
@@ -83,6 +83,11 @@ export function WelcomeScreen({ nav }: ScreenProps) {
       </>
     )}>
       <LogoMark size={46} wordmark />
+      {state.onboardingRestored && !state.session.signedIn ? (
+        <Banner tone="info" icon="refresh-outline" title="Your onboarding answers were restored"
+          body="We kept your choices from before the refresh on this device. Continue where you left off, or start over."
+          actionLabel="Start over" onAction={() => actions.clearOnboardingDraft()} />
+      ) : null}
       {state.sessionNotice ? (
         <Banner tone="warning" icon="time-outline" title="Session ended"
           body={state.sessionNotice}
@@ -90,7 +95,7 @@ export function WelcomeScreen({ nav }: ScreenProps) {
           onAction={() => { actions.clearSessionNotice(); nav.navigate({ name: 'SignIn' }); }} />
       ) : null}
       <View style={{ position: 'relative' }}>
-        <Illustration variant="welcome" height={272} radius={36} style={{ width: '100%' }} />
+        <Illustration variant="welcome" height={228} radius={36} style={{ width: '100%' }} />
       </View>
       <View style={{ gap: 6 }}>
         <AppText variant="label" color="coral">AI ENGLISH SPEAKING COMPANION</AppText>
@@ -99,8 +104,8 @@ export function WelcomeScreen({ nav }: ScreenProps) {
           Build real-world English skills with Leri, your personal AI learning companion.
         </AppText>
       </View>
-      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-        <Chip label="CEFR-aligned" selected /><Chip label="Voice practice" /><Chip label="Daily goals" />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Chip label="CEFR path" selected /><Chip label="Voice practice" /><Chip label="Daily goals" />
       </View>
       <SpeechBubble text="“I would like a coffee with oat milk, please.” — you, in week one." />
       <Card>
@@ -124,12 +129,12 @@ export function WelcomeScreen({ nav }: ScreenProps) {
         ))}
       </View>
       {DEMO_MODE ? (
-        <Banner tone="info" title="Demo build" body="This build runs fully on-device with sample data. No account or payment is created." />
+        <Banner tone="info" title="Preview" body="Explore with sample data — no account or payment is created." />
       ) : API_BASE_URL ? (
         <Banner tone="info" title="Your account, synced" body="Create an account and your plan, progress, and tutor history stay in sync on every device." />
       ) : (
         <Banner tone="warning" icon="alert-circle-outline" title="API not configured"
-          body="This build has no LERIVO API address (EXPO_PUBLIC_API_URL), so sign-in and lessons cannot load. No sample data is shown instead." />
+          body="Sign-in and lessons cannot load right now. Please try again later." />
       )}
     </Page>
   );
@@ -140,9 +145,9 @@ function OnboardingShell({ step, title, subtitle, children, onBack, footer }: Re
 }>) {
   return (
     <Page footer={footer}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        <LogoMark size={40} wordmark />
-        <Illustration variant={(['cloud','reading','coffee','travel','celebrate','cloud','coffee'] as const)[step] ?? 'cloud'} width={96} height={70} radius={20} bubble={step === 0 ? 'Let’s go!' : undefined} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <LogoMark size={38} />
+        <Illustration variant={(['cloud','reading','coffee','travel','celebrate','cloud','coffee'] as const)[step] ?? 'cloud'} width={88} height={64} radius={20} />
       </View>
       <ScreenHeader title={title} subtitle={subtitle} onBack={onBack} eyebrow={`STEP ${step + 1} OF 7`} />
       <StepDots total={7} current={step} />
@@ -221,20 +226,17 @@ export function OnboardingInterestsScreen({ nav }: ScreenProps) {
           <Chip key={topic} label={topic} selected={selected.includes(topic)} onPress={() => toggle(topic)} />
         ))}
       </View>
-      <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Illustration variant="cloud" width={96} height={88} radius={18} />
-        <AppText color="secondary" style={{ flex: 1 }}>
-          {selected.length} selected — pick at least one. These are saved with your onboarding.
-        </AppText>
-      </Card>
-      <Card>
-        <AppText variant="h4">A taste of your dialogues</AppText>
+      <Card tone="peach">
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Illustration variant="cloud" width={88} height={72} radius={18} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <AppText variant="h4">A taste of your dialogues</AppText>
+            <AppText variant="caption" color="secondary">{selected.length} selected — change them any time in Learning preferences.</AppText>
+          </View>
+        </View>
         <SpeechBubble text={selected.length
           ? `“Let’s talk about ${selected[0].toLowerCase()} — what happened this week?”`
           : '“Pick a topic and your first dialogue will sound like you.”'} />
-        <AppText variant="caption" color="secondary">
-          Change them any time in Learning preferences.
-        </AppText>
       </Card>
     </OnboardingShell>
   );
@@ -250,7 +252,7 @@ export function OnboardingPlanScreen({ nav }: ScreenProps) {
     <OnboardingShell step={4} title="Your learning plan preview"
       subtitle="Provisional — it adapts as you practise." onBack={nav.goBack}
       footer={<Button title="Build my learning plan" onPress={() => nav.navigate({ name: 'OnboardingNotifications' })} />}>
-      <HeroCard eyebrow="ESTIMATED STARTING LEVEL" illustration="celebrate" bubble="Ready?"
+      <HeroCard variant="compact" illustration="celebrate" minHeight={132}
         title={levelByExperience[state.onboarding.experience] ?? 'B1'}
         subtitle="Self-estimate only. The placement test gives a better starting point." />
       <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -303,12 +305,12 @@ export function OnboardingNotificationsScreen({ nav }: ScreenProps) {
     <OnboardingShell step={5} title="Stay on track with gentle reminders"
       subtitle="One reminder a day at a time you choose. Never marketing without your opt-in." onBack={nav.goBack}
       footer={(
-        <>
-          <Button title="Enable reminders" onPress={() => choose('enabled')} />
-          <Button title="Not now" variant="tertiary" onPress={() => choose('later')} />
-        </>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Button title="Not now" variant="secondary" style={{ flex: 1 }} onPress={() => choose('later')} />
+          <Button title="Enable reminders" style={{ flex: 1.4 }} onPress={() => choose('enabled')} />
+        </View>
       )}>
-      <HeroCard eyebrow="GENTLE REMINDER" illustration="cloud" bubble="6/10 min"
+      <HeroCard variant="soft" illustration="cloud" minHeight={112}
         title="Your daily goal is close"
         subtitle="6 of 10 minutes done. One short lesson finishes today." />
       <Card>
@@ -323,7 +325,7 @@ export function OnboardingNotificationsScreen({ nav }: ScreenProps) {
           One gentle nudge a day at {state.notificationPrefs.reminderTime} — never marketing without your opt-in.
         </AppText>
       </Card>
-      <Banner tone="info" title={DEMO_MODE ? 'Demo note' : 'Please note'}
+      <Banner tone="info" title="Please note"
         body="This records your preference only; it does not request the OS notification permission or send push notifications yet." />
     </OnboardingShell>
   );
@@ -344,16 +346,16 @@ export function OnboardingMicrophoneScreen({ nav }: ScreenProps) {
           <Button title="Use text-only learning" variant="secondary" onPress={() => finish('text-only')} />
         </>
       )}>
-      <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 26 }}>
-        <VoiceOrb size={168} active />
+      <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 18 }}>
+        <VoiceOrb size={140} active />
         <Waveform active dark />
         <AppText color="#EDE9FF" style={{ textAlign: 'center' }}>
           Speaking practice is where confidence grows. You can pause or end a session at any time, and nothing is recorded in the background.
         </AppText>
       </Card>
-      <Banner tone="info" title={DEMO_MODE ? 'Demo note' : 'Please note'}
+      <Banner tone="info" title="Please note"
         body={DEMO_MODE
-          ? 'This build has no audio capture: voice sessions use typed turns with the same feedback flow, clearly labelled in-session.'
+          ? 'Voice sessions here use typed turns with the same feedback flow.'
           : 'Voice sessions are live with Leri; your microphone is only used during a session you start, after you agree to recording consent. Your choice is saved with your onboarding.'} />
     </OnboardingShell>
   );

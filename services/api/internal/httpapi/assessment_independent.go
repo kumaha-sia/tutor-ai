@@ -8,7 +8,9 @@ package httpapi
 
 import (
 	"context"
+	cryptorand "crypto/rand"
 	"encoding/json"
+	"math/big"
 	"net/http"
 	"sort"
 	"strconv"
@@ -41,8 +43,7 @@ type assessmentQuestion struct {
 func loadAssessmentQuestions(ctx context.Context, tx pgx.Tx, slugs []string) ([]assessmentQuestion, error) {
 	rows, err := tx.Query(ctx, `SELECT slug,kind,skill,prompt,passage,transcript,options,
 		correct_index,accepted_answers,pairs,explanation,points
-		FROM assessment_questions WHERE slug=ANY($1) AND status='published'
-		ORDER BY sort_order,slug`, slugs)
+		FROM assessment_questions WHERE slug=ANY($1) AND status='published'`, slugs)
 	if err != nil {
 		return nil, err
 	}
@@ -60,13 +61,69 @@ func loadAssessmentQuestions(ctx context.Context, tx pgx.Tx, slugs []string) ([]
 		_ = json.Unmarshal(pairs, &q.Pairs)
 		out = append(out, q)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// Preserve the attempt's (shuffled) slug order.
+	bySlug := map[string]assessmentQuestion{}
+	for _, q := range out {
+		bySlug[q.Slug] = q
+	}
+	ordered := make([]assessmentQuestion, 0, len(slugs))
+	for _, slug := range slugs {
+		if q, ok := bySlug[slug]; ok {
+			ordered = append(ordered, q)
+		}
+	}
+	return ordered, nil
+}
+
+// shuffleSlugs randomises question order per attempt so a peeked
+// attempt does not reveal a fixed sequence (audit H-5).
+func shuffleSlugs(slugs []string) []string {
+	out := append([]string{}, slugs...)
+	for i := len(out) - 1; i > 0; i-- {
+		n, err := cryptorand.Int(cryptorand.Reader, big.NewInt(int64(i+1)))
+		if err != nil {
+			break
+		}
+		j := int(n.Int64())
+		out[i], out[j] = out[j], out[i]
+	}
+	return out
+}
+
+// optionPermutation returns displayed->canonical index mapping,
+// deterministic per attempt+question so save-answer can unshuffle
+// the learner's displayed choice back to the canonical index.
+func optionPermutation(attemptID, slug string, n int) []int {
+	perm := make([]int, n)
+	for i := range perm {
+		perm[i] = i
+	}
+	seed := 0
+	for _, c := range attemptID + "|" + slug + "|options" {
+		seed = seed*31 + int(c)
+	}
+	for i := n - 1; i > 0; i-- {
+		seed = seed*1103515245 + 12345
+		j := (seed >> 16) % (i + 1)
+		if j < 0 {
+			j = -j
+		}
+		perm[i], perm[j] = perm[j], perm[i]
+	}
+	return perm
 }
 
 // publicQuestion strips the answer key. Matching ships left/right as
 // separate lists, right side deterministically shuffled per attempt so
-// the pairing is not leaked by order.
-func publicQuestion(q assessmentQuestion, attemptID string) map[string]any {
+// the pairing is not leaked by order. The listening transcript is
+// part of the answer key: it is only included in post-submit review
+// (includeTranscript), never in the attempt payload (audit H-5).
+// Options are shuffled per attempt; the client answers with the
+// displayed index and the server unshuffles on save.
+func publicQuestion(q assessmentQuestion, attemptID string, includeTranscript bool) map[string]any {
 	out := map[string]any{
 		"id": q.Slug, "kind": q.Kind, "skill": q.Skill, "prompt": q.Prompt,
 		"points": q.Points,
@@ -74,11 +131,21 @@ func publicQuestion(q assessmentQuestion, attemptID string) map[string]any {
 	if q.Passage != "" {
 		out["passage"] = q.Passage
 	}
-	if q.Transcript != "" {
+	if includeTranscript && q.Transcript != "" {
 		out["transcript"] = q.Transcript
 	}
+	if q.Kind == "listening" {
+		// Honest: no audio asset exists yet, and the transcript is
+		// withheld until review so listening is not read off payload.
+		out["audioAvailable"] = false
+	}
 	if len(q.Options) > 0 {
-		out["options"] = q.Options
+		perm := optionPermutation(attemptID, q.Slug, len(q.Options))
+		displayed := make([]string, len(q.Options))
+		for i, canonical := range perm {
+			displayed[i] = q.Options[canonical]
+		}
+		out["options"] = displayed
 	}
 	if len(q.Pairs) > 0 {
 		left := []string{}
@@ -111,8 +178,11 @@ func (s *Server) listAssessmentTypes(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	rows, err := s.pool.Query(ctx, `SELECT t.slug,t.title,t.description,t.duration_minutes,
 		t.skills,t.affects_path,t.timed,t.retake_cooldown_hours,t.retake_policy,
-		(SELECT MAX(a.submitted_at) FROM assessment_attempts a
-		 WHERE a.user_id=$1 AND a.type_slug=t.slug AND a.status='submitted')
+		(SELECT MAX(GREATEST(COALESCE(a.submitted_at,'epoch'::timestamptz),
+		                     COALESCE(a.abandoned_at,'epoch'::timestamptz)))
+		 FROM assessment_attempts a
+		 WHERE a.user_id=$1 AND a.type_slug=t.slug
+		   AND (a.status='submitted' OR a.abandoned_at IS NOT NULL))
 		FROM assessment_types t WHERE t.status='published' ORDER BY t.sort_order,t.slug`, userID)
 	if err != nil {
 		s.fail(w, r, err)
@@ -154,6 +224,8 @@ func (s *Server) listAssessmentTypes(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": nil})
 }
 
+const assessmentDeadlineGrace = 30 * time.Second
+
 func (s *Server) startAssessmentAttempt(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		TypeID string `json:"typeId"`
@@ -170,6 +242,11 @@ func (s *Server) startAssessmentAttempt(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	defer tx.Rollback(ctx)
+	// Serialize attempt creation per user (cooldown + one-active).
+	if _, err := tx.Exec(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, userID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	var duration, cooldown int
 	var timed bool
 	err = tx.QueryRow(ctx, `SELECT duration_minutes,timed,retake_cooldown_hours
@@ -183,37 +260,74 @@ func (s *Server) startAssessmentAttempt(w http.ResponseWriter, r *http.Request) 
 		s.fail(w, r, err)
 		return
 	}
-	// Idempotent replay / one active attempt per type.
+	// Idempotency: replay only a still-active attempt of the same
+	// type. A closed attempt's questions are never handed out again
+	// (review has already opened the answer key).
 	var attemptID string
 	var questionSlugsRaw []byte
 	var deadline *time.Time
-	lookup := `SELECT id,question_slugs,deadline_at FROM assessment_attempts
-		WHERE user_id=$1 AND type_slug=$2 AND status='active'`
-	args := []any{userID, req.TypeID}
 	if idem != "" {
-		lookup = `SELECT id,question_slugs,deadline_at FROM assessment_attempts
-			WHERE user_id=$1 AND idempotency_key=$2`
-		args = []any{userID, idem}
+		var idemType, idemStatus string
+		err := tx.QueryRow(ctx, `SELECT id,type_slug,status,question_slugs,deadline_at
+			FROM assessment_attempts WHERE user_id=$1 AND idempotency_key=$2 FOR UPDATE`,
+			userID, idem).Scan(&attemptID, &idemType, &idemStatus, &questionSlugsRaw, &deadline)
+		if err == nil {
+			if idemType != req.TypeID {
+				writeErr(w, r, http.StatusConflict, "CONFLICT",
+					"Idempotency-Key was already used for a different assessment type", nil)
+				return
+			}
+			if idemStatus != "active" {
+				writeErr(w, r, http.StatusConflict, "CONFLICT",
+					"This attempt is already closed; start a new attempt", nil)
+				return
+			}
+		} else if !isNoRows(err) {
+			s.fail(w, r, err)
+			return
+		} else {
+			attemptID = ""
+		}
 	}
-	err = tx.QueryRow(ctx, lookup, args...).Scan(&attemptID, &questionSlugsRaw, &deadline)
-	if err != nil && !isNoRows(err) {
-		s.fail(w, r, err)
-		return
-	}
-	if isNoRows(err) {
-		if cooldown > 0 {
-			var last *time.Time
-			if err := tx.QueryRow(ctx, `SELECT MAX(submitted_at) FROM assessment_attempts
-				WHERE user_id=$1 AND type_slug=$2 AND status='submitted'`, userID, req.TypeID).
-				Scan(&last); err != nil {
+	if attemptID == "" {
+		// Resume the one active attempt for this type, unless its
+		// deadline has passed: then it closes as abandoned and the
+		// retake cooldown applies from the deadline.
+		err := tx.QueryRow(ctx, `SELECT id,question_slugs,deadline_at FROM assessment_attempts
+			WHERE user_id=$1 AND type_slug=$2 AND status='active' FOR UPDATE`,
+			userID, req.TypeID).Scan(&attemptID, &questionSlugsRaw, &deadline)
+		if err != nil && !isNoRows(err) {
+			s.fail(w, r, err)
+			return
+		}
+		if err == nil && deadline != nil && s.now().After(deadline.Add(assessmentDeadlineGrace)) {
+			if _, err := tx.Exec(ctx, `UPDATE assessment_attempts
+				SET status='abandoned',abandoned_at=$2 WHERE id=$1`,
+				attemptID, *deadline); err != nil {
 				s.fail(w, r, err)
 				return
 			}
-			if last != nil {
+			attemptID, questionSlugsRaw, deadline = "", nil, nil
+		}
+	}
+	if attemptID == "" {
+		if cooldown > 0 {
+			var last *time.Time
+			if err := tx.QueryRow(ctx, `SELECT MAX(GREATEST(
+					COALESCE(submitted_at,'epoch'::timestamptz),
+					COALESCE(abandoned_at,'epoch'::timestamptz)))
+				FROM assessment_attempts
+				WHERE user_id=$1 AND type_slug=$2
+				  AND (status='submitted' OR abandoned_at IS NOT NULL)`,
+				userID, req.TypeID).Scan(&last); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			if last != nil && !last.IsZero() {
 				available := last.Add(time.Duration(cooldown) * time.Hour)
 				if available.After(s.now()) {
 					writeErr(w, r, http.StatusConflict, "RETAKE_NOT_ALLOWED",
-						"assessment ini masih dalam masa tunggu retake",
+						"This assessment is still in its retake cooldown",
 						map[string]any{"availableAt": iso(available)})
 					return
 				}
@@ -236,11 +350,16 @@ func (s *Server) startAssessmentAttempt(w http.ResponseWriter, r *http.Request) 
 			slugs = append(slugs, slug)
 		}
 		rows.Close()
+		if err := rows.Err(); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 		if len(slugs) == 0 {
 			writeErr(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE",
 				"No questions are available for this assessment yet", nil)
 			return
 		}
+		slugs = shuffleSlugs(slugs)
 		attemptID = platform.NewUUID()
 		questionSlugsRaw, _ = json.Marshal(slugs)
 		var deadlineVal any
@@ -255,15 +374,8 @@ func (s *Server) startAssessmentAttempt(w http.ResponseWriter, r *http.Request) 
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO assessment_attempts
 			(id,user_id,type_slug,question_slugs,deadline_at,idempotency_key)
-			VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,
+			VALUES($1,$2,$3,$4,$5,$6)`,
 			attemptID, userID, req.TypeID, questionSlugsRaw, deadlineVal, idemKey); err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		// Lost a race: fetch the winner.
-		if err := tx.QueryRow(ctx, `SELECT id,question_slugs,deadline_at FROM assessment_attempts
-			WHERE user_id=$1 AND type_slug=$2 AND status='active'`, userID, req.TypeID).
-			Scan(&attemptID, &questionSlugsRaw, &deadline); err != nil {
 			s.fail(w, r, err)
 			return
 		}
@@ -277,20 +389,54 @@ func (s *Server) startAssessmentAttempt(w http.ResponseWriter, r *http.Request) 
 	}
 	public := []map[string]any{}
 	for _, q := range questions {
-		public = append(public, publicQuestion(q, attemptID))
+		public = append(public, publicQuestion(q, attemptID, false))
 	}
+	// Saved answers ride along so a refreshed client can resume
+	// exactly where it left off (audit 26 T1, server side).
+	savedAnswers := map[string]string{}
+	arows, err := tx.Query(ctx, `SELECT question_slug,value FROM assessment_answers WHERE attempt_id=$1`, attemptID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	for arows.Next() {
+		var slug, value string
+		if err := arows.Scan(&slug, &value); err != nil {
+			arows.Close()
+			s.fail(w, r, err)
+			return
+		}
+		// MCQ values are stored canonical; hand back the displayed
+		// index the client originally picked.
+		for _, q := range questions {
+			if q.Slug == slug && len(q.Options) > 0 {
+				if canonical, err := strconv.Atoi(value); err == nil {
+					perm := optionPermutation(attemptID, slug, len(q.Options))
+					for displayed, c := range perm {
+						if c == canonical {
+							value = strconv.Itoa(displayed)
+						}
+					}
+				}
+			}
+		}
+		savedAnswers[slug] = value
+	}
+	arows.Close()
 	if err := tx.Commit(ctx); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	out := map[string]any{
 		"attemptId": attemptID, "typeId": req.TypeID, "questions": public,
+		"answers": savedAnswers,
 	}
 	if deadline != nil {
-		out["timeLimitSeconds"] = int(time.Until(*deadline).Seconds())
-		if out["timeLimitSeconds"].(int) < 0 {
-			out["timeLimitSeconds"] = 0
+		left := int(time.Until(*deadline).Seconds())
+		if left < 0 {
+			left = 0
 		}
+		out["timeLimitSeconds"] = left
 		out["deadlineAt"] = iso(*deadline)
 	} else {
 		out["timeLimitSeconds"] = nil
@@ -319,8 +465,9 @@ func (s *Server) saveAssessmentAnswer(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	var status string
 	var slugsRaw []byte
-	err = tx.QueryRow(ctx, `SELECT status,question_slugs FROM assessment_attempts
-		WHERE id=$1 AND user_id=$2 FOR UPDATE`, attemptID, userID).Scan(&status, &slugsRaw)
+	var deadline *time.Time
+	err = tx.QueryRow(ctx, `SELECT status,question_slugs,deadline_at FROM assessment_attempts
+		WHERE id=$1 AND user_id=$2 FOR UPDATE`, attemptID, userID).Scan(&status, &slugsRaw, &deadline)
 	if isNoRows(err) {
 		s.fail(w, r, errNotFound)
 		return
@@ -331,6 +478,11 @@ func (s *Server) saveAssessmentAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	if status != "active" {
 		writeErr(w, r, http.StatusConflict, "CONFLICT", "This attempt is already closed", nil)
+		return
+	}
+	if deadline != nil && s.now().After(deadline.Add(assessmentDeadlineGrace)) {
+		writeErr(w, r, http.StatusGone, "DEADLINE_PASSED",
+			"The assessment deadline has passed; answers can no longer be saved", nil)
 		return
 	}
 	var slugs []string
@@ -344,6 +496,24 @@ func (s *Server) saveAssessmentAnswer(w http.ResponseWriter, r *http.Request) {
 	if !found {
 		s.fail(w, r, errNotFound)
 		return
+	}
+	// MCQ answers arrive as displayed (shuffled) indexes; store the
+	// canonical index so scoring/review stay order-independent.
+	{
+		questions, err := loadAssessmentQuestions(ctx, tx, []string{qid})
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if len(questions) == 1 && len(questions[0].Options) > 0 {
+			displayed, err := strconv.Atoi(strings.TrimSpace(req.Value))
+			if err != nil || displayed < 0 || displayed >= len(questions[0].Options) {
+				s.fail(w, r, validationErr(map[string]string{"value": "Invalid option index"}))
+				return
+			}
+			perm := optionPermutation(attemptID, qid, len(questions[0].Options))
+			req.Value = strconv.Itoa(perm[displayed])
+		}
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO assessment_answers(attempt_id,question_slug,value)
 		VALUES($1,$2,$3) ON CONFLICT (attempt_id,question_slug)
@@ -359,8 +529,17 @@ func (s *Server) saveAssessmentAnswer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) abandonAssessmentAttempt(w http.ResponseWriter, r *http.Request) {
-	tag, err := s.pool.Exec(r.Context(), `UPDATE assessment_attempts SET status='abandoned'
-		WHERE id=$1 AND user_id=$2 AND status='active'`, r.PathValue("id"), claims(r).Subject)
+	// Abandoning after seeing the questions counts toward the retake
+	// cooldown (audit H-5); an immediate accidental abandon with no
+	// answers saved does not.
+	tag, err := s.pool.Exec(r.Context(), `UPDATE assessment_attempts
+		SET status='abandoned',
+		    abandoned_at=CASE
+		      WHEN started_at < $3::timestamptz - interval '60 seconds'
+		        OR EXISTS(SELECT 1 FROM assessment_answers WHERE attempt_id=assessment_attempts.id)
+		      THEN $3::timestamptz ELSE NULL END
+		WHERE id=$1 AND user_id=$2 AND status='active'`,
+		r.PathValue("id"), claims(r).Subject, s.now())
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -405,6 +584,11 @@ func rubricScore(value string, points int) int {
 		if score > points {
 			score = points
 		}
+	}
+	// Repetition farming ("word word word because and ...") caps at
+	// half points: most words must be distinct.
+	if len(words) >= 10 && float64(len(wordSet))/float64(len(words)) < 0.5 && score > points/2 {
+		score = points / 2
 	}
 	return score
 }
@@ -511,6 +695,24 @@ func (s *Server) submitAssessmentAttempt(w http.ResponseWriter, r *http.Request)
 	}
 	if status != "active" {
 		writeErr(w, r, http.StatusConflict, "CONFLICT", "This attempt is already closed", nil)
+		return
+	}
+	if deadline != nil && s.now().After(deadline.Add(assessmentDeadlineGrace)) {
+		// Deadline is real (audit H-5): no score, no XP, no level
+		// change from a late submit. The attempt closes as abandoned
+		// and the retake cooldown runs from the deadline.
+		if _, err := tx.Exec(ctx, `UPDATE assessment_attempts
+			SET status='abandoned',abandoned_at=$2,submitted_late=true WHERE id=$1`,
+			attemptID, *deadline); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if err := tx.Commit(ctx); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeErr(w, r, http.StatusGone, "DEADLINE_PASSED",
+			"The assessment deadline has passed; this attempt was closed without a score", nil)
 		return
 	}
 	var slugs []string
@@ -642,30 +844,56 @@ func (s *Server) submitAssessmentAttempt(w http.ResponseWriter, r *http.Request)
 // results; the derived lesson-check shape is retired (lesson history
 // lives in /me/history). This handler replaces the bootstrap one.
 func (s *Server) listIndependentAssessmentResults(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.pool.Query(r.Context(), `SELECT result FROM assessment_attempts
+	cursor, limit, ok := paginationOK(w, r)
+	if !ok {
+		return
+	}
+	cursorAt, cursorID, err := parseTimeCursor(cursor)
+	if err != nil {
+		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid cursor", nil)
+		return
+	}
+	rows, err := s.pool.Query(r.Context(), `SELECT id,submitted_at,result FROM assessment_attempts
 		WHERE user_id=$1 AND status='submitted' AND result IS NOT NULL
-		ORDER BY submitted_at DESC LIMIT 100`, claims(r).Subject)
+		AND ($2::timestamptz IS NULL OR (submitted_at, id) < ($2::timestamptz, NULLIF($3,'')::uuid)
+		     OR ($3='' AND submitted_at < $2::timestamptz))
+		ORDER BY submitted_at DESC, id DESC LIMIT $4`,
+		claims(r).Subject, nullTime(cursorAt, cursor), cursorID, limit+1)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	defer rows.Close()
 	items := []map[string]any{}
+	type stamp struct {
+		at time.Time
+		id string
+	}
+	var stamps []stamp
 	for rows.Next() {
+		var id string
+		var submittedAt time.Time
 		var raw []byte
-		if err := rows.Scan(&raw); err != nil {
+		if err := rows.Scan(&id, &submittedAt, &raw); err != nil {
 			s.fail(w, r, err)
 			return
 		}
 		var item map[string]any
 		_ = json.Unmarshal(raw, &item)
 		items = append(items, item)
+		stamps = append(stamps, stamp{submittedAt, id})
 	}
 	if err := rows.Err(); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": nil})
+	var next any
+	if len(items) > limit {
+		items = items[:limit]
+		last := stamps[limit-1]
+		next = makeTimeCursor(last.at, last.id)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": next})
 }
 
 func (s *Server) getAssessmentResult(w http.ResponseWriter, r *http.Request) {
@@ -743,7 +971,7 @@ func (s *Server) reviewAssessmentResult(w http.ResponseWriter, r *http.Request) 
 			correctVal = *correct
 		}
 		item := map[string]any{
-			"question":     publicQuestion(q, attemptID),
+			"question":     publicQuestion(q, attemptID, true),
 			"yourAnswer":   answers[q.Slug],
 			"correct":      correctVal,
 			"pointsEarned": earned,

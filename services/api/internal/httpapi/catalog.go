@@ -10,6 +10,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -50,7 +52,10 @@ func scanCourse(scan func(...any) error) (map[string]any, error) {
 }
 
 func (s *Server) listCourses(w http.ResponseWriter, r *http.Request) {
-	cursor, limit := pagination(r)
+	cursor, limit, ok := paginationOK(w, r)
+	if !ok {
+		return
+	}
 	rows, err := s.pool.Query(r.Context(), `SELECT `+courseCols+` FROM courses
 		WHERE status='published' AND version=(SELECT MAX(version) FROM courses c2 WHERE c2.slug=courses.slug AND c2.status='published')
 		AND ($1='' OR slug>$1) ORDER BY slug LIMIT $2`, cursor, limit+1)
@@ -58,36 +63,17 @@ func (s *Server) listCourses(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	defer rows.Close()
 	items := []map[string]any{}
-	last := ""
 	for rows.Next() {
 		item, err := scanCourse(rows.Scan)
 		if err != nil {
+			rows.Close()
 			s.fail(w, r, err)
 			return
 		}
-		// lessonIds so the client needs no subset normalisation.
-		lessonRows, err := s.pool.Query(r.Context(), `SELECT slug FROM lessons
-			WHERE course_slug=$1 AND status='published'
-			AND version=(SELECT MAX(version) FROM lessons l2 WHERE l2.slug=lessons.slug AND l2.status='published')
-			ORDER BY sort_order,slug`, item["id"])
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		lessonIDs := []string{}
-		for lessonRows.Next() {
-			var slug string
-			if err := lessonRows.Scan(&slug); err == nil {
-				lessonIDs = append(lessonIDs, slug)
-			}
-		}
-		lessonRows.Close()
-		item["lessonIds"] = lessonIDs
 		items = append(items, item)
-		last = item["id"].(string)
 	}
+	rows.Close()
 	if err := rows.Err(); err != nil {
 		s.fail(w, r, err)
 		return
@@ -95,7 +81,44 @@ func (s *Server) listCourses(w http.ResponseWriter, r *http.Request) {
 	var next any
 	if len(items) > limit {
 		items = items[:limit]
-		next = last
+		next = items[limit-1]["id"]
+	}
+	// lessonIds for the whole page in one query (no N+1 inside an
+	// open rows cursor holding a pool connection).
+	if len(items) > 0 {
+		slugs := make([]string, len(items))
+		for i, item := range items {
+			slugs[i] = item["id"].(string)
+			item["lessonIds"] = []string{}
+		}
+		lessonRows, err := s.pool.Query(r.Context(), `SELECT course_slug,slug FROM lessons
+			WHERE course_slug=ANY($1) AND status='published'
+			AND version=(SELECT MAX(version) FROM lessons l2 WHERE l2.slug=lessons.slug AND l2.status='published')
+			ORDER BY course_slug,sort_order,slug`, slugs)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		byCourse := map[string][]string{}
+		for lessonRows.Next() {
+			var courseSlug, slug string
+			if err := lessonRows.Scan(&courseSlug, &slug); err != nil {
+				lessonRows.Close()
+				s.fail(w, r, err)
+				return
+			}
+			byCourse[courseSlug] = append(byCourse[courseSlug], slug)
+		}
+		lessonRows.Close()
+		if err := lessonRows.Err(); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		for _, item := range items {
+			if ids := byCourse[item["id"].(string)]; ids != nil {
+				item["lessonIds"] = ids
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": next})
 }
@@ -154,6 +177,12 @@ func (s *Server) getCourse(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// Per-lesson lock state so course detail can show the same locks
+	// as the learning path (audit 26 K1).
+	if err := s.annotateLessonLocks(r, lessonIDs, modules); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	course["modules"] = modules
 	course["lessonIds"] = lessonIDs
 	writeJSON(w, http.StatusOK, course)
@@ -178,30 +207,101 @@ func scanLesson(scan func(...any) error) (map[string]any, error) {
 	}, nil
 }
 
+// annotateLessonLocks adds locked/prerequisiteLessonId to lesson
+// maps inside course modules.
+func (s *Server) annotateLessonLocks(r *http.Request, lessonIDs []string, modules []map[string]any) error {
+	if len(lessonIDs) == 0 {
+		return nil
+	}
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(r.Context())
+	locks := map[string]map[string]any{}
+	for _, id := range lessonIDs {
+		locked, prereq, err := s.lessonLockState(r.Context(), tx, claims(r).Subject, id)
+		if err != nil {
+			return err
+		}
+		entry := map[string]any{"locked": locked}
+		if locked {
+			entry["prerequisiteLessonId"] = prereq
+		}
+		locks[id] = entry
+	}
+	for _, mod := range modules {
+		for _, lesson := range mod["lessons"].([]map[string]any) {
+			if entry, ok := locks[lesson["id"].(string)]; ok {
+				lesson["locked"] = entry["locked"]
+				if prereq, ok := entry["prerequisiteLessonId"]; ok {
+					lesson["prerequisiteLessonId"] = prereq
+				}
+			}
+		}
+	}
+	return tx.Rollback(r.Context())
+}
+
 func (s *Server) listLessons(w http.ResponseWriter, r *http.Request) {
-	cursor, limit := pagination(r)
+	cursor, limit, ok := paginationOK(w, r)
+	if !ok {
+		return
+	}
 	courseID := r.URL.Query().Get("courseId")
-	rows, err := s.pool.Query(r.Context(), `SELECT `+lessonCols+`
+	// Composite cursor "<sortOrder>|<slug>" matching ORDER BY
+	// sort_order,slug; a bare slug cursor from older clients is
+	// treated as sortOrder=-1 slug comparison fallback via slug only.
+	cursorOrder, cursorSlug := -1, ""
+	if cursor != "" {
+		if orderStr, slug, found := strings.Cut(cursor, "|"); found {
+			n, err := strconv.Atoi(orderStr)
+			if err != nil {
+				writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid cursor", nil)
+				return
+			}
+			cursorOrder, cursorSlug = n, slug
+		} else {
+			cursorSlug = cursor
+		}
+	}
+	rows, err := s.pool.Query(r.Context(), `SELECT `+lessonCols+`,sort_order
 		FROM lessons WHERE status='published'
 		AND version=(SELECT MAX(version) FROM lessons l2 WHERE l2.slug=lessons.slug AND l2.status='published')
-		AND ($1='' OR course_slug=$1) AND ($2='' OR slug>$2)
-		ORDER BY sort_order,slug LIMIT $3`, courseID, cursor, limit+1)
+		AND ($1='' OR course_slug=$1)
+		AND ($2<0 AND ($3='' OR slug>$3) OR $2>=0 AND (sort_order,slug)>($2,$3))
+		ORDER BY sort_order,slug LIMIT $4`, courseID, cursorOrder, cursorSlug, limit+1)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	defer rows.Close()
 	items := []map[string]any{}
-	last := ""
+	type stamp struct {
+		order int
+		slug  string
+	}
+	var stamps []stamp
 	for rows.Next() {
-		item, err := scanLesson(rows.Scan)
-		if err != nil {
+		// scanLesson consumes lessonCols; sort_order trails it.
+		var slug, course, module, title, obj, level, kind, skill string
+		var version, duration, xpReward, sortOrder int
+		var vocab []byte
+		var proOnly bool
+		if err := rows.Scan(&slug, &version, &course, &module, &title, &obj, &level,
+			&kind, &skill, &duration, &xpReward, &vocab, &proOnly, &sortOrder); err != nil {
+			rows.Close()
 			s.fail(w, r, err)
 			return
 		}
-		items = append(items, item)
-		last = item["id"].(string)
+		items = append(items, map[string]any{
+			"id": slug, "version": version, "courseId": course, "moduleId": module,
+			"title": title, "objective": obj, "level": level, "kind": kind,
+			"skill": skill, "durationMinutes": duration, "xpReward": xpReward,
+			"vocabularyIds": jsonStringList(vocab), "proOnly": proOnly,
+		})
+		stamps = append(stamps, stamp{sortOrder, slug})
 	}
+	rows.Close()
 	if err := rows.Err(); err != nil {
 		s.fail(w, r, err)
 		return
@@ -209,7 +309,29 @@ func (s *Server) listLessons(w http.ResponseWriter, r *http.Request) {
 	var next any
 	if len(items) > limit {
 		items = items[:limit]
-		next = last
+		last := stamps[limit-1]
+		next = strconv.Itoa(last.order) + "|" + last.slug
+	}
+	// Lock state per lesson.
+	if len(items) > 0 {
+		tx, err := s.pool.Begin(r.Context())
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		defer tx.Rollback(r.Context())
+		for _, item := range items {
+			locked, prereq, err := s.lessonLockState(r.Context(), tx, claims(r).Subject, item["id"].(string))
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			item["locked"] = locked
+			if locked {
+				item["prerequisiteLessonId"] = prereq
+			}
+		}
+		_ = tx.Rollback(r.Context())
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": next})
 }
@@ -334,7 +456,8 @@ func (s *Server) getLesson(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	// Pro gating on content access.
+	// Pro gating on content access; locked lessons return metadata
+	// plus lock state but no exercises/blocks (audit 26 K1).
 	tx, err := s.pool.Begin(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
@@ -345,7 +468,20 @@ func (s *Server) getLesson(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	locked, prerequisite, err := s.lessonLockState(r.Context(), tx, claims(r).Subject, slug)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	_ = tx.Rollback(r.Context())
+	lesson["locked"] = locked
+	if locked {
+		lesson["prerequisiteLessonId"] = prerequisite
+		lesson["exercises"] = []map[string]any{}
+		lesson["blocks"] = []map[string]any{}
+		writeJSON(w, http.StatusOK, lesson)
+		return
+	}
 	ex, err := s.lessonExercises(r, slug, lesson["version"].(int))
 	if err != nil {
 		s.fail(w, r, err)

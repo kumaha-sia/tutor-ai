@@ -26,7 +26,7 @@ const TABS: TabDef[] = [
 ];
 
 const CENTER = 2;
-const BAR_HEIGHT = 74;
+const BAR_HEIGHT = 68;
 const ORB = 62;
 
 function usePulse(delay: number, reduced: boolean) {
@@ -96,7 +96,7 @@ function TabItem({ tab, active, badge, onPress }: {
           variant="caption"
           color={active ? 'primary' : 'tertiary'}
           style={{
-            fontWeight: active ? '800' : '600', fontSize: 10.5, lineHeight: 13,
+            fontWeight: active ? '800' : '600', fontSize: 11.5, lineHeight: 14,
             opacity: active ? 1 : 0.85,
             transform: [{ scale: active ? 1.06 : 1 }],
           }}
@@ -242,7 +242,7 @@ export function BottomNav({ activeTab, onSwitch }: {
         }}>
           <Ionicons name="flame" size={9} color="#FFFFFF" />
           <AppText variant="caption" color="#FFFFFF"
-            style={{ fontWeight: '800', fontSize: 9, lineHeight: 11 }}>
+            style={{ fontWeight: '800', fontSize: 10, lineHeight: 12 }}>
             {streak}
           </AppText>
         </View>
@@ -257,7 +257,7 @@ export function BottomNav({ activeTab, onSwitch }: {
           borderWidth: 1.5, borderColor: theme.colors.surface,
         }}>
           <AppText variant="caption" color="#FFFFFF"
-            style={{ fontWeight: '800', fontSize: 9.5, lineHeight: 12 }}>
+            style={{ fontWeight: '800', fontSize: 10, lineHeight: 12 }}>
             {unread}
           </AppText>
         </View>
@@ -268,8 +268,8 @@ export function BottomNav({ activeTab, onSwitch }: {
 
   return (
     <View style={{
-      paddingHorizontal: 16, paddingTop: 30,
-      paddingBottom: Math.max(insets.bottom, 12) + 2,
+      paddingHorizontal: 16, paddingTop: 19,
+      paddingBottom: Math.max(insets.bottom, 10),
       backgroundColor: 'transparent',
     }}>
       <View

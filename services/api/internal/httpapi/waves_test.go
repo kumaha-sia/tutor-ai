@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kumaha-sia/tutor-ai/services/api/internal/store"
 )
@@ -115,9 +116,11 @@ func TestWave0ContractFixes(t *testing.T) {
 	}
 	_, lesson, raw := do(t, ts, "GET", "/v1/lessons/l-a1-introduce", access, nil, nil)
 	if lesson["kind"] != "speaking" || lesson["skill"] != "speaking" ||
-		lesson["durationMinutes"].(float64) != 6 || len(lesson["blocks"].([]any)) != 5 ||
+		lesson["durationMinutes"].(float64) != 6 || lesson["locked"] != true ||
+		lesson["prerequisiteLessonId"] != "l-a1-greetings" ||
+		len(lesson["blocks"].([]any)) != 0 || len(lesson["exercises"].([]any)) != 0 ||
 		len(lesson["vocabularyIds"].([]any)) != 1 {
-		t.Fatalf("metadata lesson subset: %s", raw)
+		t.Fatalf("locked lesson must serve metadata only (K1): %s", raw)
 	}
 	if strings.Contains(raw, "correctIndex") {
 		t.Fatalf("answer key bocor di lesson: %s", raw)
@@ -375,6 +378,20 @@ func TestWave2RecoveryWithFakeMail(t *testing.T) {
 		sent = append(sent, struct{ to, subject, body string }{to, subject, body})
 		return nil
 	}
+	waitMail := func(n int) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) {
+			mu.Lock()
+			got := len(sent)
+			mu.Unlock()
+			if got >= n {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("email ke-%d tidak terkirim via outbox async", n)
+	}
 	codeFromMail := func() string {
 		mu.Lock()
 		defer mu.Unlock()
@@ -395,9 +412,7 @@ func TestWave2RecoveryWithFakeMail(t *testing.T) {
 	if me["verificationRequired"] != true || me["emailVerified"] != false {
 		t.Fatalf("dengan SMTP verificationRequired harus true: %v", me)
 	}
-	if len(sent) != 1 {
-		t.Fatalf("email verifikasi tidak terkirim via outbox: %d", len(sent))
-	}
+	waitMail(1) // outbox sends async; request must not block on SMTP
 	// Outbox payload deleted after send.
 	var payloadNull bool
 	_ = testPool.QueryRow(context.Background(),
@@ -424,6 +439,7 @@ func TestWave2RecoveryWithFakeMail(t *testing.T) {
 			t.Fatalf("forgot SMTP (%s) = %d, want 202 generik", email, code)
 		}
 	}
+	waitMail(2)
 	resetCode := codeFromMail()
 	code, _, _ = do(t, ts, "POST", "/v1/auth/reset-password", "", map[string]any{
 		"email": "smtp@example.com", "code": resetCode, "newPassword": "sandi-reset-kuat-1"}, nil)
@@ -432,6 +448,7 @@ func TestWave2RecoveryWithFakeMail(t *testing.T) {
 	}
 	// Brute force: 5 wrong attempts burn the code.
 	access2, _, _ := register(t, ts, "brute@example.com")
+	waitMail(3)
 	good := codeFromMail()
 	for i := 0; i < 5; i++ {
 		do(t, ts, "POST", "/v1/auth/verify-email", access2, map[string]any{"code": "999999"}, nil)
@@ -673,9 +690,29 @@ func TestWave4Assessments(t *testing.T) {
 		t.Fatal("matching harus dikirim left/right terpisah")
 	}
 	attemptID := start["attemptId"].(string)
+	// Options are shuffled per attempt: answer with the displayed
+	// index of the correct option text, like a real client.
+	displayedIndex := func(qid, correctText string) string {
+		for _, qAny := range start["questions"].([]any) {
+			q := qAny.(map[string]any)
+			if q["id"] != qid {
+				continue
+			}
+			for i, opt := range q["options"].([]any) {
+				if opt == correctText {
+					return fmt.Sprintf("%d", i)
+				}
+			}
+		}
+		t.Fatalf("opsi %q tidak ada di %s", correctText, qid)
+		return ""
+	}
 	answers := map[string]string{
-		"aq1": "1", "aq2": "2", "aq3": "schedule", "aq4": "1", "aq5": "1",
-		"aq6": "1", "aq8": "1",
+		"aq1": displayedIndex("aq1", "goes"), "aq2": displayedIndex("aq2", "since"),
+		"aq3": "schedule", "aq4": displayedIndex("aq4", "respectful"),
+		"aq5":  displayedIndex("aq5", "Platform seven"),
+		"aq6":  displayedIndex("aq6", "Leave bags at the front desk"),
+		"aq8":  displayedIndex("aq8", "had"),
 		"aq7":  `{"deadline":"latest finish time","journey":"travel from place to place","suggest":"offer an idea"}`,
 		"aq9":  "Last weekend I went to the beach with my family because the weather was good, and then we ate seafood together after swimming.",
 		"aq10": "Hi Ana, would you like to practise English with me this week? We can meet on Saturday because I am free, and then have coffee after.",

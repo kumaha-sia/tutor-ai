@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -58,14 +59,14 @@ func (s *Server) providersJSON(r *http.Request) (map[string]any, error) {
 		// without a compiled adapter is not a fallback.
 		adapter, hasAdapter := s.adapters.Get(key)
 		keyConfigured := hasKey || ((key == "gemini_live" || key == "gemini_text") && s.cfg.GeminiAPIKey != "")
-		readyForLive := enabled && hasAdapter && keyConfigured && budget > 0 &&
+		readyForLive := enabled && hasAdapter && keyConfigured && budget > 0 && cost > 0 &&
 			adapter.ValidModel(model)
 		// Text generation has no voice adapter; readiness is key +
 		// model + budget. cost_per_minute is read as the per-request
 		// estimate for this capability (ADR-5 alias below).
 		ready := readyForLive
 		if cap == textCapability {
-			ready = enabled && keyConfigured && budget > 0 && model != ""
+			ready = enabled && keyConfigured && budget > 0 && cost > 0 && model != ""
 		}
 		byCap[cap] = append(byCap[cap], map[string]any{
 			"providerKey": key, "priority": prio, "enabled": enabled,
@@ -87,6 +88,8 @@ func (s *Server) providersJSON(r *http.Request) (map[string]any, error) {
 	}
 	return map[string]any{"capabilities": caps}, nil
 }
+
+var modelIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$`)
 
 type providerPatch struct {
 	Priority              *int    `json:"priority"`
@@ -160,6 +163,20 @@ func (s *Server) putProvider(w http.ResponseWriter, r *http.Request) {
 		}
 		if patch.OnBudgetExceeded != nil {
 			onBudget = *patch.OnBudgetExceeded
+		}
+		// Merged state must stay inside the cost fence: an enabled
+		// provider needs a positive per-unit cost, a positive daily
+		// budget, a model, and URL-safe model/voice identifiers (the
+		// model is interpolated into provider URLs).
+		if !modelIDRe.MatchString(model) || (voice != "" && !modelIDRe.MatchString(voice)) {
+			writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
+				"model/voice must be plain identifiers (letters, digits, . _ - /)", nil)
+			return
+		}
+		if enabled && (cost <= 0 || budget <= 0 || model == "") {
+			writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
+				"An enabled provider needs costPerMinuteMicroUsd > 0, dailyBudgetMicroUsd > 0 and a model; disable it first to zero the fence", nil)
+			return
 		}
 		if _, err := tx.Exec(ctx, `UPDATE provider_configs SET priority=$3,enabled=$4,model=$5,voice=$6,
 			cost_per_minute_micro_usd=$7,daily_budget_micro_usd=$8,on_budget_exceeded=$9,
@@ -278,7 +295,7 @@ func (s *Server) putProviderKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(req.APIKey) < 8 {
-		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "apiKey terlalu pendek", nil)
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "apiKey is too short", nil)
 		return
 	}
 	ct, err := s.cfg.EncryptSecret(req.APIKey)
@@ -380,8 +397,11 @@ func (s *Server) grantPlan(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	_ = notify(ctx, tx, userID, "subscription", "Premium activated",
-		"Your "+req.PlanID+" plan is active until "+req.Until+".")
+	if err := notify(ctx, tx, userID, "subscription", "Premium activated",
+		"Your "+req.PlanID+" plan is active until "+req.Until+"."); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	if err := audit(ctx, tx, claims(r).Subject, "entitlement.grant", userID,
 		map[string]any{"planId": req.PlanID, "until": req.Until, "reason": req.Reason}); err != nil {
 		s.fail(w, r, err)
@@ -435,17 +455,31 @@ func (s *Server) revokePlan(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) auditLog(w http.ResponseWriter, r *http.Request) {
-	cursor, limit := pagination(r)
+	cursor, limit, ok := paginationOK(w, r)
+	if !ok {
+		return
+	}
+	cursorAt, cursorID, err := parseTimeCursor(cursor)
+	if err != nil {
+		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid cursor", nil)
+		return
+	}
 	rows, err := s.pool.Query(r.Context(), `SELECT id,COALESCE(actor_id::text,''),action,target,detail,created_at
-		FROM audit_log WHERE ($1='' OR created_at<$1::timestamptz)
-		ORDER BY created_at DESC,id DESC LIMIT $2`, cursor, limit+1)
+		FROM audit_log
+		WHERE ($1::timestamptz IS NULL OR (created_at, id) < ($1::timestamptz, NULLIF($2,'')::uuid)
+		       OR ($2='' AND created_at < $1::timestamptz))
+		ORDER BY created_at DESC,id DESC LIMIT $3`, nullTime(cursorAt, cursor), cursorID, limit+1)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	defer rows.Close()
 	items := []map[string]any{}
-	var last time.Time
+	type stamp struct {
+		at time.Time
+		id string
+	}
+	var stamps []stamp
 	for rows.Next() {
 		var id, actor, action, target string
 		var detail json.RawMessage
@@ -456,12 +490,17 @@ func (s *Server) auditLog(w http.ResponseWriter, r *http.Request) {
 		}
 		items = append(items, map[string]any{"id": id, "actorId": actor, "action": action,
 			"target": target, "detail": detail, "createdAt": iso(at)})
-		last = at
+		stamps = append(stamps, stamp{at, id})
+	}
+	if err := rows.Err(); err != nil {
+		s.fail(w, r, err)
+		return
 	}
 	var next any
 	if len(items) > limit {
 		items = items[:limit]
-		next = iso(last)
+		last := stamps[limit-1]
+		next = makeTimeCursor(last.at, last.id)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": next})
 }

@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"sort"
 	"strings"
 
@@ -60,6 +61,17 @@ func section(sql, marker string) string {
 // Migrate applies pending migrations (dir="up") or rolls back the last
 // applied one (dir="down"). Each migration runs in one transaction.
 func Migrate(ctx context.Context, pool *pgxpool.Pool, dir string) error {
+	// Serialize concurrent migrators (two instances booting together)
+	// on a session advisory lock held by one dedicated connection.
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(727001)`); err != nil {
+		return err
+	}
+	defer conn.Exec(ctx, `SELECT pg_advisory_unlock(727001)`)
 	if _, err := pool.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations
 		(name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`); err != nil {
 		return err
@@ -352,12 +364,19 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 // is no public endpoint that can create an admin).
 func EnsureAdmin(ctx context.Context, pool *pgxpool.Pool, cfg *platform.Config, email, password, name string) (bool, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
-	var exists bool
-	if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE email=$1)`, email).Scan(&exists); err != nil {
-		return false, err
-	}
-	if exists {
+	var existingRole string
+	err := pool.QueryRow(ctx, `SELECT role FROM users WHERE email=$1`, email).Scan(&existingRole)
+	if err == nil {
+		// Operator explicitly ran bootstrap for this email: promote an
+		// existing learner instead of silently leaving them unprivileged.
+		if existingRole != "admin" {
+			if _, err := pool.Exec(ctx, `UPDATE users SET role='admin' WHERE email=$1`, email); err != nil {
+				return false, err
+			}
+		}
 		return false, nil
+	} else if err != pgx.ErrNoRows {
+		return false, err
 	}
 	hash, err := cfg.HashPassword(password)
 	if err != nil {
@@ -398,11 +417,11 @@ func IssueAuthCode(ctx context.Context, pool *pgxpool.Pool, cfg *platform.Config
 	if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE email=$1`, email).Scan(&userID); err != nil {
 		return "", fmt.Errorf("akun tidak ditemukan untuk email itu")
 	}
-	var b [3]byte
-	if _, err := rand.Read(b[:]); err != nil {
+	n, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	if err != nil {
 		return "", err
 	}
-	code := fmt.Sprintf("%06d", (int(b[0])<<16|int(b[1])<<8|int(b[2]))%1000000)
+	code := fmt.Sprintf("%06d", n.Int64())
 	if _, err := tx.Exec(ctx, `UPDATE auth_codes SET used_at=now()
 		WHERE user_id=$1 AND kind=$2 AND used_at IS NULL`, userID, kind); err != nil {
 		return "", err

@@ -33,7 +33,7 @@ import {
   VOICE_MIN_SESSION_SECONDS,
 } from '../data/voiceLive';
 import { ConversationMessage, ConversationSetup } from '../domain/types';
-import { ScreenProps } from './shared';
+import { formatDate, formatDurationMinutes, ScreenProps } from './shared';
 import { useTheme } from '../theme/ThemeContext';
 
 const defaultSetup = (modeId: string, scenarioId: string): ConversationSetup => ({
@@ -50,18 +50,14 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
   return (
     <Page>
       <ScreenHeader title="AI Tutor" subtitle="Practise speaking and writing with feedback." eyebrow="SPEAK FREELY"
-        right={<Badge label={DEMO_MODE ? '● Demo' : '● AI Tutor'} tone="success" />} />
-      <HeroCard eyebrow="MEET LERI · AI TUTOR" illustration="coffee" minHeight={176} bubble="Hi there!"
+        right={<Badge label="● Leri is here" tone="success" />} />
+      <HeroCard variant="compact" illustration="coffee" minHeight={136} bubble="Hi there!"
         title="Your friendly speaking partner"
-        subtitle="Guided practice at your level, with corrections explained — never judged.">
-        <AppText variant="caption" color="#EDE9FF">
-          Text messages today: {usage.textMessagesUsedToday ?? usage.tutorMinutesUsed}/{usage.textMessagesLimitPerDay ?? usage.tutorMinutesLimit}
-          {' · '}Voice: {usage.voiceMinutesUsed}/{usage.voiceMinutesLimit} min this period
-        </AppText>
-        <ProgressBar value={(usage.textMessagesLimitPerDay ?? usage.tutorMinutesLimit) > 0
-          ? ((usage.textMessagesUsedToday ?? usage.tutorMinutesUsed) / (usage.textMessagesLimitPerDay ?? usage.tutorMinutesLimit)) * 100 : 0}
-          label="Text messages used today" onDark />
-      </HeroCard>
+        subtitle="Guided practice at your level, corrections explained — never judged." />
+      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+        <Badge label={`Text today ${usage.textMessagesUsedToday ?? usage.tutorMinutesUsed}/${usage.textMessagesLimitPerDay ?? usage.tutorMinutesLimit}`} tone="info" />
+        <Badge label={`Voice ${usage.voiceMinutesUsed}/${usage.voiceMinutesLimit} min`} tone="peach" />
+      </View>
       {(usage.textMessagesLimitPerDay ?? 0) > 0
         && (usage.textMessagesUsedToday ?? 0) >= (usage.textMessagesLimitPerDay ?? 0) ? (
         <Banner tone="warning" icon="time-outline" title="Daily text messages used up"
@@ -112,7 +108,7 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
             accessibilityLabel={`Conversation ${conv.title}`}>
             <AppText variant="bodyMedium">{conv.title}</AppText>
             <AppText variant="caption" color="secondary">
-              {isText ? 'Text' : 'Voice'} · {new Date(conv.startedAt).toLocaleDateString()} · {Math.round(conv.durationMinutes)} min · {conv.messages.length} messages
+              {isText ? 'Text' : 'Voice'} · {formatDate(conv.startedAt)} · {formatDurationMinutes(conv.durationMinutes)} · {conv.messages.length} {conv.messages.length === 1 ? 'message' : 'messages'}
               {conv.status === 'active' ? ' · in progress — tap to continue' : ''}
             </AppText>
             {conv.summary ? <AppText variant="caption" color="tertiary">{conv.summary}</AppText> : null}
@@ -123,7 +119,7 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
         onPress={() => nav.navigate({ name: 'TutorError', reason: 'help' })} />
       <AppText variant="caption" color="tertiary">
         {DEMO_MODE
-          ? 'Demo simulation: replies are generated locally by simple rules; voice is typed, not spoken.'
+          ? 'Replies here are practice feedback; voice sessions use typed turns.'
           : 'Text replies and voice sessions run on the server. Voice needs microphone permission and recording consent; text needs AI processing consent.'}
       </AppText>
     </Page>
@@ -150,27 +146,23 @@ export function ConversationSetupScreen({ nav, modeId }: ScreenProps & { modeId:
   const ready = !!setup.scenarioId;
   const proLocked = Boolean(mode?.proOnly) && state.subscription.planId === 'free' && !DEMO_MODE;
   return (
-    <Page footer={(
-      <View style={{ gap: 10 }}>
-        {proLocked ? (
-          <Button title="See Pro plans" onPress={() => nav.navigate({ name: 'PlanOverview' })} />
-        ) : (
-          <>
-            <Button title="Start voice session" icon="mic-outline" disabled={!ready}
-              onPress={() => nav.navigate({ name: 'VoiceReady', setup })} />
-            <Button title="Start text conversation" variant="secondary" disabled={!ready}
-              onPress={() => nav.navigate({ name: 'TextConversation', setup })} />
-          </>
-        )}
+    <Page footer={proLocked ? (
+      <Button title="See Pro plans" onPress={() => nav.navigate({ name: 'PlanOverview' })} />
+    ) : (
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Button title="Text chat" variant="secondary" disabled={!ready} style={{ flex: 1 }}
+          onPress={() => nav.navigate({ name: 'TextConversation', setup })} />
+        <Button title="Start voice" icon="mic-outline" disabled={!ready} style={{ flex: 1.3 }}
+          onPress={() => nav.navigate({ name: 'VoiceReady', setup })} />
       </View>
     )}>
       <ScreenHeader title={mode?.title ?? 'Conversation setup'} subtitle="Sensible defaults — start in one tap." onBack={nav.goBack} eyebrow="SET UP YOUR SESSION" />
-      <HeroCard eyebrow={`${setup.difficulty} · ${setup.durationMinutes} MIN · ${setup.accent.toUpperCase()}`} illustration="cloud" gradient="sunset" minHeight={156} bubble
+      <HeroCard variant="soft" illustration="cloud" minHeight={108}
         title="Ready when you are"
-        subtitle={`${setup.style === 'guided' ? 'Guided' : 'Free-flow'} · ${setup.voice} voice · ${setup.correction} corrections`} />
+        subtitle={`${setup.difficulty} · ${setup.durationMinutes} min · ${setup.accent} · ${setup.style === 'guided' ? 'Guided' : 'Free-flow'} · ${setup.correction} corrections`} />
       {proLocked ? (
         <Banner tone="warning" icon="lock-closed-outline" title="Part of Pro"
-          body="This tutor mode is included with Pro. The server enforces this too — free modes stay fully available." />
+          body="This tutor mode is included with Pro. Free modes stay fully available." />
       ) : null}
       <SectionHeader title="Topic or scenario" />
       {scenarios.loading ? <LoadingList count={1} />
@@ -297,6 +289,13 @@ export function TextConversationScreen({ nav, setup, conversationId }:
   const send = async (raw: string, regenerate = false, append = true) => {
     const text = raw.trim();
     if (!text || sending || !scenario.data || ended) return;
+    // Regenerate must never erase a failed message's "Not sent" state
+    // (audit S3): if the last learner message failed, retry that first.
+    if (regenerate && failedId) {
+      actions.showToast('Your last message was not sent yet — tap “Not sent — tap to retry” first.', 'error');
+      return;
+    }
+    const prevFailed = { id: failedId, text: failedText, error: sendError };
     setDraft(''); setFailedText(null); setSendError(null); setSending(true);
     // The learner bubble is appended before the request and is never
     // removed on failure: it stays with a "Not sent" status + Retry.
@@ -334,13 +333,22 @@ export function TextConversationScreen({ nav, setup, conversationId }:
       }
       setFailedId(null);
     } catch (e) {
-      setFailedId(learnerId);
-      if (isConsentRequired(e)) {
-        setConsentNeeded(true);
-        setFailedText(text);
+      if (regenerate) {
+        // A failed regenerate changes nothing about the learner
+        // message: restore its exact previous failed/sent state.
+        setFailedId(prevFailed.id);
+        setFailedText(prevFailed.text);
+        setSendError(prevFailed.error
+          ?? `Regenerate failed: ${errorMessage(e, 'The tutor could not reply.')} Your message above is unchanged.`);
       } else {
-        setSendError(errorMessage(e, 'Message not sent.'));
-        setFailedText(text);
+        setFailedId(learnerId);
+        if (isConsentRequired(e)) {
+          setConsentNeeded(true);
+          setFailedText(text);
+        } else {
+          setSendError(errorMessage(e, 'Message not sent.'));
+          setFailedText(text);
+        }
       }
     } finally {
       setSending(false);
@@ -362,12 +370,12 @@ export function TextConversationScreen({ nav, setup, conversationId }:
         id: uid('conv'), modeId: setup.modeId, scenarioId: setup.scenarioId,
         title: scenario.data.title, startedAt: new Date().toISOString(),
         durationMinutes: minutes, messages,
-        summary: 'Session saved in this demo. Review corrections in the transcript.',
+        summary: 'Session saved. Review corrections in the transcript.',
       });
       actions.addHistory({ title: `Text conversation — ${scenario.data.title}`, type: 'conversation', durationMinutes: minutes, scoreLabel: 'Feedback given', xpEarned: 20 });
       actions.addXp(20, minutes);
       actions.bumpSkill('speaking', 1);
-      actions.showToast('Conversation saved (demo). +20 XP');
+      actions.showToast('Conversation saved. +20 XP');
       nav.resetToTab('tutor');
       return;
     }
@@ -392,11 +400,12 @@ export function TextConversationScreen({ nav, setup, conversationId }:
       <Button title="Back to AI Tutor" onPress={() => nav.resetToTab('tutor')} />
     ) : (
       <View style={{ gap: 8 }}>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }}
+          contentContainerStyle={{ flexDirection: 'row', gap: 8, paddingHorizontal: 20 }}>
           {suggestions.map((hint) => (
             <Chip key={hint} label={hint} onPress={() => setDraft(hint)} />
           ))}
-        </View>
+        </ScrollView>
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
           <View style={{ flex: 1 }}>
             <Field label="Message" value={draft} onChangeText={setDraft} placeholder="Type in English…"
@@ -431,9 +440,7 @@ export function TextConversationScreen({ nav, setup, conversationId }:
         <View style={{ flex: 1, gap: 2 }}>
           <AppText variant="bodyMedium">{scenario.data?.objective ?? 'Chat with Leri'}</AppText>
           <AppText variant="caption" color="secondary">
-            {DEMO_MODE
-              ? 'Demo simulation: replies are generated locally.'
-              : 'Corrections are gentle and explained. Hints fill the message box — edit before sending.'}
+            {'Corrections are gentle and explained. Hints fill the message box — edit before sending.'}
           </AppText>
         </View>
       </Card>
@@ -468,7 +475,7 @@ export function TextConversationScreen({ nav, setup, conversationId }:
                 {msg.id === failedId && failedText ? (
                   <Pressable accessibilityRole="button" accessibilityLabel="Retry sending this message"
                     onPress={() => void send(failedText, false, false)}
-                    style={{ alignSelf: 'flex-end', minHeight: 36, justifyContent: 'center' }}>
+                    hitSlop={8} style={{ alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center' }}>
                     <AppText variant="caption" color="danger" style={{ fontWeight: '800' }}>
                       Not sent — tap to retry
                     </AppText>
@@ -497,7 +504,7 @@ export function TextConversationScreen({ nav, setup, conversationId }:
                 </View>
                 )}
                 {msg.speaker === 'tutor' && !ended ? (
-                  <View style={{ flexDirection: 'row', gap: 14 }}>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
                     <Pressable accessibilityRole="button" accessibilityLabel="Report this response"
                       onPress={() => {
                         if (serverIdRef.current && !DEMO_MODE) {
@@ -505,17 +512,19 @@ export function TextConversationScreen({ nav, setup, conversationId }:
                         }
                         actions.showToast('Response reported for review.', 'info');
                       }}
-                      style={{ minHeight: 36, justifyContent: 'center' }}>
-                      <AppText variant="caption" color="tertiary">Report</AppText>
+                      hitSlop={6} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, backgroundColor: theme.colors.lavenderSoft }}>
+                      <AppText variant="caption" color="primary" style={{ fontWeight: '800' }}>Report</AppText>
                     </Pressable>
                     <Pressable accessibilityRole="button" accessibilityLabel="Regenerate response"
                       onPress={() => {
                         const lastLearner = [...messages].reverse().find((m) => m.speaker === 'learner');
-                        if (lastLearner) void send(lastLearner.text, true);
-                        else actions.showToast('Send a message first.', 'info');
+                        if (failedId) {
+                          actions.showToast('Your last message was not sent yet — tap “Not sent — tap to retry” first.', 'error');
+                        } else if (lastLearner) void send(lastLearner.text, true);
+                        else actions.showToast('Send a message first — there is nothing to regenerate yet.', 'info');
                       }}
-                      style={{ minHeight: 36, justifyContent: 'center' }}>
-                      <AppText variant="caption" color="tertiary">Regenerate</AppText>
+                      hitSlop={6} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, backgroundColor: theme.colors.lavenderSoft }}>
+                      <AppText variant="caption" color="primary" style={{ fontWeight: '800' }}>Regenerate</AppText>
                     </Pressable>
                   </View>
                 ) : null}
@@ -526,7 +535,7 @@ export function TextConversationScreen({ nav, setup, conversationId }:
         )}
       <Dialog visible={endConfirm} title="End this conversation?"
         body={DEMO_MODE
-          ? 'The transcript and feedback will be saved in this demo.'
+          ? 'The transcript and feedback will be saved.'
           : 'The transcript stays on your account. The server awards XP once when you exchanged at least 3 messages.'}
         confirmLabel="End and save" cancelLabel="Keep practising"
         onConfirm={() => { setEndConfirm(false); void endSession(); }}
@@ -543,20 +552,19 @@ function DemoVoiceReadyScreen({ nav, setup }: ScreenProps & { setup: Conversatio
   const quotaLeft = usage.voiceMinutesLimit - usage.voiceMinutesUsed;
   return (
     <Page footer={(
-      <View style={{ gap: 10 }}>
-        <Button title="Start speaking" icon="mic" disabled={!scenario.data || quotaLeft <= 0}
-          onPress={() => nav.navigate({ name: 'VoiceActive', setup })} />
-        <Button title="Use text instead" variant="secondary"
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Button title="Use text" variant="secondary" style={{ flex: 1 }}
           onPress={() => nav.navigate({ name: 'TextConversation', setup })} />
+        <Button title="Start speaking" icon="mic" disabled={!scenario.data || quotaLeft <= 0} style={{ flex: 1.4 }}
+          onPress={() => nav.navigate({ name: 'VoiceActive', setup })} />
       </View>
     )}>
-      <ScreenHeader title="Voice session" subtitle="Demo simulation — typed turns, no microphone." onBack={nav.goBack} eyebrow="AI VOICE TUTOR · DEMO" />
-      <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 28 }}>
+      <ScreenHeader title="Voice session" subtitle="Typed turns, no microphone needed." onBack={nav.goBack} />
+      <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 20 }}>
         <Badge label="● Leri is ready" tone="white" />
-        <VoiceOrb size={196} active={false} />
+        <VoiceOrb size={154} active={false} />
         <AppText variant="h3" color="#FFFFFF" style={{ textAlign: 'center' }}>{scenario.data?.title ?? 'Loading scenario…'}</AppText>
         <AppText color="#D8CCFF" style={{ textAlign: 'center' }}>{scenario.data?.objective}</AppText>
-        <Waveform active={false} dark />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Illustration variant="coffee" width={72} height={56} radius={18} />
           <SpeechBubble text="Tap start and just talk — mistakes are welcome here." />
@@ -565,8 +573,8 @@ function DemoVoiceReadyScreen({ nav, setup }: ScreenProps & { setup: Conversatio
       <Card>
         <ListRow icon="mic-outline" title="Microphone" subtitle={state.onboarding.microphoneChoice === 'text-only'
           ? 'You chose text-only during onboarding — voice uses typed turns here.'
-          : DEMO_MODE ? 'Demo build: no audio capture. You type each spoken turn.' : 'Live voice needs microphone permission and recording consent; without them you type each turn.'} />
-        <ListRow icon="headset-outline" title="Audio device" subtitle={DEMO_MODE ? 'Default output (demo)' : 'Default output'} />
+          : 'No audio capture here — you type each spoken turn.'} />
+        <ListRow icon="headset-outline" title="Audio device" subtitle="Default output" />
         <ListRow icon="time-outline" title="Session length" subtitle={`${setup.durationMinutes} minutes · ${setup.accent} accent · ${setup.voice} voice`} />
         <ListRow icon="pie-chart-outline" title="Voice minutes left" subtitle={`${Math.max(0, quotaLeft)} of ${usage.voiceMinutesLimit} this period`} />
       </Card>
@@ -593,7 +601,7 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
   const [showTranscript, setShowTranscript] = useState(state.accessibility.captions);
   const [showInput, setShowInput] = useState(false);
   const [turns, setTurns] = useState<{ speaker: string; text: string }[]>([
-    { speaker: 'Mia', text: 'Great job! Try saying it once more, a little slower.' },
+    { speaker: 'Leri', text: 'Great job! Try saying it once more, a little slower.' },
     { speaker: 'You', text: 'I would like a coffee with oat milk, please.' },
   ]);
   const [draft, setDraft] = useState('');
@@ -611,7 +619,7 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
     setTurns((t) => [...t, { speaker: 'You', text }]);
     try {
       const reply = await repository.tutorReply(text, scenario.data, setup.correction);
-      setTurns((t) => [...t, { speaker: 'Mia', text: reply.correction ? `${reply.text} Try: “${reply.correction}”` : reply.text }]);
+      setTurns((t) => [...t, { speaker: 'Leri', text: reply.correction ? `${reply.text} Try: “${reply.correction}”` : reply.text }]);
     } catch {
       setConnection('reconnecting');
       setTimeout(() => setConnection('connected'), 2500);
@@ -627,7 +635,7 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
       <View style={{ gap: 8 }}>
         {showInput ? (
           <View style={{ gap: 8 }}>
-            <Field dark label={DEMO_MODE ? 'Your spoken turn (typed in demo)' : 'Your spoken turn (typed)'} value={draft} onChangeText={setDraft}
+            <Field dark label="Your spoken turn (typed)" value={draft} onChangeText={setDraft}
               placeholder={muted ? 'Microphone muted — unmute to speak' : 'Type what you would say…'}
               editable={!muted && !paused} />
             <Button title="Send turn" loading={busy} disabled={!draft.trim() || muted || paused} onPress={sendTurn} />
@@ -705,7 +713,7 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
       }}>
         <Illustration variant="coffee" width={46} height={46} radius={23} />
         <View style={{ flex: 1, gap: 1 }}>
-          <AppText variant="bodyMedium" color="#FFFFFF" style={{ fontWeight: '800' }}>Mia · AI Tutor</AppText>
+          <AppText variant="bodyMedium" color="#FFFFFF" style={{ fontWeight: '800' }}>Leri · AI Tutor</AppText>
           <AppText variant="caption" color="#C9C2E8">{setup.difficulty} · Friendly & encouraging</AppText>
         </View>
         <Ionicons name="pulse" size={24} color="#FF7A59" />
@@ -738,18 +746,18 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
           <View key={i} style={{ alignSelf: 'flex-start', maxWidth: '88%', gap: 5 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
               <Illustration variant="coffee" width={26} height={26} radius={13} />
-              <AppText variant="caption" color="#C9C2E8" style={{ fontWeight: '800' }}>Mia</AppText>
+              <AppText variant="caption" color="#C9C2E8" style={{ fontWeight: '800' }}>Leri</AppText>
             </View>
             <View style={{
-              backgroundColor: '#FFFFFF', borderRadius: 22, borderBottomLeftRadius: 6, padding: 13,
-              ...theme.shadows.floating,
+              backgroundColor: theme.colors.surface, borderRadius: 22, borderBottomLeftRadius: 6, padding: 13,
+              borderWidth: 1, borderColor: theme.colors.border, ...theme.shadows.floating,
             }}>
-              <AppText variant="bodyMedium" color="#211D4D">{turn.text}</AppText>
+              <AppText variant="bodyMedium">{turn.text}</AppText>
               <Ionicons name="volume-high" size={15} color={theme.colors.violet} style={{ marginTop: 7 }} />
             </View>
           </View>
         ))}
-        {busy ? <AppText color="#C9C2E8">Mia is preparing a reply…</AppText> : null}
+        {busy ? <AppText color="#C9C2E8">Leri is preparing a reply…</AppText> : null}
       </View>
 
       <View style={{
@@ -758,7 +766,7 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
       }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
           <View style={{ flex: 1, gap: 2 }}>
-            <AppText variant="caption" color="#C9C2E8">Pronunciation Score (demo simulation)</AppText>
+            <AppText variant="caption" color="#C9C2E8">Pronunciation practice score</AppText>
             <AppText variant="metric" color="#FFFFFF">92<AppText variant="h4" color="#C9C2E8"> /100</AppText></AppText>
           </View>
           <View style={{
@@ -785,10 +793,6 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
         <Chip label={paused ? 'Resume session' : 'Pause session'} selected={paused}
           onPress={() => setPaused((p) => !p)} />
-        <Chip label="Simulate reconnect" onPress={() => {
-          setConnection('reconnecting');
-          setTimeout(() => { setConnection('connected'); actions.showToast('Reconnected. Session continued.'); }, 2200);
-        }} />
         <Chip label="End & get feedback" onPress={end} />
       </View>
       {showTranscript ? (
@@ -801,8 +805,8 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
           ))}
         </Card>
       ) : null}
-      <AppText variant="caption" color="#9890C4">
-        Demo simulation: no microphone, no server session, no quota used. Send a new typed turn any time to interrupt.
+      <AppText variant="caption" color="#AEA6D8">
+        Typed turns — no microphone in this session. Send a new turn any time to interrupt.
       </AppText>
     </Page>
   );
@@ -830,8 +834,8 @@ function DemoVoiceProcessingScreen({ nav, setup, transcript, durationSeconds }:
   }
   return (
     <Page footer={<Button title="Cancel review" variant="secondary" onPress={() => setCancelled(true)} />}>
-      <Card tone="deep" style={{ alignItems: 'center', gap: 14, paddingVertical: 34, marginTop: 24 }}>
-        <VoiceOrb size={180} active icon="sparkles" />
+      <Card tone="deep" style={{ alignItems: 'center', gap: 12, paddingVertical: 24, marginTop: 16 }}>
+        <VoiceOrb size={148} active icon="sparkles" />
         <AppText variant="h2" color="#FFFFFF" style={{ textAlign: 'center' }}>Reviewing your conversation…</AppText>
         <AppText color="#D8CCFF" style={{ textAlign: 'center' }}>
           The session has ended — the microphone is off. We are preparing pronunciation, fluency, and grammar feedback.
@@ -840,7 +844,7 @@ function DemoVoiceProcessingScreen({ nav, setup, transcript, durationSeconds }:
         <View style={{ alignSelf: 'stretch' }}>
           <ProgressBar value={65} label="Review progress" onDark />
         </View>
-        <Illustration variant="celebrate" width={190} height={156} radius={22} bubble="Almost there" />
+        <Illustration variant="celebrate" width={164} height={128} radius={22} bubble="Almost there" />
       </Card>
     </Page>
   );
@@ -869,7 +873,7 @@ function DemoVoiceResultsScreen({ nav, setup, transcript, durationSeconds }:
         id: `vm-${i}`, speaker: line.startsWith('You:') ? 'learner' as const : 'tutor' as const,
         text: line.replace(/^(You|Leri): /, ''), at: new Date().toISOString(),
       })),
-      summary: `Fluency ${fluency}/100 · Grammar ${grammar}/100 (${DEMO_MODE ? 'demo feedback' : 'local typed-turn estimate, not server-scored'})`,
+      summary: `Fluency ${fluency}/100 · Grammar ${grammar}/100 (practice estimate)`,
     });
     actions.addHistory({ title: `Voice session — ${scenario.data.title}`, type: 'voice', durationMinutes: minutes, scoreLabel: `${fluency}/100 fluency`, xpEarned: 30 });
     actions.addXp(30, minutes);
@@ -882,16 +886,16 @@ function DemoVoiceResultsScreen({ nav, setup, transcript, durationSeconds }:
   useEffect(() => { save(); }, [scenario.data]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Page footer={(
-      <View style={{ gap: 10 }}>
-        <Button title="Practice again" onPress={() => nav.replace({ name: 'VoiceReady', setup })} />
-        <Button title="Return Home" variant="secondary" onPress={() => nav.resetToTab('home')} />
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Button title="Return Home" variant="secondary" onPress={() => nav.resetToTab('home')} style={{ flex: 1 }} />
+        <Button title="Practice again" onPress={() => nav.replace({ name: 'VoiceReady', setup })} style={{ flex: 1.3 }} />
       </View>
     )}>
-      <ScreenHeader title="Session results" subtitle="Automated demo feedback — simulated scores, not a formal certification." onBack={() => nav.resetToTab('tutor')} eyebrow="GREAT JOB" />
+      <ScreenHeader title="Session results" subtitle="Practice feedback — not a formal certification." onBack={() => nav.resetToTab('tutor')} />
       <Confetti />
-      <HeroCard eyebrow="PRONUNCIATION SCORE (DEMO SIMULATION)" illustration="celebrate" gradient="sunset" minHeight={176} bubble="Great job!"
-        title={`${pronunciation} / 100`}
-        subtitle={`${scenario.data?.title ?? 'Voice session'} · ${Math.floor(durationSeconds / 60)}m ${durationSeconds % 60}s · ${learnerWords} words spoken (typed)`}>
+      <HeroCard variant="compact" illustration="celebrate" gradient="sunset" minHeight={140} bubble="Great job!"
+        title={`${pronunciation} / 100 pronunciation`}
+        subtitle={`${scenario.data?.title ?? 'Voice session'} · ${Math.floor(durationSeconds / 60)}m ${durationSeconds % 60}s${learnerWords > 0 ? ` · ${learnerWords} words in your turns` : ''}`}>
         <AppText variant="caption" color="#EDE9FF">Objective: {scenario.data?.objective}</AppText>
         <Badge label="Excellent ✨" tone="white" />
       </HeroCard>
@@ -994,7 +998,7 @@ export function LiveVoiceReadyScreen({ nav, setup }: ScreenProps & { setup: Conv
       <ScreenHeader title="Voice session" subtitle="Ready when you are." onBack={nav.goBack} eyebrow="AI VOICE TUTOR · LIVE" />
       <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 28 }}>
         <Badge label={support.supported ? '● Leri is ready' : '● Voice unavailable here'} tone="white" />
-        <VoiceOrb size={196} active={false} />
+        <VoiceOrb size={154} active={false} />
         <AppText variant="h3" color="#FFFFFF" style={{ textAlign: 'center' }}>{scenario.data?.title ?? 'Loading scenario…'}</AppText>
         <AppText color="#D8CCFF" style={{ textAlign: 'center' }}>{scenario.data?.objective}</AppText>
         <Waveform active={false} dark />
@@ -1528,8 +1532,8 @@ export function LiveVoiceProcessingScreen({ nav, setup, transcript, durationSeco
   }
   return (
     <Page footer={<Button title="Skip review" variant="secondary" onPress={() => setCancelled(true)} />}>
-      <Card tone="deep" style={{ alignItems: 'center', gap: 14, paddingVertical: 34, marginTop: 24 }}>
-        <VoiceOrb size={180} active icon="sparkles" />
+      <Card tone="deep" style={{ alignItems: 'center', gap: 12, paddingVertical: 24, marginTop: 16 }}>
+        <VoiceOrb size={148} active icon="sparkles" />
         <AppText variant="h2" color="#FFFFFF" style={{ textAlign: 'center' }}>Wrapping up your session…</AppText>
         <AppText color="#D8CCFF" style={{ textAlign: 'center' }}>
           The session has ended — the microphone is off. We are fetching the final
@@ -1539,7 +1543,7 @@ export function LiveVoiceProcessingScreen({ nav, setup, transcript, durationSeco
         <View style={{ alignSelf: 'stretch' }}>
           <ProgressBar value={Math.min(90, 25 + attempts * 6)} label="Fetching session result" onDark />
         </View>
-        <Illustration variant="celebrate" width={190} height={156} radius={22} bubble="Almost there" />
+        <Illustration variant="celebrate" width={164} height={128} radius={22} bubble="Almost there" />
       </Card>
     </Page>
   );
@@ -1569,7 +1573,7 @@ export function LiveVoiceResultsScreen({ nav, setup, sessionId }:
       </View>
     )}>
       <ScreenHeader title="Session results"
-        subtitle="Duration, transcript, and minutes below are the server's record of your session."
+        subtitle="Duration, transcript, and minutes from your session."
         onBack={() => nav.resetToTab('tutor')} eyebrow="GREAT JOB" />
       {result.loading ? <LoadingList count={2} />
         : result.error || !r ? (
@@ -1577,7 +1581,7 @@ export function LiveVoiceResultsScreen({ nav, setup, sessionId }:
         ) : (
           <>
             <Confetti />
-            <HeroCard eyebrow="SESSION DURATION (SERVER)" illustration="celebrate" gradient="sunset" minHeight={176} bubble="Great job!"
+            <HeroCard variant="compact" illustration="celebrate" gradient="sunset" minHeight={140} bubble="Great job!"
               title={formatClock(usedSeconds)}
               subtitle={`${scenario.data?.title ?? 'Voice session'} · ${learnerWords} words spoken by you`}>
               <AppText variant="caption" color="#EDE9FF">{voiceEndReasonLabel(r.endReason)}</AppText>
@@ -1608,7 +1612,7 @@ export function LiveVoiceResultsScreen({ nav, setup, sessionId }:
               onPress={() => setShowTranscript((v) => !v)} />
             {showTranscript ? (
               <Card>
-                <AppText variant="h4">Transcript (stored on your account)</AppText>
+                <AppText variant="h4">Transcript</AppText>
                 {r.transcript.length === 0
                   ? <AppText color="secondary">No transcript was stored for this session.</AppText>
                   : r.transcript.map((seg, i) => (
@@ -1671,15 +1675,15 @@ export function RoleplayScreen({ nav, scenarioId }: ScreenProps & { scenarioId: 
   };
   return (
     <Page key={restartKey} footer={(
-      <View style={{ gap: 10 }}>
-        <Button title="Start roleplay (voice)" icon="mic-outline"
-          onPress={() => nav.navigate({ name: 'VoiceReady', setup })} />
-        <Button title="Start roleplay (text)" variant="secondary"
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <Button title="Text roleplay" variant="secondary" style={{ flex: 1 }}
           onPress={() => nav.navigate({ name: 'TextConversation', setup })} />
+        <Button title="Voice roleplay" icon="mic-outline" style={{ flex: 1.3 }}
+          onPress={() => nav.navigate({ name: 'VoiceReady', setup })} />
       </View>
     )}>
       <ScreenHeader title={s.title} subtitle={`${s.level} roleplay`} onBack={() => setExitConfirm(true)} />
-      <HeroCard eyebrow="SITUATION" illustration="cafe" minHeight={176} bubble title={s.context}
+      <HeroCard variant="compact" illustration="cafe" minHeight={140} title={s.context}
         subtitle={`You: ${s.learnerRole} · Tutor: ${s.tutorRole}`} />
       <Card tone="soft">
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -1687,7 +1691,6 @@ export function RoleplayScreen({ nav, scenarioId }: ScreenProps & { scenarioId: 
           <AppText variant="h4">Your objective</AppText>
         </View>
         <AppText color="secondary">{s.objective}</AppText>
-        <AppText variant="label" color="coral">OPENING LINE</AppText>
         <SpeechBubble text={`“${s.openingLine}”`} />
       </Card>
       <Button title={showHints ? 'Hide hints' : 'Show hints'} variant="secondary"
@@ -1761,19 +1764,16 @@ export function PronunciationScreen({ nav }: ScreenProps) {
       <ScreenHeader title="Pronunciation practice"
         subtitle={`Phrase ${index + 1} of ${phrases.length}${phrase.level ? ` · ${phrase.level}` : ''} · clarity, not accent`}
         onBack={nav.goBack} />
-      <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 26 }}>
-        <Badge label="TARGET PHRASE" tone="white" />
-        <VoiceOrb size={132} active={!!result} />
+      <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 18 }}>
+        <VoiceOrb size={116} active={!!result} />
         <AppText variant="h3" color="#FFFFFF" style={{ textAlign: 'center' }}>“{phrase.phrase}”</AppText>
         <AppText color="#D8CCFF">Focus: {phrase.focus}</AppText>
         <Waveform active={!!result} dark />
       </Card>
       <SamplePlayer title="Model phrase" durationSeconds={5} transcript={phrase.phrase}
         showTranscript={state.accessibility.captions} />
-      <Banner tone="info" title={DEMO_MODE ? 'Demo recording' : 'Typed practice'}
-        body={DEMO_MODE
-          ? 'No microphone capture in this build. Type the phrase exactly as you would say it; clarity is scored by word match.'
-          : 'Phrases come from the server. Microphone scoring is not connected yet, so type the phrase exactly as you would say it; this check is a local word match, not a pronunciation score, and earns no XP.'} />
+      <Banner tone="info" title="Typed practice"
+        body="Microphone scoring is not connected yet, so type the phrase exactly as you would say it. This check matches words — it is not a pronunciation score." />
       <Field label="Your attempt (typed)" value={attempt} onChangeText={setAttempt}
         placeholder="Type the phrase…" multiline />
       <Button title="Check clarity" icon="mic-outline" disabled={!attempt.trim()} onPress={check} />
@@ -1814,7 +1814,7 @@ export function TutorErrorScreen({ nav, reason }: ScreenProps & { reason: string
     if (current.id === 'network') {
       if (DEMO_MODE) {
         actions.setOffline(false);
-        actions.showToast('Reconnected (demo).');
+        actions.showToast('Reconnected.');
         nav.resetToTab('tutor');
         return;
       }
@@ -1835,7 +1835,7 @@ export function TutorErrorScreen({ nav, reason }: ScreenProps & { reason: string
   return (
     <Page footer={<Button title={current.action} onPress={recover} />}>
       <ScreenHeader title="Voice help" subtitle="Every problem has a recovery path." onBack={nav.goBack} eyebrow="TROUBLESHOOTING" />
-      <HeroCard eyebrow="DON’T WORRY" illustration="cloud" gradient="violet" minHeight={168} bubble="We’ll fix it"
+      <HeroCard variant="soft" illustration="cloud" minHeight={112}
         title={current.title} subtitle={current.body} />
       <Banner tone="warning" icon={current.icon} title="Recovery path" body={`Next step: ${current.action}. Your transcript and progress stay safe.`} />
       <SectionHeader title="All error states" />
@@ -1844,7 +1844,7 @@ export function TutorErrorScreen({ nav, reason }: ScreenProps & { reason: string
           selected={selected === c.id} onPress={() => setSelected(c.id)} />
       ))}
       <AppText variant="caption" color="tertiary">
-        {DEMO_MODE ? 'Current demo state' : 'Connection'}: {state.offline ? (DEMO_MODE ? 'offline (simulated)' : 'offline') : 'online'} · microphone choice: {state.onboarding.microphoneChoice ?? 'not chosen yet'}.
+        Connection: {state.offline ? 'offline' : 'online'} · microphone choice: {state.onboarding.microphoneChoice ?? 'not chosen yet'}.
       </AppText>
     </Page>
   );

@@ -161,9 +161,16 @@ func closeReservationCost(ctx context.Context, tx pgx.Tx, r *reservation, status
 	if used > r.ReservedSeconds {
 		used = r.ReservedSeconds // cutoff invariant: never settle beyond reserve
 	}
-	if _, err := tx.Exec(ctx, `UPDATE quota_reservations SET status=$2, settled_seconds=$3, closed_at=now()
-		WHERE id=$1 AND status='active'`, r.ID, status, used); err != nil {
+	tag, err := tx.Exec(ctx, `UPDATE quota_reservations SET status=$2, settled_seconds=$3, closed_at=now()
+		WHERE id=$1 AND status='active'`, r.ID, status, used)
+	if err != nil {
 		return err
+	}
+	if tag.RowsAffected() == 0 {
+		// Another path already closed it: ledger and provider spend
+		// must not be mutated a second time.
+		r.Status = status
+		return nil
 	}
 	if err := ledgerInsert(ctx, tx, r.UserID, r.EntitlementID, r.ID, "settle", used, "settle:"+r.ID, reason); err != nil {
 		return err
@@ -183,7 +190,7 @@ func closeReservationCost(ctx context.Context, tx pgx.Tx, r *reservation, status
 			WHERE capability=$1 AND provider_key=$2`, r.Capability, r.ProviderKey).Scan(&costPerMin)
 		actual = int64(used) * costPerMin / 60
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO provider_daily_spend(spend_date,capability,provider_key,spent_micro_usd,reserved_micro_usd)
+	_, err = tx.Exec(ctx, `INSERT INTO provider_daily_spend(spend_date,capability,provider_key,spent_micro_usd,reserved_micro_usd)
 		VALUES($1,$2,$3,$4,$5) ON CONFLICT (spend_date,capability,provider_key) DO UPDATE
 		SET spent_micro_usd=provider_daily_spend.spent_micro_usd+EXCLUDED.spent_micro_usd,
 		    reserved_micro_usd=GREATEST(0,provider_daily_spend.reserved_micro_usd+EXCLUDED.reserved_micro_usd)`,
@@ -198,14 +205,33 @@ func closeReservationCost(ctx context.Context, tx pgx.Tx, r *reservation, status
 // expireStale closes the user's active reservation if its heartbeat TTL
 // passed: usage is committed only up to the last heartbeat.
 func (s *Server) expireStale(ctx context.Context, tx pgx.Tx, userID string) error {
-	r, err := scanReservation(tx.QueryRow(ctx,
-		`SELECT `+reservationCols+` FROM quota_reservations WHERE user_id=$1 AND status='active' FOR UPDATE`, userID))
-	if isNoRows(err) {
-		return nil
-	}
+	rows, err := tx.Query(ctx,
+		`SELECT `+reservationCols+` FROM quota_reservations WHERE user_id=$1 AND status='active' FOR UPDATE`, userID)
 	if err != nil {
 		return err
 	}
+	var stale []*reservation
+	for rows.Next() {
+		r, err := scanReservation(rows)
+		if err != nil {
+			rows.Close()
+			return err
+		}
+		stale = append(stale, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, r := range stale {
+		if err := s.expireOne(ctx, tx, r); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Server) expireOne(ctx context.Context, tx pgx.Tx, r *reservation) error {
 	if s.now().After(r.ExpiresAt) {
 		// Live session: the quota clock starts at connect, not at
 		// reservation; a never-connected session settles 0.
@@ -326,7 +352,7 @@ func (s *Server) createReservation(w http.ResponseWriter, r *http.Request) {
 	var activeID string
 	err = tx.QueryRow(ctx, `SELECT id FROM quota_reservations WHERE user_id=$1 AND status='active'`, userID).Scan(&activeID)
 	if err == nil {
-		writeErr(w, r, http.StatusConflict, "SESSION_ALREADY_ACTIVE", "masih ada reservasi aktif", map[string]any{"reservationId": activeID})
+		writeErr(w, r, http.StatusConflict, "SESSION_ALREADY_ACTIVE", "Another reservation is still active", map[string]any{"reservationId": activeID})
 		return
 	} else if !isNoRows(err) {
 		s.fail(w, r, err)
@@ -346,7 +372,7 @@ func (s *Server) createReservation(w http.ResponseWriter, r *http.Request) {
 		reserve = q.Available
 	}
 	if reserve < minSessionSeconds {
-		writeErr(w, r, http.StatusForbidden, "QUOTA_EXHAUSTED", "quota voice periode ini habis",
+		writeErr(w, r, http.StatusForbidden, "QUOTA_EXHAUSTED", "Voice quota for this period is used up",
 			map[string]any{"feature": "voice_seconds", "availableSeconds": q.Available, "resetDate": ent.EndsAt.UTC().Format("2006-01-02")})
 		return
 	}
@@ -377,14 +403,18 @@ func (s *Server) createReservation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(provs) == 0 {
-		writeErr(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "kemampuan dinonaktifkan admin (kill switch)", nil)
+		writeErr(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "This capability is disabled by the admin (kill switch)", nil)
 		return
 	}
 	today := s.now().UTC().Truncate(24 * time.Hour)
 	var chosen *prov
 	var estCost int64
+	budgetBlocked := false
 	for i := range provs {
 		p := &provs[i]
+		if p.cost <= 0 || p.budget <= 0 {
+			continue // zero cost/budget is misconfiguration, not unlimited
+		}
 		est := int64(reserve) * p.cost / 60
 		if _, err := tx.Exec(ctx, `INSERT INTO provider_daily_spend(spend_date,capability,provider_key)
 			VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, today, req.Capability, p.key); err != nil {
@@ -398,17 +428,23 @@ func (s *Server) createReservation(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		if p.budget == 0 || spent+reservedCost+est <= p.budget {
+		if spent+reservedCost+est <= p.budget {
 			chosen, estCost = p, est
 			break
 		}
+		budgetBlocked = true
 		if p.onBudget == "reject" {
 			break
 		}
 	}
 	if chosen == nil {
-		writeErr(w, r, http.StatusServiceUnavailable, "PROVIDER_BUDGET_EXHAUSTED",
-			"The daily provider budget is reached and no fallback is within budget", nil)
+		if budgetBlocked {
+			writeErr(w, r, http.StatusServiceUnavailable, "PROVIDER_BUDGET_EXHAUSTED",
+				"The daily provider budget is reached and no fallback is within budget", nil)
+		} else {
+			writeErr(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE",
+				"This capability is not configured with a priced provider and daily budget", nil)
+		}
 		return // no ledger entry written
 	}
 	res := &reservation{
@@ -477,14 +513,17 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 		return
 	} else if live {
 		writeErr(w, r, http.StatusForbidden, "FORBIDDEN",
-			"heartbeat sesi live dipegang server lewat koneksi stream", nil)
+			"Live session heartbeat is held by the server over the stream connection", nil)
 		return
 	}
 	if res.Status != "active" {
 		writeErr(w, r, http.StatusGone, "SESSION_EXPIRED", "Reservation is already closed", nil)
 		return
 	}
-	if s.now().After(res.ExpiresAt) {
+	// A reservation can never outlive its reserved seconds (plus a
+	// small settle grace): heartbeat cannot extend it forever.
+	hardDeadline := res.CreatedAt.Add(time.Duration(res.ReservedSeconds)*time.Second + 30*time.Second)
+	if s.now().After(res.ExpiresAt) || s.now().After(hardDeadline) {
 		used := int(res.HeartbeatAt.Sub(res.CreatedAt).Seconds())
 		if err := closeReservation(ctx, tx, res, "expired", used, "heartbeat TTL lewat (cutoff)"); err != nil {
 			s.fail(w, r, err)
@@ -494,11 +533,14 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		writeErr(w, r, http.StatusGone, "SESSION_EXPIRED", "heartbeat melewati TTL, reservasi ditutup", nil)
+		writeErr(w, r, http.StatusGone, "SESSION_EXPIRED", "Heartbeat TTL passed; reservation closed", nil)
 		return
 	}
 	res.HeartbeatAt = s.now()
 	res.ExpiresAt = s.now().Add(s.cfg.ReservationTTL)
+	if res.ExpiresAt.After(hardDeadline) {
+		res.ExpiresAt = hardDeadline
+	}
 	if _, err := tx.Exec(ctx, `UPDATE quota_reservations SET heartbeat_at=$2, expires_at=$3 WHERE id=$1`,
 		res.ID, res.HeartbeatAt, res.ExpiresAt); err != nil {
 		s.fail(w, r, err)
@@ -553,7 +595,21 @@ func (s *Server) settleReservation(w http.ResponseWriter, r *http.Request) {
 			"Live sessions are settled by the server from active duration, not client claims", nil)
 		return
 	}
-	if err := closeReservation(ctx, tx, res, "settled", req.UsedSeconds, "settle akhir sesi"); err != nil {
+	// The client claim is bounded by server evidence both ways: it
+	// cannot exceed elapsed wall time since creation (+5s grace),
+	// and it cannot under-claim below the last heartbeat the client
+	// itself sent (usedSeconds:0 after heartbeating for minutes does
+	// not make the session free).
+	elapsed := int(s.now().Sub(res.CreatedAt).Seconds()) + 5
+	heartbeatElapsed := int(res.HeartbeatAt.Sub(res.CreatedAt).Seconds())
+	used := req.UsedSeconds
+	if used < heartbeatElapsed {
+		used = heartbeatElapsed
+	}
+	if used > elapsed {
+		used = elapsed
+	}
+	if err := closeReservation(ctx, tx, res, "settled", used, "settle akhir sesi"); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -623,6 +679,13 @@ func (s *Server) voiceWebhook(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if res.ProviderKey != r.PathValue("providerKey") {
+		// Signed but for a different provider than the reservation:
+		// refuse and roll back so the event id is not burned.
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
+			"Webhook provider does not match the reservation provider", nil)
+		return
+	}
 	if live, err := isLiveReservation(ctx, tx, res.ID); err != nil {
 		s.fail(w, r, err)
 		return
@@ -649,17 +712,32 @@ func (s *Server) voiceWebhook(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) quotaLedger(w http.ResponseWriter, r *http.Request) {
-	cursor, limit := pagination(r)
+	cursor, limit, ok := paginationOK(w, r)
+	if !ok {
+		return
+	}
+	cursorAt, cursorID, err := parseTimeCursor(cursor)
+	if err != nil {
+		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid cursor", nil)
+		return
+	}
 	rows, err := s.pool.Query(r.Context(), `SELECT id,kind,seconds,COALESCE(reservation_id::text,''),reason,created_at
-		FROM quota_ledger WHERE user_id=$1 AND ($2='' OR created_at < $2::timestamptz)
-		ORDER BY created_at DESC, id DESC LIMIT $3`, claims(r).Subject, cursor, limit+1)
+		FROM quota_ledger WHERE user_id=$1
+		AND ($2::timestamptz IS NULL OR (created_at, id) < ($2::timestamptz, NULLIF($3,'')::uuid)
+		     OR ($3='' AND created_at < $2::timestamptz))
+		ORDER BY created_at DESC, id DESC LIMIT $4`,
+		claims(r).Subject, nullTime(cursorAt, cursor), cursorID, limit+1)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	defer rows.Close()
 	items := []map[string]any{}
-	var last time.Time
+	type stamp struct {
+		at time.Time
+		id string
+	}
+	var stamps []stamp
 	for rows.Next() {
 		var id, kind, resID, reason string
 		var secs int
@@ -670,12 +748,25 @@ func (s *Server) quotaLedger(w http.ResponseWriter, r *http.Request) {
 		}
 		items = append(items, map[string]any{"id": id, "kind": kind, "seconds": secs,
 			"reservationId": resID, "reason": reason, "createdAt": iso(at)})
-		last = at
+		stamps = append(stamps, stamp{at, id})
+	}
+	if err := rows.Err(); err != nil {
+		s.fail(w, r, err)
+		return
 	}
 	var next any
 	if len(items) > limit {
 		items = items[:limit]
-		next = iso(last)
+		last := stamps[limit-1]
+		next = makeTimeCursor(last.at, last.id)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": next})
+}
+
+// nullTime returns nil for an empty cursor so SQL can branch on NULL.
+func nullTime(at time.Time, cursor string) any {
+	if cursor == "" {
+		return nil
+	}
+	return at
 }

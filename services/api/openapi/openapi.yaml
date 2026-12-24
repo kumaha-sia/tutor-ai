@@ -16,8 +16,10 @@ servers:
 security:
   - bearerAuth: []
 paths:
+  /healthz:
+    get: { summary: Liveness (tanpa cek DB), security: [], responses: { '200': { description: ok } } }
   /v1/health:
-    get: { summary: Health check, security: [], responses: { '200': { description: ok } } }
+    get: { summary: Readiness (ping DB), security: [], responses: { '200': { description: ok }, '503': { description: DB tidak siap } } }
   /v1/auth/register:
     post: { summary: Register learner (profil + entitlement free + grant quota), security: [], responses: { '201': { description: sesi }, '409': { description: email duplikat }, '422': { description: validasi } } }
   /v1/auth/login:
@@ -29,6 +31,7 @@ paths:
   /v1/me:
     get: { summary: Profil sendiri, responses: { '200': { description: user + profile } } }
     patch: { summary: Ubah profil sebagian (partial), responses: { '200': { description: profile }, '422': { description: validasi } } }
+    delete: { summary: "Hapus akun permanen {password|reauthToken, confirm:true}; verifikasi dulu baru sesi voice ditutup + settle terukur, lalu hard delete + tombstone audit tanpa PII", responses: { '204': { description: terhapus }, '401': { description: kredensial salah, tidak menghapus dan sesi tidak disentuh }, '429': { description: rate limited } } }
   /v1/me/onboarding:
     get: { summary: Status onboarding, responses: { '200': { description: profile } } }
     put: { summary: Simpan onboarding bertahap (+10 XP sekali saat selesai), responses: { '200': { description: profile }, '422': { description: belum lengkap / timezone invalid } } }
@@ -37,9 +40,9 @@ paths:
   /v1/courses/{slug}:
     get: { summary: Detail course + module + lesson, responses: { '200': { description: course }, '404': { description: tidak ada } } }
   /v1/lessons:
-    get: { summary: "Daftar lesson (?courseId=)", responses: { '200': { description: items } } }
+    get: { summary: "Daftar lesson (?courseId=, cursor komposit sortOrder|slug, field locked/prerequisiteLessonId)", responses: { '200': { description: items } } }
   /v1/lessons/{slug}:
-    get: { summary: Detail lesson + exercise tanpa answer key, responses: { '200': { description: lesson }, '404': { description: tidak ada } } }
+    get: { summary: "Detail lesson + exercise tanpa answer key; lesson terkunci (prasyarat belum selesai) mengembalikan locked + prerequisiteLessonId dengan exercises/blocks kosong", responses: { '200': { description: lesson }, '404': { description: tidak ada } } }
   /v1/lessons/{slug}/attempts:
     post: { summary: Mulai / ambil attempt aktif, responses: { '201': { description: attempt + soal tanpa answer key } } }
   /v1/attempts/{id}/submit:
@@ -99,8 +102,6 @@ paths:
     post: { summary: Ganti kata sandi; sesi lain dicabut, responses: { '200': { description: changed }, '401': { description: kata sandi saat ini salah } } }
   /v1/auth/reauth:
     post: { summary: Token reauth sekali pakai 10 menit untuk aksi sensitif, responses: { '200': { description: reauthToken + expiresAt }, '401': { description: kata sandi salah } } }
-  /v1/me:
-    delete: { summary: "Hapus akun permanen {password|reauthToken, confirm:true} hard delete + tombstone audit tanpa PII", responses: { '204': { description: terhapus }, '401': { description: kredensial salah, tidak menghapus } } }
   /v1/milestones:
     get: { summary: Definisi milestone dari server, responses: { '200': { description: items } } }
   /v1/me/milestones:
@@ -125,9 +126,9 @@ paths:
   /v1/assessments/types:
     get: { summary: Tipe assessment + availableAt cooldown per pengguna, responses: { '200': { description: items } } }
   /v1/assessments/attempts:
-    post: { summary: "Mulai attempt assessment {typeId} (soal tanpa answer key, matching left/right terpisah, deadline server)", responses: { '201': { description: attemptId + questions }, '409': { description: RETAKE_NOT_ALLOWED + availableAt } } }
+    post: { summary: "Mulai/resume attempt assessment {typeId} (soal+opsi teracak per attempt, tanpa answer key/transcript listening, deadline server ditegakkan, answers tersimpan ikut untuk resume; attempt tertutup tidak bisa di-replay)", responses: { '201': { description: attemptId + questions }, '409': { description: RETAKE_NOT_ALLOWED + availableAt } } }
   /v1/assessments/attempts/{id}/answers/{qid}:
-    put: { summary: Autosave jawaban assessment, responses: { '200': { description: saved }, '404': { description: attempt/soal tidak ada } } }
+    put: { summary: "Autosave jawaban assessment (index opsi yang ditampilkan; sesudah deadline+grace 410 DEADLINE_PASSED)", responses: { '200': { description: saved }, '404': { description: attempt/soal tidak ada } } }
   /v1/assessments/attempts/{id}/submit:
     post: { summary: "Submit assessment: skor deterministik + rubrik terbuka berlabel, estimatedLevel diperbarui (placement/periodic), +30 XP sekali", responses: { '200': { description: AssessmentResult }, '409': { description: sudah dinilai } } }
   /v1/assessments/attempts/{id}/abandon:
@@ -166,7 +167,11 @@ paths:
     get: { summary: Preferences pengguna, responses: { '200': { description: preferences } } }
     patch: { summary: "Patch preferences deep-merge per bagian + validasi enum; kunci asing 400+fields", responses: { '200': { description: preferences tergabung }, '400': { description: VALIDATION_ERROR } } }
   /v1/me/notifications:
-    get: { summary: Inbox notifikasi (produsen nyata + pengingat harian malas), responses: { '200': { description: items } } }
+    get: { summary: "Inbox notifikasi (cursor pagination; pengingat harian malas)", responses: { '200': { description: items + nextCursor } } }
+  /v1/me/notifications/read-all:
+    post: { summary: Tandai semua notifikasi dibaca, responses: { '200': { description: updated } } }
+  /v1/me/notifications/{id}/read:
+    post: { summary: Tandai satu notifikasi dibaca, responses: { '200': { description: read } } }
   /v1/me/history:
     get: { summary: "Riwayat dari activity events nyata (?type=)", responses: { '200': { description: items } } }
   /v1/me/skills/{skill}:
@@ -176,7 +181,9 @@ paths:
   /v1/admin/support/messages:
     get: { summary: Daftar pesan support (admin), responses: { '200': { description: items }, '403': { description: khusus admin } } }
   /v1/vocabulary:
-    get: { summary: Katalog kosakata, responses: { '200': { description: items } } }
+    get: { summary: "Katalog kosakata (cursor pagination)", responses: { '200': { description: items + nextCursor } } }
+  /v1/vocabulary/{id}:
+    get: { summary: Detail kosakata, responses: { '200': { description: vocabulary }, '404': { description: tidak ada } } }
   /v1/me/saved-vocabulary:
     get: { summary: Kosakata tersimpan, responses: { '200': { description: items } } }
   /v1/me/saved-vocabulary/{id}:

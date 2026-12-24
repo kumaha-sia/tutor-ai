@@ -25,6 +25,7 @@ import (
 // which is not an http.Hijacker (see Server.Handler).
 
 var errKillSwitch = errors.New("kill switch admin")
+var errProviderDisabledAtConnect = errors.New("provider disabled or out of budget at connect")
 
 type liveSession struct {
 	id         string
@@ -100,13 +101,59 @@ type streamControl struct {
 	Type string `json:"type"`
 }
 
+// audioBucket is a byte token bucket pacing PCM frames at the real
+// sample rate (learner 16 kHz s16le = 32000 B/s, tutor 24 kHz =
+// 48000 B/s) with a small burst allowance for network jitter. Frames
+// beyond the budget are dropped, never forwarded: without this a
+// client could stream hours of audio inside a minutes-long
+// reservation and the provider bill would outrun every fence, which
+// settles from wall-clock duration only (audit C-1).
+type audioBucket struct {
+	ratePerSec float64
+	burst      float64
+	tokens     float64
+	last       time.Time
+	forwarded  int64
+	dropped    int64
+}
+
+func newAudioBucket(bytesPerSec int, burstSeconds float64, now time.Time) *audioBucket {
+	burst := float64(bytesPerSec) * burstSeconds
+	return &audioBucket{ratePerSec: float64(bytesPerSec), burst: burst, tokens: burst, last: now}
+}
+
+func (b *audioBucket) allow(n int, now time.Time) bool {
+	if now.After(b.last) {
+		b.tokens += now.Sub(b.last).Seconds() * b.ratePerSec
+		if b.tokens > b.burst {
+			b.tokens = b.burst
+		}
+		b.last = now
+	}
+	if float64(n) > b.tokens {
+		b.dropped += int64(n)
+		return false
+	}
+	b.tokens -= float64(n)
+	b.forwarded += int64(n)
+	return true
+}
+
+const (
+	learnerAudioBytesPerSec = 32000 // 16 kHz PCM16 mono
+	tutorAudioBytesPerSec   = 48000 // 24 kHz PCM16 mono
+	// Sustained flooding beyond this many dropped learner bytes ends
+	// the session (30 s worth of excess audio).
+	maxDroppedLearnerBytes = 30 * learnerAudioBytesPerSec
+)
+
 func (s *Server) voiceStream(w http.ResponseWriter, r *http.Request) {
 	sessionID := r.PathValue("id")
 	if origin := r.Header.Get("Origin"); origin != "" && !s.corsOriginAllowed(origin) {
 		writeErr(w, r, http.StatusForbidden, "FORBIDDEN", "Origin not allowed", nil)
 		return
 	}
-	if !s.rl.allow("voice-stream-ip:"+clientIP(r), 30, time.Minute, s.now()) {
+	if !s.rl.allow("voice-stream-ip:"+s.clientIP(r), 30, time.Minute, s.now()) {
 		w.Header().Set("Retry-After", "60")
 		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many connection attempts", nil)
 		return
@@ -231,6 +278,9 @@ type streamRun struct {
 	idleWarned      bool
 	usageSeq        int
 	segments        map[string]*segmentBuf
+	learnerAudio    *audioBucket
+	tutorAudio      *audioBucket
+	controlWindow   []time.Time
 }
 
 type segmentBuf struct {
@@ -248,20 +298,46 @@ type mobileMsg struct {
 func (run *streamRun) execute(streamCtx context.Context) {
 	s := run.s
 	ctx := context.Background()
-	// Resolve provider config + key fresh at connect time.
+	// Revalidate at connect time (H-11): the provider may have been
+	// disabled, repriced to zero, or had its budget cut inside the
+	// stream-token window. Model/voice/cost were pinned to the
+	// session at creation; config supplies the key and the current
+	// enable/budget state.
 	var ciphertext []byte
-	var cfgModel, cfgVoice string
-	err := s.pool.QueryRow(ctx, `SELECT model,voice,cost_per_minute_micro_usd,api_key_ciphertext
+	var cfgEnabled bool
+	var cfgCost, cfgBudget int64
+	err := s.pool.QueryRow(ctx, `SELECT enabled,cost_per_minute_micro_usd,
+		daily_budget_micro_usd,api_key_ciphertext
 		FROM provider_configs WHERE capability=$1 AND provider_key=$2`,
 		voiceCapability, run.providerKey).
-		Scan(&cfgModel, &cfgVoice, &run.costPerMinute, &ciphertext)
+		Scan(&cfgEnabled, &cfgCost, &cfgBudget, &ciphertext)
 	if err == nil {
-		// Model/voice were pinned to the session at creation; config only
-		// supplies the key + current cost rate.
-		_ = cfgModel
-		_ = cfgVoice
+		var pinnedCost int64
+		_ = s.pool.QueryRow(ctx, `SELECT cost_per_minute_micro_usd FROM voice_sessions WHERE id=$1`,
+			run.sessionID).Scan(&pinnedCost)
+		run.costPerMinute = pinnedCost
+		if run.costPerMinute <= 0 {
+			run.costPerMinute = cfgCost // sessions created before pinning
+		}
+		if !cfgEnabled || cfgCost <= 0 || cfgBudget <= 0 {
+			err = errProviderDisabledAtConnect
+		} else {
+			// Budget fence re-check: today's spend + reservations
+			// (which include this session's estimate) must still fit.
+			today := s.now().UTC().Truncate(24 * time.Hour)
+			var spent, reserved int64
+			_ = s.pool.QueryRow(ctx, `SELECT spent_micro_usd,reserved_micro_usd
+				FROM provider_daily_spend WHERE spend_date=$1 AND capability=$2 AND provider_key=$3`,
+				today, voiceCapability, run.providerKey).Scan(&spent, &reserved)
+			if spent+reserved > cfgBudget {
+				err = errProviderDisabledAtConnect
+			}
+		}
 	}
 	adapter, hasAdapter := s.adapters.Get(run.providerKey)
+	if err == nil && hasAdapter && !adapter.ValidModel(run.model) {
+		err = errProviderDisabledAtConnect
+	}
 	var apiKey string
 	if err == nil && hasAdapter {
 		apiKey, err = s.resolveProviderKey(run.providerKey, ciphertext)
@@ -292,6 +368,8 @@ func (run *streamRun) execute(streamCtx context.Context) {
 	defer provider.Close()
 
 	run.startedAt = s.now()
+	run.learnerAudio = newAudioBucket(learnerAudioBytesPerSec, 3, run.startedAt)
+	run.tutorAudio = newAudioBucket(tutorAudioBytesPerSec, 3, run.startedAt)
 	run.lastActivity = run.startedAt
 	run.segments = map[string]*segmentBuf{}
 	if _, err := s.pool.Exec(ctx, `UPDATE voice_sessions SET status='active',
@@ -385,6 +463,20 @@ func (run *streamRun) execute(streamCtx context.Context) {
 			if msg.binary != nil {
 				run.lastActivity = s.now()
 				run.idleWarned = false
+				if !run.learnerAudio.allow(len(msg.binary), s.now()) {
+					// Excess audio is dropped, never billed. A
+					// sustained flood ends the session at the
+					// server-measured duration.
+					if run.learnerAudio.dropped > maxDroppedLearnerBytes {
+						s.log.Warn("voice session cut: learner audio flood",
+							"session_id", run.sessionID,
+							"forwarded_bytes", run.learnerAudio.forwarded,
+							"dropped_bytes", run.learnerAudio.dropped)
+						run.finish("cutoff", "audio_rate_exceeded", run.elapsedUsed(), false)
+						return
+					}
+					continue
+				}
 				if err := provider.SendAudio(msg.binary); err != nil {
 					run.finish("failed", "provider_error", run.providerErrorUsed(), false)
 					return
@@ -394,6 +486,20 @@ func (run *streamRun) execute(streamCtx context.Context) {
 			var ctl streamControl
 			if json.Unmarshal([]byte(msg.control), &ctl) != nil {
 				continue // invalid control frame: ignore, never crash
+			}
+			if ctl.Type != "end" {
+				// Control frames are rare (mute/unmute); flood guard.
+				now := s.now()
+				kept := run.controlWindow[:0]
+				for _, t := range run.controlWindow {
+					if now.Sub(t) < 10*time.Second {
+						kept = append(kept, t)
+					}
+				}
+				run.controlWindow = append(kept, now)
+				if len(run.controlWindow) > 30 {
+					continue
+				}
 			}
 			switch ctl.Type {
 			case "end":
@@ -416,7 +522,9 @@ func (run *streamRun) execute(streamCtx context.Context) {
 					run.tutorSpeaking = true
 					run.sendJSON(map[string]any{"type": "tutor_speaking"})
 				}
-				run.sendBinary(ev.Audio)
+				if run.tutorAudio.allow(len(ev.Audio), s.now()) {
+					run.sendBinary(ev.Audio)
+				}
 			case voiceprovider.EventTranscriptIn:
 				run.onTranscript("learner", ev)
 			case voiceprovider.EventTranscriptOut:

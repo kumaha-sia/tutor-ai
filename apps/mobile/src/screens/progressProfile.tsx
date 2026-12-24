@@ -16,12 +16,9 @@ import { apiRequest } from '../data/httpClient';
 import { DataExportResult, errorMessage, userApi } from '../data/api';
 import { Platform, Share } from 'react-native';
 
-const formatWhen = (value: string) => {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-};
+const formatWhen = (value: string) => formatDateTime(value) || value;
 import { useTheme } from '../theme/ThemeContext';
-import { emailError, formatDate, lessonRoute, ScreenProps, skillLabel } from './shared';
+import { emailError, formatDate, formatDateTime, formatDurationMinutes, formatTime, lessonRoute, ScreenProps, skillLabel } from './shared';
 
 /* ---------------- G1 Progress overview ---------------- */
 export function ProgressOverviewScreen({ nav }: ScreenProps) {
@@ -68,7 +65,7 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
           </View>
         </View>
         {state.progress.weeklySpeakingMinutes.some((d) => d.minutes > 0) ? (
-          <AreaChart height={116}
+          <AreaChart height={74}
             data={state.progress.weeklySpeakingMinutes.map((d) => ({ label: d.day, value: d.minutes }))} />
         ) : (
           <AppText variant="caption" color="tertiary" style={{ paddingVertical: 10 }}>
@@ -80,45 +77,20 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
         </AppText>
       </Card>
 
-      <View style={{ flexDirection: 'row', gap: 12 }}>
-        <Card style={{ flex: 1.15, alignItems: 'center', paddingVertical: 16, paddingHorizontal: 6, gap: 2 }}>
-          <AppText variant="label" color="primary">SKILL RADAR</AppText>
-          <RadarChart size={144} data={DEMO_MODE ? [
-            { label: 'Fluency', value: skill('speaking') + 10 },
-            { label: 'Vocabulary', value: skill('vocabulary') + 8 },
-            { label: 'Grammar', value: skill('grammar') + 6 },
-            { label: 'Confidence', value: skill('pronunciation') + 14 },
-            { label: 'Listening', value: skill('listening') + 9 },
-          ] : [
-            { label: 'Speaking', value: skill('speaking') },
-            { label: 'Vocabulary', value: skill('vocabulary') },
-            { label: 'Grammar', value: skill('grammar') },
-            { label: 'Pronunciation', value: skill('pronunciation') },
-            { label: 'Listening', value: skill('listening') },
-          ]} />
-        </Card>
-        <Card style={{ flex: 1, paddingVertical: 16, gap: 13 }}>
-          <AppText variant="label" color="coral">AT A GLANCE</AppText>
-          {([
-            ['calendar-outline', `${state.progress.sessionsThisWeek}`, 'sessions this week'],
-            ['text-outline', `${state.progress.wordsLearned}`, 'saved words'],
-            ['mic-outline', state.progress.avgScore > 0 ? `${state.progress.avgScore}` : '—', 'average score'],
-          ] as const).map(([icon, value, label]) => (
-            <View key={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <IconTile icon={icon} size={38} toneKey={label} />
-              <View style={{ gap: 0 }}>
-                <AppText variant="h4">{value}</AppText>
-                <AppText variant="caption" color="secondary">{label}</AppText>
-              </View>
-            </View>
+      <Card style={{ alignItems: 'center', paddingVertical: 14, gap: 4 }}>
+        <AppText variant="h4" style={{ alignSelf: 'flex-start' }}>Skill radar</AppText>
+        <RadarChart size={212} data={[
+          { label: 'Speaking', value: skill('speaking') },
+          { label: 'Vocabulary', value: skill('vocabulary') },
+          { label: 'Grammar', value: skill('grammar') },
+          { label: 'Pronunciation', value: skill('pronunciation') },
+          { label: 'Listening', value: skill('listening') },
+        ]} />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, justifyContent: 'center' }}>
+          {(['speaking', 'vocabulary', 'grammar', 'pronunciation', 'listening'] as const).map((k) => (
+            <Badge key={k} label={`${skillLabel(k)} ${skill(k)}`} tone="info" />
           ))}
-        </Card>
-      </View>
-
-      <Card>
-        <ListRow icon="clipboard-outline" title="Assessments"
-          subtitle="Placement, skill checks, and past results"
-          onPress={() => nav.navigate({ name: 'AssessmentCenter' })} />
+        </View>
       </Card>
       <SectionHeader title="Achievements" actionLabel="View all"
         onAction={() => nav.navigate({ name: 'Milestones' })} />
@@ -141,6 +113,24 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
           )}
       </Card>
 
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        {([
+          ['calendar-outline', `${state.progress.sessionsThisWeek}`, 'sessions this week'],
+          ['text-outline', `${state.progress.wordsLearned}`, 'saved words'],
+          ['mic-outline', state.progress.avgScore > 0 ? `${state.progress.avgScore}` : '—', 'average score'],
+        ] as const).map(([icon, value, label]) => (
+          <Card key={label} tone="soft" style={{ flex: 1, padding: 13, gap: 5 }}>
+            <IconTile icon={icon} size={38} toneKey={label} />
+            <AppText variant="h3">{value}</AppText>
+            <AppText variant="caption" color="secondary">{label}</AppText>
+          </Card>
+        ))}
+      </View>
+      <Card>
+        <ListRow icon="clipboard-outline" title="Assessments"
+          subtitle="Placement, skill checks, and past results"
+          onPress={() => nav.navigate({ name: 'AssessmentCenter' })} />
+      </Card>
       <Gradient colors={['#4F46E5', '#7C3AED', '#C026D3', '#FF4D3D']} direction="diagonal" decor
         style={{ borderRadius: 32, padding: 22, gap: 13, ...theme.shadows.floating }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -199,11 +189,14 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
 export function SkillDetailScreen({ nav, skill }: ScreenProps & { skill: string }) {
   const { state } = useApp();
   const { theme } = useTheme();
+  const validSkill = ['speaking', 'listening', 'reading', 'writing', 'vocabulary', 'grammar', 'pronunciation'].includes(skill);
   const remote = useAsync(
-    () => (DEMO_MODE ? Promise.resolve(null) : userApi.skillDetail(skill)),
+    () => (DEMO_MODE || !validSkill ? Promise.resolve(null) : userApi.skillDetail(skill)),
     [skill],
   );
-  const detail = remote.data ?? state.progress.skills.find((s) => s.skill === skill);
+  const detail = !validSkill ? undefined
+    : (remote.data && remote.data.skill === skill ? remote.data : undefined)
+      ?? state.progress.skills.find((s) => s.skill === skill);
   if (!detail) {
     return (
       <Page><ScreenHeader title="Skill" onBack={nav.goBack} />
@@ -220,15 +213,11 @@ export function SkillDetailScreen({ nav, skill }: ScreenProps & { skill: string 
           : skill === 'speaking' ? nav.switchTab('tutor') : nav.switchTab('learn')} />
     )}>
       <ScreenHeader title={skillLabel(skill)} subtitle={`Estimated ${state.user.estimatedLevel} overall`} onBack={nav.goBack} />
-      <HeroCard eyebrow={`${skillLabel(skill).toUpperCase()} SCORE`} illustration="coffee" gradient="violet" bubble
+      <HeroCard variant="compact" illustration="welcome" gradient="violet" minHeight={132}
         title={`${detail.score} / 100`}
         subtitle={remote.error
           ? 'Showing your last loaded progress — refresh failed.'
-          : 'From scored evidence on the server'}>
-        <View style={{ alignItems: 'center' }}>
-          <CircularProgress value={detail.score} size={100} onDark label={`${detail.score}%`} sublabel={skillLabel(skill)} />
-        </View>
-      </HeroCard>
+          : 'From your scored practice so far'} />
       <Card>
         <AppText variant="h4">Recent scored activities</AppText>
         {detail.trend.length >= 2 ? (
@@ -242,7 +231,7 @@ export function SkillDetailScreen({ nav, skill }: ScreenProps & { skill: string 
         )}
         {detail.trend.length > 0 ? (
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            {([[`${detail.trend[0]}`, 'first score'], [`${detail.trend[detail.trend.length - 1]}`, 'latest score'], [`${max}`, 'best score']] as const).map(([value, label]) => (
+            {([[`${detail.trend[0]}`, 'first score'], [`${detail.trend[detail.trend.length - 1] - detail.trend[0] >= 0 ? '+' : ''}${detail.trend[detail.trend.length - 1] - detail.trend[0]}`, 'change'], [`${detail.trend.length}`, 'activities']] as const).map(([value, label]) => (
               <View key={label} style={{ flex: 1, alignItems: 'center', gap: 1 }}>
                 <AppText variant="h3">{value}</AppText>
                 <AppText variant="caption" color="secondary">{label}</AppText>
@@ -301,7 +290,7 @@ export function LearningHistoryScreen({ nav }: ScreenProps) {
             onPress={lesson ? () => nav.navigate(lessonRoute(lesson)) : undefined}
             accessibilityLabel={entry.title}>
             <ListRow icon={icons[entry.type]} title={entry.title}
-              subtitle={`${formatDate(entry.date.slice(0, 10))} · ${entry.durationMinutes} min${entry.scoreLabel ? ` · ${entry.scoreLabel}` : ''}`}
+              subtitle={`${formatDate(entry.date)} · ${formatDurationMinutes(entry.durationMinutes)}${entry.scoreLabel ? ` · ${entry.scoreLabel}` : ''}`}
               value={`+${entry.xpEarned} XP`} />
             {lesson ? <AppText variant="caption" color="primary">Tap to review this lesson</AppText> : null}
           </Card>
@@ -336,7 +325,7 @@ export function MilestonesScreen({ nav }: ScreenProps) {
         : (
           <>
             {next ? (
-              <HeroCard eyebrow="NEXT MILESTONE" illustration="celebrate" gradient="sunset" minHeight={172} bubble={`${next.value}/${next.target}`}
+              <HeroCard variant="compact" illustration="celebrate" gradient="sunset" minHeight={132} bubble={`${next.value}/${next.target}`}
                 title={next.title}
                 subtitle={`${next.description} You are at ${next.value}/${next.target}.`}>
                 <ProgressBar value={(next.value / next.target) * 100} label={`${next.title} progress`} onDark />
@@ -383,13 +372,11 @@ export function ProfileOverviewScreen({ nav }: ScreenProps) {
       <ScreenHeader title="Profile" subtitle="Account, preferences, and plan."
         right={<IconButton icon="notifications-outline" label="Notifications" badge={unread || undefined}
           onPress={() => nav.navigate({ name: 'Notifications' })} />} />
-      <HeroCard eyebrow="YOUR PROFILE" illustration="coffee" minHeight={176} bubble
+      <HeroCard variant="compact" illustration="coffee" minHeight={140}
         title={state.user.name} subtitle={state.user.email}>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           <Badge label={`Est. ${state.user.estimatedLevel}`} tone="white" />
-          <Badge label={state.subscription.planId === 'free' ? 'Free plan' : DEMO_MODE ? 'Pro (demo)' : 'Pro'} tone="white" />
-          <Badge label={`🔥 ${state.progress.streakDays}-day streak`} tone="white" />
-          <Badge label={`${state.progress.xp} XP`} tone="white" />
+          <Badge label={state.subscription.planId === 'free' ? 'Free plan' : 'Pro'} tone="white" />
         </View>
         <AppText variant="caption" color="#EDE9FF">
           Goal: {state.onboarding.goals.length ? `${state.onboarding.goals.length} selected` : 'not set yet'} ·
@@ -475,18 +462,18 @@ export function EditProfileScreen({ nav }: ScreenProps) {
   return (
     <Page footer={<Button title="Save changes" loading={saving} onPress={save} />}>
       <ScreenHeader title="Edit profile" subtitle="Changes apply across the app immediately." onBack={nav.goBack} />
-      <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 24 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
-          <Avatar initials={name.trim().split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '—'} size={84} />
-          <Illustration variant="cloud" width={86} height={64} radius={18} bubble />
+      <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16 }}>
+        <Avatar initials={name.trim().split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '—'} size={68} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <AppText variant="h4">{name.trim() || 'Your name'}</AppText>
+          <AppText variant="caption" color="secondary">Avatar uses your initials.</AppText>
         </View>
-        <AppText variant="h4">{name.trim() || 'Your name'}</AppText>
-        <AppText variant="caption" color="tertiary">Avatar uses your initials.</AppText>
+        <Illustration variant="cloud" width={84} height={62} />
       </Card>
       <Field label="Full name" value={name} onChangeText={setName} error={errors.name} autoComplete="name" />
       <Field label="Email address" value={email} onChangeText={setEmail} error={errors.email}
         keyboardType="email-address" autoCapitalize="none" autoComplete="email"
-        hint={DEMO_MODE ? 'Changing email requires re-verification in production.' : 'Email cannot be changed in this build yet; name and locale save to your account.'} />
+        hint="Changing email needs re-verification; name and locale save right away." />
       <SectionHeader title="Locale" />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {['en-US', 'en-GB', 'id-ID'].map((l) => (
@@ -515,7 +502,7 @@ export function LearningPreferencesScreen({ nav }: ScreenProps) {
   return (
     <Page>
       <ScreenHeader title="Learning preferences" subtitle="Applied to your path and tutor immediately." onBack={nav.goBack} eyebrow="MAKE IT YOURS" />
-      <HeroCard eyebrow="YOUR RHYTHM" illustration="travel" gradient="sunset" minHeight={172} bubble
+      <HeroCard variant="soft" illustration="travel" minHeight={112}
         title={`${prefs.dailyGoalMinutes} minutes a day`}
         subtitle={`${prefs.topics.length} topics · ${prefs.targetAccent} accent · ${prefs.correctionStyle} corrections`} />
       <SectionHeader title="Daily goal" />
@@ -586,7 +573,7 @@ export function AppearanceScreen({ nav }: ScreenProps) {
           selected={state.themeMode === opt.mode} onPress={() => choose(opt.mode)} />
       ))}
       <SectionHeader title="Preview" />
-      <HeroCard eyebrow={`PREVIEW · ${theme.mode.toUpperCase()}`} illustration="coffee" minHeight={176} bubble
+      <HeroCard variant="compact" illustration="welcome" minHeight={136}
         title="Order your favorite coffee"
         subtitle="Warm ivory, violet and coral — in light or navy-ink dark.">
         <ProgressBar value={68} label="Preview progress" onDark />
@@ -608,7 +595,7 @@ export function AppearanceScreen({ nav }: ScreenProps) {
       </Card>
       <AppText variant="caption" color="tertiary">
         {DEMO_MODE
-          ? 'Preference is kept in memory in this demo and resets on restart.'
+          ? 'Preference applies immediately.'
           : 'Preference saves to your account and applies on restart.'}
       </AppText>
     </Page>
@@ -679,14 +666,13 @@ export function NotificationsScreen({ nav }: ScreenProps) {
     <Page>
       <ScreenHeader title="Notifications" subtitle="Gentle nudges, under your control." onBack={nav.goBack}
         right={tab === 'inbox' && state.notifications.some((n) => !n.read) ? (
-          <Button title="Mark read" size="small" variant="secondary" onPress={actions.markAllNotificationsRead} />
+          <Button title="Mark all read" size="small" variant="secondary" onPress={actions.markAllNotificationsRead} />
         ) : undefined} />
       <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="cloud" width={76} height={56} radius={18} />
         <AppText color="secondary" style={{ flex: 1 }}>
           {state.notifications.filter((n) => !n.read).length} unread — gentle nudges only, never spam.
         </AppText>
-        <Badge label={`${state.progress.streakDays}-day streak`} tone="coral" />
       </Card>
       <SegmentedControl value={tab} onChange={setTab} options={[
         { value: 'inbox', label: `Inbox (${state.notifications.filter((n) => !n.read).length})` },
@@ -726,7 +712,7 @@ export function NotificationsScreen({ nav }: ScreenProps) {
           </View>
           <AppText variant="caption" color="tertiary">
             {DEMO_MODE
-              ? 'Demo preferences only — no OS permission or push delivery in this build.'
+              ? 'Preferences save here; push delivery is not connected yet.'
               : 'Preferences save to your account. Push delivery is not connected yet.'}
           </AppText>
         </Card>
@@ -744,12 +730,15 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
   const [exporting, setExporting] = useState(false);
   const [exportReady, setExportReady] = useState<DataExportResult | null>(null);
   const [exportDone, setExportDone] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
   const privacy = state.privacy;
   const exportData = () => {
     if (!DEMO_MODE) {
-      setExportReady(null); setExportDone(false); setExportConfirm(true);
+      // Never clear a ready one-time download just to ask again: a 429
+      // (one export/day) must leave the banner usable (audit S2).
+      setExportError(null); setExportConfirm(true);
       return;
     }
     const summary = [
@@ -761,12 +750,12 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
       `Plan: ${state.subscription.planId}`,
     ].join('\n');
     setExported(summary);
-    actions.showToast('Export prepared below (demo).');
+    actions.showToast('Export prepared below.');
   };
   return (
     <Page>
       <ScreenHeader title="Privacy and data" subtitle="Your data, your controls." onBack={nav.goBack} eyebrow="TRUST & SAFETY" />
-      <HeroCard eyebrow="YOUR DATA, YOUR RULES" illustration="cloud" gradient="violet" minHeight={172} bubble="Safe with us"
+      <HeroCard variant="soft" illustration="cloud" minHeight={112}
         title="Private by default"
         subtitle="Consent is granular, export is one tap, and deletion is real." />
       <Card>
@@ -797,18 +786,18 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
       <SectionHeader title="Audio retention" />
       <Banner tone="info" icon="mic-outline" title="Audio is not stored"
         body={DEMO_MODE
-          ? 'This demo captures no audio at all.'
+          ? 'No audio is captured or stored.'
           : 'Voice sessions stream to the provider for the reply; LERIVO keeps the transcript and summary with your account, not the recording. There is no replay, so there is nothing to retain.'} />
       <ChoiceRow title="Session only" subtitle="The only mode today: audio is processed live and not kept."
         selected onPress={() => undefined} />
       <Card>
-        <ListRow icon="document-text-outline" title={DEMO_MODE ? 'Privacy policy (demo)' : 'Privacy policy'} onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'privacy' })} />
+        <ListRow icon="document-text-outline" title="Privacy policy" onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'privacy' })} />
         <Divider />
-        <ListRow icon="download-outline" title="Export my data" subtitle={DEMO_MODE ? 'Prepare a summary of your demo data' : 'Password required; one-time download'} onPress={exportData} />
+        <ListRow icon="download-outline" title="Export my data" subtitle={DEMO_MODE ? 'Prepare a summary of your data' : 'Password required; one-time download'} onPress={exportData} />
       </Card>
       {exportReady && !exportDone ? (
         <Banner tone="success" title="Export ready"
-          body={`One-time download${exportReady.expiresAt ? `, expires ${new Date(exportReady.expiresAt).toLocaleTimeString()}` : ''}.`}
+          body={`One-time download${exportReady.expiresAt ? `, expires ${formatTime(exportReady.expiresAt)}` : ''}.`}
           actionLabel={exporting ? 'Downloading…' : 'Download now'}
           onAction={() => {
             void (async () => {
@@ -833,13 +822,21 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
                 setExportDone(true);
                 actions.showToast('Data export downloaded.');
               } catch (e) {
-                actions.showToast(errorMessage(e, 'Download failed — request a new export.'), 'error');
-                setExportReady(null);
+                const msg = errorMessage(e, 'Download failed. Your export link is kept — try downloading again.');
+                actions.showToast(msg, 'error');
+                setExportError(msg);
+                // Keep the banner for transient failures; only a gone/
+                // expired token (410/404) makes it useless.
+                const status = (e as { status?: number })?.status;
+                if (status === 410 || status === 404) setExportReady(null);
               } finally {
                 setExporting(false);
               }
             })();
           }} />
+      ) : null}
+      {exportError ? (
+        <Banner tone="danger" icon="alert-circle-outline" title="Export request failed" body={exportError} />
       ) : null}
       {exportDone ? (
         <Banner tone="success" title="Export downloaded"
@@ -847,7 +844,7 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
       ) : null}
       {exported ? (
         <Card>
-          <AppText variant="h4">Your data export (demo)</AppText>
+          <AppText variant="h4">Your data export</AppText>
           <AppText color="secondary">{exported}</AppText>
         </Card>
       ) : null}
@@ -861,21 +858,32 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
             return;
           }
           setExporting(true);
+          setExportError(null);
           actions.requestDataExport(exportPassword)
             .then((result) => {
               setExportConfirm(false);
               setExportPassword('');
-              if (result) setExportReady(result);
+              if (result) { setExportReady(result); setExportDone(false); }
+            })
+            .catch((e) => {
+              // 429 / wrong password: show the error visibly, keep any
+              // ready download banner, keep the dialog open to retry.
+              const msg = errorMessage(e, 'Export request failed. Please try again.');
+              setExportError(exportReady && !exportDone
+                ? `${msg} Your previous export download above is still available.`
+                : msg);
+              actions.showToast(msg, 'error');
             })
             .finally(() => setExporting(false));
         }}
         onCancel={() => setExportConfirm(false)}>
         <Field label="Password" value={exportPassword} onChangeText={setExportPassword}
-          placeholder="Your account password" secure autoComplete="password" />
+          placeholder="Your account password" secure autoComplete="password"
+          error={exportError ?? undefined} />
       </Dialog>
-      <Dialog visible={deleteConfirm} title={DEMO_MODE ? 'Delete demo data?' : 'Delete your account?'}
+      <Dialog visible={deleteConfirm} title="Delete your account?"
         body={DEMO_MODE
-          ? 'Progress, history, saved words, and preferences in this demo session will be reset. This cannot be undone.'
+          ? 'Progress, history, saved words, and preferences will be reset. This cannot be undone.'
           : 'Your account and learning data will be deleted on the server. This cannot be undone. Enter your password to confirm.'}
         confirmLabel="Delete data" cancelLabel="Keep data" destructive
         onConfirm={() => {
@@ -907,7 +915,7 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
   return (
     <Page>
       <ScreenHeader title="Help and support" subtitle="Answers first, humans when needed." onBack={nav.goBack} eyebrow="WE’RE HERE" />
-      <HeroCard eyebrow="NEED A HAND?" illustration="reading" gradient="sunset" minHeight={168} bubble="Ask away"
+      <HeroCard variant="soft" illustration="reading" minHeight={112}
         title="How can Leri help?"
         subtitle="Search answers below or message the team." />
       <Field label="Search help" value={query} onChangeText={setQuery} placeholder="e.g. cancel, microphone, level" />
@@ -923,7 +931,6 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
               <IconTile icon="help-circle-outline" size={44} toneKey={faq.category} />
               <View style={{ flex: 1, gap: 4 }}>
                 <AppText variant="bodyMedium">{faq.question}</AppText>
-                <Badge label={faq.category} tone="info" />
               </View>
               <Ionicons name={openId === faq.id ? 'chevron-up' : 'chevron-down'} size={18} color="#A49EC2" />
             </View>
@@ -934,7 +941,7 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
       {sent ? (
         <Banner tone="success" title="Message received"
           body={DEMO_MODE
-            ? 'This demo does not send support messages.'
+            ? 'Your message is noted here; support replies by email once connected.'
             : 'Your message is stored for the support team, who reply by email.'} />
       ) : (
         <Card>
@@ -952,32 +959,32 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
       <Card>
         <ListRow icon="flag-outline" title="Report a content issue" subtitle="Lessons, words, examples"
           onPress={() => {
-            if (DEMO_MODE) { actions.showToast('Content report noted (demo).', 'info'); return; }
+            if (DEMO_MODE) { actions.showToast('Content report noted.', 'info'); return; }
             void actions.sendSupportMessage('Report a content issue: please review lesson/word content I flagged from Help.')
               .then((ok) => { if (ok) actions.showToast('Report sent to the support team.'); });
           }} />
         <Divider />
         <ListRow icon="chatbubble-ellipses-outline" title="Report AI feedback" subtitle="Incorrect or unhelpful correction"
           onPress={() => {
-            if (DEMO_MODE) { actions.showToast('Feedback report noted (demo).', 'info'); return; }
+            if (DEMO_MODE) { actions.showToast('Feedback report noted.', 'info'); return; }
             void actions.sendSupportMessage('Report AI feedback: an incorrect or unhelpful correction from a tutor conversation.')
               .then((ok) => { if (ok) actions.showToast('Report sent to the support team.'); });
           }} />
         <Divider />
-        <ListRow icon="document-text-outline" title={DEMO_MODE ? 'Terms (demo)' : 'Terms'} onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'terms' })} />
+        <ListRow icon="document-text-outline" title="Terms" onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'terms' })} />
         <Divider />
-        <ListRow icon="shield-checkmark-outline" title={DEMO_MODE ? 'Privacy (demo)' : 'Privacy'} onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'privacy' })} />
+        <ListRow icon="shield-checkmark-outline" title="Privacy" onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'privacy' })} />
       </Card>
       {DEMO_MODE ? (
         <>
-          <SectionHeader title="Demo controls" />
+          <SectionHeader title="Preview controls" />
           <Card>
             <SwitchRow title="Simulate offline" subtitle="See loading, error, and retry states across the app."
               value={state.offline} onValueChange={(v) => actions.setOffline(v)} />
             <Divider />
-            <ListRow icon="refresh-outline" title="Reset demo data" subtitle="Restore the original sample state"
-              onPress={() => { actions.resetDemo(); actions.showToast('Demo data reset.', 'info'); }} />
-            <AppText variant="caption" color="tertiary">LERIVO demo · version 2.0.0</AppText>
+            <ListRow icon="refresh-outline" title="Reset sample data" subtitle="Restore the original sample state"
+              onPress={() => { actions.resetDemo(); actions.showToast('Sample data reset.', 'info'); }} />
+            <AppText variant="caption" color="tertiary">LERIVO · version 2.0.0</AppText>
           </Card>
         </>
       ) : (
@@ -1008,10 +1015,10 @@ export function SignOutDeleteScreen({ nav }: ScreenProps) {
     <Page>
       <ScreenHeader title="Sign out / delete account" subtitle="Deliberate, reversible where possible." onBack={nav.goBack} eyebrow="ACCOUNT" />
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Illustration variant="cloud" width={84} height={62} radius={18} bubble="See you soon" />
+        <Illustration variant="cloud" width={84} height={62} radius={18}  />
         <AppText color="secondary" style={{ flex: 1 }}>
           {DEMO_MODE
-            ? 'Signing out keeps your progress in this demo session. Deletion is permanent — take your time.'
+            ? 'Signing out keeps your progress. Deletion is permanent — take your time.'
             : 'Signing out keeps your progress on the server. Deletion is permanent — take your time.'}
         </AppText>
       </Card>
@@ -1019,7 +1026,7 @@ export function SignOutDeleteScreen({ nav }: ScreenProps) {
         <AppText variant="h4">Sign out</AppText>
         <AppText color="secondary">
           Signed in as {state.session.email ?? state.user.email}. {DEMO_MODE
-            ? 'Progress stays in this demo session; signing back in restores it.'
+            ? 'Progress stays saved; signing back in restores it.'
             : 'Progress stays on the server; signing back in restores it.'}
         </AppText>
         <Button title="Sign out" variant="secondary" onPress={() => setSignOutConfirm(true)} />
@@ -1027,7 +1034,7 @@ export function SignOutDeleteScreen({ nav }: ScreenProps) {
       <Card>
         <AppText variant="h4" color="danger">Delete account</AppText>
         <AppText color="secondary">
-          Permanently deletes your profile, progress, history, saved words, and subscription{DEMO_MODE ? ' in production' : ''}.
+          Permanently deletes your profile, progress, history, saved words, and subscription.
           This cannot be undone. {DEMO_MODE ? 'Reauthentication is required.' : 'Your password is required.'}
         </AppText>
         {deleteStep === 0 ? (
@@ -1040,7 +1047,7 @@ export function SignOutDeleteScreen({ nav }: ScreenProps) {
               <Field label="Password" value={deletePassword} onChangeText={setDeletePassword}
                 secure placeholder="Your password" />
             ) : null}
-            <Button title={DEMO_MODE ? 'Permanently delete (demo)' : 'Permanently delete'} variant="destructive"
+            <Button title="Permanently delete" variant="destructive"
               disabled={typed !== 'DELETE' || (!DEMO_MODE && !deletePassword)}
               onPress={() => {
                 void actions.deleteAccountData(DEMO_MODE ? undefined : deletePassword).then((ok) => {
@@ -1053,7 +1060,7 @@ export function SignOutDeleteScreen({ nav }: ScreenProps) {
         )}
       </Card>
       <Dialog visible={signOutConfirm} title="Sign out?"
-        body={DEMO_MODE ? 'You can sign back in with the demo account any time.' : 'You can sign back in any time; your progress stays on the server.'}
+        body="You can sign back in any time; your progress stays saved."
         confirmLabel="Sign out" cancelLabel="Stay signed in"
         onConfirm={() => { void actions.signOut(); setSignOutConfirm(false); nav.exitToWelcome(); }}
         onCancel={() => setSignOutConfirm(false)} />
@@ -1064,8 +1071,8 @@ export function SignOutDeleteScreen({ nav }: ScreenProps) {
 /* ---------------- Legal doc (extra) ---------------- */
 export function LegalDocScreen({ nav, doc }: ScreenProps & { doc: 'terms' | 'privacy' }) {
   const docs = useMemo(() => ({
-    terms: 'LERIVO demo terms. This build is a local UI demonstration: no account is created on a server, no payment is processed, and sample prices are not an offer. Production terms must be published before release.',
-    privacy: 'LERIVO demo privacy note. In this build, everything you enter stays in memory on this device and is cleared when the app restarts. Production privacy policy, audio retention, and AI processing disclosures must be finalized before release.',
+    terms: 'LERIVO preview terms. In this preview no payment is processed and sample prices are not an offer. Final terms will be published before release.',
+    privacy: 'LERIVO preview privacy note. In this preview, everything you enter stays on this device. The final privacy policy, audio retention, and AI processing disclosures will be published before release.',
   }), []);
   const remote = useAsync(
     () => (DEMO_MODE
@@ -1075,7 +1082,7 @@ export function LegalDocScreen({ nav, doc }: ScreenProps & { doc: 'terms' | 'pri
   );
   return (
     <Page>
-      <ScreenHeader title={DEMO_MODE ? (doc === 'terms' ? 'Terms (demo)' : 'Privacy (demo)') : (remote.data?.title ?? (doc === 'terms' ? 'Terms' : 'Privacy'))}
+      <ScreenHeader title={DEMO_MODE ? (doc === 'terms' ? 'Terms' : 'Privacy') : (remote.data?.title ?? (doc === 'terms' ? 'Terms' : 'Privacy'))}
         onBack={nav.goBack} eyebrow="PLAIN LANGUAGE" />
       <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="cloud" width={76} height={56} radius={18} />

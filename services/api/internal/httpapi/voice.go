@@ -77,11 +77,18 @@ func (s *Server) postConsent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "Unknown consent kind", nil)
 		return
 	}
+	currentVersion := recordingPolicyVersion
+	if req.Kind == aiConsentKind {
+		currentVersion = aiPolicyVersion
+	}
 	if req.PolicyVersion == "" {
-		req.PolicyVersion = recordingPolicyVersion
-		if req.Kind == aiConsentKind {
-			req.PolicyVersion = aiPolicyVersion
-		}
+		req.PolicyVersion = currentVersion
+	} else if req.PolicyVersion != currentVersion {
+		// Consent recorded against a stale policy text is not consent
+		// to the current one.
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
+			"policyVersion does not match the current policy", nil)
+		return
 	}
 	if _, err := s.pool.Exec(r.Context(), `INSERT INTO consents(id,user_id,kind,granted,policy_version,source)
 		VALUES($1,$2,$3,$4,$5,'mobile')`,
@@ -112,6 +119,10 @@ func (s *Server) getConsents(w http.ResponseWriter, r *http.Request) {
 		items = append(items, map[string]any{"kind": kind, "granted": granted,
 			"policyVersion": version, "recordedAt": iso(at)})
 	}
+	if err := rows.Err(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"consents": items,
 		"recordingPolicy": map[string]any{
@@ -125,8 +136,12 @@ func (s *Server) getConsents(w http.ResponseWriter, r *http.Request) {
 
 func hasRecordingConsent(ctx context.Context, tx pgx.Tx, userID string) (bool, error) {
 	var granted bool
-	err := tx.QueryRow(ctx, `SELECT granted FROM consents WHERE user_id=$1 AND kind='recording'
-		ORDER BY recorded_at DESC LIMIT 1`, userID).Scan(&granted)
+	var version string
+	err := tx.QueryRow(ctx, `SELECT granted,policy_version FROM consents WHERE user_id=$1 AND kind='recording'
+		ORDER BY recorded_at DESC LIMIT 1`, userID).Scan(&granted, &version)
+	if err == nil && version != recordingPolicyVersion {
+		return false, nil // consent to an older policy text does not carry over
+	}
 	if isNoRows(err) {
 		return false, nil
 	}
@@ -156,7 +171,7 @@ type createSessionReq struct {
 func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 	userID := claims(r).Subject
 	if !s.rl.allow("voice-create:"+userID, 10, time.Minute, s.now()) ||
-		!s.rl.allow("voice-create-ip:"+clientIP(r), 30, time.Minute, s.now()) {
+		!s.rl.allow("voice-create-ip:"+s.clientIP(r), 30, time.Minute, s.now()) {
 		w.Header().Set("Retry-After", "60")
 		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many session requests", nil)
 		return
@@ -266,7 +281,7 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if proOnly && ent.PlanSlug == "free" {
-			writeErr(w, r, http.StatusForbidden, "PRO_REQUIRED", "mode tutor ini khusus Premium", nil)
+			writeErr(w, r, http.StatusForbidden, "PRO_REQUIRED", "This tutor mode is Premium only", nil)
 			return
 		}
 	}
@@ -284,14 +299,16 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
+		// The scenario's own mode is gated too, even when the client
+		// named a different (free) mode alongside a Pro scenario.
+		var scenProOnly bool
+		_ = tx.QueryRow(ctx, `SELECT pro_only FROM tutor_modes WHERE slug=$1`, modeSlug).Scan(&scenProOnly)
+		if scenProOnly && ent.PlanSlug == "free" {
+			writeErr(w, r, http.StatusForbidden, "PRO_REQUIRED", "This tutor mode is Premium only", nil)
+			return
+		}
 		if req.ModeID == "" {
 			req.ModeID = modeSlug
-			var proOnly bool
-			_ = tx.QueryRow(ctx, `SELECT pro_only FROM tutor_modes WHERE slug=$1`, modeSlug).Scan(&proOnly)
-			if proOnly && ent.PlanSlug == "free" {
-				writeErr(w, r, http.StatusForbidden, "PRO_REQUIRED", "mode tutor ini khusus Premium", nil)
-				return
-			}
 		}
 	}
 	if err := s.expireStale(ctx, tx, userID); err != nil {
@@ -301,7 +318,7 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 	var activeID string
 	err = tx.QueryRow(ctx, `SELECT id FROM quota_reservations WHERE user_id=$1 AND status='active'`, userID).Scan(&activeID)
 	if err == nil {
-		writeErr(w, r, http.StatusConflict, "SESSION_ALREADY_ACTIVE", "masih ada sesi aktif",
+		writeErr(w, r, http.StatusConflict, "SESSION_ALREADY_ACTIVE", "Another session is still active",
 			map[string]any{"reservationId": activeID})
 		return
 	} else if !isNoRows(err) {
@@ -322,7 +339,7 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 		reserve = q.Available
 	}
 	if reserve < s.minSessionSecs {
-		writeErr(w, r, http.StatusForbidden, "QUOTA_EXHAUSTED", "quota voice periode ini habis",
+		writeErr(w, r, http.StatusForbidden, "QUOTA_EXHAUSTED", "Voice quota for this period is used up",
 			map[string]any{"feature": "voice_seconds", "availableSeconds": q.Available,
 				"resetDate": ent.EndsAt.UTC().Format("2006-01-02")})
 		return
@@ -393,6 +410,9 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 			continue
 		case p.budget <= 0:
 			skipReasons = append(skipReasons, p.key+":no_daily_budget")
+			continue
+		case p.cost <= 0:
+			skipReasons = append(skipReasons, p.key+":no_cost")
 			continue
 		}
 		est := int64(reserve) * p.cost / 60
@@ -465,10 +485,12 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 	setup, _ := json.Marshal(scenario)
 	if _, err := tx.Exec(ctx, `INSERT INTO voice_sessions
 		(id,user_id,reservation_id,capability,provider_key,model,voice,
-		 prompt_template_version,setup,stream_token_hash,stream_token_expires_at,idempotency_key)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		 prompt_template_version,setup,stream_token_hash,stream_token_expires_at,idempotency_key,
+		 cost_per_minute_micro_usd)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
 		sessionID, userID, res.ID, voiceCapability, chosen.key, chosen.model, chosen.voice,
-		promptTemplateVersion, setup, platform.HashToken(token), tokenExpires, idem); err != nil {
+		promptTemplateVersion, setup, platform.HashToken(token), tokenExpires, idem,
+		chosen.cost); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -488,7 +510,7 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 func (s *Server) sessionCreatedJSON(r *http.Request, sessionID, reservationID, token string,
 	tokenExpires time.Time, reserved int, q quotaState, ent *entitlement) map[string]any {
 	scheme := "ws"
-	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+	if r.TLS != nil || s.forwardedProto(r) == "https" {
 		scheme = "wss"
 	}
 	out := map[string]any{
@@ -692,6 +714,14 @@ func (s *Server) closeVoiceSession(ctx context.Context, sessionID, status, reaso
 			return 0, quotaState{}, err
 		}
 	}
+	// recordingRetention=session-only: transcript dies with the session.
+	if _, err := tx.Exec(ctx, `DELETE FROM voice_transcript_segments seg
+		USING user_preferences up
+		WHERE seg.voice_session_id=$1 AND up.user_id=$2
+		AND up.prefs->'privacy'->>'recordingRetention'='session-only'`,
+		sessionID, sessionUserID); err != nil {
+		return 0, quotaState{}, err
+	}
 	q, err := quotaOf(ctx, tx, res.EntitlementID)
 	if err != nil {
 		return 0, quotaState{}, err
@@ -709,6 +739,9 @@ func (s *Server) closeVoiceSession(ctx context.Context, sessionID, status, reaso
 // active sessions with a stale heartbeat that this process is not
 // streaming (orphans after a restart; settle to the last heartbeat).
 func (s *Server) reapOnce(ctx context.Context) {
+	s.reapTextReservations(ctx)
+	s.purgeExpiredExports(ctx)
+	s.purgeRetainedTranscripts(ctx)
 	rows, err := s.pool.Query(ctx, `SELECT id FROM voice_sessions
 		WHERE status='reserved' AND stream_token_expires_at < $1`, s.now())
 	if err == nil {

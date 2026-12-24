@@ -32,7 +32,4 @@ export const lessonRoute = (lesson: Lesson): Route => {
 };
 
 export const skillLabel = (skill: string) => skill.charAt(0).toUpperCase() + skill.slice(1);
-export const formatDate = (iso: string) => {
-  const d = new Date(`${iso}T00:00:00Z`);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-};
+export { formatDate, formatDateTime, formatTime, formatDurationMinutes } from '../domain/format';

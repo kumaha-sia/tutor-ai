@@ -1,6 +1,7 @@
 // Honest user copy for server error codes (docs/bmad/21 §5).
 // Kept dependency-light so it is unit-testable under plain node.
 import { RepositoryError } from './repository';
+import { formatDateTime } from '../domain/format';
 
 /**
  * Honest learner copy for the server's error codes. In particular the
@@ -39,7 +40,10 @@ export function errorMessage(e: unknown, fallback = 'Something went wrong. Pleas
       case 'CONFLICT':
         return 'An account with this email already exists. Sign in instead.';
       case 'RATE_LIMITED':
-        return 'Too many attempts. Wait a moment and try again.';
+        // Export-specific 429 must say so (audit S2), not a generic lockout.
+        return /ekspor|export/i.test(e.message)
+          ? 'You already requested a data export today. One export per day — your previous download link below is still available until it expires.'
+          : 'Too many attempts. Wait a moment and try again.';
       case 'NOT_FOUND':
         return 'That could not be found. It may have been removed.';
       case 'UNAUTHENTICATED':
@@ -63,7 +67,7 @@ export function errorMessage(e: unknown, fallback = 'Something went wrong. Pleas
       case 'RETAKE_NOT_ALLOWED': {
         const availableAt = e.details?.availableAt;
         return typeof availableAt === 'string'
-          ? `You can retake this assessment from ${new Date(availableAt).toLocaleString()}.`
+          ? `You can retake this assessment from ${formatDateTime(availableAt)}.`
           : e.message;
       }
       case 'VALIDATION_ERROR': {

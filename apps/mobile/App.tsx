@@ -5,7 +5,7 @@
 // (EXPO_PUBLIC_DEMO_MODE=1); API builds never seed preview data.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, BackHandler, Platform, StatusBar, Text, View,
+  ActivityIndicator, BackHandler, Platform, StatusBar, Text, useWindowDimensions, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
@@ -23,7 +23,7 @@ import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
 import { Inter_800ExtraBold } from '@expo-google-fonts/inter/800ExtraBold';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { AppProvider, useApp } from './src/state/AppContext';
-import { OfflineBanner, ToastHost } from './src/components/ui';
+import { AppText, Gradient, Illustration, LogoMark, OfflineBanner, ToastHost } from './src/components/ui';
 import { Pressable, webColumnStyle } from './src/components/pressable';
 import { warmUpApi } from './src/data/httpClient';
 import { DEMO_MODE } from './src/data/index';
@@ -237,6 +237,7 @@ function renderRoute(route: Route, nav: Navigation): React.ReactNode {
 
 function AppShell() {
   const { theme, setMode } = useTheme();
+  const { width: windowWidth } = useWindowDimensions();
   const { state, actions } = useApp();
   // Bootstrap theme preference applies on restart (audit G8): the
   // provider starts at 'system', then follows the saved preference.
@@ -454,18 +455,73 @@ function AppShell() {
         barStyle={theme.mode === 'dark' ? 'light-content' : 'dark-content'}
         backgroundColor={theme.colors.canvas}
       />
-      {/* Web desktop: content + bottom nav + toast live in a centred
-          column (maxWidth 560); the canvas background above stays
-          full-bleed. Phone-width web is 100% wide = unchanged, and
-          native gets no column style at all. Modal/sheet constrain
-          themselves the same way (components/ui.tsx) because RN
-          Modal renders outside this tree. */}
-      <View style={[{ flex: 1 }, webColumnStyle()]}>
-        <OfflineBanner />
-        <View style={{ flex: 1 }}>{renderRoute(route, nav)}</View>
-        {showTabs ? <BottomNav activeTab={activeTab} onSwitch={nav.switchTab} /> : null}
-        <ToastHost />
-      </View>
+      {/* Web desktop (>=900px): a real two-pane layout — brand panel
+          with Leri on the left, the app column (maxWidth 560) on the
+          right over a decorated canvas, instead of a phone column
+          floating in empty ivory/navy. Phone-width web and native are
+          unchanged. Modal/sheet constrain themselves the same way
+          (components/ui.tsx) because RN Modal renders outside this
+          tree. */}
+      {Platform.OS === 'web' && windowWidth >= 900 ? (
+        <Gradient
+          colors={theme.mode === 'dark'
+            ? ['#141033', '#1E1460', '#3B1470']
+            : ['#FFF3E4', '#F6EFFF', '#EDE9FE']}
+          direction="diagonal" decor style={{ flex: 1, flexDirection: 'row' }}>
+          <View style={{
+            width: 380, paddingHorizontal: 44, paddingVertical: 48,
+            justifyContent: 'center', gap: 22,
+          }}>
+            <LogoMark size={54} wordmark onDark={theme.mode === 'dark'} />
+            <Illustration variant="welcome" width={300} height={252} />
+            <AppText variant="h1" color={theme.mode === 'dark' ? '#FFFFFF' : undefined}>
+              Speak English with confidence.
+            </AppText>
+            <AppText variant="bodyLarge" color={theme.mode === 'dark' ? '#D8CCFF' : 'secondary'}>
+              Short daily lessons, real conversation practice with Leri,
+              and feedback that explains what to improve.
+            </AppText>
+            <View style={{ gap: 10 }}>
+              {([
+                ['mic', 'Voice practice with gentle corrections'],
+                ['flame', 'Streaks and XP that encourage, never punish'],
+                ['stats-chart', 'Visible CEFR-aligned progress'],
+              ] as const).map(([icon, label]) => (
+                <View key={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <View style={{
+                    width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center',
+                    backgroundColor: theme.mode === 'dark' ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.75)',
+                  }}>
+                    <Ionicons name={icon} size={19} color={theme.colors.coral} />
+                  </View>
+                  <AppText variant="bodyMedium" color={theme.mode === 'dark' ? '#EDE9FF' : undefined}
+                    style={{ flex: 1 }}>{label}</AppText>
+                </View>
+              ))}
+            </View>
+          </View>
+          <View style={{ flex: 1, alignItems: 'center', paddingVertical: 18 }}>
+            <View style={[{
+              flex: 1, width: '100%', maxWidth: 560, borderRadius: 36, overflow: 'hidden',
+              borderWidth: 1,
+              borderColor: theme.mode === 'dark' ? 'rgba(167,139,250,0.35)' : 'rgba(221,214,254,0.9)',
+              ...theme.shadows.floating,
+            }]}>
+              <OfflineBanner />
+              <View style={{ flex: 1 }}>{renderRoute(route, nav)}</View>
+              {showTabs ? <BottomNav activeTab={activeTab} onSwitch={nav.switchTab} /> : null}
+              <ToastHost />
+            </View>
+          </View>
+        </Gradient>
+      ) : (
+        <View style={[{ flex: 1 }, webColumnStyle()]}>
+          <OfflineBanner />
+          <View style={{ flex: 1 }}>{renderRoute(route, nav)}</View>
+          {showTabs ? <BottomNav activeTab={activeTab} onSwitch={nav.switchTab} /> : null}
+          <ToastHost />
+        </View>
+      )}
     </SafeAreaView>
   );
 }

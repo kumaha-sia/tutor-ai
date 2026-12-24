@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -30,6 +31,15 @@ const (
 	aiPolicyText    = "Your conversation text and writing are sent to the AI provider to generate tutor replies and feedback. The transcript is stored with your account."
 	maxTextChars    = 2000
 	maxContextMsgs  = 12
+	// One user request may make at most two billed provider calls
+	// (initial + one JSON repair). The budget reservation covers
+	// both up front; 429 retries are not billed and do not count.
+	maxTextProviderCalls = 2
+	// Hard output cap so per-request cost is bounded (audit C-2).
+	maxTextOutputTokens = 1024
+	// Pending text reservations older than this are reaped: budget
+	// released, quota claim marked failed (audit H-3).
+	textReservationTTL = 10 * time.Minute
 )
 
 func textQuotaLimits(premium bool) (messages, writing int) {
@@ -41,8 +51,14 @@ func textQuotaLimits(premium bool) (messages, writing int) {
 
 type textProviderCfg struct {
 	key, model string
-	estCost    int64
-	apiKey     string
+	estCost    int64 // per billed provider call
+	// reservedCost is what was actually fenced in
+	// provider_daily_spend (maxTextProviderCalls x estCost) on
+	// spendDate; settle releases exactly this, whenever it happens.
+	reservedCost int64
+	spendDate    time.Time
+	usageID      string // pending ai_usage_events row = reservation record
+	apiKey       string
 }
 
 // reserveTextBudget picks an eligible provider and reserves the
@@ -78,8 +94,8 @@ func (s *Server) reserveTextBudget(ctx context.Context, tx pgx.Tx) (*textProvide
 	today := s.now().UTC().Truncate(24 * time.Hour)
 	budgetBlocked := false
 	for _, p := range provs {
-		if !p.enabled || p.model == "" || p.budget <= 0 {
-			continue
+		if !p.enabled || p.model == "" || p.budget <= 0 || p.cost <= 0 {
+			continue // zero cost/budget is misconfiguration, not free/unlimited
 		}
 		apiKey := ""
 		if p.key == "gemini_text" && s.cfg.GeminiAPIKey != "" {
@@ -104,7 +120,8 @@ func (s *Server) reserveTextBudget(ctx context.Context, tx pgx.Tx) (*textProvide
 			today, textCapability, p.key).Scan(&spent, &reserved); err != nil {
 			return nil, err
 		}
-		if spent+reserved+p.cost > p.budget {
+		reserveAmount := p.cost * maxTextProviderCalls
+		if spent+reserved+reserveAmount > p.budget {
 			budgetBlocked = true
 			if p.onBudget == "reject" {
 				break
@@ -114,10 +131,11 @@ func (s *Server) reserveTextBudget(ctx context.Context, tx pgx.Tx) (*textProvide
 		if _, err := tx.Exec(ctx, `UPDATE provider_daily_spend
 			SET reserved_micro_usd=reserved_micro_usd+$4
 			WHERE spend_date=$1 AND capability=$2 AND provider_key=$3`,
-			today, textCapability, p.key, p.cost); err != nil {
+			today, textCapability, p.key, reserveAmount); err != nil {
 			return nil, err
 		}
-		return &textProviderCfg{key: p.key, model: p.model, estCost: p.cost, apiKey: apiKey}, nil
+		return &textProviderCfg{key: p.key, model: p.model, estCost: p.cost,
+			reservedCost: reserveAmount, spendDate: today, apiKey: apiKey}, nil
 	}
 	if budgetBlocked {
 		return nil, errf(http.StatusServiceUnavailable, "PROVIDER_BUDGET_EXHAUSTED",
@@ -127,30 +145,170 @@ func (s *Server) reserveTextBudget(ctx context.Context, tx pgx.Tx) (*textProvide
 		"The text tutor is not available yet (provider not configured)")
 }
 
-func (s *Server) settleTextBudget(ctx context.Context, tx pgx.Tx, cfg *textProviderCfg, success bool) error {
-	today := s.now().UTC().Truncate(24 * time.Hour)
-	spent := int64(0)
-	if success {
-		spent = cfg.estCost
+// settleTextBudget converts the reservation into actual spend for
+// the billed calls made, releasing the rest. It always settles
+// against the reservation's own spend_date, so a request straddling
+// UTC midnight cannot leak yesterday's reservation (audit H-3).
+func (s *Server) settleTextBudget(ctx context.Context, tx pgx.Tx, cfg *textProviderCfg, billedCalls int) error {
+	if billedCalls < 0 {
+		billedCalls = 0
 	}
+	if billedCalls > maxTextProviderCalls {
+		billedCalls = maxTextProviderCalls
+	}
+	spent := int64(billedCalls) * cfg.estCost
 	_, err := tx.Exec(ctx, `UPDATE provider_daily_spend
 		SET spent_micro_usd=spent_micro_usd+$4,
 		    reserved_micro_usd=GREATEST(0,reserved_micro_usd-$5)
 		WHERE spend_date=$1 AND capability=$2 AND provider_key=$3`,
-		today, textCapability, cfg.key, spent, cfg.estCost)
+		cfg.spendDate, textCapability, cfg.key, spent, cfg.reservedCost)
 	return err
+}
+
+// beginTextUsage writes the pending usage row inside the phase-1
+// transaction. It is the quota claim (parallel requests count it
+// immediately, audit H-2) and the budget-reservation record the
+// reaper uses if the process dies before settle (audit H-3).
+func (s *Server) beginTextUsage(ctx context.Context, tx pgx.Tx, userID string,
+	cfg *textProviderCfg, kind, idem string) error {
+	cfg.usageID = platform.NewUUID()
+	var idemKey any
+	if idem != "" {
+		idemKey = idem
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO ai_usage_events
+		(id,user_id,capability,provider_key,model,kind,status,reserved_micro_usd,spend_date,idempotency_key)
+		VALUES($1,$2,$3,$4,$5,$6,'pending',$7,$8,$9)`,
+		cfg.usageID, userID, textCapability, cfg.key, cfg.model, kind,
+		cfg.reservedCost, cfg.spendDate, idemKey)
+	return err
+}
+
+// finalizeTextUsage closes the pending row exactly once.
+func finalizeTextUsage(ctx context.Context, tx pgx.Tx, cfg *textProviderCfg,
+	status string, inTok, outTok int64, billedCalls int, response []byte) error {
+	var resp any
+	if response != nil {
+		resp = response
+	}
+	_, err := tx.Exec(ctx, `UPDATE ai_usage_events SET status=$2,input_tokens=$3,
+		output_tokens=$4,est_cost_micro_usd=$5,response=COALESCE($6,response)
+		WHERE id=$1 AND status='pending'`,
+		cfg.usageID, status, inTok, outTok, int64(billedCalls)*cfg.estCost, resp)
+	return err
+}
+
+// lookupTextUsageIdem resolves an idempotency key before reserving:
+// completed returns the stored response for replay, pending is a
+// 409 (the original is still in flight), failed rows are cleared so
+// the retry can proceed. Returns (response, handled, error); handled
+// means the caller should write response/409 and stop. A nil response
+// with handled=true is the 409 case.
+func (s *Server) lookupTextUsageIdem(ctx context.Context, tx pgx.Tx,
+	userID, kind, idem string) ([]byte, bool, error) {
+	if idem == "" {
+		return nil, false, nil
+	}
+	var id, status string
+	var response []byte
+	err := tx.QueryRow(ctx, `SELECT id,status,response FROM ai_usage_events
+		WHERE user_id=$1 AND kind=$2 AND idempotency_key=$3 FOR UPDATE`,
+		userID, kind, idem).Scan(&id, &status, &response)
+	if isNoRows(err) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	switch status {
+	case "completed":
+		if response != nil {
+			return response, true, nil
+		}
+		return nil, true, nil
+	case "pending":
+		return nil, true, nil
+	default: // failed: clear and let the retry reserve afresh
+		if _, err := tx.Exec(ctx, `DELETE FROM ai_usage_events WHERE id=$1`, id); err != nil {
+			return nil, false, err
+		}
+		return nil, false, nil
+	}
+}
+
+// reapTextReservations releases budget + quota claims from pending
+// text reservations that never settled (crash, phase-3 failure).
+func (s *Server) reapTextReservations(ctx context.Context) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return
+	}
+	defer tx.Rollback(ctx)
+	rows, err := tx.Query(ctx, `SELECT id,provider_key,reserved_micro_usd,spend_date
+		FROM ai_usage_events WHERE status='pending' AND created_at < $1
+		ORDER BY created_at LIMIT 50 FOR UPDATE SKIP LOCKED`,
+		s.now().Add(-textReservationTTL))
+	if err != nil {
+		s.log.Error("reap text reservations query", "err", err.Error())
+		return
+	}
+	type pending struct {
+		id, provider string
+		reserved     int64
+		spendDate    *time.Time
+	}
+	var items []pending
+	for rows.Next() {
+		var it pending
+		if err := rows.Scan(&it.id, &it.provider, &it.reserved, &it.spendDate); err == nil {
+			items = append(items, it)
+		}
+	}
+	rows.Close()
+	for _, it := range items {
+		if it.spendDate != nil && it.reserved > 0 {
+			if _, err := tx.Exec(ctx, `UPDATE provider_daily_spend
+				SET reserved_micro_usd=GREATEST(0,reserved_micro_usd-$4)
+				WHERE spend_date=$1 AND capability=$2 AND provider_key=$3`,
+				*it.spendDate, textCapability, it.provider, it.reserved); err != nil {
+				s.log.Error("reap text reservation release", "err", err.Error())
+				return
+			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE ai_usage_events SET status='failed'
+			WHERE id=$1 AND status='pending'`, it.id); err != nil {
+			s.log.Error("reap text reservation mark", "err", err.Error())
+			return
+		}
+	}
+	if len(items) > 0 {
+		s.log.Warn("reaped stale text reservations", "count", len(items))
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.log.Error("reap text reservations commit", "err", err.Error())
+	}
 }
 
 // checkAIConsentAndQuota enforces consent + daily per-plan quota.
 // Returns premium flag for later use.
 func (s *Server) checkAIConsentAndQuota(ctx context.Context, tx pgx.Tx, userID, kind string) (bool, error) {
+	// Serialize per-user quota claims: the pending usage row written
+	// later in this same transaction is the claim, and this lock
+	// makes check-then-claim atomic against parallel requests.
+	if _, err := tx.Exec(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, userID); err != nil {
+		return false, err
+	}
 	var granted bool
-	err := tx.QueryRow(ctx, `SELECT granted FROM consents WHERE user_id=$1 AND kind=$2
-		ORDER BY recorded_at DESC LIMIT 1`, userID, aiConsentKind).Scan(&granted)
+	var version string
+	err := tx.QueryRow(ctx, `SELECT granted,policy_version FROM consents WHERE user_id=$1 AND kind=$2
+		ORDER BY recorded_at DESC LIMIT 1`, userID, aiConsentKind).Scan(&granted, &version)
 	if isNoRows(err) {
 		granted = false
 	} else if err != nil {
 		return false, err
+	}
+	if version != aiPolicyVersion {
+		granted = false
 	}
 	if !granted {
 		return false, &apiErr{http.StatusForbidden, "CONSENT_REQUIRED",
@@ -168,7 +326,8 @@ func (s *Server) checkAIConsentAndQuota(ctx context.Context, tx pgx.Tx, userID, 
 	}
 	var used int
 	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM ai_usage_events
-		WHERE user_id=$1 AND kind=$2 AND created_at >= date_trunc('day', now())`,
+		WHERE user_id=$1 AND kind=$2 AND status IN ('pending','completed')
+		AND created_at >= date_trunc('day', now())`,
 		userID, kind).Scan(&used); err != nil {
 		return false, err
 	}
@@ -188,8 +347,12 @@ type chatTurn struct {
 }
 
 // generateText calls Gemini generateContent. Errors are sanitised:
-// the API key never appears in errors or logs.
-func (s *Server) generateText(ctx context.Context, cfg *textProviderCfg, system string, turns []chatTurn) (string, int64, int64, error) {
+// the API key never appears in errors or logs. It returns the number
+// of billed calls made: only 429 (rejected before processing) is
+// retried, up to 3 attempts; 5xx/network failures may already have
+// been billed, so they are counted once and never retried blindly
+// (audit C-2).
+func (s *Server) generateText(ctx context.Context, cfg *textProviderCfg, system string, turns []chatTurn) (string, int64, int64, int, error) {
 	base := s.textBaseURL
 	if base == "" {
 		base = defaultTextBase
@@ -206,37 +369,45 @@ func (s *Server) generateText(ctx context.Context, cfg *textProviderCfg, system 
 	body, _ := json.Marshal(map[string]any{
 		"systemInstruction": map[string]any{"parts": []map[string]any{{"text": system}}},
 		"contents":          contents,
-		"generationConfig":  map[string]any{"responseMimeType": "application/json", "temperature": 0.7},
+		"generationConfig": map[string]any{
+			"responseMimeType": "application/json", "temperature": 0.7,
+			"maxOutputTokens": maxTextOutputTokens,
+		},
 	})
 	url := strings.TrimRight(base, "/") + "/v1beta/models/" + cfg.model + ":generateContent"
-	var lastErr error
 	for attempt := 0; attempt < 3; attempt++ {
 		if attempt > 0 {
 			select {
 			case <-ctx.Done():
-				return "", 0, 0, ctx.Err()
+				return "", 0, 0, 0, ctx.Err()
 			case <-time.After(time.Duration(attempt) * 300 * time.Millisecond):
 			}
 		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 		if err != nil {
-			return "", 0, 0, err
+			return "", 0, 0, 0, err
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("x-goog-api-key", cfg.apiKey)
 		resp, err := s.textHTTP.Do(req)
 		if err != nil {
-			lastErr = fmt.Errorf("Text provider unreachable")
-			continue
+			// The request may have reached the provider: count it
+			// as billed and do not retry.
+			return "", 0, 0, 1, fmt.Errorf("Text provider unreachable")
 		}
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		resp.Body.Close()
-		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
-			lastErr = fmt.Errorf("text provider error %d", resp.StatusCode)
+		if resp.StatusCode == http.StatusTooManyRequests {
+			if attempt == 2 {
+				return "", 0, 0, 0, fmt.Errorf("text provider error %d", resp.StatusCode)
+			}
 			continue
 		}
+		if resp.StatusCode >= 500 {
+			return "", 0, 0, 1, fmt.Errorf("text provider error %d", resp.StatusCode)
+		}
 		if resp.StatusCode != http.StatusOK {
-			return "", 0, 0, fmt.Errorf("text provider rejected the request (%d)", resp.StatusCode)
+			return "", 0, 0, 0, fmt.Errorf("text provider rejected the request (%d)", resp.StatusCode)
 		}
 		var parsed struct {
 			Candidates []struct {
@@ -252,61 +423,45 @@ func (s *Server) generateText(ctx context.Context, cfg *textProviderCfg, system 
 			} `json:"usageMetadata"`
 		}
 		if err := json.Unmarshal(raw, &parsed); err != nil || len(parsed.Candidates) == 0 {
-			return "", 0, 0, fmt.Errorf("Invalid text provider response")
+			return "", 0, 0, 1, fmt.Errorf("Invalid text provider response")
 		}
 		var sb strings.Builder
 		for _, part := range parsed.Candidates[0].Content.Parts {
 			sb.WriteString(part.Text)
 		}
 		if strings.TrimSpace(sb.String()) == "" {
-			return "", 0, 0, fmt.Errorf("empty text provider response")
+			return "", 0, 0, 1, fmt.Errorf("empty text provider response")
 		}
 		return sb.String(), parsed.UsageMetadata.PromptTokenCount,
-			parsed.UsageMetadata.CandidatesTokenCount, nil
+			parsed.UsageMetadata.CandidatesTokenCount, 1, nil
 	}
-	return "", 0, 0, lastErr
+	return "", 0, 0, 0, fmt.Errorf("text provider error")
 }
 
 // generateJSON asks the model for JSON, validates it server-side, and
 // does exactly one repair retry before failing honestly with 502.
 func (s *Server) generateJSON(ctx context.Context, cfg *textProviderCfg, system string,
-	turns []chatTurn, validate func([]byte) error) ([]byte, int64, int64, error) {
-	raw, inTok, outTok, err := s.generateText(ctx, cfg, system, turns)
+	turns []chatTurn, validate func([]byte) error) ([]byte, int64, int64, int, error) {
+	raw, inTok, outTok, billed, err := s.generateText(ctx, cfg, system, turns)
 	if err != nil {
-		return nil, 0, 0, errf(http.StatusBadGateway, "PROVIDER_ERROR", err.Error())
+		return nil, 0, 0, billed, errf(http.StatusBadGateway, "PROVIDER_ERROR", err.Error())
 	}
 	if err := validate([]byte(raw)); err == nil {
-		return []byte(raw), inTok, outTok, nil
+		return []byte(raw), inTok, outTok, billed, nil
 	}
 	repair := append(append([]chatTurn{}, turns...),
 		chatTurn{Role: "tutor", Text: raw},
 		chatTurn{Role: "learner", Text: "That was not valid JSON in the required shape. Reply again with ONLY the valid JSON object, no markdown fences."})
-	raw2, in2, out2, err := s.generateText(ctx, cfg, system, repair)
+	raw2, in2, out2, billed2, err := s.generateText(ctx, cfg, system, repair)
+	billed += billed2
 	if err != nil {
-		return nil, 0, 0, errf(http.StatusBadGateway, "PROVIDER_ERROR", err.Error())
+		return nil, 0, 0, billed, errf(http.StatusBadGateway, "PROVIDER_ERROR", err.Error())
 	}
 	if err := validate([]byte(raw2)); err != nil {
-		return nil, 0, 0, errf(http.StatusBadGateway, "PROVIDER_ERROR",
+		return nil, 0, 0, billed, errf(http.StatusBadGateway, "PROVIDER_ERROR",
 			"Invalid tutor response; please send again")
 	}
-	return []byte(raw2), inTok + in2, outTok + out2, nil
-}
-
-func recordAIUsage(ctx context.Context, tx pgx.Tx, userID string, cfg *textProviderCfg,
-	kind string, inTok, outTok int64, idem string, response []byte) error {
-	var idemKey, resp any
-	if idem != "" {
-		idemKey = idem
-	}
-	if response != nil {
-		resp = response
-	}
-	_, err := tx.Exec(ctx, `INSERT INTO ai_usage_events
-		(id,user_id,capability,provider_key,model,kind,input_tokens,output_tokens,est_cost_micro_usd,idempotency_key,response)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING`,
-		platform.NewUUID(), userID, textCapability, cfg.key, cfg.model, kind,
-		inTok, outTok, cfg.estCost, idemKey, resp)
-	return err
+	return []byte(raw2), inTok + in2, outTok + out2, billed, nil
 }
 
 // --- conversations ---
@@ -325,8 +480,17 @@ type conversationSetup struct {
 func (s *Server) conversationJSON(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, id, modeSlug, scenarioSlug, title, status string, started time.Time, ended *time.Time, summary string, setup json.RawMessage) (map[string]any, error) {
-	rows, err := q.Query(ctx, `SELECT id,speaker,text,correction,explanation,created_at
-		FROM text_messages WHERE conversation_id=$1 ORDER BY created_at,id LIMIT 500`, id)
+	return s.conversationJSONLimit(ctx, q, id, modeSlug, scenarioSlug, title, status, started, ended, summary, setup, 500)
+}
+
+func (s *Server) conversationJSONLimit(ctx context.Context, q interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}, id, modeSlug, scenarioSlug, title, status string, started time.Time, ended *time.Time, summary string, setup json.RawMessage, msgLimit int) (map[string]any, error) {
+	// Latest msgLimit messages, returned oldest-first.
+	rows, err := q.Query(ctx, `SELECT id,speaker,text,correction,explanation,created_at FROM (
+		SELECT id,speaker,text,correction,explanation,created_at FROM text_messages
+		WHERE conversation_id=$1 ORDER BY created_at DESC,id DESC LIMIT $2
+	) recent ORDER BY created_at,id`, id, msgLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -410,6 +574,21 @@ func (s *Server) createConversation(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, validationErr(map[string]string{"correction": "gentle|balanced|detailed"}))
 		return
 	}
+	// Setup strings land in the system prompt: keep them short labels,
+	// never free-form instructions.
+	for field, v := range map[string]string{
+		"style": setup.Style, "accent": setup.Accent, "voice": setup.Voice,
+		"modeId": setup.ModeID, "scenarioId": setup.ScenarioID,
+	} {
+		if utf8.RuneCountInString(v) > 64 || strings.ContainsAny(v, "\n\r") {
+			s.fail(w, r, validationErr(map[string]string{field: "Too long"}))
+			return
+		}
+	}
+	if setup.DurationMinutes < 0 || setup.DurationMinutes > 120 {
+		s.fail(w, r, validationErr(map[string]string{"durationMinutes": "Must be 0-120"}))
+		return
+	}
 	userID := claims(r).Subject
 	idem := r.Header.Get("Idempotency-Key")
 	ctx := r.Context()
@@ -468,7 +647,7 @@ func (s *Server) createConversation(w http.ResponseWriter, r *http.Request) {
 			}
 			if !premium {
 				writeErr(w, r, http.StatusForbidden, "PRO_REQUIRED",
-					"mode tutor ini khusus Premium", nil)
+					"This tutor mode is Premium only", nil)
 				return
 			}
 		}
@@ -484,6 +663,22 @@ func (s *Server) createConversation(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			s.fail(w, r, err)
 			return
+		}
+		// Scenario-only requests derive the mode from the scenario;
+		// that mode's Pro gate applies too (audit H-4).
+		var scenProOnly bool
+		_ = tx.QueryRow(ctx, `SELECT pro_only FROM tutor_modes WHERE slug=$1`, modeSlug).Scan(&scenProOnly)
+		if scenProOnly {
+			premium, err := s.isPremiumUser(ctx, tx, userID)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			if !premium {
+				writeErr(w, r, http.StatusForbidden, "PRO_REQUIRED",
+					"This tutor mode is Premium only", nil)
+				return
+			}
 		}
 		if setup.ModeID == "" {
 			setup.ModeID = modeSlug
@@ -556,8 +751,9 @@ func (s *Server) getConversation(w http.ResponseWriter, r *http.Request) {
 	var setup []byte
 	var seconds int
 	var created time.Time
-	err = tx.QueryRow(ctx, `SELECT setup,active_seconds,created_at FROM voice_sessions
-		WHERE id=$1 AND user_id=$2`, id, userID).Scan(&setup, &seconds, &created)
+	var voiceStatus string
+	err = tx.QueryRow(ctx, `SELECT setup,active_seconds,created_at,status FROM voice_sessions
+		WHERE id=$1 AND user_id=$2`, id, userID).Scan(&setup, &seconds, &created, &voiceStatus)
 	if isNoRows(err) {
 		s.fail(w, r, errNotFound)
 		return
@@ -597,7 +793,7 @@ func (s *Server) getConversation(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id": id, "modeId": modeID, "scenarioId": scenarioID, "title": title,
 		"startedAt": iso(created), "durationMinutes": float64(seconds) / 60.0,
-		"messages": messages, "status": "ended", "setup": setupMap,
+		"messages": messages, "status": voiceStatus, "setup": setupMap,
 	})
 }
 
@@ -616,7 +812,7 @@ func (s *Server) postConversationMessage(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	req.Text = strings.TrimSpace(req.Text)
-	if !req.Regenerate && (req.Text == "" || len(req.Text) > maxTextChars) {
+	if !req.Regenerate && (req.Text == "" || utf8.RuneCountInString(req.Text) > maxTextChars) {
 		s.fail(w, r, validationErr(map[string]string{"text": "Text is required, max 2000 characters"}))
 		return
 	}
@@ -668,6 +864,21 @@ func (s *Server) postConversationMessage(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
+	if stored, handled, err := s.lookupTextUsageIdem(ctx, tx, userID, "text_message", idem); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if handled {
+		if stored != nil {
+			var out map[string]any
+			_ = json.Unmarshal(stored, &out)
+			_ = tx.Commit(ctx)
+			writeJSON(w, http.StatusOK, out)
+			return
+		}
+		writeErr(w, r, http.StatusConflict, "CONFLICT",
+			"A request with this Idempotency-Key is already in progress", nil)
+		return
+	}
 	// History for context (last N), plus scenario/setup for the prompt.
 	rows, err := tx.Query(ctx, `SELECT speaker,text FROM text_messages
 		WHERE conversation_id=$1 ORDER BY created_at DESC,id DESC LIMIT $2`, convID, maxContextMsgs)
@@ -711,6 +922,10 @@ func (s *Server) postConversationMessage(w http.ResponseWriter, r *http.Request)
 		s.fail(w, r, err)
 		return
 	}
+	if err := s.beginTextUsage(ctx, tx, userID, cfg, "text_message", idem); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	var setup conversationSetup
 	_ = json.Unmarshal(setupRaw, &setup)
 	var scenContext, learnerRole, tutorRole, objective string
@@ -749,7 +964,7 @@ func (s *Server) postConversationMessage(w http.ResponseWriter, r *http.Request)
 		setup.Style, setup.Accent, correctionStyle)
 	turns := append(append([]chatTurn{}, history...), chatTurn{Role: "learner", Text: learnerText})
 	var reply tutorReplyJSON
-	raw, inTok, outTok, genErr := s.generateJSON(ctx, cfg, system, turns, func(b []byte) error {
+	raw, inTok, outTok, billed, genErr := s.generateJSON(ctx, cfg, system, turns, func(b []byte) error {
 		var v tutorReplyJSON
 		if err := json.Unmarshal(b, &v); err != nil {
 			return err
@@ -769,12 +984,13 @@ func (s *Server) postConversationMessage(w http.ResponseWriter, r *http.Request)
 	}
 	defer tx2.Rollback(ctx)
 	if genErr != nil {
-		_ = s.settleTextBudget(ctx, tx2, cfg, false)
+		_ = s.settleTextBudget(ctx, tx2, cfg, billed)
+		_ = finalizeTextUsage(ctx, tx2, cfg, "failed", inTok, outTok, billed, nil)
 		_ = tx2.Commit(ctx)
 		s.fail(w, r, genErr)
 		return
 	}
-	if err := s.settleTextBudget(ctx, tx2, cfg, true); err != nil {
+	if err := s.settleTextBudget(ctx, tx2, cfg, billed); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -803,7 +1019,10 @@ func (s *Server) postConversationMessage(w http.ResponseWriter, r *http.Request)
 		s.fail(w, r, err)
 		return
 	}
-	if err := recordAIUsage(ctx, tx2, userID, cfg, "text_message", inTok, outTok, "", nil); err != nil {
+	pair := messagePairJSON(learnerID, learnerText, learnerAt,
+		tutorID, reply.Reply, reply.Correction, reply.Explanation, tutorAt)
+	pairRaw, _ := json.Marshal(pair)
+	if err := finalizeTextUsage(ctx, tx2, cfg, "completed", inTok, outTok, billed, pairRaw); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -811,8 +1030,7 @@ func (s *Server) postConversationMessage(w http.ResponseWriter, r *http.Request)
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, messagePairJSON(learnerID, learnerText, learnerAt,
-		tutorID, reply.Reply, reply.Correction, reply.Explanation, tutorAt))
+	writeJSON(w, http.StatusOK, pair)
 }
 
 func messagePairJSON(learnerID, learnerText string, learnerAt time.Time,
@@ -923,7 +1141,11 @@ func (s *Server) writingFeedback(w http.ResponseWriter, r *http.Request) {
 	if words < 10 || words > 500 {
 		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
 			"Text must be 10-500 words for feedback",
-			map[string]any{"fields": map[string]any{"text": "10–500 kata"}})
+			map[string]any{"fields": map[string]any{"text": "10-500 words"}})
+		return
+	}
+	if utf8.RuneCountInString(req.Prompt) > 2000 {
+		s.fail(w, r, validationErr(map[string]string{"prompt": "Prompt is too long"}))
 		return
 	}
 	userID := claims(r).Subject
@@ -952,21 +1174,20 @@ func (s *Server) writingFeedback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if idem != "" {
-		var stored []byte
-		err := tx.QueryRow(ctx, `SELECT response FROM ai_usage_events
-			WHERE user_id=$1 AND kind='writing_feedback' AND idempotency_key=$2 AND response IS NOT NULL`,
-			userID, idem).Scan(&stored)
-		if err == nil {
+	if stored, handled, err := s.lookupTextUsageIdem(ctx, tx, userID, "writing_feedback", idem); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if handled {
+		if stored != nil {
 			var out map[string]any
 			_ = json.Unmarshal(stored, &out)
 			_ = tx.Commit(ctx)
 			writeJSON(w, http.StatusOK, out)
 			return
-		} else if !isNoRows(err) {
-			s.fail(w, r, err)
-			return
 		}
+		writeErr(w, r, http.StatusConflict, "CONFLICT",
+			"A request with this Idempotency-Key is already in progress", nil)
+		return
 	}
 	if _, err := s.checkAIConsentAndQuota(ctx, tx, userID, "writing_feedback"); err != nil {
 		s.fail(w, r, err)
@@ -974,6 +1195,10 @@ func (s *Server) writingFeedback(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg, err := s.reserveTextBudget(ctx, tx)
 	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.beginTextUsage(ctx, tx, userID, cfg, "writing_feedback", idem); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -990,7 +1215,7 @@ func (s *Server) writingFeedback(w http.ResponseWriter, r *http.Request) {
 	turns := []chatTurn{{Role: "learner",
 		Text: "Prompt: " + req.Prompt + "\n\nMy writing:\n" + req.Text}}
 	var feedback writingFeedbackJSON
-	_, inTok, outTok, genErr := s.generateJSON(ctx, cfg, system, turns, func(b []byte) error {
+	_, inTok, outTok, billed, genErr := s.generateJSON(ctx, cfg, system, turns, func(b []byte) error {
 		var v writingFeedbackJSON
 		if err := json.Unmarshal(b, &v); err != nil {
 			return err
@@ -1008,12 +1233,13 @@ func (s *Server) writingFeedback(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx2.Rollback(ctx)
 	if genErr != nil {
-		_ = s.settleTextBudget(ctx, tx2, cfg, false)
+		_ = s.settleTextBudget(ctx, tx2, cfg, billed)
+		_ = finalizeTextUsage(ctx, tx2, cfg, "failed", inTok, outTok, billed, nil)
 		_ = tx2.Commit(ctx)
 		s.fail(w, r, genErr)
 		return
 	}
-	if err := s.settleTextBudget(ctx, tx2, cfg, true); err != nil {
+	if err := s.settleTextBudget(ctx, tx2, cfg, billed); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -1028,7 +1254,7 @@ func (s *Server) writingFeedback(w http.ResponseWriter, r *http.Request) {
 		"suggestions": feedback.Suggestions, "wordCount": words,
 	}
 	outRaw, _ := json.Marshal(out)
-	if err := recordAIUsage(ctx, tx2, userID, cfg, "writing_feedback", inTok, outTok, idem, outRaw); err != nil {
+	if err := finalizeTextUsage(ctx, tx2, cfg, "completed", inTok, outTok, billed, outRaw); err != nil {
 		s.fail(w, r, err)
 		return
 	}

@@ -12,7 +12,11 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
+	"sort"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -20,10 +24,33 @@ import (
 )
 
 func listResponse(w http.ResponseWriter, items []map[string]any) {
+	listResponseCursor(w, items, nil)
+}
+
+func listResponseCursor(w http.ResponseWriter, items []map[string]any, next any) {
 	if items == nil {
 		items = []map[string]any{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": nil})
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": next})
+}
+
+// pageStamps tracks (time,id) per row for composite cursors.
+type pageStamps struct {
+	ats []time.Time
+	ids []string
+}
+
+func (p *pageStamps) add(at time.Time, id string) {
+	p.ats = append(p.ats, at)
+	p.ids = append(p.ids, id)
+}
+
+// trim cuts items to limit and returns the next cursor, if any.
+func (p *pageStamps) trim(items []map[string]any, limit int) ([]map[string]any, any) {
+	if len(items) <= limit {
+		return items, nil
+	}
+	return items[:limit], makeTimeCursor(p.ats[limit-1], p.ids[limit-1])
 }
 
 // --- preferences: one jsonb document per user, PATCH merges top level ---
@@ -52,6 +79,8 @@ func (s *Server) getPreferences(w http.ResponseWriter, r *http.Request) {
 // notifications/privacy merge per key, never replace the whole
 // section) and validates shape/enums; unknown keys are rejected
 // 400 VALIDATION_ERROR with details.fields (gelombang 0.1).
+var reminderTimeRe = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+
 var preferenceSections = map[string]map[string]bool{
 	"learning":      {"dailyGoalMinutes": true, "topics": true, "targetAccent": true, "correctionStyle": true, "difficulty": true},
 	"accessibility": {"appLanguage": true, "learningLanguage": true, "subtitles": true, "textScale": true, "reducedMotion": true, "captions": true, "audioSpeed": true},
@@ -83,7 +112,46 @@ func validatePreferences(patch map[string]any) map[string]string {
 				fields[key+"."+subKey] = "Unknown key"
 				continue
 			}
+			boolKeys := map[string]bool{
+				"subtitles": true, "reducedMotion": true, "captions": true,
+				"reminders": true, "recommendations": true, "subscription": true,
+				"productUpdates": true, "analyticsConsent": true,
+				"marketingConsent": true, "aiProcessingConsent": true,
+			}
+			if boolKeys[subKey] {
+				if _, ok := subVal.(bool); !ok {
+					fields[key+"."+subKey] = "Must be a boolean"
+				}
+				continue
+			}
 			switch subKey {
+			case "textScale":
+				if v, ok := subVal.(float64); !ok || v < 0.8 || v > 1.6 {
+					fields[key+"."+subKey] = "Must be a number between 0.8 and 1.6"
+				}
+			case "audioSpeed":
+				if v, ok := subVal.(float64); !ok || v < 0.5 || v > 2 {
+					fields[key+"."+subKey] = "Must be a number between 0.5 and 2"
+				}
+			case "topics":
+				list, ok := subVal.([]any)
+				if !ok || len(list) > 20 {
+					fields[key+"."+subKey] = "Must be a list of at most 20 topics"
+				} else {
+					for _, item := range list {
+						if str, ok := item.(string); !ok || utf8.RuneCountInString(str) > 50 {
+							fields[key+"."+subKey] = "Topics must be short strings"
+						}
+					}
+				}
+			case "reminderTime":
+				if v, ok := subVal.(string); !ok || !reminderTimeRe.MatchString(v) {
+					fields[key+"."+subKey] = "Must be HH:MM (24h)"
+				}
+			case "targetAccent", "learningLanguage":
+				if v, ok := subVal.(string); !ok || utf8.RuneCountInString(v) > 50 {
+					fields[key+"."+subKey] = "Must be a short string"
+				}
 			case "correctionStyle":
 				if v, ok := subVal.(string); !ok || (v != "gentle" && v != "balanced" && v != "detailed") {
 					fields[key+"."+subKey] = "Must be gentle, balanced, or detailed"
@@ -101,7 +169,7 @@ func validatePreferences(patch map[string]any) map[string]string {
 					fields[key+"."+subKey] = "Unknown retention value"
 				}
 			case "dailyGoalMinutes":
-				if v, ok := subVal.(float64); !ok || v < 1 || v > 600 {
+				if v, ok := subVal.(float64); !ok || v < 1 || v > 600 || v != float64(int(v)) {
 					fields[key+"."+subKey] = "Must be between 1 and 600"
 				}
 			}
@@ -212,8 +280,15 @@ func vocabJSON(scan func(...any) error) (map[string]any, error) {
 const vocabCols = `id,word,part_of_speech,phonetic,definition,example,translation_id,related,level`
 
 func (s *Server) listVocabulary(w http.ResponseWriter, r *http.Request) {
+	cursor, limit, ok := paginationOK(w, r)
+	if !ok {
+		return
+	}
+	cursorWord, cursorID, _ := strings.Cut(cursor, "|")
 	rows, err := s.pool.Query(r.Context(),
-		`SELECT `+vocabCols+` FROM vocabulary_items ORDER BY word LIMIT 100`)
+		`SELECT `+vocabCols+` FROM vocabulary_items
+		 WHERE ($1='' OR (word,id)>($1,$2))
+		 ORDER BY word,id LIMIT $3`, cursorWord, cursorID, limit+1)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -228,7 +303,17 @@ func (s *Server) listVocabulary(w http.ResponseWriter, r *http.Request) {
 		}
 		items = append(items, item)
 	}
-	listResponse(w, items)
+	if err := rows.Err(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var next any
+	if len(items) > limit {
+		items = items[:limit]
+		last := items[limit-1]
+		next = last["word"].(string) + "|" + last["id"].(string)
+	}
+	listResponseCursor(w, items, next)
 }
 
 func (s *Server) getVocabulary(w http.ResponseWriter, r *http.Request) {
@@ -247,26 +332,57 @@ func (s *Server) getVocabulary(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listSavedVocabulary(w http.ResponseWriter, r *http.Request) {
+	cursor, limit, ok := paginationOK(w, r)
+	if !ok {
+		return
+	}
+	cursorAt, cursorID, err := parseTimeCursor(cursor)
+	if err != nil {
+		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid cursor", nil)
+		return
+	}
 	rows, err := s.pool.Query(r.Context(), `
 		SELECT v.id,v.word,v.part_of_speech,v.phonetic,v.definition,v.example,
-		       v.translation_id,v.related,v.level
+		       v.translation_id,v.related,v.level,sv.saved_at
 		FROM saved_vocabulary sv JOIN vocabulary_items v ON v.id = sv.vocabulary_id
-		WHERE sv.user_id=$1 ORDER BY sv.saved_at DESC LIMIT 100`, claims(r).Subject)
+		WHERE sv.user_id=$1
+		AND ($2::timestamptz IS NULL OR (sv.saved_at, sv.vocabulary_id) < ($2::timestamptz, $3)
+		     OR ($3='' AND sv.saved_at < $2::timestamptz))
+		ORDER BY sv.saved_at DESC, sv.vocabulary_id DESC LIMIT $4`,
+		claims(r).Subject, nullTime(cursorAt, cursor), cursorID, limit+1)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	defer rows.Close()
 	var items []map[string]any
+	var stamps pageStamps
 	for rows.Next() {
-		item, err := vocabJSON(rows.Scan)
-		if err != nil {
+		var id, word, pos, phon, def, ex, tr, level string
+		var related []byte
+		var savedAt time.Time
+		if err := rows.Scan(&id, &word, &pos, &phon, &def, &ex, &tr, &related, &level, &savedAt); err != nil {
 			s.fail(w, r, err)
 			return
 		}
-		items = append(items, item)
+		var rel []string
+		_ = json.Unmarshal(related, &rel)
+		if rel == nil {
+			rel = []string{}
+		}
+		items = append(items, map[string]any{
+			"id": id, "word": word, "partOfSpeech": pos, "phonetic": phon,
+			"definition": def, "example": ex, "translationId": tr,
+			"related": rel, "level": level,
+		})
+		stamps.add(savedAt, id)
 	}
-	listResponse(w, items)
+	if err := rows.Err(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	items, next := stamps.trim(items, limit)
+	listResponseCursor(w, items, next)
 }
 
 func (s *Server) putSavedVocabulary(w http.ResponseWriter, r *http.Request) {
@@ -308,16 +424,30 @@ func (s *Server) deleteSavedVocabulary(w http.ResponseWriter, r *http.Request) {
 // --- notifications ---
 
 func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
+	cursor, limit, ok := paginationOK(w, r)
+	if !ok {
+		return
+	}
+	cursorAt, cursorID, err := parseTimeCursor(cursor)
+	if err != nil {
+		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid cursor", nil)
+		return
+	}
 	s.maybeDailyReminder(r)
 	rows, err := s.pool.Query(r.Context(), `
 		SELECT id,title,body,kind,read_at,created_at FROM notifications
-		WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100`, claims(r).Subject)
+		WHERE user_id=$1
+		AND ($2::timestamptz IS NULL OR (created_at, id) < ($2::timestamptz, NULLIF($3,'')::uuid)
+		     OR ($3='' AND created_at < $2::timestamptz))
+		ORDER BY created_at DESC, id DESC LIMIT $4`,
+		claims(r).Subject, nullTime(cursorAt, cursor), cursorID, limit+1)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	defer rows.Close()
 	var items []map[string]any
+	var stamps pageStamps
 	for rows.Next() {
 		var id, title, body, kind string
 		var readAt *time.Time
@@ -330,8 +460,14 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request) {
 			"id": id, "title": title, "body": body, "kind": kind,
 			"read": readAt != nil, "at": created.UTC().Format(time.RFC3339),
 		})
+		stamps.add(created, id)
 	}
-	listResponse(w, items)
+	if err := rows.Err(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	items, next := stamps.trim(items, limit)
+	listResponseCursor(w, items, next)
 }
 
 func (s *Server) markNotificationRead(w http.ResponseWriter, r *http.Request) {
@@ -358,73 +494,88 @@ func (s *Server) markAllNotificationsRead(w http.ResponseWriter, r *http.Request
 // --- history: real activity events (+ onboarding XP row) ---
 
 func (s *Server) listHistory(w http.ResponseWriter, r *http.Request) {
-	typeFilter := r.URL.Query().Get("type")
+	cursor, limit, ok := paginationOK(w, r)
+	if !ok {
+		return
+	}
+	cursorAt, cursorID, err := parseTimeCursor(cursor)
+	if err != nil {
+		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid cursor", nil)
+		return
+	}
+	userID := claims(r).Subject
 	rows, err := s.pool.Query(r.Context(), `
-		SELECT id,kind,title,duration_seconds,score_percent,xp,lesson_slug,created_at
-		FROM learning_activity_events
-		WHERE user_id=$1 AND ($2='' OR kind=$2)
-		ORDER BY created_at DESC LIMIT 100`, claims(r).Subject, typeFilter)
+		SELECT id,kind,title,COALESCE(lesson_slug,''),duration_seconds,score_percent,xp,created_at
+		FROM learning_activity_events WHERE user_id=$1
+		AND ($2::timestamptz IS NULL OR (created_at, id) < ($2::timestamptz, NULLIF($3,'')::uuid)
+		     OR ($3='' AND created_at < $2::timestamptz))
+		ORDER BY created_at DESC, id DESC LIMIT $4`,
+		userID, nullTime(cursorAt, cursor), cursorID, limit+1)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	items := []map[string]any{}
+	defer rows.Close()
+	type entry struct {
+		at   time.Time
+		item map[string]any
+	}
+	var entries []entry
+	var stamps pageStamps
 	for rows.Next() {
 		var id, kind, title, lessonSlug string
 		var duration, xp int
 		var score *int
 		var created time.Time
-		if err := rows.Scan(&id, &kind, &title, &duration, &score, &xp, &lessonSlug, &created); err != nil {
-			rows.Close()
+		if err := rows.Scan(&id, &kind, &title, &lessonSlug, &duration, &score, &xp, &created); err != nil {
 			s.fail(w, r, err)
 			return
 		}
 		item := map[string]any{
-			"id": id, "date": created.UTC().Format(time.RFC3339), "title": title,
-			"type": kind, "durationMinutes": float64(duration) / 60.0,
-			"xpEarned": xp,
+			"id": id, "type": kind, "title": title,
+			"durationMinutes": duration / 60, "xpEarned": xp,
+			"at": created.UTC().Format(time.RFC3339),
 		}
 		if lessonSlug != "" {
 			item["lessonId"] = lessonSlug
 		}
 		if score != nil {
-			item["scoreLabel"] = formatScoreLabel(*score)
-			item["scorePercent"] = *score
+			item["scorePct"] = *score
 		}
-		items = append(items, item)
+		entries = append(entries, entry{created, item})
+		stamps.add(created, id)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if typeFilter == "" || typeFilter == "lesson" {
+	items := make([]map[string]any, len(entries))
+	for i, e := range entries {
+		items[i] = e.item
+	}
+	items, next := stamps.trim(items, limit)
+	entries = entries[:len(items)]
+	if cursor == "" {
 		var xp int
-		var created time.Time
-		var id string
-		err := s.pool.QueryRow(r.Context(), `SELECT id,delta,created_at FROM xp_ledger
-			WHERE user_id=$1 AND reason='onboarding'`, claims(r).Subject).Scan(&id, &xp, &created)
+		var at time.Time
+		err := s.pool.QueryRow(r.Context(), `
+			SELECT amount,created_at FROM xp_ledger
+			WHERE user_id=$1 AND reason='onboarding' ORDER BY created_at LIMIT 1`, userID).Scan(&xp, &at)
 		if err == nil {
-			items = append(items, map[string]any{
-				"id": id, "date": created.UTC().Format(time.RFC3339),
-				"title": "Onboarding completed", "type": "lesson",
-				"durationMinutes": 0, "xpEarned": xp,
-			})
+			entries = append(entries, entry{at, map[string]any{
+				"id": "onboarding", "type": "onboarding",
+				"title": "Onboarding completed", "durationMinutes": 0,
+				"xpEarned": xp, "at": at.UTC().Format(time.RFC3339),
+			}})
+			sort.SliceStable(entries, func(i, j int) bool { return entries[i].at.After(entries[j].at) })
+			items = items[:0]
+			for _, e := range entries {
+				items = append(items, e.item)
+			}
 		}
 	}
-	listResponse(w, items)
+	listResponseCursor(w, items, next)
 }
-
-func formatScoreLabel(score int) string {
-	return jsonNumber(score) + "/100"
-}
-
-func jsonNumber(n int) string {
-	raw, _ := json.Marshal(n)
-	return string(raw)
-}
-
-// --- assessment results: independent assessments only (gelombang 4) ---
 
 func (s *Server) listAssessmentResults(w http.ResponseWriter, r *http.Request) {
 	s.listIndependentAssessmentResults(w, r)
@@ -472,7 +623,7 @@ func (s *Server) listConversations(w http.ResponseWriter, r *http.Request) {
 	rows.Close()
 	for _, c := range textConvs {
 		title := s.scenarioTitle(ctx, tx, c.scen, c.mode)
-		item, err := s.conversationJSON(ctx, tx, c.id, c.mode, c.scen, title, c.status, c.started, c.ended, c.summary, c.setup)
+		item, err := s.conversationJSONLimit(ctx, tx, c.id, c.mode, c.scen, title, c.status, c.started, c.ended, c.summary, c.setup, 20)
 		if err != nil {
 			s.fail(w, r, err)
 			return
@@ -513,8 +664,10 @@ func (s *Server) listConversations(w http.ResponseWriter, r *http.Request) {
 		if scenarioID == "" && modeID == "" {
 			title = "Voice conversation"
 		}
-		segRows, err := tx.Query(ctx, `SELECT id,speaker,text,created_at FROM voice_transcript_segments
-			WHERE voice_session_id=$1 ORDER BY started_offset_ms, created_at LIMIT 200`, v.id)
+		segRows, err := tx.Query(ctx, `SELECT id,speaker,text,created_at FROM (
+				SELECT id,speaker,text,created_at,started_offset_ms FROM voice_transcript_segments
+				WHERE voice_session_id=$1 ORDER BY started_offset_ms DESC, created_at DESC LIMIT 20
+			) recent ORDER BY started_offset_ms, created_at`, v.id)
 		if err != nil {
 			s.fail(w, r, err)
 			return
@@ -558,16 +711,23 @@ func (s *Server) listConversations(w http.ResponseWriter, r *http.Request) {
 	listResponse(w, items)
 }
 
-// maybeDailyReminder is the in-app reminder producer (7.4): created
-// lazily on inbox read when reminders are on, today's goal is not yet
-// met by activity, and none was created today (learner timezone).
-// Push remains gelombang 8.
+// maybeDailyReminder is the in-app reminder producer: created lazily
+// on inbox read when reminders are on, today's goal is not yet met,
+// and none was created today (learner timezone). The user row lock
+// serialises concurrent inbox reads so it fires once (audit L-11).
 func (s *Server) maybeDailyReminder(r *http.Request) {
-	userID := claims(r).Subject
 	ctx := r.Context()
-	var raw []byte
-	err := s.pool.QueryRow(ctx, `SELECT prefs FROM user_preferences WHERE user_id=$1`, userID).Scan(&raw)
+	userID := claims(r).Subject
+	tx, err := s.pool.Begin(ctx)
 	if err != nil {
+		return
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, userID); err != nil {
+		return
+	}
+	var raw []byte
+	if err := tx.QueryRow(ctx, `SELECT prefs FROM user_preferences WHERE user_id=$1`, userID).Scan(&raw); err != nil {
 		return
 	}
 	var prefs map[string]any
@@ -576,33 +736,27 @@ func (s *Server) maybeDailyReminder(r *http.Request) {
 	if enabled, _ := notif["reminders"].(bool); !enabled {
 		return
 	}
-	p, err := s.loadProfile(r, userID)
-	if err != nil {
-		return
-	}
-	loc := time.UTC
-	if p.Timezone != "" {
-		if l, err := time.LoadLocation(p.Timezone); err == nil {
-			loc = l
+	goalMinutes := 20
+	if learning, ok := prefs["learning"].(map[string]any); ok {
+		if v, ok := learning["dailyGoalMinutes"].(float64); ok && v > 0 {
+			goalMinutes = int(v)
 		}
 	}
-	today := s.now().In(loc).Format("2006-01-02")
-	var activeToday, remindedToday bool
-	_ = s.pool.QueryRow(ctx, `SELECT
-		EXISTS(SELECT 1 FROM daily_activity WHERE user_id=$1 AND activity_date=$2::date),
-		EXISTS(SELECT 1 FROM notifications WHERE user_id=$1 AND kind='reminder'
-			AND (created_at AT TIME ZONE $3)::date = $2::date)`,
-		userID, today, loc.String()).Scan(&activeToday, &remindedToday)
-	if activeToday || remindedToday {
+	dayStart := s.learnerDayStart(ctx, tx, userID)
+	var remindedToday bool
+	var todaySeconds int
+	_ = tx.QueryRow(ctx, `SELECT
+		EXISTS(SELECT 1 FROM notifications WHERE user_id=$1 AND kind='reminder' AND created_at>=$2),
+		COALESCE((SELECT SUM(duration_seconds) FROM learning_activity_events
+			WHERE user_id=$1 AND created_at>=$2),0)`,
+		userID, dayStart).Scan(&remindedToday, &todaySeconds)
+	if remindedToday || todaySeconds >= goalMinutes*60 {
 		return
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
+	if err := notify(ctx, tx, userID, "reminder", "Time for today's English",
+		"A short lesson keeps your streak alive."); err != nil {
 		return
 	}
-	defer tx.Rollback(ctx)
-	_ = notify(ctx, tx, userID, "reminder", "Time for today's English",
-		"A short lesson keeps your streak alive.")
 	_ = tx.Commit(ctx)
 }
 
@@ -692,6 +846,10 @@ func (s *Server) putWritingDraft(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
+	if utf8.RuneCountInString(req.Text) > 20000 {
+		s.fail(w, r, validationErr(map[string]string{"text": "Draft is too long"}))
+		return
+	}
 	if _, _, _, err := s.lessonExists(r, r.PathValue("id")); err != nil {
 		s.fail(w, r, err)
 		return
@@ -715,7 +873,12 @@ func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	if req.TargetID == "" {
+	if !s.rateLimitUser(w, r, "content-report", claims(r).Subject, 20, time.Minute) {
+		return
+	}
+	if req.TargetID == "" || utf8.RuneCountInString(req.TargetID) > 200 ||
+		utf8.RuneCountInString(req.TargetType) > 50 ||
+		utf8.RuneCountInString(req.Reason) > 2000 {
 		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "targetId is required", nil)
 		return
 	}
@@ -738,10 +901,26 @@ func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	idem := r.Header.Get("Idempotency-Key")
+	var idemKey any
+	if idem != "" {
+		idemKey = idem
+		var existingID string
+		err := s.pool.QueryRow(r.Context(), `SELECT id FROM content_reports
+			WHERE user_id=$1 AND idempotency_key=$2`, claims(r).Subject, idem).Scan(&existingID)
+		if err == nil {
+			writeJSON(w, http.StatusOK, map[string]any{"id": existingID, "status": "received"})
+			return
+		} else if !isNoRows(err) {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	id := platform.NewUUID()
 	if _, err := s.pool.Exec(r.Context(), `
-		INSERT INTO content_reports(id,user_id,target_type,target_id,reason)
-		VALUES($1,$2,$3,$4,$5)`, id, claims(r).Subject, req.TargetType, req.TargetID, req.Reason); err != nil {
+		INSERT INTO content_reports(id,user_id,target_type,target_id,reason,idempotency_key)
+		VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`,
+		id, claims(r).Subject, req.TargetType, req.TargetID, req.Reason, idemKey); err != nil {
 		s.fail(w, r, err)
 		return
 	}

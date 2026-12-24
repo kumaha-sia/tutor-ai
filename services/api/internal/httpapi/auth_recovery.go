@@ -224,7 +224,7 @@ func (s *Server) resendVerification(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.processOutbox(ctx)
+	s.triggerOutbox()
 	writeJSON(w, http.StatusAccepted, map[string]any{"status": "accepted"})
 }
 
@@ -269,7 +269,7 @@ func (s *Server) forgotPassword(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.processOutbox(ctx)
+	s.triggerOutbox()
 	// Generic 202 whether or not the account exists.
 	writeJSON(w, http.StatusAccepted, map[string]any{"status": "accepted"})
 }
@@ -371,6 +371,9 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := claims(r).Subject
+	if !s.rateLimitUser(w, r, "change-password", userID, 10, time.Minute) {
+		return
+	}
 	ctx := r.Context()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -482,15 +485,34 @@ func (s *Server) verifyPasswordOrReauth(ctx context.Context, tx pgx.Tx, userID, 
 
 // --- outbox worker + SMTP sender ---
 
+// triggerOutbox kicks the worker without blocking the request on
+// SMTP deadlines (audit H-7). The background ticker is the backstop.
+func (s *Server) triggerOutbox() {
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		s.processOutbox(ctx)
+	}()
+}
+
+// processOutbox claims rows atomically (queued, or sending with a
+// stale claim from a crashed worker) so concurrent workers — the
+// 30s ticker plus request-triggered kicks — can never send the same
+// email twice. 'failed' is terminal: never retried (audit H-7).
 func (s *Server) processOutbox(ctx context.Context) {
 	if !s.emailConfigured() {
 		return
 	}
-	rows, err := s.pool.Query(ctx, `SELECT id,recipient,template,payload_ciphertext,attempts
-		FROM email_outbox WHERE status IN ('queued','failed') AND next_attempt_at<=$1
-		ORDER BY created_at LIMIT 20`, s.now())
+	rows, err := s.pool.Query(ctx, `UPDATE email_outbox SET status='sending',claimed_at=$1
+		WHERE id IN (
+			SELECT id FROM email_outbox
+			WHERE (status='queued' AND next_attempt_at<=$1)
+			   OR (status='sending' AND claimed_at < $1 - interval '5 minutes')
+			ORDER BY created_at LIMIT 20 FOR UPDATE SKIP LOCKED
+		)
+		RETURNING id,recipient,template,payload_ciphertext,attempts`, s.now())
 	if err != nil {
-		s.log.Error("outbox query", "err", err.Error())
+		s.log.Error("outbox claim", "err", err.Error())
 		return
 	}
 	type item struct {
@@ -509,7 +531,7 @@ func (s *Server) processOutbox(ctx context.Context) {
 	for _, it := range items {
 		plain, err := s.cfg.DecryptSecret(it.payload)
 		if err != nil {
-			_, _ = s.pool.Exec(ctx, `UPDATE email_outbox SET status='failed',last_error='payload tidak terbaca'
+			_, _ = s.pool.Exec(ctx, `UPDATE email_outbox SET status='failed',last_error='payload unreadable',claimed_at=NULL
 				WHERE id=$1`, it.id)
 			continue
 		}
@@ -524,13 +546,13 @@ func (s *Server) processOutbox(ctx context.Context) {
 			}
 			backoff := time.Duration(1<<attempts) * time.Minute
 			_, _ = s.pool.Exec(ctx, `UPDATE email_outbox SET status=$2,attempts=$3,
-				next_attempt_at=$4,last_error=$5 WHERE id=$1`,
+				next_attempt_at=$4,last_error=$5,claimed_at=NULL WHERE id=$1`,
 				it.id, status, attempts, s.now().Add(backoff), truncateErr(err))
 			continue
 		}
 		// Payload (with the code) is deleted after a successful send.
 		_, _ = s.pool.Exec(ctx, `UPDATE email_outbox SET status='sent',sent_at=now(),
-			payload_ciphertext=NULL WHERE id=$1`, it.id)
+			payload_ciphertext=NULL,claimed_at=NULL WHERE id=$1`, it.id)
 	}
 }
 

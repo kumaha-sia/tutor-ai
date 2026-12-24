@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -241,6 +242,13 @@ func TestE2EFlow(t *testing.T) {
 	code, _, raw = do(t, ts, "POST", "/v1/voice/reservations/"+resID+"/heartbeat", access, nil, nil)
 	if code != 200 {
 		t.Fatalf("heartbeat %d %s", code, raw)
+	}
+	// Settle is bounded by server evidence (audit H-1): simulate 420s
+	// of elapsed reservation time, then claim 420.
+	if _, err := testPool.Exec(context.Background(),
+		`UPDATE quota_reservations SET created_at=now()-interval '420 seconds',
+		 heartbeat_at=now() WHERE id=$1`, resID); err != nil {
+		t.Fatal(err)
 	}
 	code, body, raw = do(t, ts, "POST", "/v1/voice/reservations/"+resID+"/settle", access,
 		map[string]any{"usedSeconds": 420}, nil)
@@ -592,17 +600,33 @@ func TestOpenAPIContractCoversRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{
-		"/v1/health", "/v1/auth/register", "/v1/auth/login", "/v1/auth/refresh",
-		"/v1/auth/logout", "/v1/me/onboarding", "/v1/courses", "/v1/lessons/{slug}",
-		"/v1/lessons/{slug}/attempts", "/v1/attempts/{id}/submit", "/v1/me/progress",
-		"/v1/me/subscription", "/v1/voice/reservations",
-		"/v1/voice/reservations/{id}/heartbeat", "/v1/voice/reservations/{id}/settle",
-		"/v1/webhooks/voice/{providerKey}", "/v1/admin/providers",
-		"/v1/admin/users/{id}/grant-plan", "/v1/admin/audit-log",
-	} {
-		if !strings.Contains(string(raw), path) {
-			t.Fatalf("openapi.yaml kehilangan %s", path)
+	serverSrc, err := os.ReadFile("server.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Every registered route must be documented, and no path may be
+	// defined twice (audit M-20).
+	routeRe := regexp.MustCompile(`"(?:GET|POST|PUT|PATCH|DELETE) ([^"]+)"`)
+	routes := map[string]bool{}
+	for _, m := range routeRe.FindAllStringSubmatch(string(serverSrc), -1) {
+		routes[m[1]] = true
+	}
+	pathRe := regexp.MustCompile("(?m)^  (/[^:\\s]+):$")
+	seen := map[string]int{}
+	for _, m := range pathRe.FindAllStringSubmatch(string(raw), -1) {
+		seen[m[1]]++
+	}
+	for route := range routes {
+		if seen[route] == 0 {
+			t.Fatalf("openapi.yaml kehilangan route %s", route)
+		}
+	}
+	for path, n := range seen {
+		if n > 1 {
+			t.Fatalf("openapi.yaml path duplikat %s (%dx)", path, n)
+		}
+		if !routes[path] {
+			t.Fatalf("openapi.yaml mendokumentasikan %s yang tidak ada route-nya", path)
 		}
 	}
 	if strings.Contains(string(raw), "correctIndex") {

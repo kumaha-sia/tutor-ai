@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -95,7 +97,10 @@ func avatarInitials(name string) string {
 		if i >= 2 {
 			break
 		}
-		out += strings.ToUpper(p[:1])
+		for _, r := range p {
+			out += strings.ToUpper(string(r))
+			break
+		}
 	}
 	if out == "" {
 		return "—"
@@ -115,6 +120,12 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	fields := map[string]string{}
 	if strings.TrimSpace(req.Name) == "" {
 		fields["name"] = "Name is required"
+	}
+	if utf8.RuneCountInString(req.Name) > 100 {
+		fields["name"] = "Name is too long"
+	}
+	if utf8.RuneCountInString(req.DeviceName) > 100 || utf8.RuneCountInString(req.Platform) > 50 {
+		fields["deviceName"] = "Device name is too long"
 	}
 	if !emailRe.MatchString(req.Email) {
 		fields["email"] = "Enter a valid email address"
@@ -190,7 +201,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	sess["onboardingCompleted"] = user["onboardingCompleted"]
 	sess["emailVerified"] = user["emailVerified"]
 	sess["verificationRequired"] = user["verificationRequired"]
-	s.processOutbox(ctx) // verification email, when delivery configured
+	s.triggerOutbox() // verification email, when delivery configured
 	writeJSON(w, http.StatusCreated, sess)
 }
 
@@ -244,12 +255,15 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, sess)
 }
 
-var cachedDummy string
+var (
+	cachedDummy     string
+	cachedDummyOnce sync.Once
+)
 
 func dummyHash(s *Server) string {
-	if cachedDummy == "" {
+	cachedDummyOnce.Do(func() {
 		cachedDummy, _ = s.cfg.HashPassword("dummy-password-for-timing")
-	}
+	})
 	return cachedDummy
 }
 
@@ -304,7 +318,7 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
 		}
 		s.log.Warn("refresh token reuse detected; family revoked", "user_id", userID)
 		writeErr(w, r, http.StatusUnauthorized, "TOKEN_REUSE_DETECTED",
-			"refresh token lama dipakai ulang; seluruh sesi dicabut", nil)
+			"An old refresh token was reused; all sessions were revoked", nil)
 		return
 	}
 	if revokedAt != nil || sessionRevoked != nil || s.now().After(expiresAt) {

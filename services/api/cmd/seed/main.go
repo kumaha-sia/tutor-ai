@@ -28,7 +28,10 @@ func main() {
 	if err := store.Seed(ctx, pool); err != nil {
 		log.Fatalf("seed: %v", err)
 	}
-	if email, pw := os.Getenv("BOOTSTRAP_ADMIN_EMAIL"), os.Getenv("BOOTSTRAP_ADMIN_PASSWORD"); email != "" && pw != "" {
+	if email, pw := os.Getenv("BOOTSTRAP_ADMIN_EMAIL"), os.Getenv("BOOTSTRAP_ADMIN_PASSWORD"); email != "" || pw != "" {
+		if email == "" || len(pw) < 10 {
+			log.Fatal("BOOTSTRAP_ADMIN_EMAIL wajib dan BOOTSTRAP_ADMIN_PASSWORD minimal 10 karakter")
+		}
 		created, err := store.EnsureAdmin(ctx, pool, cfg, email, pw, "Admin LERIVO")
 		if err != nil {
 			log.Fatalf("bootstrap admin: %v", err)

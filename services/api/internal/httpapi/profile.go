@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 type profile struct {
@@ -131,6 +132,24 @@ func validatePatch(p *profilePatch) map[string]string {
 	if p.Interests != nil && len(*p.Interests) > 50 {
 		fields["interests"] = "Too many interests"
 	}
+	for _, list := range []*[]string{p.Goals, p.Interests} {
+		if list != nil {
+			for _, item := range *list {
+				if utf8.RuneCountInString(item) > 80 {
+					fields["goals"] = "Items must be at most 80 characters"
+				}
+			}
+		}
+	}
+	if p.Name != nil && utf8.RuneCountInString(*p.Name) > 100 {
+		fields["name"] = "Name is too long"
+	}
+	if p.DisplayName != nil && utf8.RuneCountInString(*p.DisplayName) > 100 {
+		fields["displayName"] = "Name is too long"
+	}
+	if p.Goal != nil && utf8.RuneCountInString(*p.Goal) > 80 {
+		fields["goal"] = "Goal is too long"
+	}
 	return fields
 }
 
@@ -247,8 +266,18 @@ func (s *Server) applyPatch(w http.ResponseWriter, r *http.Request, onboarding b
 	if patch.UILanguage != nil {
 		p.UILanguage = *patch.UILanguage
 	}
-	if p.SelfLevel != "" && validLevels[p.SelfLevel] && onboarding {
-		p.EstimatedLevel = p.SelfLevel
+	if p.SelfLevel != "" && validLevels[p.SelfLevel] && onboarding &&
+		p.OnboardingStatus != "selesai" {
+		// Self-reported level seeds the estimate only during first
+		// onboarding, and never overrides a placement/periodic
+		// assessment result (audit M-4).
+		var assessed bool
+		_ = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM assessment_attempts
+			WHERE user_id=$1 AND status='submitted'
+			AND type_slug IN ('placement','periodic-review'))`, userID).Scan(&assessed)
+		if !assessed {
+			p.EstimatedLevel = p.SelfLevel
+		}
 	}
 	contractComplete := len(answers.Goals) > 0 && answers.Experience != "" && answers.DailyMinutes > 0
 	legacyComplete := p.DisplayName != "" && p.Goal != "" && p.SelfLevel != "" &&

@@ -33,7 +33,7 @@ func (s *Server) startAttempt(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer tx.Rollback(ctx)
-		if err := s.checkLessonProAccess(ctx, tx, userID, slug); err != nil {
+		if err := s.checkLessonAccess(ctx, tx, userID, slug); err != nil {
 			s.fail(w, r, err)
 			return
 		}
@@ -158,12 +158,12 @@ func (s *Server) submitAttempt(w http.ResponseWriter, r *http.Request) {
 		k, ok := keys[a.ExerciseID]
 		if !ok {
 			writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
-				"jawaban untuk soal di luar attempt", nil)
+				"Answer for a question outside this attempt", nil)
 			return
 		}
 		if a.SelectedIndex < 0 || a.SelectedIndex >= k.nOpts {
 			writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
-				"selectedIndex di luar pilihan", nil)
+				"selectedIndex is out of range", nil)
 			return
 		}
 		given[a.ExerciseID] = a.SelectedIndex
@@ -201,7 +201,14 @@ func (s *Server) submitAttempt(w http.ResponseWriter, r *http.Request) {
 		if firstCompletion {
 			xp = 20
 		} else {
-			xp = 5
+			earnedToday, err := s.repeatPassXPEarnedToday(ctx, tx, userID, lessonSlug)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			if !earnedToday {
+				xp = 5
+			}
 		}
 	}
 	detailRaw, _ := json.Marshal(detail)
@@ -244,12 +251,20 @@ func (s *Server) submitAttempt(w http.ResponseWriter, r *http.Request) {
 	// Real activity event (minutes unknown here: 0, never invented)
 	// + streak day + milestone evaluation.
 	var lessonTitle, lessonSkill string
-	_ = tx.QueryRow(ctx, `SELECT title,skill FROM lessons WHERE slug=$1 ORDER BY version DESC LIMIT 1`,
-		lessonSlug).Scan(&lessonTitle, &lessonSkill)
-	if err := s.recordActivity(ctx, tx, userID, "lesson", attemptID,
-		"Lesson — "+lessonTitle, 0, &scorePct, lessonSkill, xp, lessonSlug); err != nil {
+	var lessonDuration int
+	_ = tx.QueryRow(ctx, `SELECT title,skill,duration_minutes FROM lessons WHERE slug=$1 ORDER BY version DESC LIMIT 1`,
+		lessonSlug).Scan(&lessonTitle, &lessonSkill, &lessonDuration)
+	_, record, err := s.lessonCredit(ctx, tx, userID, lessonSlug, 0, lessonDuration)
+	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if record {
+		if err := s.recordActivity(ctx, tx, userID, "lesson", attemptID,
+			"Lesson — "+lessonTitle, 0, &scorePct, lessonSkill, xp, lessonSlug); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	if err := s.evaluateMilestones(ctx, tx, userID); err != nil {
 		s.fail(w, r, err)

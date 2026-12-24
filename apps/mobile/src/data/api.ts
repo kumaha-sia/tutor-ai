@@ -18,6 +18,8 @@ import {
   takeLastRefreshedSession,
 } from './httpClient';
 import { RepositoryError } from './repository';
+import { Platform } from 'react-native';
+import { deviceLabel } from '../domain/format';
 
 export interface AuthSession {
   accessToken: string;
@@ -170,10 +172,16 @@ export function deviceTimezone(): string {
   }
 }
 
+/** Real device label for the session list (audit S5). */
+function thisDevice(): { deviceName: string; platform: string } {
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent ?? '' : '';
+  return deviceLabel(Platform.OS, ua, String(Platform.Version ?? ''));
+}
+
 export const authApi = {
   async register(name: string, email: string, password: string): Promise<AuthSession> {
     const session = await apiRequest<RawSession>('/auth/register', {
-      method: 'POST', auth: false, body: { name, email, password },
+      method: 'POST', auth: false, body: { name, email, password, ...thisDevice() },
       idempotencyKey: newIdempotencyKey(),
     });
     return storeSession(session);
@@ -181,7 +189,7 @@ export const authApi = {
   async login(email: string, password: string): Promise<AuthSession> {
     const session = await apiRequest<RawSession>('/auth/login', {
       method: 'POST', auth: false,
-      body: { email, password, deviceName: 'LERIVO mobile', platform: 'mobile' },
+      body: { email, password, ...thisDevice() },
     });
     return storeSession(session);
   },

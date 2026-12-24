@@ -14,9 +14,14 @@ import (
 )
 
 func (s *Server) lessonExists(r *http.Request, slug string) (version int, skill string, xpReward int, err error) {
-	err = s.pool.QueryRow(r.Context(), `SELECT version,skill,xp_reward FROM lessons
+	version, skill, xpReward, _, err = s.lessonMeta(r, slug)
+	return
+}
+
+func (s *Server) lessonMeta(r *http.Request, slug string) (version int, skill string, xpReward, durationMinutes int, err error) {
+	err = s.pool.QueryRow(r.Context(), `SELECT version,skill,xp_reward,duration_minutes FROM lessons
 		WHERE slug=$1 AND status='published' ORDER BY version DESC LIMIT 1`, slug).
-		Scan(&version, &skill, &xpReward)
+		Scan(&version, &skill, &xpReward, &durationMinutes)
 	if isNoRows(err) {
 		err = errNotFound
 	}
@@ -37,7 +42,7 @@ func (s *Server) startLesson(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	if err := s.checkLessonProAccess(ctx, tx, userID, slug); err != nil {
+	if err := s.checkLessonAccess(ctx, tx, userID, slug); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -84,7 +89,7 @@ func (s *Server) saveLessonStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	if err := s.checkLessonProAccess(ctx, tx, userID, slug); err != nil {
+	if err := s.checkLessonAccess(ctx, tx, userID, slug); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -126,7 +131,7 @@ func (s *Server) completeLesson(w http.ResponseWriter, r *http.Request) {
 	userID := claims(r).Subject
 	idem := r.Header.Get("Idempotency-Key")
 	ctx := r.Context()
-	version, skill, xpReward, err := s.lessonExists(r, slug)
+	version, skill, xpReward, durationMinutes, err := s.lessonMeta(r, slug)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -137,7 +142,7 @@ func (s *Server) completeLesson(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	if err := s.checkLessonProAccess(ctx, tx, userID, slug); err != nil {
+	if err := s.checkLessonAccess(ctx, tx, userID, slug); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -153,7 +158,7 @@ func (s *Server) completeLesson(w http.ResponseWriter, r *http.Request) {
 			var detail []map[string]any
 			_ = json.Unmarshal(storedAnswers, &detail)
 			_ = tx.Commit(ctx)
-			s.writeCompleteResult(w, r, slug, false, storedXP, storedScore, detail)
+			s.writeCompleteResult(w, r, slug, false, storedXP, storedScore, detail, 0)
 			return
 		} else if !isNoRows(err) {
 			s.fail(w, r, err)
@@ -215,10 +220,17 @@ func (s *Server) completeLesson(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		if err := s.recordActivity(ctx, tx, userID, "lesson", slug+":"+idemOrNow(idem),
-			"Lesson completed", req.DurationSeconds, nil, skill, xp, slug); err != nil {
+		credited, record, err := s.lessonCredit(ctx, tx, userID, slug, req.DurationSeconds, durationMinutes)
+		if err != nil {
 			s.fail(w, r, err)
 			return
+		}
+		if record {
+			if err := s.recordActivity(ctx, tx, userID, "lesson", slug+":"+idemOrNow(idem),
+				"Lesson completed", credited, nil, skill, xp, slug); err != nil {
+				s.fail(w, r, err)
+				return
+			}
 		}
 		if err := s.evaluateMilestones(ctx, tx, userID); err != nil {
 			s.fail(w, r, err)
@@ -228,7 +240,7 @@ func (s *Server) completeLesson(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		s.writeCompleteResult(w, r, slug, !alreadyDone, xp, nil, []map[string]any{})
+		s.writeCompleteResult(w, r, slug, !alreadyDone, xp, nil, []map[string]any{}, credited)
 		return
 	}
 
@@ -237,7 +249,7 @@ func (s *Server) completeLesson(w http.ResponseWriter, r *http.Request) {
 		k, ok := keys[a.QuestionID]
 		if !ok {
 			writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
-				"jawaban untuk soal di luar lesson", nil)
+				"Answer for a question outside this lesson", nil)
 			return
 		}
 		idx, err := strconv.Atoi(a.Value)
@@ -271,7 +283,14 @@ func (s *Server) completeLesson(w http.ResponseWriter, r *http.Request) {
 		if firstCompletion {
 			xp = xpReward
 		} else {
-			xp = 5
+			earnedToday, err := s.repeatPassXPEarnedToday(ctx, tx, userID, slug)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			if !earnedToday {
+				xp = 5
+			}
 		}
 	}
 	// Record through the attempt machine (active attempt if any).
@@ -328,10 +347,17 @@ func (s *Server) completeLesson(w http.ResponseWriter, r *http.Request) {
 	}
 	var title string
 	_ = tx.QueryRow(ctx, `SELECT title FROM lessons WHERE slug=$1 ORDER BY version DESC LIMIT 1`, slug).Scan(&title)
-	if err := s.recordActivity(ctx, tx, userID, "lesson", attemptID,
-		"Lesson — "+title, req.DurationSeconds, &scorePct, skill, xp, slug); err != nil {
+	credited, record, err := s.lessonCredit(ctx, tx, userID, slug, req.DurationSeconds, durationMinutes)
+	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if record {
+		if err := s.recordActivity(ctx, tx, userID, "lesson", attemptID,
+			"Lesson — "+title, credited, &scorePct, skill, xp, slug); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	if err := s.evaluateMilestones(ctx, tx, userID); err != nil {
 		s.fail(w, r, err)
@@ -341,7 +367,7 @@ func (s *Server) completeLesson(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.writeCompleteResult(w, r, slug, firstCompletion, xp, &scorePct, detail)
+	s.writeCompleteResult(w, r, slug, firstCompletion, xp, &scorePct, detail, credited)
 }
 
 func idemOrNow(idem string) string {
@@ -352,14 +378,15 @@ func idemOrNow(idem string) string {
 }
 
 func (s *Server) writeCompleteResult(w http.ResponseWriter, r *http.Request, slug string,
-	firstCompletion bool, xp int, score *int, detail []map[string]any) {
+	firstCompletion bool, xp int, score *int, detail []map[string]any, creditedSeconds int) {
 	userID := claims(r).Subject
 	var totalXP int
 	_ = s.pool.QueryRow(r.Context(), `SELECT COALESCE(SUM(delta),0) FROM xp_ledger WHERE user_id=$1`, userID).Scan(&totalXP)
 	out := map[string]any{
 		"lessonId": slug, "firstCompletion": firstCompletion,
 		"xpEarned": xp, "answers": detail,
-		"progress": map[string]any{"xp": totalXP},
+		"creditedDurationSeconds": creditedSeconds,
+		"progress":                map[string]any{"xp": totalXP},
 	}
 	if score != nil {
 		out["scorePercent"] = *score

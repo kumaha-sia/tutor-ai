@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -74,6 +75,27 @@ type Config struct {
 	// VoiceMaxConcurrent caps simultaneous live voice sessions on this
 	// instance (VOICE_MAX_CONCURRENT, default 20).
 	VoiceMaxConcurrent int
+	// TrustedProxies lists IPs/CIDRs (TRUSTED_PROXIES, comma-separated)
+	// whose X-Forwarded-For / X-Forwarded-Proto headers may be believed
+	// for client-IP rate limiting and stream URL scheme. Empty (the
+	// default) trusts nobody: forwarding headers are ignored, so a
+	// direct client cannot spoof its IP. Behind a platform proxy
+	// (e.g. InstaBox) this must name that proxy, or every user shares
+	// one rate-limit bucket.
+	TrustedProxies []*net.IPNet
+}
+
+// IsTrustedProxy reports whether ip is a configured trusted proxy.
+func (c *Config) IsTrustedProxy(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	for _, n := range c.TrustedProxies {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 func envOr(key, def string) string {
@@ -166,6 +188,26 @@ func LoadConfig() (*Config, error) {
 		c.GeminiAPIKey = os.Getenv("GEMINI_API_KEY")
 		c.GeminiLiveWSURL = os.Getenv("GEMINI_LIVE_WS_URL")
 		c.GeminiTextBaseURL = os.Getenv("GEMINI_TEXT_BASE_URL")
+	}
+	for _, entry := range strings.Split(os.Getenv("TRUSTED_PROXIES"), ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		if !strings.Contains(entry, "/") {
+			if ip := net.ParseIP(entry); ip != nil {
+				bits := 128
+				if ip.To4() != nil {
+					bits = 32
+				}
+				entry = fmt.Sprintf("%s/%d", entry, bits)
+			}
+		}
+		_, network, err := net.ParseCIDR(entry)
+		if err != nil {
+			return nil, fmt.Errorf("TRUSTED_PROXIES entry %q is not an IP or CIDR", entry)
+		}
+		c.TrustedProxies = append(c.TrustedProxies, network)
 	}
 	c.EmailDelivery = envOr("EMAIL_DELIVERY", "none")
 	c.SMTPHost = os.Getenv("SMTP_HOST")

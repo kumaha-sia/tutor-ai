@@ -23,7 +23,9 @@ import {
   AuthSession, BootstrapData, DataExportResult, PreferencesPayload, authApi,
   emptyProgress, errorMessage, fetchBootstrap, lessonApi, userApi,
 } from '../data/api';
-import { setSessionExpiredHandler } from '../data/httpClient';
+import { setConnectivityHandler, setSessionExpiredHandler } from '../data/httpClient';
+import { clearDraft, onboardingDraftKey, readDraft, readDraftSync, writeDraft } from '../data/localDrafts';
+import { parseOnboardingDraft } from '../domain/format';
 import { RepositoryError } from '../data/repository';
 import { StringKey, strings } from '../i18n/strings';
 
@@ -58,6 +60,9 @@ export interface AppState {
   toast: ToastState | null;
   /** Persistent notice (e.g. session expired) shown on Welcome until dismissed. */
   sessionNotice: string | null;
+  /** True when onboarding answers were restored from a local draft
+   *  after a refresh/restart (audit T2) — shown, never silent. */
+  onboardingRestored: boolean;
 }
 
 const SKILL_KEYS: SkillKey[] = ['speaking', 'listening', 'reading', 'writing', 'vocabulary', 'grammar', 'pronunciation'];
@@ -118,6 +123,7 @@ const emptyState = (): AppState => ({
   reportedContent: [],
   toast: null,
   sessionNotice: null,
+  onboardingRestored: false,
 });
 
 const demoState = (): AppState => ({
@@ -126,7 +132,7 @@ const demoState = (): AppState => ({
   session: {
     signedIn: false, email: null, expiresAt: null,
     devices: [
-      { id: 'dev-1', name: 'This device (demo)', lastActive: 'Now', current: true },
+      { id: 'dev-1', name: 'This device', lastActive: 'Now', current: true },
       { id: 'dev-2', name: 'Android phone', lastActive: '2 days ago', current: false },
     ],
   },
@@ -175,13 +181,27 @@ const demoState = (): AppState => ({
   privacy: { analyticsConsent: false, recordingRetention: 'session-only', aiProcessingConsent: true, marketingConsent: false },
 });
 
-const initialState = (): AppState => (DEMO_MODE ? demoState() : emptyState());
+const initialState = (): AppState => {
+  if (DEMO_MODE) return demoState();
+  const base = emptyState();
+  // Refresh mid-onboarding must not silently lose answers (audit T2):
+  // restore the local draft before first render on web.
+  const draft = parseOnboardingDraft(readDraftSync(onboardingDraftKey));
+  if (draft) {
+    const { savedAt: _savedAt, ...answers } = draft;
+    base.onboarding = answers;
+    base.onboardingRestored = true;
+    base.learningPrefs = { ...base.learningPrefs, dailyGoalMinutes: answers.dailyMinutes };
+  }
+  return base;
+};
 
 export interface AppActions {
   showToast: (message: string, kind?: ToastState['kind']) => void;
   dismissToast: () => void;
   clearSessionNotice: () => void;
   setOnboarding: (patch: Partial<OnboardingAnswers>) => void;
+  clearOnboardingDraft: () => void;
   /** Demo-only local sign-in. API mode uses completeSignIn. */
   signIn: (email: string, name?: string) => void;
   /** API mode: adopt an auth session, submit onboarding draft, bootstrap. */
@@ -249,8 +269,19 @@ export function AppProvider({ children }: React.PropsWithChildren) {
   stateRef.current = state;
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingPrefs = useRef<PreferencesPayload>({});
+  // Owner of queued prefs/drafts: work queued by account A must never
+  // flush into account B on the same device (audit H-8).
+  const pendingPrefsOwner = useRef<string | null>(null);
   const prefsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draftTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
+  const clearPendingWork = useCallback(() => {
+    if (prefsTimer.current) { clearTimeout(prefsTimer.current); prefsTimer.current = null; }
+    pendingPrefs.current = {};
+    pendingPrefsOwner.current = null;
+    for (const t of Object.values(draftTimers.current)) clearTimeout(t);
+    draftTimers.current = {};
+  }, []);
 
   const patch = useCallback((fn: (s: AppState) => AppState) => setState(fn), []);
 
@@ -297,11 +328,18 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     }
   }, [patch, showToast]);
 
-  const flushPrefs = useCallback(async (force = false) => {
+  const flushPrefs = useCallback(async (force = false, forUserId?: string) => {
     if (prefsTimer.current) { clearTimeout(prefsTimer.current); prefsTimer.current = null; }
     const pending = pendingPrefs.current;
+    const owner = pendingPrefsOwner.current;
     pendingPrefs.current = {};
+    pendingPrefsOwner.current = null;
     if (!Object.keys(pending).length || DEMO_MODE || (!force && !stateRef.current.session.signedIn)) return;
+    // Queued by a different account than the one now signed in: drop it
+    // instead of writing A's preferences into B's account (H-8). A null
+    // owner is the pre-account register flow (same person, just created).
+    const currentId = forUserId ?? stateRef.current.user.id;
+    if (owner && currentId && owner !== currentId) return;
     try {
       await userApi.patchPreferences(pending);
     } catch (e) {
@@ -312,6 +350,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
 
   const queuePrefs = useCallback((part: PreferencesPayload) => {
     if (DEMO_MODE) return;
+    pendingPrefsOwner.current = stateRef.current.session.signedIn ? stateRef.current.user.id : null;
     pendingPrefs.current = {
       ...pendingPrefs.current,
       ...part,
@@ -339,7 +378,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       },
     }));
     try {
-      await flushPrefs(true);
+      await flushPrefs(true, session.user.id);
       const data = await fetchBootstrap();
       // Submit the pre-account onboarding draft once, if the server has
       // no completed onboarding yet.
@@ -352,8 +391,13 @@ export function AppProvider({ children }: React.PropsWithChildren) {
           },
           learning: { dailyGoalMinutes: draft.dailyMinutes },
         }).catch(() => undefined);
+        clearDraft(onboardingDraftKey);
         const refreshed = await fetchBootstrap().catch(() => null);
         if (refreshed) { applyBootstrap(refreshed, session); return; }
+      } else if (data.onboarding.completed) {
+        // Server already has onboarding: a stale local draft must not
+        // resurface for the next person on this device.
+        clearDraft(onboardingDraftKey);
       }
       applyBootstrap(data, session);
     } catch (e) {
@@ -383,7 +427,14 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         return;
       }
       if (!session) {
-        patch((s) => ({ ...emptyState(), bootStatus: 'signed-out', themeMode: s.themeMode, accessibility: s.accessibility }));
+        // Keep sessionNotice (expired/rejected token, audit S8) and any
+        // restored onboarding draft instead of wiping them silently.
+        patch((s) => ({
+          ...emptyState(), bootStatus: 'signed-out', themeMode: s.themeMode,
+          accessibility: s.accessibility, sessionNotice: s.sessionNotice,
+          onboarding: s.onboarding, onboardingRestored: s.onboardingRestored,
+          offline: s.offline,
+        }));
         return;
       }
       await completeSignIn(session);
@@ -416,33 +467,78 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     void retryBootstrap();
   }, [retryBootstrap]);
 
-  // Refresh-token rejection mid-session: clear user data honestly.
+  // Refresh-token rejection mid-session: clear user data honestly,
+  // cancel every queued timer so nothing flushes into the next account.
   useEffect(() => {
     if (DEMO_MODE) return;
     setSessionExpiredHandler(() => {
+      clearPendingWork();
+      clearDraft(onboardingDraftKey);
       setState((s) => ({
         ...emptyState(), bootStatus: 'signed-out',
         themeMode: s.themeMode, accessibility: s.accessibility,
         sessionNotice: 'Your session expired, so you were signed out. Sign in again to continue — your progress is saved on the server.',
       }));
     });
-    return () => setSessionExpiredHandler(null);
-  }, [showToast]);
+    // Any transport failure/success updates the offline banner (S8),
+    // including the cold-start health ping and signed-out screens.
+    setConnectivityHandler((online) => {
+      patch((s) => (s.offline === !online ? s : { ...s, offline: !online }));
+    });
+    return () => { setSessionExpiredHandler(null); setConnectivityHandler(null); };
+  }, [clearPendingWork, patch]);
+
+  // Browser online/offline events + native onboarding-draft restore.
+  useEffect(() => {
+    if (DEMO_MODE) return undefined;
+    if (typeof window !== 'undefined' && typeof navigator !== 'undefined') {
+      if (!navigator.onLine) patch((s) => ({ ...s, offline: true }));
+      const onOffline = () => patch((s) => ({ ...s, offline: true }));
+      const onOnline = () => patch((s) => ({ ...s, offline: false }));
+      window.addEventListener('offline', onOffline);
+      window.addEventListener('online', onOnline);
+      return () => {
+        window.removeEventListener('offline', onOffline);
+        window.removeEventListener('online', onOnline);
+      };
+    }
+    // Native: secure-store draft load is async (web restored sync above).
+    void readDraft(onboardingDraftKey).then((raw) => {
+      const draft = parseOnboardingDraft(raw);
+      if (!draft || stateRef.current.session.signedIn) return;
+      const { savedAt: _savedAt, ...answers } = draft;
+      patch((s) => (s.onboarding.goals.length || s.onboarding.completed
+        ? s
+        : { ...s, onboarding: answers, onboardingRestored: true }));
+    });
+    return undefined;
+  }, [patch]);
 
   const actions = useMemo<AppActions>(() => ({
     showToast,
     dismissToast: () => patch((s) => ({ ...s, toast: null })),
     clearSessionNotice: () => patch((s) => ({ ...s, sessionNotice: null })),
-    setOnboarding: (p) => patch((s) => ({
-      ...s, onboarding: { ...s.onboarding, ...p },
-      learningPrefs: p.dailyMinutes ? { ...s.learningPrefs, dailyGoalMinutes: p.dailyMinutes } : s.learningPrefs,
-    })),
+    setOnboarding: (p) => {
+      const next = { ...stateRef.current.onboarding, ...p };
+      // Persist every answer so refresh/restart cannot lose it (T2).
+      if (!DEMO_MODE && !stateRef.current.session.signedIn) {
+        writeDraft(onboardingDraftKey, JSON.stringify({ ...next, savedAt: Date.now() }));
+      }
+      patch((s) => ({
+        ...s, onboarding: next,
+        learningPrefs: p.dailyMinutes ? { ...s.learningPrefs, dailyGoalMinutes: p.dailyMinutes } : s.learningPrefs,
+      }));
+    },
+    clearOnboardingDraft: () => {
+      clearDraft(onboardingDraftKey);
+      patch((s) => ({ ...s, onboarding: emptyOnboarding(), onboardingRestored: false }));
+    },
     signIn: (email, name) => {
       if (!DEMO_MODE) return; // API mode must go through completeSignIn.
       patch((s) => ({
         ...s,
         user: { ...s.user, email, name: name ?? s.user.name, avatarInitials: (name ?? s.user.name).split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase() },
-        session: { ...s.session, signedIn: true, email, expiresAt: 'Session valid for this demo run' },
+        session: { ...s.session, signedIn: true, email, expiresAt: 'Session valid until you sign out' },
       }));
     },
     completeSignIn,
@@ -453,6 +549,8 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         patch((s) => ({ ...s, session: { ...s.session, signedIn: false, email: null, expiresAt: null } }));
         return;
       }
+      clearPendingWork();
+      clearDraft(onboardingDraftKey);
       try { await authApi.logout(); } catch { /* local sign-out still happens */ }
       setState((s) => ({
         ...emptyState(), bootStatus: 'signed-out',
@@ -636,9 +734,9 @@ export function AppProvider({ children }: React.PropsWithChildren) {
               textMessagesLimitPerDay: pro ? 300 : 30,
               writingFeedbackLimitPerDay: pro ? 100 : 10,
             },
-            invoices: pro ? [{ id: uid('inv'), date: today(), amountLabel: planId === 'pro-annual' ? '$59.99 (demo)' : '$9.99 (demo)', status: 'Demo receipt' }, ...s.subscription.invoices] : s.subscription.invoices,
+            invoices: pro ? [{ id: uid('inv'), date: today(), amountLabel: planId === 'pro-annual' ? '$59.99' : '$9.99', status: 'Preview receipt' }, ...s.subscription.invoices] : s.subscription.invoices,
           },
-          notifications: [{ id: uid('n'), title: pro ? 'Pro is active (demo)' : 'You are on Free', body: pro ? 'All courses and full voice sessions are unlocked in this demo.' : 'Core courses remain available.', at: 'Just now', read: false, kind: 'subscription' as const }, ...s.notifications],
+          notifications: [{ id: uid('n'), title: pro ? 'Pro is active' : 'You are on Free', body: pro ? 'All courses and full voice sessions are unlocked.' : 'Core courses remain available.', at: 'Just now', read: false, kind: 'subscription' as const }, ...s.notifications],
         };
       });
     },
@@ -755,8 +853,11 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     setWritingDraft: (lessonId, text) => {
       patch((s) => ({ ...s, writingDrafts: { ...s.writingDrafts, [lessonId]: text } }));
       if (!DEMO_MODE) {
+        const owner = stateRef.current.user.id;
         if (draftTimers.current[lessonId]) clearTimeout(draftTimers.current[lessonId]);
         draftTimers.current[lessonId] = setTimeout(() => {
+          // Never save account A's draft into account B (H-8).
+          if (!stateRef.current.session.signedIn || stateRef.current.user.id !== owner) return;
           lessonApi.saveWritingDraft(lessonId, text).catch((e) => {
             if (isOfflineError(e)) patch((s) => ({ ...s, offline: true }));
           });
@@ -773,12 +874,9 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     },
     requestDataExport: async (password) => {
       if (DEMO_MODE) return null;
-      try {
-        return await userApi.requestDataExport(password);
-      } catch (e) {
-        showToast(errorMessage(e, 'Export request failed.'), 'error');
-        return null;
-      }
+      // Throws on failure (e.g. 429 one-per-day) so the screen keeps
+      // any ready download banner and shows the error (audit S2).
+      return userApi.requestDataExport(password);
     },
     deleteAccountData: async (password) => {
       if (DEMO_MODE) {
@@ -792,9 +890,12 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       }
       try {
         await userApi.deleteAccount(password);
+        clearPendingWork();
+        clearDraft(onboardingDraftKey);
         setState((s) => ({
           ...emptyState(), bootStatus: 'signed-out',
           themeMode: s.themeMode, accessibility: s.accessibility,
+          sessionNotice: 'Your account and learning data were deleted. You can create a new account any time.',
         }));
         return true;
       } catch (e) {
@@ -812,7 +913,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       repository.setOffline(false);
       setState(demoState());
     },
-  }), [applyBootstrap, completeSignIn, patch, queuePrefs, refreshBootstrap, retryBootstrap, showToast]);
+  }), [applyBootstrap, clearPendingWork, completeSignIn, patch, queuePrefs, refreshBootstrap, retryBootstrap, showToast]);
 
   const value = useMemo(() => ({ state, actions }), [state, actions]);
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

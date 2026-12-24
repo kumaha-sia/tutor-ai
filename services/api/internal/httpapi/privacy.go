@@ -10,9 +10,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"math"
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -73,6 +75,9 @@ func (s *Server) buildExportBundle(ctx context.Context, tx pgx.Tx, userID string
 		{"quotaLedger", `SELECT kind,seconds,reason,created_at FROM quota_ledger WHERE user_id=$1 ORDER BY created_at`},
 		{"sessions", `SELECT device_name,created_at,last_active_at,revoked_at FROM auth_sessions WHERE user_id=$1 ORDER BY created_at`},
 		{"supportMessages", `SELECT message,status,created_at FROM support_messages WHERE user_id=$1 ORDER BY created_at`},
+		{"contentReports", `SELECT target_type,target_id,reason,created_at FROM content_reports WHERE user_id=$1 ORDER BY created_at`},
+		{"aiUsageEvents", `SELECT capability,provider_key,model,kind,status,input_tokens,output_tokens,est_cost_micro_usd,created_at FROM ai_usage_events WHERE user_id=$1 ORDER BY created_at`},
+		{"assessmentAnswers", `SELECT aa.attempt_id,aa.question_slug,aa.value,aa.updated_at FROM assessment_answers aa JOIN assessment_attempts a ON a.id=aa.attempt_id WHERE a.user_id=$1 ORDER BY aa.updated_at`},
 	}
 	for _, q := range queries {
 		rows, err := tx.Query(ctx, q.sql, userID)
@@ -182,6 +187,9 @@ func (s *Server) requestDataExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := claims(r).Subject
+	if !s.rateLimitUser(w, r, "data-export", userID, 10, time.Minute) {
+		return
+	}
 	ctx := r.Context()
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -189,6 +197,12 @@ func (s *Server) requestDataExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	// Lock the user row so parallel requests cannot each pass the
+	// one-export-per-day check.
+	if _, err := tx.Exec(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, userID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	ok, err := s.verifyPasswordOrReauth(ctx, tx, userID, req.Password, req.ReauthToken)
 	if err != nil {
 		s.fail(w, r, err)
@@ -207,7 +221,7 @@ func (s *Server) requestDataExport(w http.ResponseWriter, r *http.Request) {
 	}
 	if recent >= 1 {
 		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED",
-			"maksimal satu ekspor per hari", nil)
+			"At most one data export per day", nil)
 		return
 	}
 	bundle, err := s.buildExportBundle(ctx, tx, userID)
@@ -272,7 +286,12 @@ func (s *Server) getDataExport(w http.ResponseWriter, r *http.Request) {
 // no session needed (the token is the credential), 410 after use
 // or expiry.
 func (s *Server) downloadDataExport(w http.ResponseWriter, r *http.Request) {
-	token := r.URL.Query().Get("token")
+	// Prefer the header (query tokens land in proxy logs); the query
+	// form stays for existing download links.
+	token := r.Header.Get("X-Download-Token")
+	if token == "" {
+		token = r.URL.Query().Get("token")
+	}
 	if token == "" {
 		writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Download token is required", nil)
 		return
@@ -299,10 +318,15 @@ func (s *Server) downloadDataExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if usedAt != nil || (expires != nil && s.now().After(*expires)) {
+		// Purge the plaintext bundle; it must not outlive its link.
+		_, _ = tx.Exec(ctx, `UPDATE export_requests SET bundle=NULL WHERE id=$1`,
+			r.PathValue("id"))
+		_ = tx.Commit(ctx)
 		writeErr(w, r, http.StatusGone, "GONE", "Download link already used or expired", nil)
 		return
 	}
-	if _, err := tx.Exec(ctx, `UPDATE export_requests SET download_used_at=now() WHERE id=$1`,
+	if _, err := tx.Exec(ctx, `UPDATE export_requests
+		SET download_used_at=now(),bundle=NULL WHERE id=$1`,
 		r.PathValue("id")); err != nil {
 		s.fail(w, r, err)
 		return
@@ -312,9 +336,35 @@ func (s *Server) downloadDataExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Disposition", `attachment; filename="lerivo-data-export.json"`)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(bundle)
+}
+
+// purgeExpiredExports deletes plaintext bundles whose download
+// window has passed (audit H-10).
+func (s *Server) purgeExpiredExports(ctx context.Context) {
+	if _, err := s.pool.Exec(ctx, `UPDATE export_requests
+		SET bundle=NULL
+		WHERE bundle IS NOT NULL AND expires_at IS NOT NULL AND expires_at < $1`,
+		s.now()); err != nil {
+		s.log.Error("purge expired exports", "err", err.Error())
+	}
+}
+
+// purgeRetainedTranscripts honours the recordingRetention
+// preference: "30-days" deletes transcript segments older than 30
+// days. "session-only" is enforced at session close; the default
+// keeps transcripts until account deletion, as the policy text says.
+func (s *Server) purgeRetainedTranscripts(ctx context.Context) {
+	if _, err := s.pool.Exec(ctx, `DELETE FROM voice_transcript_segments seg
+		USING voice_sessions vs, user_preferences up
+		WHERE seg.voice_session_id=vs.id AND up.user_id=vs.user_id
+		AND up.prefs->'privacy'->>'recordingRetention'='30-days'
+		AND seg.created_at < $1`, s.now().AddDate(0, 0, -30)); err != nil {
+		s.log.Error("purge retained transcripts", "err", err.Error())
+	}
 }
 
 // deleteMe: hard delete after password/reauth + confirm. All user
@@ -333,16 +383,71 @@ func (s *Server) deleteMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := claims(r).Subject
+	if !s.rateLimitUser(w, r, "account-delete", userID, 10, time.Minute) {
+		return
+	}
 	ctx := r.Context()
-	// Close any active voice session first (settle/release quota).
-	var activeSession string
-	err := s.pool.QueryRow(ctx, `SELECT id FROM voice_sessions
-		WHERE user_id=$1 AND status IN ('reserved','active') LIMIT 1`, userID).Scan(&activeSession)
-	if err == nil {
-		if s.live.has(activeSession) {
-			s.live.killSession(activeSession)
+	// Verify FIRST (audit C-3): a stolen access token without the
+	// password must not be able to kill the victim's live voice
+	// session or settle it for free.
+	{
+		tx, err := s.pool.Begin(ctx)
+		if err != nil {
+			s.fail(w, r, err)
+			return
 		}
-		_, _, _ = s.closeVoiceSession(ctx, activeSession, "ended", "account_deleted", 0, -1)
+		ok, err := s.verifyPasswordOrReauth(ctx, tx, userID, req.Password, req.ReauthToken)
+		if err != nil {
+			_ = tx.Rollback(ctx)
+			s.fail(w, r, err)
+			return
+		}
+		if !ok {
+			_ = tx.Rollback(ctx)
+			writeErr(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS",
+				"Password or reauth token is invalid; account was not deleted", nil)
+			return
+		}
+		if err := tx.Commit(ctx); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	// Verified: close every open voice session, settling from the
+	// server-measured duration (never a free 0 for a live session).
+	rows, err := s.pool.Query(ctx, `SELECT vs.id,vs.started_at,qr.reserved_seconds
+		FROM voice_sessions vs JOIN quota_reservations qr ON qr.id=vs.reservation_id
+		WHERE vs.user_id=$1 AND vs.status IN ('reserved','active')`, userID)
+	if err == nil {
+		type openSession struct {
+			id       string
+			started  *time.Time
+			reserved int
+		}
+		var open []openSession
+		for rows.Next() {
+			var o openSession
+			if rows.Scan(&o.id, &o.started, &o.reserved) == nil {
+				open = append(open, o)
+			}
+		}
+		rows.Close()
+		for _, o := range open {
+			if s.live.has(o.id) {
+				s.live.killSession(o.id)
+			}
+			used := 0
+			if o.started != nil {
+				used = int(math.Ceil(s.now().Sub(*o.started).Seconds()))
+				if used > o.reserved {
+					used = o.reserved
+				}
+				if used < 0 {
+					used = 0
+				}
+			}
+			_, _, _ = s.closeVoiceSession(ctx, o.id, "ended", "account_deleted", used, -1)
+		}
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -350,16 +455,6 @@ func (s *Server) deleteMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	ok, err := s.verifyPasswordOrReauth(ctx, tx, userID, req.Password, req.ReauthToken)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	if !ok {
-		writeErr(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS",
-			"Password or reauth token is invalid; account was not deleted", nil)
-		return
-	}
 	// Tombstone without PII: actor null, target = hash of the user id.
 	idHash := sha256.Sum256([]byte(userID))
 	if _, err := tx.Exec(ctx, `INSERT INTO audit_log(id,actor_id,action,target,detail)
@@ -404,7 +499,7 @@ func (s *Server) createSupportMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Message = strings.TrimSpace(req.Message)
-	if req.Message == "" || len(req.Message) > 4000 {
+	if req.Message == "" || utf8.RuneCountInString(req.Message) > 4000 {
 		s.fail(w, r, validationErr(map[string]string{"message": "Message is required, max 4000 characters"}))
 		return
 	}
@@ -413,8 +508,26 @@ func (s *Server) createSupportMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := platform.NewUUID()
-	if _, err := s.pool.Exec(r.Context(), `INSERT INTO support_messages(id,user_id,message)
-		VALUES($1,$2,$3)`, id, claims(r).Subject, req.Message); err != nil {
+	idem := r.Header.Get("Idempotency-Key")
+	var idemKey any
+	if idem != "" {
+		idemKey = idem
+		// Idempotent replay returns the original message.
+		var existingID, existingStatus string
+		err := s.pool.QueryRow(r.Context(), `SELECT id,status FROM support_messages
+			WHERE user_id=$1 AND idempotency_key=$2`, claims(r).Subject, idem).
+			Scan(&existingID, &existingStatus)
+		if err == nil {
+			writeJSON(w, http.StatusOK, map[string]any{"id": existingID, "status": existingStatus})
+			return
+		} else if !isNoRows(err) {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	if _, err := s.pool.Exec(r.Context(), `INSERT INTO support_messages(id,user_id,message,idempotency_key)
+		VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
+		id, claims(r).Subject, req.Message, idemKey); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -422,15 +535,32 @@ func (s *Server) createSupportMessage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listSupportMessages(w http.ResponseWriter, r *http.Request) {
+	cursor, limit, ok := paginationOK(w, r)
+	if !ok {
+		return
+	}
+	cursorAt, cursorID, err := parseTimeCursor(cursor)
+	if err != nil {
+		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid cursor", nil)
+		return
+	}
 	rows, err := s.pool.Query(r.Context(), `SELECT sm.id,sm.user_id,u.email,sm.message,sm.status,sm.created_at
 		FROM support_messages sm JOIN users u ON u.id=sm.user_id
-		ORDER BY sm.created_at DESC LIMIT 100`)
+		WHERE ($1::timestamptz IS NULL OR (sm.created_at, sm.id) < ($1::timestamptz, NULLIF($2,'')::uuid)
+		       OR ($2='' AND sm.created_at < $1::timestamptz))
+		ORDER BY sm.created_at DESC, sm.id DESC LIMIT $3`,
+		nullTime(cursorAt, cursor), cursorID, limit+1)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	defer rows.Close()
 	items := []map[string]any{}
+	type stamp struct {
+		at time.Time
+		id string
+	}
+	var stamps []stamp
 	for rows.Next() {
 		var id, userID, email, message, status string
 		var at time.Time
@@ -442,10 +572,17 @@ func (s *Server) listSupportMessages(w http.ResponseWriter, r *http.Request) {
 			"id": id, "userId": userID, "email": email, "message": message,
 			"status": status, "createdAt": iso(at),
 		})
+		stamps = append(stamps, stamp{at, id})
 	}
 	if err := rows.Err(); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": nil})
+	var next any
+	if len(items) > limit {
+		items = items[:limit]
+		last := stamps[limit-1]
+		next = makeTimeCursor(last.at, last.id)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": next})
 }
