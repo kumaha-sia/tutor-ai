@@ -106,3 +106,54 @@ milestones, faqs, legal, assessment types, forgot 503).
 - APK v5 belum terbukti di HP fisik; yang terbukti isi APK +
   alur yang sama di mobile web melawan backend lokal.
 - Biner (APK, screenshot, font) lokal; snapshot GitHub hanya teks.
+
+## 7. Deploy InstaBox: SELESAI (24 Desember 2026, ±12:07 WIB)
+
+§5 di atas sudah tidak berlaku. Backend HEAD lokal `6d79cb8`
+terdeploy ke mesin InstaBox yang sama, URL publik tidak berubah:
+`https://18080-agqxm4k3iv3m3anz3jm76ktf4u.instabox.tech`.
+APK v5 (§4) sekarang menunjuk backend gelombang fitur yang nyata.
+
+Yang dilakukan persis langkah §5:
+
+- Binary `api`/`seed`/`adminctl` dibangun static linux/amd64 dari
+  HEAD `6d79cb8` (`CGO_ENABLED=0`, `-trimpath -ldflags="-s -w"`),
+  disalin ke `/data/workspace/lerivo/bin/`; SHA-256 di mesin cocok
+  dengan lokal (api `0f1a1287…`, seed `97b1757a…`,
+  adminctl `33ac35c4…`). Binary lama disimpan sebagai
+  `lerivo-api.prev`/`lerivo-seed.prev` untuk rollback, dan nama
+  service `lerivo-api`/`lerivo-seed`/`lerivo-adminctl` menunjuk
+  binary baru yang sama.
+- Service `lerivo-api` dihentikan, binary ditukar, lalu migrasi +
+  seed dijalankan dengan `.env` mesin yang sudah ada (tidak ada
+  secret baru, tidak ada secret di repo/chat): `migrate up ok`,
+  `bootstrap admin created=false` (admin lama dipertahankan),
+  `seed ok`. Service distart lagi, `active`, health lokal
+  `127.0.0.1:18080/v1/health` 200.
+- Mesin terbangun dari kunjungan URL (sebelum deploy health 200
+  tetapi `/v1/faqs` 404 = backend lama, sesuai §5); tidak ada
+  cooldown yang ditemui pada deploy ini.
+
+Bukti verifikasi dari luar mesin (sesudah deploy):
+
+| Pemeriksaan | Hasil |
+|---|---|
+| `GET /v1/health` | 200 `{"status":"ok"}` |
+| `POST /v1/auth/register` (akun verifikasi sekali pakai) | 201 + access token, `emailVerified:false`, `verificationRequired:false` (tanpa SMTP, jujur) |
+| `GET /v1/milestones` (auth) | 200, 7 item |
+| `GET /v1/me/milestones` (auth) | 200, 7 item |
+| `GET /v1/faqs` | 200, 7 item (sebelum deploy 404) |
+| `GET /v1/legal/terms` + `/v1/legal/privacy` | 200, versi `0.1-draft` berlabel draft |
+| `GET /v1/assessments/types` (auth) | 200, 4 tipe: placement, skill-check, lesson-quiz, periodic-review |
+| `POST /v1/auth/forgot-password` | 503 `EMAIL_NOT_CONFIGURED` — "pengiriman email belum dikonfigurasi; hubungi operator untuk kode pemulihan manual" (dikonfirmasi 4×; percobaan pertama sempat koneksi putus di edge, pengulangan bersih) |
+
+Batas jujur yang tetap berlaku: email produksi belum ada
+(forgot/resend 503, reset/verify lewat kode manual operator
+`adminctl` yang sekarang juga terdeploy di mesin), key Gemini
+belum dimasukkan admin (tutor teks/writing/voice 503 jujur),
+checkout/IAP/push belum ada, legal masih draft 0.1, APK v5 belum
+terbukti di HP fisik, dan InstaBox gratis tetap bisa
+pause/cooldown (kunjungan URL membangunkan idle pause; ini rumah
+pengujian, bukan produksi 24 jam). Satu akun verifikasi
+`deploy-verify-*@example.com` tertinggal di DB mesin dari
+pemeriksaan register di atas.
