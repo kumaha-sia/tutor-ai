@@ -1,89 +1,21 @@
-// HttpRepository: LerivoRepository over the real API
-// (docs/bmad/04-api-contract.md §5–§8). Catalogue reads unwrap the
-// {items, nextCursor} envelope; answer keys are stripped defensively so
-// no screen can score locally from a server payload.
+// HttpRepository: LerivoRepository over the real API (docs/bmad/21).
+// Catalogue payloads are the full contract shapes now (course
+// outcome/topics/skills/icon/prerequisites/proOnly, lesson
+// kind/skill/duration/xpReward/vocabularyIds/blocks, plan
+// tagline/benefits/limits/recommended incl. premium-annual), so the
+// old subset normalisation with invented defaults ("Grammar · 5 min ·
+// 20 XP", synthesised plan benefits) is gone. Answer keys are still
+// stripped defensively so no screen can score locally.
 import {
-  AssessmentQuestion, AssessmentType, Course, FaqItem, Lesson, Milestone,
-  Plan, Scenario, TutorMode, VocabularyItem,
+  AssessmentQuestion, AssessmentType, ConversationSetup, Course, FaqItem,
+  Lesson, Milestone, Plan, Scenario, TutorMode, VocabularyItem,
 } from '../domain/types';
-import { stripQuestionKey } from './api';
+import { conversationApi, stripQuestionKey, userApi } from './api';
 import { apiList, apiRequest, newIdempotencyKey } from './httpClient';
-import { LerivoRepository, RepositoryError, TutorReply, WritingFeedback } from './repository';
-
-// Subset-backend tolerance: catalogue payloads may omit contract fields
-// (course modules[] instead of lessonIds, lesson exercises[] instead of
-// blocks, plan voiceSecondsPerPeriod instead of benefits/limits).
-// Defaults below only fill display gaps; contract 04 shapes pass through.
-type RawCourse = Partial<Course> & {
-  level?: Course['levelFrom'];
-  modules?: { lessons?: { id: string }[] }[];
-};
-function normaliseCourse(raw: RawCourse): Course {
-  return {
-    id: raw.id ?? '',
-    title: raw.title ?? '',
-    outcome: raw.outcome ?? raw.description ?? '',
-    description: raw.description ?? '',
-    levelFrom: raw.levelFrom ?? raw.level ?? 'A1',
-    levelTo: raw.levelTo ?? raw.level ?? 'A1',
-    topics: raw.topics ?? [],
-    skills: raw.skills ?? [],
-    lessonIds: raw.lessonIds
-      ?? (raw.modules ?? []).flatMap((m) => (m.lessons ?? []).map((l) => l.id)),
-    prerequisites: raw.prerequisites ?? '',
-    icon: raw.icon ?? 'book-outline',
-    proOnly: raw.proOnly ?? false,
-  };
-}
-
-type RawLesson = Partial<Lesson> & {
-  exercises?: { id: string; prompt: string; options: string[] }[];
-};
-function normaliseLesson(raw: RawLesson): Lesson {
-  const blocks = raw.blocks ?? (raw.exercises ?? []).map((exercise, i) => ({
-    id: `ex-${i + 1}`,
-    kind: 'question' as const,
-    title: `Question ${i + 1}`,
-    body: '',
-    question: { id: exercise.id, prompt: exercise.prompt, options: exercise.options },
-  }));
-  return stripLessonKey({
-    id: raw.id ?? '',
-    courseId: raw.courseId ?? '',
-    title: raw.title ?? '',
-    objective: raw.objective ?? '',
-    kind: raw.kind ?? 'mixed',
-    skill: raw.skill ?? 'grammar',
-    durationMinutes: raw.durationMinutes ?? 5,
-    xpReward: raw.xpReward ?? 20,
-    level: raw.level ?? 'A1',
-    blocks,
-    vocabularyIds: raw.vocabularyIds ?? [],
-    transcript: raw.transcript,
-    article: raw.article,
-    writingPrompt: raw.writingPrompt,
-  });
-}
-
-type RawPlan = Partial<Plan> & { voiceSecondsPerPeriod?: number };
-function normalisePlan(raw: RawPlan): Plan {
-  const voiceMinutes = raw.voiceSecondsPerPeriod
-    ? Math.round(raw.voiceSecondsPerPeriod / 60) : null;
-  return {
-    id: raw.id ?? '',
-    name: raw.name ?? '',
-    tagline: raw.tagline ?? '',
-    priceLabel: raw.priceLabel
-      ?? (raw.amountMinor ? `$${(raw.amountMinor / 100).toFixed(2)}` : '$0'),
-    amountMinor: raw.amountMinor ?? 0,
-    currency: raw.currency ?? 'USD',
-    interval: raw.interval ?? 'free',
-    benefits: raw.benefits ?? (voiceMinutes ? [`${voiceMinutes} AI tutor minutes per month`] : []),
-    limits: raw.limits ?? (voiceMinutes
-      ? [{ label: 'Tutor minutes', value: `${voiceMinutes} / month` }] : []),
-    recommended: raw.recommended,
-  };
-}
+import {
+  LerivoRepository, PronunciationPhrase, RepositoryError, TutorReply,
+  WritingFeedback,
+} from './repository';
 
 function stripLessonKey(lesson: Lesson): Lesson {
   return {
@@ -97,24 +29,24 @@ function stripLessonKey(lesson: Lesson): Lesson {
 }
 
 export class HttpRepository implements LerivoRepository {
-  /** Active text conversation per scenario, created lazily (contract §6). */
+  /** Active text conversation per scenario for one-off replies. */
   private conversationByScenario = new Map<string, string>();
 
-  async listCourses(): Promise<Course[]> {
-    return (await apiList<RawCourse>('/courses')).map(normaliseCourse);
+  listCourses(): Promise<Course[]> {
+    return apiList<Course>('/courses');
   }
-  async getCourse(id: string): Promise<Course> {
-    return normaliseCourse(await apiRequest<RawCourse>(`/courses/${encodeURIComponent(id)}`));
+  getCourse(id: string): Promise<Course> {
+    return apiRequest<Course>(`/courses/${encodeURIComponent(id)}`);
   }
   async listLessons(courseId?: string): Promise<Lesson[]> {
     const path = courseId ? `/lessons?courseId=${encodeURIComponent(courseId)}` : '/lessons';
-    const lessons = await apiList<RawLesson>(path);
+    const lessons = await apiList<Lesson>(path);
     return lessons
-      .map(normaliseLesson)
+      .map(stripLessonKey)
       .filter((lesson) => !courseId || lesson.courseId === courseId);
   }
   async getLesson(id: string): Promise<Lesson> {
-    return normaliseLesson(await apiRequest<RawLesson>(`/lessons/${encodeURIComponent(id)}`));
+    return stripLessonKey(await apiRequest<Lesson>(`/lessons/${encodeURIComponent(id)}`));
   }
   listVocabulary(): Promise<VocabularyItem[]> {
     return apiList<VocabularyItem>('/vocabulary');
@@ -136,10 +68,10 @@ export class HttpRepository implements LerivoRepository {
     return apiList<AssessmentType>('/assessments/types');
   }
   /**
-   * Questions are only available inside a server attempt (contract §7),
-   * so cooldown/quota/scoring cannot be bypassed. Screens must use
-   * assessmentApi.startAttempt instead; this stays for interface parity
-   * with the demo mock and fails honestly.
+   * Questions are only available inside a server attempt, so
+   * cooldown/scoring cannot be bypassed. Screens use
+   * assessmentApi.startAttempt; this stays for interface parity with
+   * the demo mock and fails honestly.
    */
   async getAssessmentQuestions(_typeId: string): Promise<AssessmentQuestion[]> {
     throw new RepositoryError(
@@ -147,52 +79,68 @@ export class HttpRepository implements LerivoRepository {
       'Assessment questions are only available inside a started attempt.',
     );
   }
-  async listPlans(): Promise<Plan[]> {
-    return (await apiList<RawPlan>('/plans')).map(normalisePlan);
+  listPlans(): Promise<Plan[]> {
+    return apiList<Plan>('/plans');
   }
+  /** Definitions only; per-user values come from listMyMilestones. */
   listMilestones(): Promise<Milestone[]> {
     return apiList<Milestone>('/milestones');
+  }
+  listMyMilestones(): Promise<Milestone[]> {
+    return userApi.milestones();
   }
   listFaqs(): Promise<FaqItem[]> {
     return apiList<FaqItem>('/faqs');
   }
+  listPronunciationPhrases(): Promise<PronunciationPhrase[]> {
+    return apiList<PronunciationPhrase>('/pronunciation/phrases');
+  }
 
+  /**
+   * One-off tutor reply (lesson speaking block). The full setup the
+   * learner chose is stored server-side with the conversation; when
+   * no setup is passed, the scenario's own level/mode are used rather
+   * than invented defaults.
+   */
   async tutorReply(
     input: string,
     scenario: Scenario,
     correctionStyle: 'gentle' | 'balanced' | 'detailed',
+    setup?: ConversationSetup,
   ): Promise<TutorReply> {
     let conversationId = this.conversationByScenario.get(scenario.id);
     if (!conversationId) {
-      const conversation = await apiRequest<{ id: string }>('/conversations', {
-        method: 'POST',
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          setup: {
-            modeId: scenario.modeId,
-            scenarioId: scenario.id,
-            difficulty: scenario.level,
-            style: 'guided',
-            voice: 'default',
-            accent: 'American',
-            correction: correctionStyle,
-            durationMinutes: 5,
-          },
-        },
+      const conversation = await conversationApi.create(setup ?? {
+        modeId: scenario.modeId,
+        scenarioId: scenario.id,
+        difficulty: scenario.level,
+        style: 'guided',
+        voice: 'default',
+        accent: 'American',
+        correction: correctionStyle,
+        durationMinutes: 5,
       });
       conversationId = conversation.id;
       this.conversationByScenario.set(scenario.id, conversationId);
     }
-    const result = await apiRequest<{ tutorReply: TutorReply }>(
-      `/conversations/${encodeURIComponent(conversationId)}/messages`,
-      { method: 'POST', body: { text: input }, idempotencyKey: newIdempotencyKey() },
-    );
-    return result.tutorReply;
+    try {
+      const result = await conversationApi.sendMessage(conversationId, input);
+      return result.tutorReply;
+    } catch (e) {
+      // A finished/expired conversation cannot take new messages;
+      // forget it so the next reply starts a fresh one.
+      if (e instanceof RepositoryError && (e.status === 404 || e.status === 409)) {
+        this.conversationByScenario.delete(scenario.id);
+      }
+      throw e;
+    }
   }
 
-  writingFeedback(text: string, prompt: string): Promise<WritingFeedback> {
+  writingFeedback(text: string, prompt: string, lessonId?: string): Promise<WritingFeedback> {
     return apiRequest<WritingFeedback>('/writing/feedback', {
-      method: 'POST', body: { text, prompt }, idempotencyKey: newIdempotencyKey(),
+      method: 'POST',
+      body: lessonId ? { text, prompt, lessonId } : { text, prompt },
+      idempotencyKey: newIdempotencyKey(),
     });
   }
 

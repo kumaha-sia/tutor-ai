@@ -14,6 +14,8 @@ export interface UserProfile {
   locale: string;
   estimatedLevel: CefrLevel;
   joinedAt: string;
+  emailVerified?: boolean;
+  verificationRequired?: boolean;
 }
 
 export interface OnboardingAnswers {
@@ -76,6 +78,7 @@ export interface Lesson {
   transcript?: string;
   article?: string;
   writingPrompt?: string;
+  proOnly?: boolean;
 }
 
 export interface Course {
@@ -136,6 +139,8 @@ export interface Conversation {
   durationMinutes: number;
   messages: ConversationMessage[];
   summary?: string;
+  status?: 'active' | 'ended' | string;
+  setup?: ConversationSetup;
 }
 
 export interface ConversationSetup {
@@ -160,6 +165,8 @@ export interface AssessmentType {
   affectsPath: boolean;
   timed: boolean;
   retakePolicy: string;
+  /** Server cooldown: earliest retake time, null when available now. */
+  availableAt?: string | null;
 }
 
 export type QuestionKind = 'multiple-choice' | 'fill-in' | 'matching' | 'listening' | 'reading' | 'spoken' | 'writing';
@@ -201,6 +208,9 @@ export interface AssessmentResult {
   answers: AssessmentAnswer[];
   strengths: string[];
   priorities: string[];
+  xpEarned?: number;
+  submittedLate?: boolean;
+  scoringNote?: string;
 }
 
 export interface Plan {
@@ -216,12 +226,30 @@ export interface Plan {
   recommended?: boolean;
 }
 
+export interface SubscriptionUsage {
+  /** Legacy alias from the server: text messages today / daily limit (not minutes). */
+  tutorMinutesUsed: number;
+  tutorMinutesLimit: number;
+  voiceMinutesUsed: number;
+  voiceMinutesLimit: number;
+  assessmentsUsed: number;
+  assessmentsLimit: number;
+  assessmentsUnlimited?: boolean;
+  textMessagesUsedToday?: number;
+  textMessagesLimitPerDay?: number;
+  writingFeedbackUsedToday?: number;
+  writingFeedbackLimitPerDay?: number;
+  resetDate: string;
+}
+
 export interface SubscriptionState {
   planId: string;
+  planName?: string;
   status: 'active' | 'cancelled' | 'free';
   renewalDate: string | null;
+  accessUntil?: string | null;
   billingSource: string;
-  usage: { tutorMinutesUsed: number; tutorMinutesLimit: number; voiceMinutesUsed: number; voiceMinutesLimit: number; assessmentsUsed: number; assessmentsLimit: number; resetDate: string };
+  usage: SubscriptionUsage;
   invoices: { id: string; date: string; amountLabel: string; status: string }[];
 }
 
@@ -251,6 +279,10 @@ export interface Milestone {
   icon: string;
   target: number;
   metric: 'xp' | 'lessons' | 'streak' | 'conversations' | 'words';
+  /** Server-computed current value (GET /me/milestones). */
+  value?: number;
+  achieved?: boolean;
+  achievedAt?: string | null;
 }
 
 export interface AppNotification {
@@ -305,7 +337,8 @@ export interface PrivacyPrefs {
 export interface ProgressState {
   xp: number;
   xpGoal: number;
-  gems: number;
+  /** Milestones earned so far (server count; formerly mislabelled gems). */
+  milestonesEarned: number;
   streakDays: number;
   speakingMinutes: number;
   speakingGrowthPercent: number;

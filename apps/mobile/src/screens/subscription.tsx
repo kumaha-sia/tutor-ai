@@ -26,15 +26,19 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
       <ScreenHeader title="Plans" subtitle="Choose the practice level that fits you." onBack={nav.goBack} eyebrow="GO FURTHER" />
       <HeroCard eyebrow="LERIVO PRO" illustration="celebrate" gradient="sunset" minHeight={172} bubble="Go Pro!"
         title="Speak more, grow faster"
-        subtitle="Full voice sessions, every course, and deep progress insights." />
-      <Card>
-        <View style={{ flexDirection: 'row', gap: 6 }}>
-          <AchievementBadge icon="mic" label="300 Voice Min" />
-          <AchievementBadge icon="book" label="All Courses" />
-          <AchievementBadge icon="stats-chart" label="Deep Insights" />
-          <AchievementBadge icon="trophy" label="Pro Badge" />
-        </View>
-      </Card>
+        subtitle="More voice minutes, Pro tutor modes, and higher daily text limits." />
+      {(plans.data ?? []).some((plan) => plan.recommended) ? (
+        <Card>
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            {((plans.data ?? []).find((plan) => plan.recommended)?.limits ?? [])
+              .slice(0, 4)
+              .map((limit) => (
+                <AchievementBadge key={limit.label} icon="checkmark-circle"
+                  label={`${limit.value} ${limit.label}`} />
+              ))}
+          </View>
+        </Card>
+      ) : null}
       <Banner tone="info" icon="pricetag-outline" title={DEMO_MODE ? 'Demo pricing' : 'Pricing'} body={DEMO_MODE ? DEMO_PRICE_NOTE : API_PRICE_NOTE} />
       {plans.loading ? <LoadingList />
         : plans.error ? <ErrorState message={plans.error} onRetry={plans.retry} />
@@ -55,7 +59,9 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
               {plan.benefits.map((b) => <AppText key={b} color={plan.recommended ? '#FFFFFF' : 'secondary'}>✓ {b}</AppText>)}
               <AppText variant="caption" color={plan.recommended ? '#EDE9FF' : 'tertiary'}>
                 {plan.interval === 'free' ? 'No card required.'
-                  : 'Renews automatically in production until cancelled; cancel any time and keep access to period end.'}
+                  : DEMO_MODE
+                    ? 'Demo plan — no payment is processed.'
+                    : 'Checkout is not available yet; Pro is currently granted by the operator. Cancel any time and keep access to period end.'}
               </AppText>
               {!current ? (
                 <Button variant={plan.recommended ? 'white' : 'primary'}
@@ -171,19 +177,33 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
           <ListRow icon="cash-outline" title="Price" value={plan.priceLabel} />
         )}
         <AppText variant="caption" color="tertiary">
-          Renews automatically in production at {plan.priceLabel}/{plan.interval} until cancelled.
-          Cancel any time; access continues to the end of the paid period.
+          {DEMO_MODE
+            ? `Demo price ${plan.priceLabel}/${plan.interval}. No real renewal happens.`
+            : `Listed price ${plan.priceLabel}/${plan.interval}. No charge can be made until checkout exists.`}
         </AppText>
       </Card>
-      <SectionHeader title="Payment method" />
-      <ChoiceRow title="Card (demo)" subtitle="No card details are collected in this build."
-        icon="card-outline" selected={method === 'card'} onPress={() => setMethod('card')} />
-      <ChoiceRow title="App store billing (demo)" subtitle="Production uses Apple/Google in-app purchase with server verification."
-        icon="storefront-outline" selected={method === 'store'} onPress={() => setMethod('store')} />
-      <ChoiceRow title="Simulate a failed payment" subtitle="See the failure and retry state."
-        icon="alert-circle-outline" selected={method === 'fail'} onPress={() => setMethod('fail')} />
-      <ChoiceRow title="I confirm this demo checkout" subtitle="Explicit confirmation is required before processing."
-        multi selected={confirmed} onPress={() => setConfirmed((v) => !v)} />
+      {DEMO_MODE ? (
+        <>
+          <SectionHeader title="Payment method" />
+          <ChoiceRow title="Card (demo)" subtitle="No card details are collected in this build."
+            icon="card-outline" selected={method === 'card'} onPress={() => setMethod('card')} />
+          <ChoiceRow title="App store billing (demo)" subtitle="Production uses Apple/Google in-app purchase with server verification."
+            icon="storefront-outline" selected={method === 'store'} onPress={() => setMethod('store')} />
+          <ChoiceRow title="Simulate a failed payment" subtitle="See the failure and retry state."
+            icon="alert-circle-outline" selected={method === 'fail'} onPress={() => setMethod('fail')} />
+          <ChoiceRow title="I confirm this demo checkout" subtitle="Explicit confirmation is required before processing."
+            multi selected={confirmed} onPress={() => setConfirmed((v) => !v)} />
+        </>
+      ) : (
+        <Card>
+          <AppText variant="h4">How Pro works today</AppText>
+          <AppText color="secondary">
+            There is no checkout yet, so nothing can be charged here. If the operator
+            grants you Pro, it appears on your account automatically and you can
+            cancel it from Subscription management.
+          </AppText>
+        </Card>
+      )}
       <Button title="Cancel checkout" variant="tertiary"
         onPress={() => nav.replace({ name: 'PaymentProcessing', planId, outcome: 'cancelled' })} />
     </Page>
@@ -301,13 +321,15 @@ export function SubscriptionManageScreen({ nav }: ScreenProps) {
       <ScreenHeader title="Subscription" subtitle="Plan, renewal, receipts, and controls." onBack={nav.goBack} eyebrow="YOUR PLAN" />
       <HeroCard eyebrow="YOUR PLAN" illustration="coffee" gradient="violet" minHeight={172} bubble
         title={plan?.name ?? sub.planId}
-        subtitle={sub.status === 'active' ? `Active · renews ${sub.renewalDate ? formatDate(sub.renewalDate) : ''}`
-          : sub.status === 'cancelled' ? `Cancelled · Pro until ${sub.renewalDate ? formatDate(sub.renewalDate) : 'period end'}`
-          : 'Free plan · no renewal'}>
+        subtitle={sub.status === 'active'
+          ? `Active${sub.renewalDate ? ` · access until ${formatDate(sub.renewalDate)}` : ''}`
+          : sub.status === 'cancelled'
+            ? `Cancelled · Pro until ${formatDate((sub.accessUntil ?? sub.renewalDate ?? '').slice(0, 10)) || 'period end'}`
+            : 'Free plan · no renewal'}>
         <AppText variant="caption" color="#EDE9FF">Billing source: {sub.billingSource}</AppText>
       </HeroCard>
       <Card>
-        <ListRow icon="pie-chart-outline" title="Usage and quota" subtitle="Tutor and voice minutes this period"
+        <ListRow icon="pie-chart-outline" title="Usage and quota" subtitle="Voice minutes and daily text limits"
           onPress={() => nav.navigate({ name: 'UsageQuota' })} />
         <ListRow icon="swap-horizontal-outline" title="Change plan" subtitle="Upgrade or downgrade"
           onPress={() => nav.navigate({ name: 'PlanOverview' })} />
@@ -321,6 +343,15 @@ export function SubscriptionManageScreen({ nav }: ScreenProps) {
         {sub.planId !== 'free' && sub.status === 'active' ? (
           <ListRow icon="close-circle-outline" title="Cancel subscription" subtitle="Keep Pro until period end" danger
             onPress={() => nav.navigate({ name: 'Cancellation' })} />
+        ) : null}
+        {sub.status === 'cancelled' ? (
+          <ListRow icon="refresh-circle-outline" title="Keep Pro (undo cancellation)"
+            subtitle="Your access continues without interruption"
+            onPress={() => {
+              void actions.uncancelSubscription()
+                .then(() => actions.showToast('Cancellation undone. Pro continues.'))
+                .catch((e) => actions.showToast(e instanceof Error ? e.message : 'Could not undo cancellation.', 'error'));
+            }} />
         ) : null}
         <ListRow icon="help-circle-outline" title="Billing support" onPress={() => nav.navigate({ name: 'HelpSupport' })} />
       </Card>
@@ -344,6 +375,8 @@ export function CancellationScreen({ nav }: ScreenProps) {
   const [done, setDone] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  const [accessUntil, setAccessUntil] = useState<string | null>(null);
+  const [manageUrl, setManageUrl] = useState<string | null>(null);
   const sub = state.subscription;
   if (sub.planId === 'free') {
     return (
@@ -358,7 +391,7 @@ export function CancellationScreen({ nav }: ScreenProps) {
       <Page footer={<Button title="Done" onPress={() => nav.replace({ name: 'SubscriptionManage' })} />}>
         <ScreenHeader title="Subscription cancelled" onBack={() => nav.replace({ name: 'SubscriptionManage' })} />
         <Banner tone="success" title="Cancellation confirmed"
-          body={`Pro stays active until ${sub.renewalDate ? formatDate(sub.renewalDate) : 'the period end'}, then you move to Free. Your progress and saved words are kept.`} />
+          body={`Pro stays active until ${accessUntil ? formatDate(accessUntil.slice(0, 10)) : sub.renewalDate ? formatDate(sub.renewalDate) : 'the period end'}, then you move to Free. Your progress and saved words are kept.${manageUrl ? ` Manage it in your store: ${manageUrl}` : ''}`} />
       </Page>
     );
   }
@@ -381,7 +414,10 @@ export function CancellationScreen({ nav }: ScreenProps) {
         <AppText color="secondary">• Pro continues until {sub.renewalDate ? formatDate(sub.renewalDate) : 'the end of this period'}.</AppText>
         <AppText color="secondary">• After that: core courses and Free-plan limits apply.</AppText>
         <AppText color="secondary">• Progress, streak, saved words, and history are kept.</AppText>
-        <AppText color="secondary">• You can resubscribe any time{DEMO_MODE ? '; pause is not offered in this demo' : ''}.</AppText>
+        <AppText color="secondary">• You can undo this cancellation any time before access ends{DEMO_MODE ? ' (demo)' : ''}.</AppText>
+        {!DEMO_MODE ? (
+          <AppText color="secondary">• This cancels your LERIVO grant. There is no store subscription to cancel while checkout does not exist.</AppText>
+        ) : null}
       </Card>
       {cancelError ? <Banner tone="danger" title="Cancellation failed" body={cancelError} /> : null}
       <Field label="Reason (optional)" value={reason} onChangeText={setReason} multiline
@@ -391,8 +427,12 @@ export function CancellationScreen({ nav }: ScreenProps) {
         confirmLabel={cancelling ? 'Cancelling…' : 'Yes, cancel'} cancelLabel="Keep Pro" destructive
         onConfirm={() => {
           setCancelling(true); setCancelError(null);
-          actions.cancelSubscription()
-            .then(() => { setConfirm(false); setDone(true); })
+          actions.cancelSubscription(reason.trim() || undefined)
+            .then((result) => {
+              setAccessUntil(result.accessUntil ?? null);
+              setManageUrl(result.manageUrl ?? null);
+              setConfirm(false); setDone(true);
+            })
             .catch((e) => {
               setConfirm(false);
               setCancelError(e instanceof Error ? e.message : 'Cancellation could not be completed.');
@@ -408,9 +448,26 @@ export function UsageQuotaScreen({ nav }: ScreenProps) {
   const { state } = useApp();
   const usage = state.subscription.usage;
   const rows = [
-    { label: 'AI tutor minutes', used: usage.tutorMinutesUsed, limit: usage.tutorMinutesLimit, unit: 'minutes of conversation' },
-    { label: 'Voice minutes', used: usage.voiceMinutesUsed, limit: usage.voiceMinutesLimit, unit: 'minutes of voice session' },
-    { label: 'Assessments', used: usage.assessmentsUsed, limit: usage.assessmentsLimit, unit: 'completed assessments' },
+    {
+      label: 'Voice minutes', used: usage.voiceMinutesUsed,
+      limit: usage.voiceMinutesLimit, unit: 'minutes of voice session this period',
+      unlimited: false,
+    },
+    {
+      label: 'Text messages', used: usage.textMessagesUsedToday ?? usage.tutorMinutesUsed,
+      limit: usage.textMessagesLimitPerDay ?? usage.tutorMinutesLimit,
+      unit: 'messages today', unlimited: false,
+    },
+    {
+      label: 'Writing feedback', used: usage.writingFeedbackUsedToday ?? 0,
+      limit: usage.writingFeedbackLimitPerDay ?? 0,
+      unit: 'feedback requests today', unlimited: false,
+    },
+    {
+      label: 'Assessments', used: usage.assessmentsUsed,
+      limit: usage.assessmentsLimit, unit: 'completed assessments',
+      unlimited: Boolean(usage.assessmentsUnlimited) || usage.assessmentsLimit === 0,
+    },
   ];
   return (
     <Page footer={state.subscription.planId === 'free'
@@ -418,27 +475,35 @@ export function UsageQuotaScreen({ nav }: ScreenProps) {
       : <Button title="Manage subscription" variant="secondary" onPress={() => nav.navigate({ name: 'SubscriptionManage' })} />}>
       <ScreenHeader title="Usage and quota" subtitle={usage.resetDate ? `Resets ${formatDate(usage.resetDate)}.` : 'Current period.'} onBack={nav.goBack} eyebrow="THIS PERIOD" />
       <HeroCard eyebrow="PRACTICE FUEL" illustration="coffee" gradient="sunset" minHeight={172} bubble
-        title={`${Math.max(0, usage.tutorMinutesLimit - usage.tutorMinutesUsed)} tutor minutes left`}
-        subtitle="Minutes refill on your reset date. Text lessons never run out." />
+        title={`${Math.max(0, usage.voiceMinutesLimit - usage.voiceMinutesUsed)} voice minutes left`}
+        subtitle="Voice minutes refill on your reset date. Text limits reset daily; lessons never run out." />
       {rows.map((row) => {
         const left = Math.max(0, row.limit - row.used);
-        const pct = row.limit > 0 ? Math.min(100, (row.used / row.limit) * 100) : 0;
+        const pct = row.unlimited ? 0
+          : row.limit > 0 ? Math.min(100, (row.used / row.limit) * 100) : 0;
         return (
           <Card key={row.label}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <AppText variant="h4">{row.label}</AppText>
-              <Badge label={left === 0 ? 'Used up' : `${left} left`} tone={left === 0 ? 'danger' : pct > 80 ? 'warning' : 'success'} />
+              <Badge
+                label={row.unlimited ? 'Unlimited' : left === 0 ? 'Used up' : `${left} left`}
+                tone={row.unlimited ? 'success' : left === 0 ? 'danger' : pct > 80 ? 'warning' : 'success'} />
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-              <CircularProgress value={pct} size={84} label={`${Math.round(pct)}%`} sublabel="used" />
+              <CircularProgress value={pct} size={84}
+                label={row.unlimited ? '∞' : `${Math.round(pct)}%`} sublabel="used" />
               <View style={{ flex: 1, gap: 8 }}>
-                <ProgressBar value={pct} label={`${row.label} ${row.used} of ${row.limit}`} />
-                <AppText color="secondary">{row.used} of {row.limit} {row.unit} used this period.</AppText>
+                <ProgressBar value={pct} label={`${row.label} ${row.used} of ${row.unlimited ? 'unlimited' : row.limit}`} />
+                <AppText color="secondary">
+                  {row.unlimited
+                    ? `${row.used} ${row.unit} — no limit on your plan.`
+                    : `${row.used} of ${row.limit} ${row.unit}.`}
+                </AppText>
               </View>
             </View>
-            {left === 0 ? (
+            {!row.unlimited && left === 0 ? (
               <AppText variant="caption" color="warning">
-                Limit reached. Text lessons, reviews, and saved words remain available until reset.
+                Limit reached. Lessons, reviews, and saved words remain available.
               </AppText>
             ) : null}
           </Card>
@@ -446,8 +511,8 @@ export function UsageQuotaScreen({ nav }: ScreenProps) {
       })}
       <Banner tone="info" title="How usage counts"
         body={DEMO_MODE
-          ? 'Tutor minutes count conversation time; voice minutes count live session time. The server is authoritative in production — this demo counts locally.'
-          : 'Tutor minutes count conversation time; voice minutes count live session time. Usage is metered by the server.'} />
+          ? 'Voice minutes count live session time; text messages have a daily limit. This demo counts locally.'
+          : 'Voice minutes count live session time this period; text messages and writing feedback have daily limits. Usage is metered by the server.'} />
     </Page>
   );
 }

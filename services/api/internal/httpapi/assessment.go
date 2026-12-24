@@ -3,7 +3,6 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
-	"time"
 
 	"github.com/kumaha-sia/tutor-ai/services/api/internal/platform"
 )
@@ -25,6 +24,20 @@ func (s *Server) startAttempt(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	// Pro lessons are enforced server-side, not just in the UI.
+	{
+		tx, err := s.pool.Begin(ctx)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		defer tx.Rollback(ctx)
+		if err := s.checkLessonProAccess(ctx, tx, userID, slug); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		_ = tx.Rollback(ctx)
 	}
 	// One active attempt per lesson: starting again returns the same one.
 	var attemptID string
@@ -228,18 +241,17 @@ func (s *Server) submitAttempt(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// Streak activity day in the learner's timezone.
-	var tz string
-	_ = tx.QueryRow(ctx, `SELECT timezone FROM learner_profiles WHERE user_id=$1`, userID).Scan(&tz)
-	loc := time.UTC
-	if tz != "" {
-		if l, err := time.LoadLocation(tz); err == nil {
-			loc = l
-		}
+	// Real activity event (minutes unknown here: 0, never invented)
+	// + streak day + milestone evaluation.
+	var lessonTitle, lessonSkill string
+	_ = tx.QueryRow(ctx, `SELECT title,skill FROM lessons WHERE slug=$1 ORDER BY version DESC LIMIT 1`,
+		lessonSlug).Scan(&lessonTitle, &lessonSkill)
+	if err := s.recordActivity(ctx, tx, userID, "lesson", attemptID,
+		"Lesson — "+lessonTitle, 0, &scorePct, lessonSkill, xp, lessonSlug); err != nil {
+		s.fail(w, r, err)
+		return
 	}
-	day := s.now().In(loc).Format("2006-01-02")
-	if _, err := tx.Exec(ctx, `INSERT INTO daily_activity(user_id,activity_date) VALUES($1,$2)
-		ON CONFLICT DO NOTHING`, userID, day); err != nil {
+	if err := s.evaluateMilestones(ctx, tx, userID); err != nil {
 		s.fail(w, r, err)
 		return
 	}

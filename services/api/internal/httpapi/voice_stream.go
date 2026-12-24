@@ -69,6 +69,16 @@ func (r *liveRegistry) has(id string) bool {
 	return ok
 }
 
+// killSession disconnects one active session (account deletion).
+func (r *liveRegistry) killSession(id string) {
+	r.mu.Lock()
+	ls := r.byID[id]
+	r.mu.Unlock()
+	if ls != nil {
+		ls.cancel(errKillSwitch)
+	}
+}
+
 // killCapability disconnects every active session of a capability
 // (admin kill switch). Returns how many were cut.
 func (r *liveRegistry) killCapability(capability string) int {
@@ -261,10 +271,7 @@ func (run *streamRun) execute(streamCtx context.Context) {
 		run.finish("failed", "provider_unavailable", 0, true)
 		return
 	}
-	var setup struct {
-		Difficulty      string `json:"difficulty"`
-		CorrectionStyle string `json:"correctionStyle"`
-	}
+	var setup voiceSetup
 	_ = json.Unmarshal(run.setupRaw, &setup)
 	if setup.Difficulty == "" {
 		setup.Difficulty = "A1"
@@ -274,7 +281,7 @@ func (run *streamRun) execute(streamCtx context.Context) {
 	}
 	provider, err := adapter.Open(ctx, voiceprovider.Config{
 		ProviderKey: run.providerKey, Model: run.model, Voice: run.voice, APIKey: apiKey,
-	}, voiceprovider.Setup{SystemInstruction: tutorInstruction(setup.Difficulty, setup.CorrectionStyle)})
+	}, voiceprovider.Setup{SystemInstruction: tutorInstruction(setup)})
 	if err != nil {
 		// Provider failure before any tutor audio: learner pays 0.
 		s.log.Error("voice provider open failed", "session_id", run.sessionID, "err", err.Error())

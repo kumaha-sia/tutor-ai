@@ -182,10 +182,10 @@ function renderRoute(route: Route, nav: Navigation): React.ReactNode {
     case 'ListeningLesson': return <ListeningLessonScreen nav={nav} lessonId={route.lessonId} />;
     case 'ReadingLesson': return <ReadingLessonScreen nav={nav} lessonId={route.lessonId} />;
     case 'WritingLesson': return <WritingLessonScreen nav={nav} lessonId={route.lessonId} />;
-    case 'LessonComplete': return <LessonCompleteScreen nav={nav} lessonId={route.lessonId} xpEarned={route.xpEarned} />;
+    case 'LessonComplete': return <LessonCompleteScreen nav={nav} lessonId={route.lessonId} xpEarned={route.xpEarned} scorePercent={route.scorePercent} />;
     case 'TutorHome': return <TutorHomeScreen nav={nav} />;
     case 'ConversationSetup': return <ConversationSetupScreen nav={nav} modeId={route.modeId} />;
-    case 'TextConversation': return <TextConversationScreen nav={nav} setup={route.setup} />;
+    case 'TextConversation': return <TextConversationScreen nav={nav} setup={route.setup} conversationId={route.conversationId} />;
     case 'VoiceReady': return <VoiceReadyScreen nav={nav} setup={route.setup} />;
     case 'VoiceActive': return <VoiceActiveScreen nav={nav} setup={route.setup} />;
     case 'VoiceProcessing': return <VoiceProcessingScreen nav={nav} setup={route.setup} transcript={route.transcript} durationSeconds={route.durationSeconds} sessionId={route.sessionId} />;
@@ -229,7 +229,10 @@ function renderRoute(route: Route, nav: Navigation): React.ReactNode {
 
 function AppShell() {
   const { theme, setMode } = useTheme();
-  const { actions } = useApp();
+  const { state, actions } = useApp();
+  // Bootstrap theme preference applies on restart (audit G8): the
+  // provider starts at 'system', then follows the saved preference.
+  useEffect(() => { setMode(state.themeMode); }, [state.themeMode, setMode]);
   const preview = useMemo(previewRoute, []);
   const [phase, setPhase] = useState<'auth' | 'main'>(preview?.main ? 'main' : 'auth');
   const [authStack, setAuthStack] = useState<Route[]>([

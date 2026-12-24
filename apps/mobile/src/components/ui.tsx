@@ -18,6 +18,7 @@ import Svg, {
 import { useTheme } from '../theme/ThemeContext';
 import { typography, TypographyVariant } from '../theme/tokens';
 import { useApp } from '../state/AppContext';
+import { DEMO_MODE } from '../data/config';
 
 export type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -1812,63 +1813,45 @@ export function VoiceOrb({ size = 190, active = true, icon = null }: {
 
 /** Local sample player: controls advance a progress timer and reveal the
  *  transcript. No audio file is bundled, so it is labelled honestly. */
-export function SamplePlayer({ title, durationSeconds, transcript, showTranscript }: {
-  title: string; durationSeconds: number; transcript?: string; showTranscript: boolean;
+/**
+ * Transcript reader for listening material. There is no lesson audio
+ * file or TTS yet (doc 20 gelombang 8), so this never pretends to
+ * play sound: it shows the transcript the server sent, labelled.
+ */
+export function SamplePlayer({ title, transcript, showTranscript }: {
+  title: string; durationSeconds?: number; transcript?: string; showTranscript: boolean;
 }) {
   const { theme } = useTheme();
-  const { state, actions } = useApp();
-  const [playing, setPlaying] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
-  const [speed, setSpeed] = useState(state.accessibility.audioSpeed);
   const [revealed, setRevealed] = useState(showTranscript);
-  useEffect(() => {
-    if (!playing) return;
-    const id = setInterval(() => setElapsed((e) => {
-      const next = e + speed;
-      if (next >= durationSeconds) { setPlaying(false); return durationSeconds; }
-      return next;
-    }), 500);
-    return () => clearInterval(id);
-  }, [playing, speed, durationSeconds]);
-  const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   return (
     <Card>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 13 }}>
-        <Pressable
-          onPress={() => { if (elapsed >= durationSeconds) setElapsed(0); setPlaying((p) => !p); }}
-          accessibilityRole="button" accessibilityLabel={playing ? `Pause ${title}` : `Play ${title}`}
-          style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>
-          <Gradient colors={theme.gradients.primary} direction="diagonal"
-            style={{ width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: '#FFFFFF', ...theme.shadows.button }}>
-            <View style={{ position: 'absolute', top: 6, left: 11, width: 20, height: 9, borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.5)', transform: [{ rotate: '-18deg' }] }} />
-            <Ionicons name={playing ? 'pause' : 'play'} size={25} color="#FFFFFF" />
-          </Gradient>
-        </Pressable>
+        <Gradient colors={theme.gradients.primary} direction="diagonal"
+          style={{ width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: '#FFFFFF', ...theme.shadows.button }}>
+          <View style={{ position: 'absolute', top: 6, left: 11, width: 20, height: 9, borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.5)', transform: [{ rotate: '-18deg' }] }} />
+          <Ionicons name="document-text" size={25} color="#FFFFFF" />
+        </Gradient>
         <View style={{ flex: 1, gap: 5 }}>
           <AppText variant="bodyMedium">{title}</AppText>
-          <Waveform active={playing} bars={22} height={40} />
-          <ProgressBar value={(elapsed / durationSeconds) * 100} label={`${title} progress`} />
-          <AppText variant="caption" color="secondary">{fmt(elapsed)} / {fmt(durationSeconds)} · Demo sample — no audio file in this build; follow the transcript.</AppText>
+          <AppText variant="caption" color="secondary">
+            {DEMO_MODE
+              ? 'Demo transcript — no audio file in this build.'
+              : 'Transcript only — lesson audio is not available yet, so nothing plays here.'}
+          </AppText>
         </View>
       </View>
-      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-        {[0.75, 1, 1.25].map((s) => (
-          <Chip key={s} label={`${s}×`} selected={speed === s} onPress={() => setSpeed(s)} />
-        ))}
-        <Chip label="Replay" icon="refresh-outline" onPress={() => { setElapsed(0); setPlaying(true); }} />
-        {transcript ? (
+      {transcript ? (
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           <Chip label={revealed ? 'Hide transcript' : 'Show transcript'} selected={revealed}
             onPress={() => setRevealed((v) => !v)} />
-        ) : null}
-      </View>
+        </View>
+      ) : null}
       {transcript && revealed ? (
         <Gradient colors={[theme.colors.lavenderSoft, theme.colors.pinkSoft]} direction="diagonal"
           style={{ borderRadius: 20, padding: 15 }}>
           <AppText>{transcript}</AppText>
         </Gradient>
       ) : null}
-      <Button title="Report audio issue" variant="tertiary" size="small"
-        onPress={() => { actions.reportContent(title); actions.showToast('Thanks — audio issue noted for review.', 'info'); }} />
     </Card>
   );
 }
@@ -1916,9 +1899,15 @@ export function OfflineBanner() {
   if (!state.offline) return null;
   return (
     <View style={{ paddingHorizontal: 20, paddingTop: 8 }}>
-      <Banner tone="warning" icon="cloud-offline-outline" title="You are offline (simulated)"
-        body="Network features will show retry states. Drafts stay on screen."
-        actionLabel="Reconnect" onAction={() => actions.setOffline(false)} />
+      <Banner tone="warning" icon="cloud-offline-outline"
+        title={DEMO_MODE ? 'You are offline (simulated)' : 'Connection problem'}
+        body={DEMO_MODE
+          ? 'Network features will show retry states. Drafts stay on screen.'
+          : 'The LERIVO server could not be reached. Data shown is the last loaded; drafts stay on screen.'}
+        actionLabel={DEMO_MODE ? 'Reconnect' : 'Retry'}
+        onAction={() => (DEMO_MODE
+          ? actions.setOffline(false)
+          : void actions.refreshBootstrap().catch(() => undefined))} />
     </View>
   );
 }

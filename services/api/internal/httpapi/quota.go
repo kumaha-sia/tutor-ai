@@ -21,15 +21,16 @@ const (
 )
 
 type entitlement struct {
-	ID       string
-	PlanSlug string
-	Source   string
-	StartsAt time.Time
-	EndsAt   time.Time
-	PlanSecs int
-	PlanName string
-	Price    int64
-	Interval string
+	ID          string
+	PlanSlug    string
+	Source      string
+	StartsAt    time.Time
+	EndsAt      time.Time
+	PlanSecs    int
+	PlanName    string
+	Price       int64
+	Interval    string
+	CancelledAt *time.Time
 }
 
 // ensureEntitlement returns the entitlement covering now: an active
@@ -43,13 +44,23 @@ func ensureEntitlement(ctx context.Context, tx pgx.Tx, userID string, now time.T
 	}
 	var e entitlement
 	err := tx.QueryRow(ctx, `SELECT e.id,e.plan_slug,e.source,e.starts_at,e.ends_at,
-		p.voice_seconds,p.name,p.price_minor,p.billing_interval
+		p.voice_seconds,p.name,p.price_minor,p.billing_interval,e.cancelled_at
 		FROM entitlements e JOIN plans p ON p.slug=e.plan_slug
 		WHERE e.user_id=$1 AND e.revoked_at IS NULL AND e.starts_at<=$2 AND e.ends_at>$2
-		ORDER BY (e.plan_slug='premium') DESC, e.created_at DESC LIMIT 1`,
+		ORDER BY (e.plan_slug<>'free') DESC, e.created_at DESC LIMIT 1`,
 		userID, now).Scan(&e.ID, &e.PlanSlug, &e.Source, &e.StartsAt, &e.EndsAt,
-		&e.PlanSecs, &e.PlanName, &e.Price, &e.Interval)
+		&e.PlanSecs, &e.PlanName, &e.Price, &e.Interval, &e.CancelledAt)
 	if err == nil {
+		// Annual plans grant voice seconds per month, not per year:
+		// top up the current month's grant idempotently. Cancelled
+		// entitlements keep access (and monthly grants) until ends_at.
+		if e.Interval == "year" {
+			idem := "grant:" + e.ID + ":" + now.UTC().Format("2006-01")
+			if err := ledgerInsert(ctx, tx, userID, e.ID, "", "grant", e.PlanSecs, idem,
+				"grant bulanan plan tahunan"); err != nil {
+				return nil, err
+			}
+		}
 		return &e, nil
 	}
 	if !isNoRows(err) {

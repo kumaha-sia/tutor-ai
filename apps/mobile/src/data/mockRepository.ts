@@ -4,7 +4,7 @@
 import { LerivoRepository, RepositoryError, TutorReply, WritingFeedback } from './repository';
 import {
   assessmentQuestions, assessmentTypes, courses, faqs, lessons, milestones,
-  plans, scenarios, tutorModes, vocabulary,
+  plans, pronunciationPhrases, scenarios, tutorModes, vocabulary,
 } from './seed';
 import { Scenario } from '../domain/types';
 
@@ -76,6 +76,8 @@ export class MockRepository implements LerivoRepository {
   }
   listPlans() { return this.guard([...plans]); }
   listMilestones() { return this.guard([...milestones]); }
+  listMyMilestones() { return this.guard([...milestones]); }
+  listPronunciationPhrases() { return this.guard([...pronunciationPhrases]); }
   listFaqs() { return this.guard([...faqs]); }
 
   async tutorReply(input: string, scenario: Scenario, correctionStyle: 'gentle' | 'balanced' | 'detailed'): Promise<TutorReply> {

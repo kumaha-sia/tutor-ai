@@ -3,8 +3,8 @@
 // implementation follows docs/bmad/04-api-contract.md (base /v1, error
 // envelope, cursor paging).
 import {
-  AssessmentQuestion, AssessmentType, Course, FaqItem, Lesson, Milestone,
-  Plan, Scenario, TutorMode, VocabularyItem,
+  AssessmentQuestion, AssessmentType, ConversationSetup, Course, FaqItem,
+  Lesson, Milestone, Plan, Scenario, TutorMode, VocabularyItem,
 } from '../domain/types';
 
 export class RepositoryError extends Error {
@@ -33,6 +33,13 @@ export interface TutorReply {
   explanation?: string;
 }
 
+export interface PronunciationPhrase {
+  id: string;
+  phrase: string;
+  focus: string;
+  level?: string;
+}
+
 export interface WritingFeedback {
   summary: string;
   strengths: string[];
@@ -54,8 +61,15 @@ export interface LerivoRepository {
   getAssessmentQuestions(typeId: string): Promise<AssessmentQuestion[]>;
   listPlans(): Promise<Plan[]>;
   listMilestones(): Promise<Milestone[]>;
+  /** Milestones with the signed-in user's server-computed values. */
+  listMyMilestones(): Promise<Milestone[]>;
   listFaqs(): Promise<FaqItem[]>;
-  tutorReply(input: string, scenario: Scenario, correctionStyle: 'gentle' | 'balanced' | 'detailed'): Promise<TutorReply>;
-  writingFeedback(text: string, prompt: string): Promise<WritingFeedback>;
+  listPronunciationPhrases(): Promise<PronunciationPhrase[]>;
+  tutorReply(
+    input: string, scenario: Scenario,
+    correctionStyle: 'gentle' | 'balanced' | 'detailed',
+    setup?: ConversationSetup,
+  ): Promise<TutorReply>;
+  writingFeedback(text: string, prompt: string, lessonId?: string): Promise<WritingFeedback>;
   setOffline(offline: boolean): void;
 }

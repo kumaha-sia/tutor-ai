@@ -5,6 +5,7 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -193,7 +194,8 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 		price                int64
 	}{
 		{"free", "Free", "free", 600, 0},
-		{"premium", "Premium", "month", 18000, 499},
+		{"premium", "Premium Monthly", "month", 18000, 499},
+		{"premium-annual", "Premium Annual", "year", 18000, 3999},
 	}
 	for _, p := range plans {
 		if _, err := tx.Exec(ctx, `INSERT INTO plans(slug,name,voice_seconds,price_minor,billing_interval)
@@ -215,6 +217,8 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 		{"realtime_conversation", "openai_realtime_mini", "gpt-realtime-mini", "", 2, 35000, 20000000, "reject"},
 		{"pronunciation_assessment", "azure_pronunciation", "azure-pronunciation", "", 1, 22000, 10000000, "reject"},
 		{"tts_material", "cartesia_tts", "cartesia-sonic", "", 1, 30000, 10000000, "reject"},
+		// text_generation: cost is the per-request estimate (ADR-5).
+		{"text_generation", "gemini_text", "gemini-2.5-flash", "", 1, 2000, 5000000, "reject"},
 	}
 	for _, p := range providers {
 		if _, err := tx.Exec(ctx, `INSERT INTO provider_configs
@@ -224,9 +228,13 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 			return err
 		}
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO courses(slug,version,title,level,description)
+	if _, err := tx.Exec(ctx, `INSERT INTO courses(slug,version,title,level,description,
+		outcome,level_from,level_to,topics,skills,icon,pro_only,prerequisites)
 		VALUES('english-a1-foundations',1,'English A1 Foundations','A1',
-		'Seed course proving the catalog pipeline; not the final curriculum.')
+		'Seed course proving the catalog pipeline; not the final curriculum.',
+		'Greet people, introduce yourself, and handle daily basics.','A1','A1',
+		'["Daily life","Introductions"]','["grammar","vocabulary","speaking"]',
+		'chatbubbles-outline',false,'None. Starter course.')
 		ON CONFLICT DO NOTHING`); err != nil {
 		return err
 	}
@@ -238,10 +246,25 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 			return err
 		}
 	}
+	lessonMeta := map[string]struct {
+		kind, skill string
+		duration    int
+		vocab       string
+	}{
+		"l-a1-greetings": {"grammar", "grammar", 5, `["v-polite"]`},
+		"l-a1-introduce": {"speaking", "speaking", 6, `["v-confident"]`},
+		"l-a1-numbers":   {"vocabulary", "vocabulary", 5, `["v-schedule"]`},
+		"l-a1-family":    {"vocabulary", "vocabulary", 5, `["v-journey"]`},
+		"l-a1-routine":   {"grammar", "grammar", 6, `["v-improve","v-schedule"]`},
+		"l-a1-food":      {"speaking", "speaking", 6, `["v-polite","v-suggest"]`},
+	}
 	for i, l := range seedLessons {
-		if _, err := tx.Exec(ctx, `INSERT INTO lessons(slug,version,course_slug,module_slug,title,objective,level,sort_order)
-			VALUES($1,1,'english-a1-foundations',$2,$3,$4,'A1',$5) ON CONFLICT DO NOTHING`,
-			l.slug, l.module, l.title, l.objective, i+1); err != nil {
+		meta := lessonMeta[l.slug]
+		if _, err := tx.Exec(ctx, `INSERT INTO lessons(slug,version,course_slug,module_slug,title,objective,level,sort_order,
+			kind,skill,duration_minutes,xp_reward,vocabulary_ids)
+			VALUES($1,1,'english-a1-foundations',$2,$3,$4,'A1',$5,$6,$7,$8,20,$9) ON CONFLICT DO NOTHING`,
+			l.slug, l.module, l.title, l.objective, i+1,
+			meta.kind, meta.skill, meta.duration, meta.vocab); err != nil {
 			return err
 		}
 		for j, e := range l.exercises {
@@ -345,4 +368,52 @@ func EnsureAdmin(ctx context.Context, pool *pgxpool.Pool, cfg *platform.Config, 
 		return false, err
 	}
 	return true, tx.Commit(ctx)
+}
+
+// IssueAuthCode is the operator manual-recovery path (docs/bmad/20
+// §5.1): creates a one-time verify/reset code for an account and
+// returns the plaintext exactly once for adminctl to print. The DB
+// stores only the HMAC hash; the audit log records the act, never
+// the code. No email is queued — the operator delivers it out of band.
+func IssueAuthCode(ctx context.Context, pool *pgxpool.Pool, cfg *platform.Config, email, kind string) (string, error) {
+	if kind != "verify" && kind != "reset" {
+		return "", fmt.Errorf("kind harus verify atau reset")
+	}
+	email = strings.ToLower(strings.TrimSpace(email))
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(ctx)
+	var userID string
+	if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE email=$1`, email).Scan(&userID); err != nil {
+		return "", fmt.Errorf("akun tidak ditemukan untuk email itu")
+	}
+	var b [3]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	code := fmt.Sprintf("%06d", (int(b[0])<<16|int(b[1])<<8|int(b[2]))%1000000)
+	if _, err := tx.Exec(ctx, `UPDATE auth_codes SET used_at=now()
+		WHERE user_id=$1 AND kind=$2 AND used_at IS NULL`, userID, kind); err != nil {
+		return "", err
+	}
+	ttl := "15 minutes"
+	if kind == "reset" {
+		ttl = "30 minutes"
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO auth_codes(id,user_id,kind,code_hash,expires_at)
+		VALUES($1,$2,$3,$4,now()+$5::interval)`, platform.NewUUID(), userID, kind,
+		cfg.HashAuthCode(userID, kind, code), ttl); err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO audit_log(id,actor_id,action,target,detail)
+		VALUES($1,NULL,'admin.issue_code',$2,$3)`, platform.NewUUID(), userID,
+		`{"kind":"`+kind+`","via":"adminctl"}`); err != nil {
+		return "", err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", err
+	}
+	return code, nil
 }

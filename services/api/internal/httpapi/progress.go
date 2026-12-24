@@ -1,8 +1,19 @@
 package httpapi
 
+// Progress + plans + subscription, contract-04 shape computed from
+// real server events (docs/bmad/20 gelombang 5/7.3): minutes and
+// skills come from learning_activity_events, usage per feature from
+// the quota ledger / ai_usage_events / assessment attempts — never
+// duplicated or client-synthesised numbers.
+
 import (
+	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // streakDays counts consecutive activity days ending today or yesterday
@@ -23,6 +34,8 @@ func streakDays(activity map[string]bool, now time.Time, loc *time.Location) int
 	}
 	return streak
 }
+
+var allSkills = []string{"speaking", "listening", "reading", "writing", "vocabulary", "grammar", "pronunciation"}
 
 func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 	userID := claims(r).Subject
@@ -59,41 +72,300 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 		activity[d] = true
 	}
 	rows.Close()
-	prows, err := s.pool.Query(ctx, `SELECT lesson_slug,state,best_score,attempts FROM lesson_progress
-		WHERE user_id=$1 ORDER BY lesson_slug`, userID)
+	prows, err := s.pool.Query(ctx, `SELECT lesson_slug,state,best_score,attempts,current_step
+		FROM lesson_progress WHERE user_id=$1 ORDER BY lesson_slug`, userID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	defer prows.Close()
 	lessons := []map[string]any{}
-	completed := 0
+	completedIDs := []string{}
+	lessonStep := map[string]int{}
+	var inProgress any
 	for prows.Next() {
 		var slug, state string
-		var best, attempts int
-		if err := prows.Scan(&slug, &state, &best, &attempts); err != nil {
+		var best, attempts, step int
+		if err := prows.Scan(&slug, &state, &best, &attempts, &step); err != nil {
+			prows.Close()
 			s.fail(w, r, err)
 			return
 		}
 		if state == "selesai" {
-			completed++
+			completedIDs = append(completedIDs, slug)
+		} else if inProgress == nil {
+			inProgress = slug
+		}
+		if step > 0 {
+			lessonStep[slug] = step
 		}
 		lessons = append(lessons, map[string]any{"lessonId": slug, "state": state,
-			"bestScore": best, "attempts": attempts})
+			"bestScore": best, "attempts": attempts, "currentStep": step})
 	}
-	today := s.now().In(loc).Format("2006-01-02")
+	prows.Close()
+	if err := prows.Err(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
+	// Activity-derived minutes/skills (real events only).
+	nowLocal := s.now().In(loc)
+	todayStart := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, loc)
+	weekStart := todayStart.AddDate(0, 0, -6)
+	monthStart := time.Date(nowLocal.Year(), nowLocal.Month(), 1, 0, 0, 0, 0, loc)
+	type event struct {
+		kind     string
+		duration int
+		score    *int
+		skill    string
+		at       time.Time
+	}
+	erows, err := s.pool.Query(ctx, `SELECT kind,duration_seconds,score_percent,skill,created_at
+		FROM learning_activity_events WHERE user_id=$1 ORDER BY created_at`, userID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var events []event
+	for erows.Next() {
+		var e event
+		if err := erows.Scan(&e.kind, &e.duration, &e.score, &e.skill, &e.at); err != nil {
+			erows.Close()
+			s.fail(w, r, err)
+			return
+		}
+		events = append(events, e)
+	}
+	erows.Close()
+	if err := erows.Err(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// Voice minutes from settled sessions (also recorded as activity
+	// when the session closes; count activity events to avoid doubles,
+	// falling back to sessions for pre-activity history).
+	minutesToday, speakingSeconds, speakingWeek, speakingPrevWeek := 0, 0, 0, 0
+	sessionsThisWeek := 0
+	weekly := make([]int, 7)
+	monthly := make([]int, 4)
+	scoreSum, scoreCount := 0, 0
+	skillScores := map[string][]int{}
+	skillWeekly := map[string][]int{}
+	for _, e := range events {
+		atLocal := e.at.In(loc)
+		mins := (e.duration + 59) / 60
+		if e.duration == 0 && e.kind == "lesson" {
+			mins = 0 // unknown duration stays 0, never invented
+		}
+		if !atLocal.Before(todayStart) {
+			minutesToday += mins
+		}
+		if !atLocal.Before(weekStart) {
+			dayIdx := int(atLocal.Sub(weekStart).Hours() / 24)
+			if dayIdx >= 0 && dayIdx < 7 {
+				weekly[dayIdx] += mins
+			}
+			sessionsThisWeek++
+		}
+		if !atLocal.Before(monthStart) {
+			weekIdx := (atLocal.Day() - 1) / 7
+			if weekIdx > 3 {
+				weekIdx = 3
+			}
+			monthly[weekIdx] += mins
+		}
+		if e.kind == "voice" || e.kind == "conversation" {
+			speakingSeconds += e.duration
+			if !atLocal.Before(weekStart) {
+				speakingWeek += e.duration
+			} else if !atLocal.Before(weekStart.AddDate(0, 0, -7)) {
+				speakingPrevWeek += e.duration
+			}
+		}
+		if e.score != nil {
+			scoreSum += *e.score
+			scoreCount++
+			if e.skill != "" {
+				skillScores[e.skill] = append(skillScores[e.skill], *e.score)
+			}
+		}
+	}
+	// Assessment skill scores are evidence too.
+	arows, err := s.pool.Query(ctx, `SELECT skill_scores,submitted_at FROM assessment_attempts
+		WHERE user_id=$1 AND status='submitted' ORDER BY submitted_at`, userID)
+	if err == nil {
+		for arows.Next() {
+			var raw []byte
+			var at time.Time
+			if err := arows.Scan(&raw, &at); err != nil {
+				break
+			}
+			var scores map[string]int
+			_ = json.Unmarshal(raw, &scores)
+			for skill, score := range scores {
+				skillScores[skill] = append(skillScores[skill], score)
+			}
+		}
+		arows.Close()
+	}
+	_ = skillWeekly
+	skills := []map[string]any{}
+	for _, skill := range allSkills {
+		scores := skillScores[skill]
+		score, trend := 0, []int{}
+		evidence, nextStep := "", ""
+		if len(scores) > 0 {
+			sum := 0
+			for _, v := range scores {
+				sum += v
+			}
+			score = sum / len(scores)
+			start := 0
+			if len(scores) > 4 {
+				start = len(scores) - 4
+			}
+			trend = append(trend, scores[start:]...)
+			evidence = fmt.Sprintf("Based on %d scored activities", len(scores))
+			if score < 55 {
+				nextStep = "Practise " + skill + " with a lesson or skill check"
+			} else {
+				nextStep = "Keep building " + skill + " with harder material"
+			}
+		} else {
+			evidence = "No scored evidence yet"
+			nextStep = "Complete a lesson or assessment to measure " + skill
+		}
+		skills = append(skills, map[string]any{
+			"skill": skill, "score": score, "trend": trend,
+			"evidence": evidence, "nextStep": nextStep,
+		})
+	}
+	var wordsLearned, milestonesEarned int
+	_ = s.pool.QueryRow(ctx, `SELECT
+		(SELECT COUNT(*) FROM saved_vocabulary WHERE user_id=$1),
+		(SELECT COUNT(*) FROM user_milestones WHERE user_id=$1)`, userID).
+		Scan(&wordsLearned, &milestonesEarned)
+	// xpGoal: next milestone XP target, else next 500 boundary.
+	xpGoal := (xp/500 + 1) * 500
+	var nextTarget *int
+	_ = s.pool.QueryRow(ctx, `SELECT MIN(target) FROM milestones
+		WHERE metric='xp' AND status='published' AND target>$1`, xp).Scan(&nextTarget)
+	if nextTarget != nil {
+		xpGoal = *nextTarget
+	}
+	growth := 0
+	if speakingPrevWeek > 0 {
+		growth = (speakingWeek - speakingPrevWeek) * 100 / speakingPrevWeek
+	}
+	avgScore := 0
+	if scoreCount > 0 {
+		avgScore = scoreSum / scoreCount
+	}
+	weeklyMinutes := []map[string]any{}
+	for i := 0; i < 7; i++ {
+		day := weekStart.AddDate(0, 0, i)
+		weeklyMinutes = append(weeklyMinutes, map[string]any{
+			"day": day.Format("Mon"), "minutes": weekly[i]})
+	}
+	monthlyMinutes := []map[string]any{}
+	for i := 0; i < 4; i++ {
+		monthlyMinutes = append(monthlyMinutes, map[string]any{
+			"week": fmt.Sprintf("Week %d", i+1), "minutes": monthly[i]})
+	}
+	today := nowLocal.Format("2006-01-02")
 	writeJSON(w, http.StatusOK, map[string]any{
-		"xp": xp, "streakDays": streakDays(activity, s.now(), loc),
-		"lessonsCompleted": completed, "lessons": lessons,
-		"dailyTargetMinutes": p.DailyTargetMinutes,
-		"activeToday":        activity[today],
-		"timezone":           p.Timezone,
+		"xp": xp, "xpGoal": xpGoal, "gems": milestonesEarned,
+		"milestonesEarned":      milestonesEarned,
+		"streakDays":            streakDays(activity, s.now(), loc),
+		"speakingMinutes":       speakingSeconds / 60,
+		"speakingGrowthPercent": growth,
+		"weeklySpeakingMinutes": weeklyMinutes,
+		"sessionsThisWeek":      sessionsThisWeek,
+		"wordsLearned":          wordsLearned,
+		"avgScore":              avgScore,
+		"minutesToday":          minutesToday,
+		"weeklyMinutes":         weeklyMinutes,
+		"monthlyMinutes":        monthlyMinutes,
+		"completedLessonIds":    completedIDs,
+		"inProgressLessonId":    inProgress,
+		"lessonStep":            lessonStep,
+		"skills":                skills,
+		"lessonsCompleted":      len(completedIDs),
+		"lessons":               lessons,
+		"dailyTargetMinutes":    p.DailyTargetMinutes,
+		"activeToday":           activity[today],
+		"timezone":              p.Timezone,
+		"estimatedLevel":        p.EstimatedLevel,
+	})
+}
+
+func (s *Server) getSkillDetail(w http.ResponseWriter, r *http.Request) {
+	skill := r.PathValue("skill")
+	valid := false
+	for _, sk := range allSkills {
+		if sk == skill {
+			valid = true
+		}
+	}
+	if !valid {
+		s.fail(w, r, errNotFound)
+		return
+	}
+	userID := claims(r).Subject
+	ctx := r.Context()
+	var scores []int
+	rows, err := s.pool.Query(ctx, `SELECT score_percent FROM learning_activity_events
+		WHERE user_id=$1 AND skill=$2 AND score_percent IS NOT NULL ORDER BY created_at`, userID, skill)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	for rows.Next() {
+		var v int
+		if err := rows.Scan(&v); err == nil {
+			scores = append(scores, v)
+		}
+	}
+	rows.Close()
+	arows, err := s.pool.Query(ctx, `SELECT skill_scores FROM assessment_attempts
+		WHERE user_id=$1 AND status='submitted' ORDER BY submitted_at`, userID)
+	if err == nil {
+		for arows.Next() {
+			var raw []byte
+			if err := arows.Scan(&raw); err != nil {
+				break
+			}
+			var m map[string]int
+			_ = json.Unmarshal(raw, &m)
+			if v, ok := m[skill]; ok {
+				scores = append(scores, v)
+			}
+		}
+		arows.Close()
+	}
+	score := 0
+	if len(scores) > 0 {
+		sum := 0
+		for _, v := range scores {
+			sum += v
+		}
+		score = sum / len(scores)
+	}
+	evidence := "No scored evidence yet"
+	nextStep := "Complete a lesson or assessment to measure " + skill
+	if len(scores) > 0 {
+		evidence = fmt.Sprintf("Based on %d scored activities", len(scores))
+		nextStep = "Keep practising " + skill
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"skill": skill, "score": score, "trend": scores,
+		"evidence": evidence, "nextStep": nextStep,
 	})
 }
 
 func (s *Server) listPlans(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.pool.Query(r.Context(), `SELECT slug,name,voice_seconds,price_minor,currency,billing_interval
-		FROM plans ORDER BY price_minor`)
+	rows, err := s.pool.Query(r.Context(), `SELECT slug,name,voice_seconds,price_minor,currency,
+		billing_interval,tagline,benefits,limits,recommended
+		FROM plans ORDER BY price_minor,slug`)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -101,18 +373,120 @@ func (s *Server) listPlans(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	items := []map[string]any{}
 	for rows.Next() {
-		var slug, name, currency, interval string
+		var slug, name, currency, interval, tagline string
 		var secs int
 		var price int64
-		if err := rows.Scan(&slug, &name, &secs, &price, &currency, &interval); err != nil {
+		var benefitsRaw, limitsRaw []byte
+		var recommended bool
+		if err := rows.Scan(&slug, &name, &secs, &price, &currency, &interval,
+			&tagline, &benefitsRaw, &limitsRaw, &recommended); err != nil {
 			s.fail(w, r, err)
 			return
 		}
-		items = append(items, map[string]any{"id": slug, "name": name,
+		var benefits []string
+		_ = json.Unmarshal(benefitsRaw, &benefits)
+		if benefits == nil {
+			benefits = []string{}
+		}
+		var limits []map[string]any
+		_ = json.Unmarshal(limitsRaw, &limits)
+		if limits == nil {
+			limits = []map[string]any{}
+		}
+		items = append(items, map[string]any{
+			"id": slug, "name": name, "tagline": tagline,
+			"priceLabel":            fmt.Sprintf("$%.2f", float64(price)/100),
 			"voiceSecondsPerPeriod": secs, "amountMinor": price,
-			"currency": currency, "interval": interval})
+			"currency": currency, "interval": interval,
+			"benefits": benefits, "limits": limits, "recommended": recommended,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		s.fail(w, r, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": nil})
+}
+
+func billingSourceLabel(source, planSlug string) string {
+	if planSlug == "free" {
+		return "Free"
+	}
+	switch source {
+	case "manual_grant":
+		return "Manual grant"
+	case "app_store":
+		return "App Store"
+	case "google_play":
+		return "Google Play"
+	default:
+		return source
+	}
+}
+
+func (s *Server) subscriptionJSON(ctx context.Context, tx pgx.Tx, userID string, ent *entitlement) (map[string]any, error) {
+	q, err := quotaOf(ctx, tx, ent.ID)
+	if err != nil {
+		return nil, err
+	}
+	premium := ent.PlanSlug != "free"
+	msgLimit, writingLimit := textQuotaLimits(premium)
+	var textToday, writingToday, assessmentsPeriod int
+	err = tx.QueryRow(ctx, `SELECT
+		(SELECT COUNT(*) FROM ai_usage_events WHERE user_id=$1 AND kind='text_message'
+		 AND created_at >= date_trunc('day', now())),
+		(SELECT COUNT(*) FROM ai_usage_events WHERE user_id=$1 AND kind='writing_feedback'
+		 AND created_at >= date_trunc('day', now())),
+		(SELECT COUNT(*) FROM assessment_attempts WHERE user_id=$1 AND status='submitted'
+		 AND submitted_at >= $2)`, userID, ent.StartsAt).
+		Scan(&textToday, &writingToday, &assessmentsPeriod)
+	if err != nil {
+		return nil, err
+	}
+	status := "free"
+	if premium {
+		status = "active"
+		if ent.CancelledAt != nil {
+			status = "cancelled"
+		}
+	}
+	var renewal any
+	if premium && ent.CancelledAt == nil {
+		renewal = ent.EndsAt.UTC().Format("2006-01-02")
+	}
+	voiceUsedMin := (q.Settled + 59) / 60
+	if q.Settled == 0 {
+		voiceUsedMin = 0
+	}
+	out := map[string]any{
+		"planId": ent.PlanSlug, "planName": ent.PlanName, "status": status,
+		"source": ent.Source, "billingSource": billingSourceLabel(ent.Source, ent.PlanSlug),
+		"periodStart": iso(ent.StartsAt), "periodEnd": iso(ent.EndsAt),
+		"renewalDate": renewal,
+		"resetDate":   ent.EndsAt.UTC().Format("2006-01-02"),
+		"usage": map[string]any{
+			// tutorMinutes* now carry the real text-tutor daily usage
+			// (messages), no longer a copy of voice minutes.
+			"tutorMinutesUsed": textToday, "tutorMinutesLimit": msgLimit,
+			"voiceMinutesUsed": voiceUsedMin, "voiceMinutesLimit": ent.PlanSecs / 60,
+			"assessmentsUsed": assessmentsPeriod, "assessmentsLimit": 0,
+			"assessmentsUnlimited":  true,
+			"textMessagesUsedToday": textToday, "textMessagesLimitPerDay": msgLimit,
+			"writingFeedbackUsedToday": writingToday, "writingFeedbackLimitPerDay": writingLimit,
+			"resetDate": ent.EndsAt.UTC().Format("2006-01-02"),
+		},
+		"invoices": []any{},
+		"quota": map[string]any{
+			"limitSeconds": ent.PlanSecs, "grantedSeconds": q.Granted,
+			"settledSeconds": q.Settled, "reservedSeconds": q.ReservedActive,
+			"availableSeconds": q.Available,
+		},
+	}
+	if ent.CancelledAt != nil {
+		out["cancelledAt"] = iso(*ent.CancelledAt)
+		out["accessUntil"] = iso(ent.EndsAt)
+	}
+	return out, nil
 }
 
 func (s *Server) getSubscription(w http.ResponseWriter, r *http.Request) {
@@ -133,7 +507,7 @@ func (s *Server) getSubscription(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	q, err := quotaOf(ctx, tx, ent.ID)
+	out, err := s.subscriptionJSON(ctx, tx, userID, ent)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -142,18 +516,104 @@ func (s *Server) getSubscription(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	status := "free"
-	if ent.PlanSlug != "free" {
-		status = "active"
+	writeJSON(w, http.StatusOK, out)
+}
+
+// cancelSubscription (gelombang 5.2): manual grants are marked
+// cancelled with access until ends_at; store sources (future) return
+// pending_store + manageUrl. No pretend store cancellation.
+func (s *Server) cancelSubscription(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	if r.ContentLength > 0 && !decode(w, r, &req) {
+		return
+	}
+	userID := claims(r).Subject
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	ent, err := ensureEntitlement(ctx, tx, userID, s.now())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if ent.PlanSlug == "free" {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
+			"tidak ada langganan berbayar untuk dibatalkan", nil)
+		return
+	}
+	if ent.Source == "app_store" || ent.Source == "google_play" {
+		_ = tx.Commit(ctx)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"status": "pending_store", "manageUrl": nil, "planId": ent.PlanSlug,
+			"note": "Batalkan lewat halaman langganan store; status final dari webhook store.",
+		})
+		return
+	}
+	if ent.CancelledAt == nil {
+		if _, err := tx.Exec(ctx, `UPDATE entitlements SET cancelled_at=now(),cancel_reason=$2
+			WHERE id=$1`, ent.ID, req.Reason); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		_ = notify(ctx, tx, userID, "subscription", "Subscription cancelled",
+			"Premium stays active until "+ent.EndsAt.UTC().Format("2006-01-02")+", then you return to Free.")
+		_ = audit(ctx, tx, userID, "subscription.cancel", ent.ID,
+			map[string]any{"planId": ent.PlanSlug, "reason": req.Reason})
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.fail(w, r, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"planId": ent.PlanSlug, "planName": ent.PlanName, "status": status,
-		"source": ent.Source, "periodStart": iso(ent.StartsAt), "periodEnd": iso(ent.EndsAt),
-		"resetDate": ent.EndsAt.UTC().Format("2006-01-02"),
-		"quota": map[string]any{
-			"limitSeconds": ent.PlanSecs, "grantedSeconds": q.Granted,
-			"settledSeconds": q.Settled, "reservedSeconds": q.ReservedActive,
-			"availableSeconds": q.Available,
-		},
+		"status": "cancelled", "accessUntil": iso(ent.EndsAt),
+		"manageUrl": nil, "planId": ent.PlanSlug,
+	})
+}
+
+func (s *Server) uncancelSubscription(w http.ResponseWriter, r *http.Request) {
+	userID := claims(r).Subject
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	ent, err := ensureEntitlement(ctx, tx, userID, s.now())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if ent.PlanSlug == "free" || ent.CancelledAt == nil {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
+			"tidak ada langganan terbatalkan yang bisa dilanjutkan", nil)
+		return
+	}
+	if ent.Source == "app_store" || ent.Source == "google_play" {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
+			"langganan store dilanjutkan lewat store", nil)
+		return
+	}
+	if _, err := tx.Exec(ctx, `UPDATE entitlements SET cancelled_at=NULL,cancel_reason=''
+		WHERE id=$1`, ent.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	_ = notify(ctx, tx, userID, "subscription", "Subscription resumed",
+		"Your Premium plan continues until "+ent.EndsAt.UTC().Format("2006-01-02")+".")
+	_ = audit(ctx, tx, userID, "subscription.uncancel", ent.ID,
+		map[string]any{"planId": ent.PlanSlug})
+	if err := tx.Commit(ctx); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status": "active", "accessUntil": iso(ent.EndsAt), "planId": ent.PlanSlug,
 	})
 }

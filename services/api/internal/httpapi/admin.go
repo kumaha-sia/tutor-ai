@@ -57,17 +57,25 @@ func (s *Server) providersJSON(r *http.Request) (map[string]any, error) {
 		// Honest readiness for the live path: a configured provider
 		// without a compiled adapter is not a fallback.
 		adapter, hasAdapter := s.adapters.Get(key)
-		keyConfigured := hasKey || (key == "gemini_live" && s.cfg.GeminiAPIKey != "")
+		keyConfigured := hasKey || ((key == "gemini_live" || key == "gemini_text") && s.cfg.GeminiAPIKey != "")
 		readyForLive := enabled && hasAdapter && keyConfigured && budget > 0 &&
 			adapter.ValidModel(model)
+		// Text generation has no voice adapter; readiness is key +
+		// model + budget. cost_per_minute is read as the per-request
+		// estimate for this capability (ADR-5 alias below).
+		ready := readyForLive
+		if cap == textCapability {
+			ready = enabled && keyConfigured && budget > 0 && model != ""
+		}
 		byCap[cap] = append(byCap[cap], map[string]any{
 			"providerKey": key, "priority": prio, "enabled": enabled,
 			"model": model, "voice": voice, "costPerMinuteMicroUsd": cost,
 			"dailyBudgetMicroUsd": budget, "onBudgetExceeded": onBudget,
 			"apiKeyMasked": masked, "apiKeyConfigured": keyConfigured,
-			"adapterRegistered": hasAdapter, "readyForLive": readyForLive,
-			"spentTodayMicroUsd":    spent,
-			"reservedTodayMicroUsd": reserved, "budgetWarning": warning,
+			"adapterRegistered": hasAdapter, "readyForLive": readyForLive, "ready": ready,
+			"costPerRequestMicroUsd": cost,
+			"spentTodayMicroUsd":     spent,
+			"reservedTodayMicroUsd":  reserved, "budgetWarning": warning,
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -343,7 +351,8 @@ func (s *Server) grantPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	var planSecs int
-	if err := tx.QueryRow(ctx, `SELECT voice_seconds FROM plans WHERE slug=$1`, req.PlanID).Scan(&planSecs); err != nil {
+	var planInterval string
+	if err := tx.QueryRow(ctx, `SELECT voice_seconds,billing_interval FROM plans WHERE slug=$1`, req.PlanID).Scan(&planSecs, &planInterval); err != nil {
 		if isNoRows(err) {
 			writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "plan tidak dikenal", nil)
 			return
@@ -362,10 +371,17 @@ func (s *Server) grantPlan(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if err := ledgerInsert(ctx, tx, userID, entID, "", "grant", planSecs, "grant:"+entID, "grant manual admin: "+req.Reason); err != nil {
+	grantIdem := "grant:" + entID
+	if planInterval == "year" {
+		// Annual: monthly grants, topped up by ensureEntitlement.
+		grantIdem = "grant:" + entID + ":" + s.now().UTC().Format("2006-01")
+	}
+	if err := ledgerInsert(ctx, tx, userID, entID, "", "grant", planSecs, grantIdem, "grant manual admin: "+req.Reason); err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	_ = notify(ctx, tx, userID, "subscription", "Premium activated",
+		"Your "+req.PlanID+" plan is active until "+req.Until+".")
 	if err := audit(ctx, tx, claims(r).Subject, "entitlement.grant", userID,
 		map[string]any{"planId": req.PlanID, "until": req.Until, "reason": req.Reason}); err != nil {
 		s.fail(w, r, err)

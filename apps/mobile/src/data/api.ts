@@ -1,16 +1,21 @@
-// Typed API services for auth, user bootstrap, onboarding, lesson
-// completion, and server-scored assessment attempts.
-// Contract: docs/bmad/04-api-contract.md (canonical endpoint names).
+// Typed API services for the real LERIVO backend (docs/bmad/21).
+// The server now returns the full contract shapes (profile with
+// emailVerified/verificationRequired/estimatedLevel, full progress,
+// full subscription usage, onboarding answers), so the old client-side
+// subset normalisation (invented Pre-A1 level, zero progress, duplicated
+// voice usage as "tutor minutes", onboarding retry with a subset body)
+// is gone: what the server sends is what the UI shows.
 import {
   AccessibilityPrefs, AppNotification, AssessmentQuestion, AssessmentResult,
-  AssessmentTypeId, Conversation, HistoryEntry, LearningPrefs,
-  NotificationPrefs, OnboardingAnswers, PrivacyPrefs, ProgressState,
-  SessionState, SkillKey, SubscriptionState, ThemeMode, UserProfile,
-  VocabularyItem,
+  AssessmentTypeId, Conversation, ConversationSetup, HistoryEntry,
+  LearningPrefs, Milestone, NotificationPrefs, OnboardingAnswers,
+  PrivacyPrefs, ProgressState, SessionState, SkillKey, SkillProgress,
+  SubscriptionState, ThemeMode, UserProfile, VocabularyItem,
 } from '../domain/types';
 import {
-  apiList, apiRequest, getAccessTokenExpiresAt, hasStoredSession,
-  newIdempotencyKey, refreshSession, setSessionTokens, takeLastRefreshedSession,
+  apiDownloadText, apiList, apiRequest, getAccessTokenExpiresAt,
+  hasStoredSession, newIdempotencyKey, refreshSession, setSessionTokens,
+  takeLastRefreshedSession,
 } from './httpClient';
 import { RepositoryError } from './repository';
 
@@ -20,6 +25,7 @@ export interface AuthSession {
   refreshToken: string;
   user: UserProfile;
   emailVerified: boolean;
+  verificationRequired: boolean;
   onboardingCompleted: boolean;
 }
 
@@ -34,10 +40,12 @@ export interface PreferencesPayload {
 export interface BootstrapData {
   user: UserProfile;
   emailVerified: boolean;
+  verificationRequired: boolean;
   onboarding: OnboardingAnswers;
   progress: ProgressState;
   subscription: SubscriptionState;
   savedVocabularyIds: string[];
+  bookmarkedLessonIds: string[];
   notifications: AppNotification[];
   history: HistoryEntry[];
   assessmentResults: AssessmentResult[];
@@ -51,10 +59,14 @@ export interface BootstrapData {
 export interface CompleteLessonResult {
   lessonId: string;
   firstCompletion: boolean;
+  passed: boolean;
   xpEarned: number;
   scorePercent?: number;
-  answers?: { questionId: string; correct: boolean; correctIndex?: number; explanation?: string }[];
-  progress?: { xp: number; streakDays: number; minutesToday: number };
+  answers?: {
+    questionId: string; correct: boolean; correctIndex?: number;
+    explanation?: string; answered?: boolean;
+  }[];
+  progress?: { xp: number; streakDays?: number; minutesToday?: number };
 }
 
 export interface AssessmentAttemptStart {
@@ -62,6 +74,7 @@ export interface AssessmentAttemptStart {
   typeId: AssessmentTypeId;
   questions: AssessmentQuestion[];
   timeLimitSeconds?: number | null;
+  deadlineAt?: string | null;
 }
 
 export interface AssessmentReviewItem {
@@ -70,125 +83,52 @@ export interface AssessmentReviewItem {
   correct: boolean | null;
   correctIndex?: number;
   acceptedAnswers?: string[];
+  pairs?: { left: string; right: string }[];
   explanation?: string;
   pointsEarned: number;
 }
 
-const initialsOf = (name: string) =>
-  name.split(' ').map((w) => w[0]).filter(Boolean).join('').slice(0, 2).toUpperCase();
+export interface ConversationEndResult {
+  id: string;
+  status: string;
+  summary: string;
+  xpEarned: number;
+  learnerTurns: number;
+  corrections: number;
+  durationMinutes: number;
+}
 
-export function normaliseUser(user: Partial<UserProfile> & { email: string }): UserProfile {
-  const name = user.name ?? '';
-  return {
-    id: user.id ?? '',
-    name,
-    email: user.email,
-    avatarInitials: user.avatarInitials || initialsOf(name) || '—',
-    locale: user.locale ?? 'id-ID',
-    estimatedLevel: user.estimatedLevel ?? 'Pre-A1',
-    joinedAt: user.joinedAt ?? '',
-  };
+export interface DataExportResult {
+  requestId: string;
+  status: string;
+  downloadToken?: string;
+  downloadPath?: string;
+  expiresAt?: string;
 }
 
 const SKILLS: SkillKey[] = ['speaking', 'listening', 'reading', 'writing', 'vocabulary', 'grammar', 'pronunciation'];
 
-/** Fill any progress fields the server omitted with honest zeros. */
-export function normaliseProgress(
-  raw: (Partial<ProgressState> & {
-    lessons?: { lessonId: string; state?: string }[];
-  }) | null | undefined,
-): ProgressState {
-  const p = raw ?? {};
-  // Subset-backend tolerance: progress.lessons[{lessonId,state}]
-  // instead of completedLessonIds (contract 04 remains primary).
-  const subsetCompleted = (p.lessons ?? [])
-    .filter((l) => l.state === 'selesai' || l.state === 'completed')
-    .map((l) => l.lessonId);
-  const skills = SKILLS.map((skill) => {
-    const found = (p.skills ?? []).find((s) => s.skill === skill);
-    return found ?? { skill, score: 0, trend: [], evidence: '', nextStep: '' };
-  });
+/** Empty progress for the signed-out state only — never shown as data. */
+export function emptyProgress(): ProgressState {
   return {
-    xp: p.xp ?? 0,
-    xpGoal: p.xpGoal ?? 0,
-    gems: p.gems ?? 0,
-    streakDays: p.streakDays ?? 0,
-    speakingMinutes: p.speakingMinutes ?? 0,
-    speakingGrowthPercent: p.speakingGrowthPercent ?? 0,
-    weeklySpeakingMinutes: p.weeklySpeakingMinutes ?? [],
-    sessionsThisWeek: p.sessionsThisWeek ?? 0,
-    wordsLearned: p.wordsLearned ?? 0,
-    avgScore: p.avgScore ?? 0,
-    minutesToday: p.minutesToday ?? 0,
-    weeklyMinutes: p.weeklyMinutes ?? [],
-    monthlyMinutes: p.monthlyMinutes ?? [],
-    completedLessonIds: p.completedLessonIds ?? subsetCompleted,
-    inProgressLessonId: p.inProgressLessonId ?? null,
-    lessonStep: p.lessonStep ?? {},
-    skills,
+    xp: 0, xpGoal: 0, milestonesEarned: 0, streakDays: 0,
+    speakingMinutes: 0, speakingGrowthPercent: 0, weeklySpeakingMinutes: [],
+    sessionsThisWeek: 0, wordsLearned: 0, avgScore: 0, minutesToday: 0,
+    weeklyMinutes: [], monthlyMinutes: [], completedLessonIds: [],
+    inProgressLessonId: null, lessonStep: {},
+    skills: SKILLS.map((skill) => ({ skill, score: 0, trend: [], evidence: '', nextStep: '' })),
   };
 }
 
-export function normaliseSubscription(
-  raw: (Partial<SubscriptionState> & {
-    quota?: { grantedSeconds?: number; limitSeconds?: number; settledSeconds?: number; availableSeconds?: number };
-    source?: string; periodEnd?: string; resetDate?: string;
-  }) | null | undefined,
-): SubscriptionState {
-  const s = raw ?? {};
-  // Subset-backend tolerance: quota in voice seconds, source/periodEnd
-  // instead of billingSource/renewalDate (contract 04 remains primary).
-  const quotaLimitMin = s.quota ? Math.ceil((s.quota.limitSeconds ?? s.quota.grantedSeconds ?? 0) / 60) : 0;
-  const quotaUsedMin = s.quota ? Math.ceil((s.quota.settledSeconds ?? 0) / 60) : 0;
+function toProgress(raw: ProgressState & { gems?: number }): ProgressState {
   return {
-    planId: s.planId ?? 'free',
-    status: s.status ?? 'free',
-    renewalDate: s.renewalDate ?? (s.periodEnd ? s.periodEnd.slice(0, 10) : null),
-    billingSource: s.billingSource ?? s.source ?? '',
-    usage: {
-      tutorMinutesUsed: s.usage?.tutorMinutesUsed ?? quotaUsedMin,
-      tutorMinutesLimit: s.usage?.tutorMinutesLimit ?? quotaLimitMin,
-      voiceMinutesUsed: s.usage?.voiceMinutesUsed ?? quotaUsedMin,
-      voiceMinutesLimit: s.usage?.voiceMinutesLimit ?? quotaLimitMin,
-      assessmentsUsed: s.usage?.assessmentsUsed ?? 0,
-      assessmentsLimit: s.usage?.assessmentsLimit ?? 0,
-      resetDate: s.usage?.resetDate ?? s.resetDate ?? '',
-    },
-    invoices: s.invoices ?? [],
+    ...raw,
+    // Server sends both; milestonesEarned is the honest name.
+    milestonesEarned: raw.milestonesEarned ?? raw.gems ?? 0,
+    skills: (raw.skills ?? []).map((s) => ({ ...s, trend: s.trend ?? [] })),
+    lessonStep: raw.lessonStep ?? {},
+    completedLessonIds: raw.completedLessonIds ?? [],
   };
-}
-
-const emptyOnboarding = (): OnboardingAnswers => ({
-  goals: [], experience: '', dailyMinutes: 10, interests: [],
-  notificationsChoice: null, microphoneChoice: null, completed: false,
-});
-
-function normaliseOnboarding(
-  raw: (Partial<OnboardingAnswers> & {
-    onboardingStatus?: string;
-    profile?: { goal?: string; selfLevel?: string; dailyTargetMinutes?: number; onboardingStatus?: string };
-  }) | null | undefined,
-): OnboardingAnswers {
-  const base: OnboardingAnswers = {
-    goals: raw?.goals ?? [],
-    experience: raw?.experience ?? '',
-    dailyMinutes: raw?.dailyMinutes ?? 10,
-    interests: raw?.interests ?? [],
-    notificationsChoice: raw?.notificationsChoice ?? null,
-    microphoneChoice: raw?.microphoneChoice ?? null,
-    completed: raw?.completed ?? false,
-  };
-  // Subset-backend tolerance: profile{goal,selfLevel,dailyTargetMinutes}
-  // + onboardingStatus instead of the contract 04 answer shape.
-  const profile = raw?.profile;
-  if (profile) {
-    if (!base.goals.length && profile.goal) base.goals = [profile.goal];
-    if (!base.experience && profile.selfLevel) base.experience = profile.selfLevel;
-    if (profile.dailyTargetMinutes) base.dailyMinutes = profile.dailyTargetMinutes;
-  }
-  const status = raw?.onboardingStatus ?? profile?.onboardingStatus;
-  if (status === 'selesai' || status === 'completed') base.completed = true;
-  return base;
 }
 
 /** Strip any answer key a payload should not contain (defence in depth). */
@@ -202,46 +142,57 @@ export function stripQuestionKey<T extends AssessmentQuestion>(q: T): T {
   return out;
 }
 
-async function adoptSession(session: AuthSession): Promise<AuthSession> {
-  await setSessionTokens(session);
+type RawSession = Omit<AuthSession, 'verificationRequired'> & {
+  verificationRequired?: boolean;
+};
+
+function adoptSession(session: RawSession): AuthSession {
   return {
     ...session,
-    // Absent (subset backend without email verification) is not the
-    // same as explicitly unverified.
-    emailVerified: session.emailVerified ?? true,
+    emailVerified: session.emailVerified ?? session.user.emailVerified ?? false,
+    verificationRequired:
+      session.verificationRequired ?? session.user.verificationRequired ?? false,
     onboardingCompleted: session.onboardingCompleted ?? false,
-    user: normaliseUser(session.user),
   };
+}
+
+async function storeSession(session: RawSession): Promise<AuthSession> {
+  await setSessionTokens(session);
+  return adoptSession(session);
+}
+
+/** Device timezone for onboarding (never a hardcoded zone). */
+export function deviceTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
 }
 
 export const authApi = {
   async register(name: string, email: string, password: string): Promise<AuthSession> {
-    const session = await apiRequest<AuthSession>('/auth/register', {
+    const session = await apiRequest<RawSession>('/auth/register', {
       method: 'POST', auth: false, body: { name, email, password },
       idempotencyKey: newIdempotencyKey(),
     });
-    return adoptSession(session);
+    return storeSession(session);
   },
   async login(email: string, password: string): Promise<AuthSession> {
-    const session = await apiRequest<AuthSession>('/auth/login', {
+    const session = await apiRequest<RawSession>('/auth/login', {
       method: 'POST', auth: false,
       body: { email, password, deviceName: 'LERIVO mobile', platform: 'mobile' },
     });
-    return adoptSession(session);
+    return storeSession(session);
   },
   /** Restore a persisted session via refresh-token rotation. */
   async restore(): Promise<AuthSession | null> {
     if (!(await hasStoredSession())) return null;
     const ok = await refreshSession();
     if (!ok) return null;
-    const session = takeLastRefreshedSession() as unknown as AuthSession | null;
+    const session = takeLastRefreshedSession() as unknown as RawSession | null;
     if (!session) return null;
-    return {
-      ...session,
-      emailVerified: session.emailVerified ?? true,
-      onboardingCompleted: session.onboardingCompleted ?? false,
-      user: normaliseUser(session.user),
-    };
+    return adoptSession(session);
   },
   async logout(): Promise<void> {
     try {
@@ -259,9 +210,10 @@ export const authApi = {
   async forgotPassword(email: string): Promise<void> {
     await apiRequest('/auth/forgot-password', { method: 'POST', auth: false, body: { email } });
   },
-  async resetPassword(token: string, newPassword: string): Promise<void> {
+  /** Reset needs email + 6-digit code (doc 21 §5.1). */
+  async resetPassword(email: string, code: string, newPassword: string): Promise<void> {
     await apiRequest('/auth/reset-password', {
-      method: 'POST', auth: false, body: { token, newPassword },
+      method: 'POST', auth: false, body: { email, code, newPassword },
     });
     await setSessionTokens(null);
   },
@@ -277,48 +229,35 @@ export const authApi = {
       method: 'POST', body: { currentPassword, newPassword },
     });
   },
+  async reauth(password: string): Promise<{ reauthToken: string; expiresAt: string }> {
+    return apiRequest('/auth/reauth', { method: 'POST', body: { password } });
+  },
   accessTokenExpiresAt: getAccessTokenExpiresAt,
 };
 
 export const userApi = {
-  async me(): Promise<{ user: UserProfile; emailVerified: boolean }> {
-    const raw = await apiRequest<UserProfile & { emailVerified?: boolean }>('/me');
-    return { user: normaliseUser(raw), emailVerified: raw.emailVerified ?? true };
+  async me(): Promise<{ user: UserProfile; emailVerified: boolean; verificationRequired: boolean }> {
+    const raw = await apiRequest<UserProfile>('/me');
+    return {
+      user: raw,
+      emailVerified: raw.emailVerified ?? false,
+      verificationRequired: raw.verificationRequired ?? false,
+    };
   },
   async updateProfile(patch: { name?: string; locale?: string }): Promise<UserProfile> {
-    const raw = await apiRequest<UserProfile>('/me', { method: 'PATCH', body: patch });
-    return normaliseUser(raw);
+    return apiRequest<UserProfile>('/me', { method: 'PATCH', body: patch });
   },
   async onboarding(): Promise<OnboardingAnswers> {
-    return normaliseOnboarding(await apiRequest<Partial<OnboardingAnswers>>('/me/onboarding'));
+    return apiRequest<OnboardingAnswers>('/me/onboarding');
   },
   async submitOnboarding(answers: OnboardingAnswers): Promise<OnboardingAnswers> {
-    try {
-      const raw = await apiRequest<Partial<OnboardingAnswers>>('/me/onboarding', {
-        method: 'PUT', body: answers, idempotencyKey: newIdempotencyKey(),
-      });
-      return normaliseOnboarding(raw ?? answers);
-    } catch (e) {
-      // Subset backend rejects unknown contract fields; retry with its
-      // profile shape so onboarding still lands on the server.
-      if (!(e instanceof RepositoryError) || e.code !== 'VALIDATION_ERROR') throw e;
-      const levelByExperience: Record<string, string> = {
-        beginner: 'A1', elementary: 'A2', intermediate: 'B1',
-        upper: 'B2', advanced: 'C1', unsure: 'A1',
-      };
-      await apiRequest('/me/onboarding', {
-        method: 'PUT',
-        body: {
-          goal: answers.goals[0] ?? 'daily',
-          selfLevel: levelByExperience[answers.experience] ?? 'A1',
-          dailyTargetMinutes: answers.dailyMinutes,
-          timezone: 'Asia/Jakarta',
-          uiLanguage: 'id',
-          completed: answers.completed,
-        },
-      });
-      return answers;
-    }
+    // Full contract shape is stored by the server now (doc 21); the
+    // device timezone rides along so reminders/progress use local days.
+    return apiRequest<OnboardingAnswers>('/me/onboarding', {
+      method: 'PUT',
+      body: { ...answers, timezone: deviceTimezone() },
+      idempotencyKey: newIdempotencyKey(),
+    });
   },
   async preferences(): Promise<PreferencesPayload> {
     return (await apiRequest<PreferencesPayload>('/me/preferences')) ?? {};
@@ -327,37 +266,77 @@ export const userApi = {
     await apiRequest('/me/preferences', { method: 'PATCH', body: patch });
   },
   async progress(): Promise<ProgressState> {
-    return normaliseProgress(await apiRequest<Partial<ProgressState>>('/me/progress'));
+    return toProgress(await apiRequest<ProgressState & { gems?: number }>('/me/progress'));
   },
   async subscription(): Promise<SubscriptionState> {
-    return normaliseSubscription(await apiRequest<Partial<SubscriptionState>>('/me/subscription'));
+    return apiRequest<SubscriptionState>('/me/subscription');
   },
-  async cancelSubscription(): Promise<{ manageUrl?: string }> {
-    return (await apiRequest<{ manageUrl?: string }>('/me/subscription/cancel', {
-      method: 'POST', body: {}, idempotencyKey: newIdempotencyKey(),
-    })) ?? {};
-  },
-  async recordConsent(kind: string, granted: boolean): Promise<void> {
-    await apiRequest('/me/consents', {
-      method: 'POST', body: { kind, granted, policyVersion: '1' },
+  async cancelSubscription(reason?: string): Promise<{
+    status: string; accessUntil?: string | null; manageUrl?: string | null;
+  }> {
+    return apiRequest('/me/subscription/cancel', {
+      method: 'POST', body: { reason: reason ?? '' }, idempotencyKey: newIdempotencyKey(),
     });
   },
-  async requestDataExport(): Promise<{ requestId?: string; status?: string }> {
-    return (await apiRequest('/me/data-export', { method: 'POST', body: {} })) ?? {};
+  async uncancelSubscription(): Promise<{ status: string; accessUntil?: string | null }> {
+    return apiRequest('/me/subscription/uncancel', {
+      method: 'POST', body: {}, idempotencyKey: newIdempotencyKey(),
+    });
+  },
+  async recordConsent(kind: string, granted: boolean, policyVersion = '1'): Promise<void> {
+    await apiRequest('/me/consents', {
+      method: 'POST', body: { kind, granted, policyVersion },
+    });
+  },
+  async milestones(): Promise<Milestone[]> {
+    return apiList<Milestone>('/me/milestones');
+  },
+  async skillDetail(skill: string): Promise<SkillProgress> {
+    const raw = await apiRequest<SkillProgress>(`/me/skills/${encodeURIComponent(skill)}`);
+    return { ...raw, trend: raw.trend ?? [] };
+  },
+  async bookmarks(): Promise<string[]> {
+    const raw = await apiRequest<{ lessonIds?: string[]; items?: { lessonId: string }[] }>('/me/bookmarks?limit=100');
+    return raw.lessonIds ?? (raw.items ?? []).map((i) => i.lessonId);
+  },
+  async writingDraft(lessonId: string): Promise<string> {
+    const raw = await apiRequest<{ text?: string }>(
+      `/me/writing-drafts/${encodeURIComponent(lessonId)}`,
+    );
+    return raw.text ?? '';
+  },
+  async requestDataExport(password: string): Promise<DataExportResult> {
+    return apiRequest<DataExportResult>('/me/data-export', {
+      method: 'POST', body: { password },
+    });
+  },
+  async dataExportStatus(requestId: string): Promise<{ status: string; downloaded?: boolean; expiresAt?: string }> {
+    return apiRequest(`/me/data-export/${encodeURIComponent(requestId)}`);
+  },
+  /** One-time download of the export bundle JSON (token from POST). */
+  async downloadDataExport(result: DataExportResult): Promise<string> {
+    if (!result.downloadToken) {
+      throw new RepositoryError('SERVICE_UNAVAILABLE', 'The export is not ready to download yet.');
+    }
+    const path = (result.downloadPath ?? `/v1/me/data-export/${result.requestId}/download`)
+      .replace(/^\/v1/, '');
+    return apiDownloadText(`${path}?token=${encodeURIComponent(result.downloadToken)}`);
   },
   async deleteAccount(password: string): Promise<void> {
     await apiRequest('/me', { method: 'DELETE', body: { password, confirm: true } });
     await setSessionTokens(null);
   },
+  async sendSupportMessage(message: string): Promise<{ id: string; status: string }> {
+    return apiRequest('/support/messages', { method: 'POST', body: { message } });
+  },
 };
 
 /**
  * Bootstrap the signed-in user's state from the API. Core slices
- * (profile/onboarding/progress/entitlement/preferences) must succeed or
- * the whole bootstrap fails honestly; secondary slices degrade to empty
- * with a recorded warning instead of seed data.
- * Note: contract 04 has no GET for bookmarked lesson ids, so bookmarks
- * start empty each session until the contract adds one (gap).
+ * (profile/onboarding/progress/entitlement) must succeed or the whole
+ * bootstrap fails honestly; secondary slices degrade to empty with a
+ * recorded warning instead of seed data. Bookmarks now load from
+ * GET /me/bookmarks, so they survive restarts.
  */
 export async function fetchBootstrap(): Promise<BootstrapData> {
   const [me, onboarding, progress, subscription] = await Promise.all([
@@ -373,9 +352,13 @@ export async function fetchBootstrap(): Promise<BootstrapData> {
       return fallback;
     }
   };
-  const [preferences, saved, notifications, history, results, conversations, devices] = await Promise.all([
+  const [
+    preferences, saved, bookmarkedLessonIds, notifications, history,
+    results, conversations, devices,
+  ] = await Promise.all([
     secondary<PreferencesPayload>('preferences', () => userApi.preferences(), {}),
     secondary<VocabularyItem[]>('saved vocabulary', () => apiList('/me/saved-vocabulary'), []),
+    secondary<string[]>('bookmarks', () => userApi.bookmarks(), []),
     secondary<AppNotification[]>('notifications', () => apiList('/me/notifications'), []),
     secondary<HistoryEntry[]>('history', () => apiList('/me/history'), []),
     secondary<AssessmentResult[]>('assessment results', () => apiList('/assessments/results'), []),
@@ -385,10 +368,12 @@ export async function fetchBootstrap(): Promise<BootstrapData> {
   return {
     user: me.user,
     emailVerified: me.emailVerified,
+    verificationRequired: me.verificationRequired,
     onboarding,
     progress,
     subscription,
     savedVocabularyIds: saved.map((v) => v.id),
+    bookmarkedLessonIds,
     notifications,
     history,
     assessmentResults: results,
@@ -400,7 +385,7 @@ export async function fetchBootstrap(): Promise<BootstrapData> {
 }
 
 export const lessonApi = {
-  async start(lessonId: string): Promise<{ lessonId: string; step?: number }> {
+  async start(lessonId: string): Promise<{ lessonId: string; step?: number; state?: string }> {
     return apiRequest(`/me/lessons/${encodeURIComponent(lessonId)}/start`, {
       method: 'POST', body: {}, idempotencyKey: newIdempotencyKey(),
     });
@@ -415,44 +400,11 @@ export const lessonApi = {
     answers: { questionId: string; value: string }[],
     durationSeconds: number,
   ): Promise<CompleteLessonResult> {
-    try {
-      return await apiRequest(`/me/lessons/${encodeURIComponent(lessonId)}/complete`, {
-        method: 'POST',
-        body: { answers, durationSeconds },
-        idempotencyKey: newIdempotencyKey(),
-      });
-    } catch (e) {
-      if (!(e instanceof RepositoryError) || e.status !== 404) throw e;
-      // Subset backend: completion is a lesson attempt scored server-side
-      // (POST /lessons/{id}/attempts -> POST /attempts/{id}/submit).
-      const attempt = await apiRequest<{ attemptId: string }>(
-        `/lessons/${encodeURIComponent(lessonId)}/attempts`,
-        { method: 'POST', body: {}, idempotencyKey: newIdempotencyKey() },
-      );
-      const submitted = await apiRequest<{
-        firstCompletion?: boolean; xpAwarded?: number; scorePercent?: number;
-        answers?: { exerciseId: string; correct: boolean; correctIndex?: number; explanation?: string }[];
-      }>(`/attempts/${encodeURIComponent(attempt.attemptId)}/submit`, {
-        method: 'POST',
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          answers: answers.map((a) => ({
-            exerciseId: a.questionId,
-            selectedIndex: Number.parseInt(a.value, 10),
-          })).filter((a) => Number.isFinite(a.selectedIndex)),
-        },
-      });
-      return {
-        lessonId,
-        firstCompletion: submitted.firstCompletion ?? false,
-        xpEarned: submitted.xpAwarded ?? 0,
-        scorePercent: submitted.scorePercent,
-        answers: (submitted.answers ?? []).map((a) => ({
-          questionId: a.exerciseId, correct: a.correct,
-          correctIndex: a.correctIndex, explanation: a.explanation,
-        })),
-      };
-    }
+    return apiRequest(`/me/lessons/${encodeURIComponent(lessonId)}/complete`, {
+      method: 'POST',
+      body: { answers, durationSeconds },
+      idempotencyKey: newIdempotencyKey(),
+    });
   },
   async setSavedVocabulary(id: string, saved: boolean): Promise<void> {
     await apiRequest(`/me/saved-vocabulary/${encodeURIComponent(id)}`, {
@@ -484,6 +436,35 @@ export const lessonApi = {
   },
 };
 
+/** Text tutor conversations (server-owned; XP only from /end). */
+export const conversationApi = {
+  async create(setup: ConversationSetup): Promise<Conversation> {
+    return apiRequest<Conversation>('/conversations', {
+      method: 'POST', body: { setup }, idempotencyKey: newIdempotencyKey(),
+    });
+  },
+  async get(id: string): Promise<Conversation> {
+    return apiRequest<Conversation>(`/conversations/${encodeURIComponent(id)}`);
+  },
+  async sendMessage(
+    id: string, text: string, regenerate = false,
+  ): Promise<{
+    learnerMessage?: { id: string; text: string; at: string };
+    tutorReply: { text: string; correction?: string; explanation?: string };
+  }> {
+    return apiRequest(`/conversations/${encodeURIComponent(id)}/messages`, {
+      method: 'POST',
+      body: regenerate ? { text, regenerate: true } : { text },
+      idempotencyKey: newIdempotencyKey(),
+    });
+  },
+  async end(id: string): Promise<ConversationEndResult> {
+    return apiRequest(`/conversations/${encodeURIComponent(id)}/end`, {
+      method: 'POST', body: {}, idempotencyKey: newIdempotencyKey(),
+    });
+  },
+};
+
 export const assessmentApi = {
   async startAttempt(typeId: AssessmentTypeId): Promise<AssessmentAttemptStart> {
     const raw = await apiRequest<AssessmentAttemptStart>('/assessments/attempts', {
@@ -502,6 +483,11 @@ export const assessmentApi = {
       method: 'POST', body: {}, idempotencyKey: newIdempotencyKey(),
     });
   },
+  async abandonAttempt(attemptId: string): Promise<void> {
+    await apiRequest(`/assessments/attempts/${encodeURIComponent(attemptId)}/abandon`, {
+      method: 'POST', body: {},
+    });
+  },
   async result(resultId: string): Promise<AssessmentResult> {
     return apiRequest(`/assessments/results/${encodeURIComponent(resultId)}`);
   },
@@ -513,25 +499,5 @@ export const assessmentApi = {
   },
 };
 
-export function errorMessage(e: unknown, fallback = 'Something went wrong. Please try again.'): string {
-  if (e instanceof RepositoryError) {
-    const availableAt = e.details?.availableAt;
-    if (e.code === 'RETAKE_NOT_ALLOWED' && typeof availableAt === 'string') {
-      return `${e.message} Available again at ${availableAt}.`;
-    }
-    return e.message;
-  }
-  return e instanceof Error ? e.message : fallback;
-}
+export { errorMessage, fieldErrors, isConsentRequired } from './errorCopy';
 
-/** Per-field validation messages from a VALIDATION_ERROR, if present. */
-export function fieldErrors(e: unknown): Record<string, string> {
-  if (e instanceof RepositoryError && e.details && typeof e.details.fields === 'object' && e.details.fields) {
-    const out: Record<string, string> = {};
-    for (const [key, value] of Object.entries(e.details.fields as Record<string, unknown>)) {
-      if (typeof value === 'string') out[key] = value;
-    }
-    return out;
-  }
-  return {};
-}

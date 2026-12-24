@@ -89,6 +89,9 @@ export async function createVoiceSession(params: {
   correctionStyle: VoiceCorrectionStyle;
   requestedSeconds: number;
   idempotencyKey: string;
+  /** Chosen setup: stored server-side, enters the prompt + title. */
+  modeId?: string;
+  scenarioId?: string;
 }): Promise<VoiceSessionCreated> {
   const raw = await apiRequest<{
     sessionId: string;
@@ -104,6 +107,8 @@ export async function createVoiceSession(params: {
       difficulty: params.difficulty,
       correctionStyle: params.correctionStyle,
       requestedSeconds: params.requestedSeconds,
+      ...(params.modeId ? { modeId: params.modeId } : {}),
+      ...(params.scenarioId ? { scenarioId: params.scenarioId } : {}),
     },
   });
   if (!raw.streamToken) {

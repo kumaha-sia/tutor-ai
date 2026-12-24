@@ -9,13 +9,11 @@ export const emailError = (email: string): string | undefined =>
     : undefined;
 
 export const passwordError = (password: string): string | undefined =>
-  password.length < 8 ? 'Use at least 8 characters.'
-    : !/[A-Za-z]/.test(password) || !/[0-9]/.test(password) ? 'Include both letters and a number.'
-    : undefined;
+  password.length < 10 ? 'Use at least 10 characters.' : undefined;
 
 export const passwordStrength = (password: string): { label: string; value: number } => {
   let score = 0;
-  if (password.length >= 8) score += 34;
+  if (password.length >= 10) score += 34;
   if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 22;
   if (/[0-9]/.test(password)) score += 22;
   if (/[^A-Za-z0-9]/.test(password)) score += 22;

@@ -34,6 +34,13 @@ type Server struct {
 
 	adapters *voiceprovider.Registry
 	live     *liveRegistry
+	// mailSender, when set (tests), replaces the SMTP sender and
+	// counts as configured delivery. Production uses env SMTP only.
+	mailSender func(to, subject, body string) error
+	// textBaseURL is the Gemini generateContent base (dev/test
+	// override via cfg; production default in text_tutor.go).
+	textBaseURL string
+	textHTTP    *http.Client
 	// Voice tunables (production defaults in New; tests shrink them).
 	minSessionSecs int
 	streamTokenTTL time.Duration
@@ -46,8 +53,10 @@ type Server struct {
 func New(cfg *platform.Config, pool *pgxpool.Pool) *Server {
 	return &Server{
 		cfg: cfg, pool: pool, log: slog.Default(), now: time.Now, rl: newRateLimiter(),
-		adapters: voiceprovider.NewRegistry(voiceprovider.NewGemini(cfg.GeminiLiveWSURL)),
-		live:     newLiveRegistry(cfg.VoiceMaxConcurrent),
+		adapters:    voiceprovider.NewRegistry(voiceprovider.NewGemini(cfg.GeminiLiveWSURL)),
+		live:        newLiveRegistry(cfg.VoiceMaxConcurrent),
+		textBaseURL: cfg.GeminiTextBaseURL,
+		textHTTP:    &http.Client{Timeout: 30 * time.Second},
 		// docs/bmad/08 §4: min session 60s, stream token 60s single-use,
 		// wrap_up at <=60s left, internal heartbeat 15s (TTL 90s),
 		// idle warning 60s / polite end 90s.
@@ -121,6 +130,43 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/admin/users/{id}/grant-plan", s.admin(s.grantPlan))
 	mux.HandleFunc("POST /v1/admin/users/{id}/revoke-plan", s.admin(s.revokePlan))
 	mux.HandleFunc("GET /v1/admin/audit-log", s.admin(s.auditLog))
+	mux.HandleFunc("POST /v1/auth/verify-email", s.auth(s.verifyEmail))
+	mux.HandleFunc("POST /v1/auth/verify-email/resend", s.auth(s.resendVerification))
+	mux.HandleFunc("POST /v1/auth/forgot-password", s.forgotPassword)
+	mux.HandleFunc("POST /v1/auth/reset-password", s.resetPassword)
+	mux.HandleFunc("POST /v1/auth/change-password", s.auth(s.changePassword))
+	mux.HandleFunc("POST /v1/auth/reauth", s.auth(s.reauth))
+	mux.HandleFunc("DELETE /v1/me", s.auth(s.deleteMe))
+	mux.HandleFunc("GET /v1/milestones", s.auth(s.listMilestones))
+	mux.HandleFunc("GET /v1/me/milestones", s.auth(s.listMyMilestones))
+	mux.HandleFunc("GET /v1/faqs", s.listFaqs)
+	mux.HandleFunc("GET /v1/legal/{doc}", s.getLegal)
+	mux.HandleFunc("GET /v1/pronunciation/phrases", s.auth(s.listPronunciationPhrases))
+	mux.HandleFunc("POST /v1/conversations", s.auth(s.createConversation))
+	mux.HandleFunc("GET /v1/conversations/{id}", s.auth(s.getConversation))
+	mux.HandleFunc("POST /v1/conversations/{id}/messages", s.auth(s.postConversationMessage))
+	mux.HandleFunc("POST /v1/conversations/{id}/end", s.auth(s.endConversation))
+	mux.HandleFunc("POST /v1/writing/feedback", s.auth(s.writingFeedback))
+	mux.HandleFunc("GET /v1/assessments/types", s.auth(s.listAssessmentTypes))
+	mux.HandleFunc("POST /v1/assessments/attempts", s.auth(s.startAssessmentAttempt))
+	mux.HandleFunc("PUT /v1/assessments/attempts/{id}/answers/{qid}", s.auth(s.saveAssessmentAnswer))
+	mux.HandleFunc("POST /v1/assessments/attempts/{id}/submit", s.auth(s.submitAssessmentAttempt))
+	mux.HandleFunc("POST /v1/assessments/attempts/{id}/abandon", s.auth(s.abandonAssessmentAttempt))
+	mux.HandleFunc("GET /v1/assessments/results/{id}", s.auth(s.getAssessmentResult))
+	mux.HandleFunc("GET /v1/assessments/results/{id}/review", s.auth(s.reviewAssessmentResult))
+	mux.HandleFunc("POST /v1/me/subscription/cancel", s.auth(s.cancelSubscription))
+	mux.HandleFunc("POST /v1/me/subscription/uncancel", s.auth(s.uncancelSubscription))
+	mux.HandleFunc("POST /v1/me/data-export", s.auth(s.requestDataExport))
+	mux.HandleFunc("GET /v1/me/data-export/{id}", s.auth(s.getDataExport))
+	mux.HandleFunc("GET /v1/me/data-export/{id}/download", s.downloadDataExport)
+	mux.HandleFunc("POST /v1/me/lessons/{id}/start", s.auth(s.startLesson))
+	mux.HandleFunc("PUT /v1/me/lessons/{id}/step", s.auth(s.saveLessonStep))
+	mux.HandleFunc("POST /v1/me/lessons/{id}/complete", s.auth(s.completeLesson))
+	mux.HandleFunc("GET /v1/me/bookmarks", s.auth(s.listBookmarks))
+	mux.HandleFunc("GET /v1/me/writing-drafts/{id}", s.auth(s.getWritingDraft))
+	mux.HandleFunc("GET /v1/me/skills/{skill}", s.auth(s.getSkillDetail))
+	mux.HandleFunc("POST /v1/support/messages", s.auth(s.createSupportMessage))
+	mux.HandleFunc("GET /v1/admin/support/messages", s.admin(s.listSupportMessages))
 	// The voice stream upgrades to WebSocket, which needs
 	// http.Hijacker; bufferedResponse (envelope wrapper) does not
 	// implement it, so the stream path bypasses that wrapper.

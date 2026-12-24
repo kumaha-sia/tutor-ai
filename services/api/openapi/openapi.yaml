@@ -1,11 +1,16 @@
 openapi: 3.1.0
 info:
-  title: LERIVO API — irisan vertikal pertama
+  title: LERIVO API
   version: 1.0.0
   description: >
-    Subset irisan pertama dari docs/bmad/04-api-contract.md (bukan 98
-    endpoint penuh). Payload soal tidak pernah memuat answer key;
-    kunci jawaban hanya muncul di respons submit setelah dinilai.
+    Kontrak docs/bmad/04-api-contract.md + gelombang fitur
+    docs/bmad/20 (katalog statis, pemulihan akun, tutor teks,
+    assessment mandiri, subscription cancel, ekspor/hapus akun,
+    penyelarasan kontrak). Payload soal tidak pernah memuat answer
+    key; kunci jawaban hanya muncul di review sesudah submit.
+    Tanpa SMTP terkonfigurasi forgot/resend menjawab 503
+    EMAIL_NOT_CONFIGURED; tanpa API key text_generation tutor teks
+    menjawab 503 — tidak ada respons pura-pura.
 servers:
   - url: /v1
 security:
@@ -82,6 +87,107 @@ paths:
     post: { summary: Cabut premium (turun ke free), responses: { '200': { description: revoked } } }
   /v1/admin/audit-log:
     get: { summary: Audit log admin append-only, responses: { '200': { description: items } } }
+  /v1/auth/verify-email:
+    post: { summary: Verifikasi email dengan kode 6 digit sekali pakai, responses: { '200': { description: emailVerified }, '400': { description: INVALID_CODE } } }
+  /v1/auth/verify-email/resend:
+    post: { summary: Kirim ulang kode verifikasi (cooldown 60 dtk, maks 5/hari), responses: { '202': { description: diterima }, '503': { description: EMAIL_NOT_CONFIGURED } } }
+  /v1/auth/forgot-password:
+    post: { summary: Minta kode reset (202 generik anti-enumerasi bila SMTP ada), security: [], responses: { '202': { description: diterima }, '503': { description: EMAIL_NOT_CONFIGURED } } }
+  /v1/auth/reset-password:
+    post: { summary: "Reset kata sandi {email, code, newPassword}; semua sesi dicabut", security: [], responses: { '204': { description: berhasil }, '400': { description: INVALID_CODE / VALIDATION_ERROR } } }
+  /v1/auth/change-password:
+    post: { summary: Ganti kata sandi; sesi lain dicabut, responses: { '200': { description: changed }, '401': { description: kata sandi saat ini salah } } }
+  /v1/auth/reauth:
+    post: { summary: Token reauth sekali pakai 10 menit untuk aksi sensitif, responses: { '200': { description: reauthToken + expiresAt }, '401': { description: kata sandi salah } } }
+  /v1/me:
+    delete: { summary: "Hapus akun permanen {password|reauthToken, confirm:true} hard delete + tombstone audit tanpa PII", responses: { '204': { description: terhapus }, '401': { description: kredensial salah, tidak menghapus } } }
+  /v1/milestones:
+    get: { summary: Definisi milestone dari server, responses: { '200': { description: items } } }
+  /v1/me/milestones:
+    get: { summary: Milestone + value terhitung server + achievedAt (evaluasi malas, notifikasi sekali), responses: { '200': { description: items } } }
+  /v1/faqs:
+    get: { summary: FAQ publik dari server, security: [], responses: { '200': { description: items } } }
+  /v1/legal/{doc}:
+    get: { summary: "Dokumen legal terms|privacy berversi (draft berlabel), selain itu 404", security: [], responses: { '200': { description: version+title+body+updatedAt }, '404': { description: tidak ada } } }
+  /v1/pronunciation/phrases:
+    get: { summary: Frasa pronunciation dari server, responses: { '200': { description: items } } }
+  /v1/conversations:
+    get: { summary: Percakapan teks + voice gabungan (judul skenario nyata), responses: { '200': { description: items } } }
+    post: { summary: "Buat percakapan teks {setup} (Idempotency-Key; mode Pro 403 PRO_REQUIRED untuk free)", responses: { '201': { description: Conversation + pesan pembuka }, '403': { description: PRO_REQUIRED } } }
+  /v1/conversations/{id}:
+    get: { summary: Detail percakapan teks/voice milik sendiri, responses: { '200': { description: Conversation }, '404': { description: tidak ada / milik orang lain } } }
+  /v1/conversations/{id}/messages:
+    post: { summary: "Kirim pesan tutor teks (consent AI + kuota harian + pagar biaya; tanpa key provider 503 jujur; regenerate tanpa duplikasi)", responses: { '200': { description: learnerMessage + tutorReply }, '403': { description: CONSENT_REQUIRED / QUOTA_EXHAUSTED }, '502': { description: PROVIDER_ERROR }, '503': { description: SERVICE_UNAVAILABLE / PROVIDER_BUDGET_EXHAUSTED } } }
+  /v1/conversations/{id}/end:
+    post: { summary: Akhiri percakapan teks; summary deterministik, +20 XP sekali bila >=3 pesan learner, responses: { '200': { description: summary + xpEarned } } }
+  /v1/writing/feedback:
+    post: { summary: "Feedback writing terstruktur via text_generation (10-500 kata, wordCount server)", responses: { '200': { description: WritingFeedback }, '422': { description: panjang teks }, '503': { description: provider belum dikonfigurasi / budget habis } } }
+  /v1/assessments/types:
+    get: { summary: Tipe assessment + availableAt cooldown per pengguna, responses: { '200': { description: items } } }
+  /v1/assessments/attempts:
+    post: { summary: "Mulai attempt assessment {typeId} (soal tanpa answer key, matching left/right terpisah, deadline server)", responses: { '201': { description: attemptId + questions }, '409': { description: RETAKE_NOT_ALLOWED + availableAt } } }
+  /v1/assessments/attempts/{id}/answers/{qid}:
+    put: { summary: Autosave jawaban assessment, responses: { '200': { description: saved }, '404': { description: attempt/soal tidak ada } } }
+  /v1/assessments/attempts/{id}/submit:
+    post: { summary: "Submit assessment: skor deterministik + rubrik terbuka berlabel, estimatedLevel diperbarui (placement/periodic), +30 XP sekali", responses: { '200': { description: AssessmentResult }, '409': { description: sudah dinilai } } }
+  /v1/assessments/attempts/{id}/abandon:
+    post: { summary: Tinggalkan attempt aktif, responses: { '200': { description: abandoned } } }
+  /v1/assessments/results:
+    get: { summary: Hasil assessment mandiri saja (lesson-check turunan dihentikan), responses: { '200': { description: items } } }
+  /v1/assessments/results/{id}:
+    get: { summary: Hasil assessment milik sendiri, responses: { '200': { description: AssessmentResult }, '404': { description: tidak ada } } }
+  /v1/assessments/results/{id}/review:
+    get: { summary: Review jawaban + answer key (hanya sesudah submit, milik sendiri), responses: { '200': { description: items }, '404': { description: tidak ada } } }
+  /v1/me/subscription/cancel:
+    post: { summary: "Batalkan langganan {reason?}: manual grant cancelled sampai ends_at; free 422; store pending_store", responses: { '200': { description: status cancelled + accessUntil }, '422': { description: tidak ada langganan berbayar } } }
+  /v1/me/subscription/uncancel:
+    post: { summary: Lanjutkan langganan manual yang terbatalkan belum berakhir, responses: { '200': { description: status active }, '422': { description: tidak ada yang bisa dilanjutkan } } }
+  /v1/me/data-export:
+    post: { summary: "Minta ekspor data {password|reauthToken}; bundle JSON siap, maks 1/hari", responses: { '202': { description: requestId + downloadToken sekali pakai }, '401': { description: kredensial salah }, '429': { description: sudah ekspor hari ini } } }
+  /v1/me/data-export/{id}:
+    get: { summary: Status ekspor milik sendiri, responses: { '200': { description: status }, '404': { description: tidak ada } } }
+  /v1/me/data-export/{id}/download:
+    get: { summary: "Unduh bundle JSON (?token= sekali pakai, kedaluwarsa 7 hari)", security: [], responses: { '200': { description: JSON attachment }, '410': { description: sudah dipakai / kedaluwarsa } } }
+  /v1/me/lessons/{id}/start:
+    post: { summary: Mulai lesson (step persisten, Pro 403), responses: { '200': { description: lessonId + step + state } } }
+  /v1/me/lessons/{id}/step:
+    put: { summary: Simpan step lesson, responses: { '200': { description: saved } } }
+  /v1/me/lessons/{id}/complete:
+    post: { summary: "Selesaikan lesson {answers, durationSeconds}: skor server, XP, activity; skor <70 tidak selesai", responses: { '200': { description: CompleteLessonResult } } }
+  /v1/me/bookmarks:
+    get: { summary: Bookmark lesson terbaca kembali, responses: { '200': { description: items + lessonIds } } }
+  /v1/me/writing-drafts/{id}:
+    get: { summary: Muat draft writing tersimpan, responses: { '200': { description: text + updatedAt } } }
+    put: { summary: Simpan draft writing (lesson harus ada), responses: { '200': { description: saved }, '404': { description: lesson tidak ada } } }
+  /v1/me/bookmarks/{id}:
+    put: { summary: Bookmark lesson (harus ada), responses: { '200': { description: bookmarked }, '404': { description: lesson tidak ada } } }
+    delete: { summary: Hapus bookmark, responses: { '200': { description: bookmarked false } } }
+  /v1/me/preferences:
+    get: { summary: Preferences pengguna, responses: { '200': { description: preferences } } }
+    patch: { summary: "Patch preferences deep-merge per bagian + validasi enum; kunci asing 400+fields", responses: { '200': { description: preferences tergabung }, '400': { description: VALIDATION_ERROR } } }
+  /v1/me/notifications:
+    get: { summary: Inbox notifikasi (produsen nyata + pengingat harian malas), responses: { '200': { description: items } } }
+  /v1/me/history:
+    get: { summary: "Riwayat dari activity events nyata (?type=)", responses: { '200': { description: items } } }
+  /v1/me/skills/{skill}:
+    get: { summary: Detail skill dari bukti skor nyata, responses: { '200': { description: SkillProgress }, '404': { description: skill tidak dikenal } } }
+  /v1/support/messages:
+    post: { summary: Kirim pesan support tersimpan, responses: { '201': { description: received } } }
+  /v1/admin/support/messages:
+    get: { summary: Daftar pesan support (admin), responses: { '200': { description: items }, '403': { description: khusus admin } } }
+  /v1/vocabulary:
+    get: { summary: Katalog kosakata, responses: { '200': { description: items } } }
+  /v1/me/saved-vocabulary:
+    get: { summary: Kosakata tersimpan, responses: { '200': { description: items } } }
+  /v1/me/saved-vocabulary/{id}:
+    put: { summary: Simpan kosakata (id tak dikenal 404, bukan sukses palsu), responses: { '200': { description: saved }, '404': { description: tidak ada } } }
+    delete: { summary: Hapus kosakata tersimpan, responses: { '200': { description: saved false } } }
+  /v1/auth/sessions:
+    get: { summary: Sesi/device aktif, responses: { '200': { description: items } } }
+  /v1/auth/sessions/{id}:
+    delete: { summary: Cabut sesi lain, responses: { '200': { description: revoked }, '404': { description: tidak ada } } }
+  /v1/reports:
+    post: { summary: Laporkan konten (target lesson harus ada), responses: { '201': { description: received } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }

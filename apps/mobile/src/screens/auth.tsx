@@ -11,7 +11,7 @@ import {
 import { useApp } from '../state/AppContext';
 import { emailError, passwordError, passwordStrength, ScreenProps } from './shared';
 import { DEMO_MODE } from '../data/index';
-import { AuthSession, authApi, errorMessage, fieldErrors } from '../data/api';
+import { AuthSession, authApi, errorMessage, fieldErrors, userApi } from '../data/api';
 import { RepositoryError } from '../data/repository';
 
 /** Session awaiting email verification (register/login response). */
@@ -71,7 +71,7 @@ export function SignInScreen({ nav }: ScreenProps) {
       void (async () => {
         try {
           const session = await authApi.login(email.trim().toLowerCase(), password);
-          if (!session.emailVerified) {
+          if (session.verificationRequired && !session.emailVerified) {
             pendingSession = session;
             nav.navigate({ name: 'VerifyEmail', email: email.trim().toLowerCase() });
             return;
@@ -169,9 +169,15 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
           const session = await authApi.register(name.trim(), email.trim().toLowerCase(), password);
           pendingSession = session;
           actions.setPrivacy({ marketingConsent: marketing });
-          if (session.emailVerified) {
+          if (marketing) {
+            // Recorded consent, not just a preference (audit B2).
+            await userApi.recordConsent('marketing', true).catch(() => undefined);
+          }
+          if (!session.verificationRequired || session.emailVerified) {
             await actions.completeSignIn(session);
-            actions.showToast('Welcome to LERIVO.');
+            actions.showToast(session.emailVerified
+              ? 'Welcome to LERIVO.'
+              : 'Welcome to LERIVO. Email verification is not set up yet, so your account is ready to use.');
             nav.enterApp();
           } else {
             nav.navigate({ name: 'VerifyEmail', email: email.trim().toLowerCase() });
@@ -199,7 +205,7 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
       <Field label="Email address" value={email} onChangeText={setEmail} error={errors.email}
         keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="you@example.com" />
       <Field label="Password" value={password} onChangeText={setPassword} error={errors.password}
-        secure autoComplete="new-password" placeholder="At least 8 characters, letters and a number" />
+        secure autoComplete="new-password" placeholder="At least 10 characters" />
       {password ? (
         <View style={{ gap: 6 }}>
           <ProgressBar value={strength.value} label={`Password strength ${strength.label}`} />
@@ -230,7 +236,7 @@ export function VerifyEmailScreen({ nav, email }: ScreenProps & { email: string 
   const { actions } = useApp();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | undefined>();
-  const [seconds, setSeconds] = useState(30);
+  const [seconds, setSeconds] = useState(DEMO_MODE ? 30 : 60);
   const [sentCode, setSentCode] = useState(DEMO_MODE ? (pendingCode || newCode()) : '');
   const [verifying, setVerifying] = useState(false);
   const [changing, setChanging] = useState(false);
@@ -277,7 +283,7 @@ export function VerifyEmailScreen({ nav, email }: ScreenProps & { email: string 
           body={`No email is sent in this build. Your verification code is ${sentCode}.`} />
       ) : (
         <Banner tone="info" title="Check your inbox"
-          body="Enter the 6-digit code we emailed you. It expires quickly; request a new one below if needed." />
+          body="Enter the 6-digit code we emailed you. It expires in 15 minutes; request a new one below if needed. If email delivery is not set up, the operator can give you a manual code." />
       )}
       <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'space-between' }} accessibilityElementsHidden>
         {[0,1,2,3,4,5].map((i) => (
@@ -297,7 +303,7 @@ export function VerifyEmailScreen({ nav, email }: ScreenProps & { email: string 
         onPress={() => {
           if (!DEMO_MODE) {
             authApi.resendVerification()
-              .then(() => { setSeconds(30); setError(undefined); actions.showToast('A new code was sent.', 'info'); })
+              .then(() => { setSeconds(60); setError(undefined); actions.showToast('A new code was sent.', 'info'); })
               .catch((e) => setError(errorMessage(e, 'Could not resend the code.')));
             return;
           }
@@ -339,6 +345,7 @@ export function ForgotPasswordScreen({ nav }: ScreenProps) {
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [sent, setSent] = useState(false);
+  const [notConfigured, setNotConfigured] = useState(false);
   const [loading, setLoading] = useState(false);
   const submit = () => {
     const e = emailError(email);
@@ -348,7 +355,15 @@ export function ForgotPasswordScreen({ nav }: ScreenProps) {
     if (!DEMO_MODE) {
       authApi.forgotPassword(email.trim().toLowerCase())
         .then(() => setSent(true))
-        .catch((e) => setError(errorMessage(e, 'Could not send reset instructions.')))
+        .catch((e) => {
+          if (e instanceof RepositoryError && e.code === 'EMAIL_NOT_CONFIGURED') {
+            // No SMTP yet: no email was sent. The operator issues a
+            // manual code; the reset screen accepts email + code.
+            setNotConfigured(true);
+          } else {
+            setError(errorMessage(e, 'Could not send reset instructions.'));
+          }
+        })
         .finally(() => setLoading(false));
       return;
     }
@@ -356,10 +371,15 @@ export function ForgotPasswordScreen({ nav }: ScreenProps) {
   };
   return (
     <AuthShell title="Forgot password" subtitle="We will help you set a new one." onBack={nav.goBack}
-      footer={sent ? (
+      footer={sent || notConfigured ? (
         <Button title="Enter reset code" onPress={() => nav.navigate({ name: 'ResetPassword', email: email.trim().toLowerCase() })} />
       ) : <Button title="Send reset instructions" loading={loading} onPress={submit} />}>
-      {sent ? (
+      {notConfigured ? (
+        <>
+          <Banner tone="warning" icon="mail-outline" title="Email delivery is not set up yet"
+            body="No reset email was sent. Ask the LERIVO operator for a manual recovery code for your account, then enter it with your email on the next screen. The code expires in 30 minutes." />
+        </>
+      ) : sent ? (
         <>
           <Banner tone="success" icon="mail-outline" title="Check your inbox"
             body={DEMO_MODE ? 'If an account exists for that email, reset instructions are on the way. (Demo: no email is sent; continue to enter the code.)' : 'If an account exists for that email, reset instructions are on the way.'} />
@@ -422,7 +442,7 @@ export function ResetPasswordScreen({ nav, email }: ScreenProps & { email: strin
       setErrors(next);
       if (Object.values(next).some(Boolean)) return;
       setResetting(true);
-      authApi.resetPassword(code.trim(), password)
+      authApi.resetPassword(email, code.trim(), password)
         .then(() => { setDone(true); actions.showToast('Password updated.'); })
         .catch((e) => setErrors({ code: errorMessage(e, 'That reset code could not be used. Request a new one.') }))
         .finally(() => setResetting(false));
@@ -456,12 +476,12 @@ export function ResetPasswordScreen({ nav, email }: ScreenProps & { email: strin
       {DEMO_MODE ? (
         <Banner tone="info" title="Demo delivery" body={`Your reset code is ${pendingCode || '(request one first)'}.`} />
       ) : (
-        <Banner tone="info" title="Check your inbox" body="Enter the reset code from your email and choose a new password." />
+        <Banner tone="info" title="Enter your recovery code" body="Enter the 6-digit code from your email — or the manual code from the operator — and choose a new password. All other sessions will be signed out." />
       )}
       <Field label="Reset code" value={code} onChangeText={setCode} error={errors.code}
         keyboardType="number-pad" maxLength={6} placeholder="6-digit code" />
       <Field label="New password" value={password} onChangeText={setPassword} error={errors.password}
-        secure autoComplete="new-password" placeholder="At least 8 characters, letters and a number" />
+        secure autoComplete="new-password" placeholder="At least 10 characters" />
       {password ? (
         <View style={{ gap: 6 }}>
           <ProgressBar value={strength.value} label={`Password strength ${strength.label}`} />
@@ -513,16 +533,51 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
   const [password, setPassword] = useState('');
   const [reauthError, setReauthError] = useState<string | undefined>();
   const [confirmed, setConfirmed] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const [currentPw, setCurrentPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [confirmPw, setConfirmPw] = useState('');
+  const [changeError, setChangeError] = useState<string | undefined>();
+  const [changeBusy, setChangeBusy] = useState(false);
   const account = accounts.get(state.session.email ?? state.user.email);
   const checkReauth = () => {
     if (!DEMO_MODE) {
-      // Contract 04 has no re-authentication endpoint yet; do not fake it.
-      setReauthError('Re-authentication is not available yet in this build.');
+      void (async () => {
+        try {
+          await authApi.reauth(password);
+          setReauth(false); setConfirmed(true); setPassword(''); setReauthError(undefined);
+          actions.showToast('Identity confirmed for sensitive actions.');
+        } catch (e) {
+          setReauthError(errorMessage(e, 'Password does not match.'));
+        }
+      })();
       return;
     }
     if (account && password !== account.password) { setReauthError('Password does not match.'); return; }
     setReauth(false); setConfirmed(true); setPassword('');
     actions.showToast('Identity confirmed for sensitive actions.');
+  };
+  const changePassword = () => {
+    const err = passwordError(newPw)
+      ?? (confirmPw !== newPw ? 'Passwords do not match.' : undefined)
+      ?? (!currentPw ? 'Enter your current password.' : undefined);
+    setChangeError(err);
+    if (err) return;
+    if (DEMO_MODE) {
+      if (account && currentPw !== account.password) { setChangeError('Current password does not match.'); return; }
+      if (account) account.password = newPw;
+      setChanging(false); setCurrentPw(''); setNewPw(''); setConfirmPw('');
+      actions.showToast('Password changed (demo).');
+      return;
+    }
+    setChangeBusy(true);
+    authApi.changePassword(currentPw, newPw)
+      .then(() => {
+        setChanging(false); setCurrentPw(''); setNewPw(''); setConfirmPw('');
+        actions.showToast('Password changed. Other sessions were signed out.');
+      })
+      .catch((e) => setChangeError(errorMessage(e, 'Password could not be changed.')))
+      .finally(() => setChangeBusy(false));
   };
   return (
     <Page>
@@ -553,8 +608,28 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
         {confirmed ? <Banner tone="success" title="Identity confirmed" body="Sensitive actions are unlocked for this session." />
           : <Button title="Confirm identity" variant="secondary" onPress={() => setReauth(true)} />}
       </Card>
+      <Card>
+        <AppText variant="h4">Password</AppText>
+        <AppText color="secondary">
+          {state.emailVerified
+            ? 'Your email is verified.'
+            : state.verificationRequired
+              ? 'Your email still needs verification.'
+              : 'Email verification is not set up yet, so your account is not gated on it.'}
+        </AppText>
+        <Button title="Change password" variant="secondary" onPress={() => setChanging(true)} />
+      </Card>
       <Button title="Sign out" variant="destructive"
         onPress={() => { void actions.signOut(); nav.exitToWelcome(); }} />
+      <Dialog visible={changing} title="Change password" confirmLabel={changeBusy ? 'Changing…' : 'Change password'}
+        onConfirm={changePassword} onCancel={() => setChanging(false)}>
+        <Field label="Current password" value={currentPw} onChangeText={setCurrentPw}
+          secure placeholder="Your current password" />
+        <Field label="New password" value={newPw} onChangeText={setNewPw} error={changeError}
+          secure placeholder="At least 10 characters" />
+        <Field label="Confirm new password" value={confirmPw} onChangeText={setConfirmPw}
+          secure placeholder="Repeat your new password" />
+      </Dialog>
       <Dialog visible={reauth} title="Confirm your password" confirmLabel="Confirm"
         onConfirm={checkReauth} onCancel={() => setReauth(false)}>
         <Field label="Password" value={password} onChangeText={setPassword} error={reauthError}

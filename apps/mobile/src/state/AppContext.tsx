@@ -20,8 +20,8 @@ import {
 import { seedConversations, seedHistory, seedUser } from '../data/seed';
 import { DEMO_MODE, repository } from '../data/index';
 import {
-  AuthSession, BootstrapData, PreferencesPayload, authApi, errorMessage,
-  fetchBootstrap, lessonApi, normaliseProgress, userApi,
+  AuthSession, BootstrapData, DataExportResult, PreferencesPayload, authApi,
+  emptyProgress, errorMessage, fetchBootstrap, lessonApi, userApi,
 } from '../data/api';
 import { setSessionExpiredHandler } from '../data/httpClient';
 import { RepositoryError } from '../data/repository';
@@ -35,6 +35,7 @@ export interface AppState {
   user: UserProfile;
   session: SessionState;
   emailVerified: boolean;
+  verificationRequired: boolean;
   bootStatus: BootStatus;
   bootError: string | null;
   onboarding: OnboardingAnswers;
@@ -89,10 +90,11 @@ const emptyState = (): AppState => ({
   },
   session: { signedIn: false, email: null, expiresAt: null, devices: [] },
   emailVerified: false,
+  verificationRequired: false,
   bootStatus: 'loading',
   bootError: null,
   onboarding: emptyOnboarding(),
-  progress: normaliseProgress(null),
+  progress: emptyProgress(),
   savedVocabularyIds: [],
   bookmarkedLessonIds: [],
   subscription: {
@@ -128,7 +130,7 @@ const demoState = (): AppState => ({
   emailVerified: true,
   bootStatus: 'demo',
   progress: {
-    xp: 1240, xpGoal: 1820, gems: 420, streakDays: 12, minutesToday: 6,
+    xp: 1240, xpGoal: 1820, milestonesEarned: 3, streakDays: 12, minutesToday: 6,
     speakingMinutes: 384, speakingGrowthPercent: 32,
     weeklySpeakingMinutes: [
       { day: 'Mon', minutes: 38 }, { day: 'Tue', minutes: 30 }, { day: 'Wed', minutes: 52 },
@@ -152,7 +154,12 @@ const demoState = (): AppState => ({
   savedVocabularyIds: ['v-confident', 'v-schedule'],
   subscription: {
     planId: 'free', status: 'free', renewalDate: null, billingSource: 'None (Free plan)',
-    usage: { tutorMinutesUsed: 7, tutorMinutesLimit: 10, voiceMinutesUsed: 4, voiceMinutesLimit: 10, assessmentsUsed: 1, assessmentsLimit: 3, resetDate: '2027-01-01' },
+    usage: {
+      tutorMinutesUsed: 7, tutorMinutesLimit: 30, voiceMinutesUsed: 4, voiceMinutesLimit: 10,
+      assessmentsUsed: 1, assessmentsLimit: 0, assessmentsUnlimited: true,
+      textMessagesUsedToday: 7, textMessagesLimitPerDay: 30,
+      writingFeedbackUsedToday: 1, writingFeedbackLimitPerDay: 10, resetDate: '2027-01-01',
+    },
     invoices: [],
   },
   conversations: [...seedConversations],
@@ -186,7 +193,11 @@ export interface AppActions {
   completeLesson: (
     lessonId: string, xp: number, minutes: number, title: string,
     answers?: { questionId: string; value: string }[],
-  ) => Promise<{ firstTime: boolean; xpEarned: number }>;
+  ) => Promise<{
+    firstTime: boolean; xpEarned: number; passed: boolean;
+    scorePercent?: number;
+    answers?: { questionId: string; correct: boolean; correctIndex?: number; explanation?: string }[];
+  }>;
   startLesson: (lessonId: string) => void;
   setLessonStep: (lessonId: string, step: number) => void;
   toggleSavedVocabulary: (id: string) => void;
@@ -196,7 +207,11 @@ export interface AppActions {
   addHistory: (entry: Omit<HistoryEntry, 'id' | 'date'>) => void;
   addAssessmentResult: (result: AssessmentResult) => void;
   setPlan: (planId: string) => void;
-  cancelSubscription: () => Promise<void>;
+  cancelSubscription: (reason?: string) => Promise<{ status: string; accessUntil?: string | null; manageUrl?: string | null }>;
+  uncancelSubscription: () => Promise<void>;
+  loadWritingDraft: (lessonId: string) => Promise<string>;
+  sendSupportMessage: (message: string) => Promise<boolean>;
+  setAiProcessingConsent: (granted: boolean) => Promise<void>;
   restorePurchase: () => boolean;
   useTutorMinutes: (minutes: number, voice: boolean) => void;
   markNotificationRead: (id: string) => void;
@@ -209,7 +224,7 @@ export interface AppActions {
   setOffline: (offline: boolean) => void;
   setWritingDraft: (lessonId: string, text: string) => void;
   reportContent: (id: string) => void;
-  requestDataExport: () => Promise<boolean>;
+  requestDataExport: (password: string) => Promise<DataExportResult | null>;
   deleteAccountData: (password?: string) => Promise<boolean>;
   resetDemo: () => void;
 }
@@ -243,6 +258,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       ...s,
       user: data.user,
       emailVerified: data.emailVerified,
+      verificationRequired: data.verificationRequired,
       bootStatus: 'ready',
       bootError: null,
       offline: false,
@@ -256,12 +272,12 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       progress: data.progress,
       subscription: data.subscription,
       savedVocabularyIds: data.savedVocabularyIds,
-      // Contract 04 has no GET bookmarks; keep whatever this session set.
-      bookmarkedLessonIds: s.bookmarkedLessonIds,
+      bookmarkedLessonIds: data.bookmarkedLessonIds,
       notifications: data.notifications,
       history: data.history,
       assessmentResults: data.assessmentResults,
-      conversations: data.conversations.length ? data.conversations : s.conversations,
+      // Server list is the truth (text + voice); never keep local ghosts.
+      conversations: data.conversations,
       learningPrefs: { ...s.learningPrefs, ...(data.preferences.learning ?? {}) },
       notificationPrefs: { ...s.notificationPrefs, ...(data.preferences.notifications ?? {}) },
       accessibility: { ...s.accessibility, ...(data.preferences.accessibility ?? {}) },
@@ -306,6 +322,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       ...s,
       user: session.user,
       emailVerified: session.emailVerified,
+      verificationRequired: session.verificationRequired,
       bootStatus: 'loading',
       bootError: null,
       session: {
@@ -345,11 +362,14 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     patch((s) => ({ ...s, bootStatus: 'loading', bootError: null }));
     try {
       const session = await authApi.restore();
-      if (session && !session.emailVerified) {
-        // Tokens exist but email is unverified: do not enter the app.
-        // Signing in again routes to the verification screen.
+      if (session && session.verificationRequired && !session.emailVerified) {
+        // Email delivery is configured and verification is required:
+        // do not enter the app until B3 succeeds. When delivery is not
+        // configured the server sets verificationRequired=false and
+        // the app is not gated (doc 21 §5.2).
         patch((s) => ({
-          ...s, user: session.user, emailVerified: false, bootStatus: 'signed-out',
+          ...s, user: session.user, emailVerified: false,
+          verificationRequired: true, bootStatus: 'signed-out',
           session: { ...s.session, signedIn: true, email: session.user.email, expiresAt: session.accessTokenExpiresAt },
         }));
         return;
@@ -436,7 +456,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       if (DEMO_MODE) { patch((s) => ({ ...s, user: { ...s.user, ...p } })); return; }
       const emailChanged = p.email !== undefined && p.email !== stateRef.current.user.email;
       const updated = await userApi.updateProfile({ name: p.name, locale: p.locale });
-      patch((s) => ({ ...s, user: { ...updated, email: s.user.email } }));
+      patch((s) => ({ ...s, user: updated }));
       if (emailChanged) {
         showToast('Email change needs re-verification and is not available yet; your email was not changed.', 'info');
       }
@@ -463,7 +483,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
           },
           history: [{ id: uid('h'), date: today(), title, type: 'lesson' as const, durationMinutes: minutes, scoreLabel: 'Completed', xpEarned, lessonId }, ...s.history],
         }));
-        return { firstTime, xpEarned };
+        return { firstTime, xpEarned, passed: true };
       }
       const result = await lessonApi.complete(lessonId, answers, Math.max(1, minutes) * 60);
       try {
@@ -478,19 +498,39 @@ export function AppProvider({ children }: React.PropsWithChildren) {
             xp: result.progress?.xp ?? s.progress.xp + result.xpEarned,
             streakDays: result.progress?.streakDays ?? s.progress.streakDays,
             minutesToday: result.progress?.minutesToday ?? s.progress.minutesToday,
-            completedLessonIds: s.progress.completedLessonIds.includes(lessonId)
-              ? s.progress.completedLessonIds : [...s.progress.completedLessonIds, lessonId],
-            inProgressLessonId: s.progress.inProgressLessonId === lessonId ? null : s.progress.inProgressLessonId,
+            // Only a passed lesson is completed; a failed attempt
+            // stays in progress so the learner can retry.
+            completedLessonIds: result.passed && !s.progress.completedLessonIds.includes(lessonId)
+              ? [...s.progress.completedLessonIds, lessonId] : s.progress.completedLessonIds,
+            inProgressLessonId: result.passed && s.progress.inProgressLessonId === lessonId
+              ? null : s.progress.inProgressLessonId,
           },
         }));
       }
-      return { firstTime: result.firstCompletion, xpEarned: result.xpEarned };
+      return {
+        firstTime: result.firstCompletion, xpEarned: result.xpEarned,
+        passed: result.passed, scorePercent: result.scorePercent,
+        answers: result.answers,
+      };
     },
     startLesson: (lessonId) => {
       if (DEMO_MODE) return;
-      lessonApi.start(lessonId).catch((e) => {
-        if (isOfflineError(e)) patch((s) => ({ ...s, offline: true }));
-      });
+      lessonApi.start(lessonId)
+        .then((r) => {
+          if (typeof r.step === 'number') {
+            patch((s) => ({
+              ...s,
+              progress: {
+                ...s.progress, inProgressLessonId: lessonId,
+                lessonStep: { ...s.progress.lessonStep, [lessonId]: r.step as number },
+              },
+            }));
+          }
+        })
+        .catch((e) => {
+          if (isOfflineError(e)) patch((s) => ({ ...s, offline: true }));
+          showToast(`Lesson progress could not be saved: ${errorMessage(e)}`, 'error');
+        });
     },
     setLessonStep: (lessonId, step) => {
       patch((s) => ({
@@ -499,6 +539,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       if (!DEMO_MODE) {
         lessonApi.saveStep(lessonId, step).catch((e) => {
           if (isOfflineError(e)) patch((s) => ({ ...s, offline: true }));
+          showToast(`Step could not be saved: ${errorMessage(e)}`, 'error');
         });
       }
     },
@@ -541,7 +582,10 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         progress: { ...s.progress, skills: s.progress.skills.map((sk) => sk.skill === skill ? { ...sk, score: Math.max(0, Math.min(100, sk.score + delta)) } : sk) },
       }));
     },
-    addConversation: (conversation) => patch((s) => ({ ...s, conversations: [conversation, ...s.conversations] })),
+    addConversation: (conversation) => {
+      if (!DEMO_MODE) return; // Conversations are server records.
+      patch((s) => ({ ...s, conversations: [conversation, ...s.conversations] }));
+    },
     addHistory: (entry) => {
       if (!DEMO_MODE) return; // History is written by the server.
       patch((s) => ({ ...s, history: [{ ...entry, id: uid('h'), date: today() }, ...s.history] }));
@@ -572,7 +616,9 @@ export function AppProvider({ children }: React.PropsWithChildren) {
             billingSource: pro ? 'Demo checkout (no payment processed)' : 'None (Free plan)',
             usage: {
               ...s.subscription.usage,
-              tutorMinutesLimit: pro ? 300 : 10, voiceMinutesLimit: pro ? 300 : 10, assessmentsLimit: pro ? 30 : 3,
+              tutorMinutesLimit: pro ? 300 : 30, voiceMinutesLimit: pro ? 300 : 10,
+              textMessagesLimitPerDay: pro ? 300 : 30,
+              writingFeedbackLimitPerDay: pro ? 100 : 10,
             },
             invoices: pro ? [{ id: uid('inv'), date: today(), amountLabel: planId === 'pro-annual' ? '$59.99 (demo)' : '$9.99 (demo)', status: 'Demo receipt' }, ...s.subscription.invoices] : s.subscription.invoices,
           },
@@ -580,15 +626,51 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         };
       });
     },
-    cancelSubscription: async () => {
+    cancelSubscription: async (reason) => {
       if (DEMO_MODE) {
         patch((s) => ({ ...s, subscription: { ...s.subscription, status: 'cancelled' } }));
+        return { status: 'cancelled', accessUntil: stateRef.current.subscription.renewalDate };
+      }
+      const result = await userApi.cancelSubscription(reason);
+      await refreshBootstrap().catch(() => undefined);
+      return result;
+    },
+    uncancelSubscription: async () => {
+      if (DEMO_MODE) {
+        patch((s) => ({ ...s, subscription: { ...s.subscription, status: 'active' } }));
         return;
       }
-      const result = await userApi.cancelSubscription();
+      await userApi.uncancelSubscription();
       await refreshBootstrap().catch(() => undefined);
-      if (result.manageUrl) {
-        showToast('Manage or confirm cancellation in your app store subscription settings.', 'info');
+    },
+    loadWritingDraft: async (lessonId) => {
+      if (DEMO_MODE) return stateRef.current.writingDrafts[lessonId] ?? '';
+      const text = await userApi.writingDraft(lessonId);
+      if (text) {
+        patch((s) => ({ ...s, writingDrafts: { ...s.writingDrafts, [lessonId]: text } }));
+      }
+      return text;
+    },
+    sendSupportMessage: async (message) => {
+      if (DEMO_MODE) return false;
+      try {
+        await userApi.sendSupportMessage(message);
+        return true;
+      } catch (e) {
+        showToast(errorMessage(e, 'Support message could not be sent.'), 'error');
+        return false;
+      }
+    },
+    setAiProcessingConsent: async (granted) => {
+      patch((s) => ({ ...s, privacy: { ...s.privacy, aiProcessingConsent: granted } }));
+      if (DEMO_MODE) return;
+      // The preference toggle writes the real consent record server-side
+      // (doc 21 §5.9); queuePrefs also persists the preference itself.
+      queuePrefs({ privacy: { aiProcessingConsent: granted } });
+      try {
+        await userApi.recordConsent('ai_processing', granted, 'ai-processing-v1');
+      } catch (e) {
+        showToast(`AI consent not saved: ${errorMessage(e)}`, 'error');
       }
     },
     restorePurchase: () => {
@@ -607,6 +689,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
           usage: {
             ...s.subscription.usage,
             tutorMinutesUsed: s.subscription.usage.tutorMinutesUsed + minutes,
+            textMessagesUsedToday: (s.subscription.usage.textMessagesUsedToday ?? 0) + minutes,
             voiceMinutesUsed: s.subscription.usage.voiceMinutesUsed + (voice ? minutes : 0),
           },
         },
@@ -614,11 +697,19 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     },
     markNotificationRead: (id) => {
       patch((s) => ({ ...s, notifications: s.notifications.map((n) => n.id === id ? { ...n, read: true } : n) }));
-      if (!DEMO_MODE) lessonApi.markNotificationRead(id).catch(() => undefined);
+      if (!DEMO_MODE) {
+        lessonApi.markNotificationRead(id).catch((e) => {
+          showToast(`Notification not updated: ${errorMessage(e)}`, 'error');
+        });
+      }
     },
     markAllNotificationsRead: () => {
       patch((s) => ({ ...s, notifications: s.notifications.map((n) => ({ ...n, read: true })) }));
-      if (!DEMO_MODE) lessonApi.markAllNotificationsRead().catch(() => undefined);
+      if (!DEMO_MODE) {
+        lessonApi.markAllNotificationsRead().catch((e) => {
+          showToast(`Notifications not updated: ${errorMessage(e)}`, 'error');
+        });
+      }
     },
     setNotificationPrefs: (p) => {
       patch((s) => ({ ...s, notificationPrefs: { ...s.notificationPrefs, ...p } }));
@@ -664,15 +755,13 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         });
       }
     },
-    requestDataExport: async () => {
-      if (DEMO_MODE) return false;
+    requestDataExport: async (password) => {
+      if (DEMO_MODE) return null;
       try {
-        const result = await userApi.requestDataExport();
-        showToast(`Export requested${result.status ? ` (${result.status})` : ''}. We will notify you when it is ready.`, 'info');
-        return true;
+        return await userApi.requestDataExport(password);
       } catch (e) {
         showToast(errorMessage(e, 'Export request failed.'), 'error');
-        return false;
+        return null;
       }
     },
     deleteAccountData: async (password) => {

@@ -56,6 +56,30 @@ func TestEncryptSecretRoundtrip(t *testing.T) {
 	}
 }
 
+// QA 23 regression: a dev config without ENCRYPTION_MASTER_KEY must be
+// marked ephemeral so adminctl can refuse to issue auth codes whose
+// hash the API process could never verify.
+func TestEncryptionKeyEphemeralFlag(t *testing.T) {
+	t.Setenv("APP_ENV", "dev")
+	t.Setenv("DATABASE_URL", "postgres://x@localhost/db?sslmode=disable")
+	t.Setenv("ENCRYPTION_MASTER_KEY", "")
+	c, err := LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.EncryptionKeyEphemeral {
+		t.Fatal("tanpa ENCRYPTION_MASTER_KEY harus ephemeral")
+	}
+	t.Setenv("ENCRYPTION_MASTER_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+	c, err = LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.EncryptionKeyEphemeral {
+		t.Fatal("dengan ENCRYPTION_MASTER_KEY tidak boleh ephemeral")
+	}
+}
+
 func TestProductionConfigGuards(t *testing.T) {
 	t.Setenv("APP_ENV", "production")
 	t.Setenv("DATABASE_URL", "postgres://x@localhost/db?sslmode=disable")

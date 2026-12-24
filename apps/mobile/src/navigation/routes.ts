@@ -36,11 +36,11 @@ export type Route =
   | { name: 'ListeningLesson'; lessonId: string }
   | { name: 'ReadingLesson'; lessonId: string }
   | { name: 'WritingLesson'; lessonId: string }
-  | { name: 'LessonComplete'; lessonId: string; xpEarned: number }
+  | { name: 'LessonComplete'; lessonId: string; xpEarned: number; scorePercent?: number }
   // D. AI Tutor & voice
   | { name: 'TutorHome' }
   | { name: 'ConversationSetup'; modeId: string }
-  | { name: 'TextConversation'; setup: ConversationSetup }
+  | { name: 'TextConversation'; setup: ConversationSetup; conversationId?: string }
   | { name: 'VoiceReady'; setup: ConversationSetup }
   | { name: 'VoiceActive'; setup: ConversationSetup }
   | { name: 'VoiceProcessing'; setup: ConversationSetup; transcript: string; durationSeconds: number; sessionId?: string }

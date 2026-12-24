@@ -93,7 +93,7 @@ export function WelcomeScreen({ nav }: ScreenProps) {
         </AppText>
       </View>
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-        <Chip label="CEFR A2–B2" selected /><Chip label="Voice practice" /><Chip label="Daily goals" />
+        <Chip label="CEFR-aligned" selected /><Chip label="Voice practice" /><Chip label="Daily goals" />
       </View>
       <SpeechBubble text="“I would like a coffee with oat milk, please.” — you, in week one." />
       <Card>
@@ -206,7 +206,7 @@ export function OnboardingInterestsScreen({ nav }: ScreenProps) {
   });
   return (
     <OnboardingShell step={3} title="What topics interest you?"
-      subtitle="We will use these in examples and roleplays." onBack={nav.goBack}
+      subtitle="Saved with your plan so practice can match your interests." onBack={nav.goBack}
       footer={<Button title="Continue" disabled={selected.length === 0}
         onPress={() => nav.navigate({ name: 'OnboardingPlan' })} />}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
@@ -217,7 +217,7 @@ export function OnboardingInterestsScreen({ nav }: ScreenProps) {
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="cloud" width={96} height={88} radius={18} />
         <AppText color="secondary" style={{ flex: 1 }}>
-          {selected.length} selected — pick at least one. Leri will weave these into your dialogues and roleplays.
+          {selected.length} selected — pick at least one. These are saved with your onboarding.
         </AppText>
       </Card>
       <Card>
@@ -226,7 +226,7 @@ export function OnboardingInterestsScreen({ nav }: ScreenProps) {
           ? `“Let’s talk about ${selected[0].toLowerCase()} — what happened this week?”`
           : '“Pick a topic and your first dialogue will sound like you.”'} />
         <AppText variant="caption" color="secondary">
-          Topics shape examples, vocabulary and roleplays. Change them any time in Learning preferences.
+          Change them any time in Learning preferences.
         </AppText>
       </Card>
     </OnboardingShell>
@@ -274,9 +274,9 @@ export function OnboardingPlanScreen({ nav }: ScreenProps) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
           <Illustration variant="reading" width={104} height={92} radius={18} />
           <View style={{ flex: 1, gap: 4 }}>
-            <AppText variant="label" color="coral">FIRST LESSON</AppText>
-            <AppText variant="h4">Introducing yourself with confidence</AppText>
-            <AppText variant="caption" color="secondary">8 min · then a short Free Talk with Leri</AppText>
+            <AppText variant="label" color="coral">FIRST STEPS</AppText>
+            <AppText variant="h4">Start with your first lesson</AppText>
+            <AppText variant="caption" color="secondary">Then a short Free Talk with Leri</AppText>
           </View>
         </View>
         <AppText variant="caption" color="tertiary">Interests: {state.onboarding.interests.join(', ') || 'none selected'}</AppText>
@@ -347,7 +347,7 @@ export function OnboardingMicrophoneScreen({ nav }: ScreenProps) {
       <Banner tone="info" title={DEMO_MODE ? 'Demo note' : 'Please note'}
         body={DEMO_MODE
           ? 'This build has no audio capture: voice sessions use typed turns with the same feedback flow, clearly labelled in-session.'
-          : 'Voice sessions are not connected yet in this build; text practice works, and your choice is saved with your onboarding.'} />
+          : 'Voice sessions are live with Leri; your microphone is only used during a session you start, after you agree to recording consent. Your choice is saved with your onboarding.'} />
     </OnboardingShell>
   );
 }

@@ -14,7 +14,7 @@ import {
 } from '../components/ui';
 import { useApp, useAsync, useStrings } from '../state/AppContext';
 import { DEMO_MODE, repository } from '../data/index';
-import { errorMessage } from '../data/api';
+import { errorMessage, isConsentRequired } from '../data/api';
 import { Course, Lesson, LessonBlock, PathNodeState, SkillKey } from '../domain/types';
 import { lessonRoute, ScreenProps, skillLabel } from './shared';
 import { useTheme } from '../theme/ThemeContext';
@@ -26,6 +26,7 @@ export function HomeScreen({ nav }: ScreenProps) {
   const { theme } = useTheme();
   const lessons = useAsync(() => repository.listLessons(), []);
   const vocab = useAsync(() => repository.listVocabulary(), []);
+  const milestones = useAsync(() => repository.listMyMilestones(), []);
   const unread = state.notifications.filter((n) => !n.read).length;
   const goal = state.learningPrefs.dailyGoalMinutes;
   const goalPct = Math.min(100, (state.progress.minutesToday / goal) * 100);
@@ -161,12 +162,22 @@ export function HomeScreen({ nav }: ScreenProps) {
       <SectionHeader title="Achievements" actionLabel="View all"
         onAction={() => nav.navigate({ name: 'Milestones' })} />
       <Card>
-        <View style={{ flexDirection: 'row', gap: 6 }}>
-          <AchievementBadge icon="trophy" label="7-Day Streak" earned={state.progress.streakDays >= 7} />
-          <AchievementBadge icon="text" label="First 100 Words" earned={state.progress.wordsLearned >= 100} />
-          <AchievementBadge icon="mic" label="Confident Speaker" earned={state.progress.xp >= 500} />
-          <AchievementBadge icon="trophy" label="Coming Soon" earned={false} />
-        </View>
+        {milestones.loading ? <LoadingList count={1} />
+          : milestones.error ? <ErrorState message={milestones.error} onRetry={milestones.retry} />
+          : (
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              {(milestones.data ?? []).slice(0, 4).map((m) => (
+                <AchievementBadge key={m.id} icon={m.icon as never} label={m.title}
+                  earned={DEMO_MODE
+                    ? (m.metric === 'xp' ? state.progress.xp >= m.target
+                      : m.metric === 'streak' ? state.progress.streakDays >= m.target
+                      : m.metric === 'lessons' ? state.progress.completedLessonIds.length >= m.target
+                      : m.metric === 'words' ? state.savedVocabularyIds.length >= m.target
+                      : state.conversations.length >= m.target)
+                    : Boolean(m.achieved)} />
+              ))}
+            </View>
+          )}
       </Card>
     </Page>
   );
@@ -254,17 +265,26 @@ export function LearningPathScreen({ nav }: ScreenProps) {
     }
     return d;
   };
-  const apiJourney = (courses.data ?? []).slice(0, 4).map((course, i) => ({
-    title: course.title,
-    subtitle: `${course.levelFrom}–${course.levelTo}`,
-    icon: (['checkmark', 'chatbubble-ellipses', 'briefcase', 'airplane'] as const)[i] ?? 'book',
-    colors: [['#3B3BD6', '#7C3AED', '#9333EA'], ['#FF8A5C', '#FF4D3D', '#E93D30'], ['#FFF3EA', '#FFE0D1'], ['#FFF7E0', '#FFEFC4']][i],
-    fg: i < 2 ? '#FFFFFF' : i === 2 ? '#FF4D3D' : '#E8930C',
-    size: i === 1 ? 94 : 76,
-    current: i === 1,
-    labelSide: (i % 2 === 0 ? 'right' : 'left') as 'right' | 'left',
-    onPress: () => nav.navigate({ name: 'CourseDetail', courseId: course.id }),
-  }));
+  const currentCourseId = (courses.data ?? []).find((course) =>
+    course.lessonIds.includes(state.progress.inProgressLessonId ?? '')
+    || course.lessonIds.some((id) => !state.progress.completedLessonIds.includes(id)))?.id;
+  const apiJourney = (courses.data ?? []).slice(0, 4).map((course, i) => {
+    const doneCount = course.lessonIds
+      .filter((id) => state.progress.completedLessonIds.includes(id)).length;
+    const isCurrent = course.id === currentCourseId;
+    return {
+      title: course.title,
+      subtitle: `${course.levelFrom}–${course.levelTo} · ${doneCount}/${course.lessonIds.length} lessons${course.proOnly && !isPro ? ' · Pro' : ''}`,
+      icon: (doneCount === course.lessonIds.length && course.lessonIds.length > 0
+        ? 'checkmark' : course.icon || 'book') as never,
+      colors: [['#3B3BD6', '#7C3AED', '#9333EA'], ['#FF8A5C', '#FF4D3D', '#E93D30'], ['#FFF3EA', '#FFE0D1'], ['#FFF7E0', '#FFEFC4']][i],
+      fg: i < 2 ? '#FFFFFF' : i === 2 ? '#FF4D3D' : '#E8930C',
+      size: isCurrent ? 94 : 76,
+      current: isCurrent,
+      labelSide: (i % 2 === 0 ? 'right' : 'left') as 'right' | 'left',
+      onPress: () => nav.navigate({ name: 'CourseDetail', courseId: course.id }),
+    };
+  });
   const demoJourney = [
     {
       title: 'A2 Done', subtitle: 'Foundations', icon: 'checkmark' as const,
@@ -293,7 +313,7 @@ export function LearningPathScreen({ nav }: ScreenProps) {
       onPress: () => nav.navigate({ name: 'CourseDetail', courseId: 'c-travel' }),
     },
   ];
-  const journey = DEMO_MODE || apiJourney.length === 0 ? demoJourney : apiJourney;
+  const journey = DEMO_MODE ? demoJourney : apiJourney;
   /* Living motion: current node bounce, flowing dotted trail. */
   const bounce = useRef(new Animated.Value(0)).current;
   const flow = useRef(new Animated.Value(0)).current;
@@ -321,8 +341,8 @@ export function LearningPathScreen({ nav }: ScreenProps) {
               flexDirection: 'row', alignItems: 'center', gap: 6,
               borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9, ...theme.shadows.soft,
             }}>
-            <Ionicons name="diamond" size={16} color={theme.colors.violet} />
-            <AppText variant="bodyMedium" color="primary" style={{ fontWeight: '800' }}>{state.progress.gems}</AppText>
+            <Ionicons name="trophy" size={16} color={theme.colors.violet} />
+            <AppText variant="bodyMedium" color="primary" style={{ fontWeight: '800' }}>{state.progress.milestonesEarned} milestones</AppText>
           </Gradient>
         )} />
       <RiseIn>
@@ -336,6 +356,13 @@ export function LearningPathScreen({ nav }: ScreenProps) {
       </RiseIn>
       {lockedInfo ? <Banner tone="warning" icon="lock-closed-outline" title="Why is this locked?" body={lockedInfo} /> : null}
 
+      {!DEMO_MODE && courses.loading ? <LoadingList count={2} />
+        : !DEMO_MODE && courses.error ? <ErrorState message={courses.error} onRetry={courses.retry} />
+        : !DEMO_MODE && journey.length === 0 ? (
+          <EmptyState icon="map-outline" title="No courses yet"
+            body="Your learning path will appear here when courses are published." />
+        ) : (
+      <>
       {/* Roomy animated CEFR journey — scrolls, nodes breathe */}
       <View style={{ height: H }} onLayout={(e) => setCanvasW(e.nativeEvent.layout.width)}>
         <Svg pointerEvents="none" width={canvasW} height={H} style={{ position: 'absolute', left: 0, top: 0 }}>
@@ -440,7 +467,7 @@ export function LearningPathScreen({ nav }: ScreenProps) {
         })}
 
         {/* Leri waves beside the node you are on */}
-        <RiseIn delay={420} style={{ position: 'absolute', right: -2, top: 96, width: 126, alignItems: 'center' }}>
+        <RiseIn delay={420} style={{ position: 'absolute', right: -2, top: 158, width: 126, alignItems: 'center' }}>
           <Floaty amount={8} duration={1500} sway={2.4} style={{ alignItems: 'center' }}>
             <View style={{
               alignSelf: 'flex-start', marginLeft: -6, marginBottom: -4, zIndex: 2,
@@ -466,7 +493,7 @@ export function LearningPathScreen({ nav }: ScreenProps) {
           <Pressable
             onPress={() => setLockedInfo(DEMO_MODE
               ? 'Reach B2 by finishing your B1 path — or preview the B2 material in English for Work (Pro in this demo).'
-              : 'Finish your current path to unlock the next level.')}
+              : `Your estimated level is ${state.user.estimatedLevel}. Finish lessons and assessments to move it up.`)}
             accessibilityRole="button" accessibilityLabel="B2 Fluent Conversations, locked"
             style={({ pressed }) => ({ opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
             <Gradient colors={[theme.colors.lavenderSoft, theme.colors.pinkSoft]} direction="diagonal"
@@ -485,13 +512,15 @@ export function LearningPathScreen({ nav }: ScreenProps) {
                 </View>
               </Floaty>
               <View>
-                <AppText variant="bodyMedium" style={{ fontSize: 18, fontWeight: '800' }}>{DEMO_MODE ? 'B2' : 'Next level'}</AppText>
-                <AppText variant="caption" color="secondary" style={{ fontSize: 13 }}>{DEMO_MODE ? 'Fluent Conversations' : 'Locked until you finish this path'}</AppText>
+                <AppText variant="bodyMedium" style={{ fontSize: 18, fontWeight: '800' }}>{DEMO_MODE ? 'B2' : `Level ${state.user.estimatedLevel}`}</AppText>
+                <AppText variant="caption" color="secondary" style={{ fontSize: 13 }}>{DEMO_MODE ? 'Fluent Conversations' : `${state.progress.xp}/${state.progress.xpGoal} XP to your next milestone`}</AppText>
               </View>
             </Gradient>
           </Pressable>
         </RiseIn>
       </View>
+      </>
+        )}
 
       <RiseIn delay={120}>
       <View style={{ gap: 8 }}>
@@ -566,11 +595,19 @@ export function CourseCatalogScreen({ nav }: ScreenProps) {
   const lessons = useAsync(() => repository.listLessons(), []);
   const [query, setQuery] = useState('');
   const [skill, setSkill] = useState<'all' | SkillKey>('all');
-  const [level, setLevel] = useState<'all' | 'A2' | 'B1' | 'B2'>('all');
+  const [level, setLevel] = useState<string>('all');
   const [topic, setTopic] = useState('all');
   const [savedOnly, setSavedOnly] = useState(false);
   const [sort, setSort] = useState<'recommended' | 'shortest' | 'title'>('recommended');
   const topics = useMemo(() => [...new Set((courses.data ?? []).flatMap((c) => c.topics))], [courses.data]);
+  const levels = useMemo(
+    () => [...new Set((courses.data ?? []).flatMap((c) => [c.levelFrom, c.levelTo]))].sort(),
+    [courses.data],
+  );
+  const skillOptions = useMemo(
+    () => [...new Set((courses.data ?? []).flatMap((c) => c.skills))],
+    [courses.data],
+  );
   const duration = (course: Course) => (lessons.data ?? []).filter((l) => course.lessonIds.includes(l.id))
     .reduce((sum, l) => sum + l.durationMinutes, 0);
   const filtered = (courses.data ?? [])
@@ -594,13 +631,13 @@ export function CourseCatalogScreen({ nav }: ScreenProps) {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }}
         contentContainerStyle={{ flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 2 }}>
         <Chip label="All skills" selected={skill === 'all'} onPress={() => setSkill('all')} />
-        {(['speaking', 'listening', 'reading', 'writing', 'grammar'] as SkillKey[]).map((s) => (
+        {skillOptions.map((s) => (
           <Chip key={s} label={skillLabel(s)} selected={skill === s} onPress={() => setSkill(s)} />
         ))}
       </ScrollView>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }}
         contentContainerStyle={{ flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 2 }}>
-        {(['all', 'A2', 'B1', 'B2'] as const).map((l) => (
+        {(['all', ...levels]).map((l) => (
           <Chip key={l} label={l === 'all' ? 'Any level' : l} selected={level === l} onPress={() => setLevel(l)} />
         ))}
         <Chip label="Saved" icon="bookmark-outline" selected={savedOnly} onPress={() => setSavedOnly((v) => !v)} />
@@ -718,8 +755,11 @@ export function LessonOverviewScreen({ nav, lessonId }: ScreenProps & { lessonId
   const done = state.progress.completedLessonIds.includes(l.id);
   const step = state.progress.lessonStep[l.id] ?? 0;
   const bookmarked = state.bookmarkedLessonIds.includes(l.id);
+  const proLocked = Boolean(l.proOnly) && state.subscription.planId === 'free';
   return (
-    <Page footer={(
+    <Page footer={proLocked ? (
+      <Button title="See Pro plans" onPress={() => nav.navigate({ name: 'PlanOverview' })} />
+    ) : (
       <Button title={done ? 'Review lesson' : step > 0 ? 'Resume lesson' : 'Start lesson'}
         onPress={() => nav.navigate(lessonRoute(l))} />
     )}>
@@ -734,6 +774,10 @@ export function LessonOverviewScreen({ nav, lessonId }: ScreenProps & { lessonId
         subtitle={`${l.xpReward} XP on first completion · ${l.durationMinutes} minutes`}>
         {done ? <Badge label="Completed" tone="success" /> : step > 0 ? <Badge label={`In progress · step ${step + 1}`} tone="white" /> : <Badge label="Ready when you are" tone="white" />}
       </HeroCard>
+      {proLocked ? (
+        <Banner tone="warning" icon="lock-closed-outline" title="Part of Pro"
+          body="This lesson is included with Pro. The server enforces this too — free lessons stay fully available." />
+      ) : null}
       <SectionHeader title="In this lesson" />
       <Card>
         {l.blocks.map((block, i) => (
@@ -816,7 +860,11 @@ function SpeakingBlock({ block, lesson }: { block: LessonBlock; lesson: Lesson }
       setFeedback([reply.text, reply.correction ? `Try: “${reply.correction}”` : '', reply.explanation ?? ''].filter(Boolean).join('\n'));
       actions.bumpSkill('speaking', 1);
     } catch (e) {
-      setFeedback(e instanceof Error ? e.message : 'Feedback unavailable.');
+      if (isConsentRequired(e)) {
+        setFeedback('AI processing consent is needed first. Turn it on in Profile → Privacy and data, then try again — your text is sent to the AI provider for feedback.');
+      } else {
+        setFeedback(errorMessage(e, 'Feedback unavailable.'));
+      }
     } finally { setLoading(false); }
   };
   return (
@@ -824,7 +872,9 @@ function SpeakingBlock({ block, lesson }: { block: LessonBlock; lesson: Lesson }
       <AppText variant="h4">{block.title}</AppText>
       <AppText color="secondary">{block.body}</AppText>
       <Banner tone="info" title={DEMO_MODE ? 'Demo speaking practice' : 'Speaking practice'}
-        body="No microphone capture in this build — type what you would say and get feedback." />
+        body={DEMO_MODE
+          ? 'Demo build: type what you would say and get local feedback.'
+          : 'Type what you would say and Leri replies with corrections. For spoken practice, use a live voice session in AI Tutor.'} />
       <Field label="Your spoken response (typed)" value={text} onChangeText={setText} multiline
         placeholder="Type your sentences here…" />
       <Button title="Get feedback" loading={loading} disabled={!text.trim()} onPress={submit} />
@@ -842,6 +892,10 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
   const [answered, setAnswered] = useState<Record<string, { questionId: string; value: string; correct: boolean | null }>>({});
   const [reported, setReported] = useState(false);
   const [finishing, setFinishing] = useState(false);
+  const [failedResult, setFailedResult] = useState<{
+    scorePercent?: number;
+    answers?: { questionId: string; correct: boolean; correctIndex?: number; explanation?: string }[];
+  } | null>(null);
   const { actions: playerActions } = useApp();
   useEffect(() => { playerActions.startLesson(lessonId); }, [lessonId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [textSize, setTextSize] = useState(16);
@@ -852,13 +906,28 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
   const block = blocks[Math.min(step, blocks.length - 1)];
   const isLast = step >= blocks.length - 1;
   const bookmarked = state.bookmarkedLessonIds.includes(l.id);
+  const questionBlocks = blocks.filter((b) => b.kind === 'question' && b.question);
   const finish = async () => {
+    const unanswered = questionBlocks.find((b) => !answered[b.id]);
+    if (unanswered && !DEMO_MODE) {
+      actions.showToast('Answer every question first — unanswered questions score zero.', 'error');
+      goStep(blocks.indexOf(unanswered));
+      return;
+    }
     setFinishing(true);
     try {
       const answers = Object.values(answered).map((a) => ({ questionId: a.questionId, value: a.value }));
       const result = await actions.completeLesson(l.id, l.xpReward, l.durationMinutes, l.title, answers);
       actions.bumpSkill(l.skill, 2); // demo only; server owns skill scores
-      nav.replace({ name: 'LessonComplete', lessonId: l.id, xpEarned: result.xpEarned });
+      if (!result.passed) {
+        // Honest not-yet: no celebration screen, no completion claim.
+        setFailedResult({ scorePercent: result.scorePercent, answers: result.answers });
+        return;
+      }
+      nav.replace({
+        name: 'LessonComplete', lessonId: l.id,
+        xpEarned: result.xpEarned, scorePercent: result.scorePercent,
+      });
     } catch (e) {
       actions.showToast(`Lesson not completed: ${errorMessage(e)} Your progress is kept — try again.`, 'error');
     } finally { setFinishing(false); }
@@ -897,6 +966,31 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
         <SpeechBubble text={step === 0 ? 'Let’s start gently — one step at a time.' : isLast ? 'Last step. Finish strong!' : 'Nice pace. Keep going!'} />
       </View>
       {reported ? <Banner tone="info" title="Thanks for reporting" body={DEMO_MODE ? 'This lesson was flagged for content review in the demo.' : 'This lesson was flagged for content review.'} /> : null}
+      {failedResult ? (
+        <Card>
+          <AppText variant="h4">Not passed yet{failedResult.scorePercent !== undefined ? ` — ${failedResult.scorePercent}%` : ''}</AppText>
+          <AppText color="secondary">
+            You need 70% to complete this lesson. Nothing was marked complete and no XP was awarded.
+            Review the explanations, then try again.
+          </AppText>
+          {(failedResult.answers ?? []).map((a) => {
+            const q = questionBlocks.find((b) => b.question?.id === a.questionId)?.question;
+            if (!q) return null;
+            return (
+              <View key={a.questionId} style={{ gap: 2 }}>
+                <AppText variant="bodyMedium">{a.correct ? '✓' : '✕'} {q.prompt}</AppText>
+                {a.correctIndex !== undefined ? (
+                  <AppText variant="caption" color="secondary">Correct answer: {q.options[a.correctIndex]}</AppText>
+                ) : null}
+                {a.explanation ? <AppText variant="caption" color="secondary">{a.explanation}</AppText> : null}
+              </View>
+            );
+          })}
+          <Button title="Try the lesson again" onPress={() => {
+            setFailedResult(null); setAnswered({}); goStep(0);
+          }} />
+        </Card>
+      ) : null}
 
       {mode === 'listening' && l.transcript ? (
         <SamplePlayer title="Listening sample" durationSeconds={45} transcript={l.transcript}
@@ -987,30 +1081,29 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
   const item = useAsync(() => repository.getVocabulary(vocabularyId), [vocabularyId]);
   const all = useAsync(() => repository.listVocabulary(), []);
   const [showTranslation, setShowTranslation] = useState(false);
-  const [listening, setListening] = useState(false);
+  
   if (item.loading) return <Page><ScreenHeader title="Vocabulary" onBack={nav.goBack} /><LoadingList count={2} /></Page>;
   if (item.error || !item.data) return <Page><ScreenHeader title="Vocabulary" onBack={nav.goBack} /><ErrorState message={item.error ?? 'Word not found.'} onRetry={item.retry} /></Page>;
   const v = item.data;
   const saved = state.savedVocabularyIds.includes(v.id);
   const related = (all.data ?? []).filter((w) => v.related.includes(w.word));
-  const saySentence = v.id === 'v-confident'
-    ? 'I feel confident ordering in English.'
-    : v.example;
+  const saySentence = v.example;
+  const position = (all.data ?? []).findIndex((w) => w.id === v.id);
   return (
     <Page footer={(
       <Button title={saved ? 'Saved — tap to remove' : 'Save word'} icon={saved ? 'bookmark' : 'bookmark-outline'}
         variant={saved ? 'secondary' : 'primary'}
         onPress={() => { actions.toggleSavedVocabulary(v.id); actions.showToast(saved ? 'Removed from saved words.' : `“${v.word}” saved for review.`); }} />
     )}>
-      <ScreenHeader title="Lesson 12" subtitle="At the Café" onBack={nav.goBack}
-        right={(
+      <ScreenHeader title={v.word} subtitle={`${v.level} · ${v.partOfSpeech}`} onBack={nav.goBack}
+        right={position >= 0 && (all.data?.length ?? 0) > 0 ? (
           <View style={{
             backgroundColor: theme.colors.surface, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8,
             borderWidth: 1, borderColor: theme.colors.border, ...theme.shadows.soft,
           }}>
-            <AppText variant="caption" style={{ fontWeight: '800' }}>3 / 6</AppText>
+            <AppText variant="caption" style={{ fontWeight: '800' }}>{position + 1} / {all.data?.length}</AppText>
           </View>
-        )} />
+        ) : undefined} />
 
       {/* Vocab card: café photo, new-word chip, highlighted example */}
       <Card style={{ padding: 0, overflow: 'hidden' }}>
@@ -1023,14 +1116,14 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
           }}>
             <AppText variant="caption" style={{ fontWeight: '800' }}>New Word</AppText>
           </View>
-          <Pressable onPress={() => { setListening((x) => !x); actions.showToast('Demo sample — follow the phonetics below.', 'info'); }}
+          <Pressable onPress={() => actions.showToast(DEMO_MODE ? 'Demo sample — follow the phonetics below.' : 'No audio model for words yet — follow the phonetics below.', 'info')}
             accessibilityRole="button" accessibilityLabel={`Listen to ${v.word}`}
             style={({ pressed }) => ({
               position: 'absolute', right: 14, top: 14, width: 44, height: 44, borderRadius: 22,
               backgroundColor: 'rgba(255,255,255,0.94)', alignItems: 'center', justifyContent: 'center',
               opacity: pressed ? 0.85 : 1, ...theme.shadows.floating,
             })}>
-            <Ionicons name={listening ? 'pause' : 'volume-high'} size={21} color={theme.colors.violet} />
+            <Ionicons name="volume-high" size={21} color={theme.colors.violet} />
           </Pressable>
         </View>
         <View style={{ padding: 20, gap: 7 }}>
@@ -1044,7 +1137,7 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
             style={{ borderRadius: 18, padding: 14, marginTop: 4 }}>
             <AppText variant="bodyMedium">
               <AppText variant="bodyMedium" color="primary">“ </AppText>
-              {v.id === 'v-confident' ? 'She gave a confident presentation today.' : v.example}
+              {v.example}
               <AppText variant="bodyMedium" color="primary"> ”</AppText>
             </AppText>
           </Gradient>
@@ -1061,14 +1154,14 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
         </AppText>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flex: 1 }}>
-            <Waveform active={listening} dark bars={20} height={44} />
+            <Waveform active={false} dark bars={20} height={44} />
           </View>
-          <Pressable onPress={() => setListening((x) => !x)} accessibilityRole="button"
-            accessibilityLabel={listening ? 'Pause model' : 'Play model'}
+          <Pressable onPress={() => actions.showToast(DEMO_MODE ? 'Demo sample — no audio file in this build.' : 'No audio model yet — read the phrase aloud and check it in Pronunciation practice.', 'info')} accessibilityRole="button"
+            accessibilityLabel="About the audio model"
             style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>
             <Gradient colors={theme.gradients.primary} direction="diagonal"
               style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: '#FFFFFF', ...theme.shadows.button }}>
-              <Ionicons name={listening ? 'pause' : 'play'} size={20} color="#FFFFFF" />
+              <Ionicons name="volume-high" size={20} color="#FFFFFF" />
             </Gradient>
           </Pressable>
           <View style={{ backgroundColor: theme.colors.lavenderSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 }}>
@@ -1077,8 +1170,8 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
         </View>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Button title="Listen" variant="secondary" icon="volume-high-outline" size="medium" style={{ flex: 1 }}
-            onPress={() => { setListening(true); actions.showToast('Demo sample — no audio file in this build.', 'info'); }} />
-          <Button title="Record & Check" icon="mic" size="medium" style={{ flex: 1.4 }}
+            onPress={() => actions.showToast(DEMO_MODE ? 'Demo sample — no audio file in this build.' : 'No audio model for words yet — follow the phonetics above.', 'info')} />
+          <Button title="Practise saying it" icon="mic" size="medium" style={{ flex: 1.4 }}
             onPress={() => nav.navigate({ name: 'Pronunciation' })} />
         </View>
       </Card>
@@ -1088,8 +1181,8 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
         <SpeechBubble text={`Say “${v.word}” out loud once — Leri believes in you.`} />
       </View>
 
-      <SamplePlayer title={`Pronunciation: ${v.word}`} durationSeconds={4} showTranscript={false}
-        transcript={`${v.word} ${v.phonetic} — ${v.example}`} />
+      <Banner tone="info" icon="volume-high-outline" title="Say it out loud"
+        body={`${v.word} ${v.phonetic} — “${v.example}”${DEMO_MODE ? '' : ' Audio models for words are not available yet; pronunciation practice checks typed clarity, not your voice.'}`} />
       <Card>
         <AppText variant="h4">Meaning</AppText>
         <AppText variant="bodyLarge">{v.definition}</AppText>
@@ -1125,10 +1218,21 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
 export function WritingLessonScreen({ nav, lessonId }: ScreenProps & { lessonId: string }) {
   const { state, actions } = useApp();
   const lesson = useAsync(() => repository.getLesson(lessonId), [lessonId]);
-  const [feedback, setFeedback] = useState<{ summary: string; strengths: string[]; suggestions: string[] } | null>(null);
+  const [feedback, setFeedback] = useState<{ summary: string; strengths: string[]; suggestions: string[]; wordCount?: number } | null>(null);
   const [original, setOriginal] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [draftLoaded, setDraftLoaded] = useState(DEMO_MODE);
+  useEffect(() => {
+    if (DEMO_MODE) return;
+    let alive = true;
+    actions.loadWritingDraft(lessonId)
+      .catch((e) => { if (alive) setError(`Draft could not be loaded: ${errorMessage(e)}`); })
+      .finally(() => { if (alive) setDraftLoaded(true); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lessonId]);
   if (lesson.loading) return <Page><ScreenHeader title="Writing" onBack={nav.goBack} /><LoadingList /></Page>;
   if (lesson.error || !lesson.data) return <Page><ScreenHeader title="Writing" onBack={nav.goBack} /><ErrorState message={lesson.error ?? 'Lesson not found.'} onRetry={lesson.retry} /></Page>;
   const l = lesson.data;
@@ -1139,19 +1243,27 @@ export function WritingLessonScreen({ nav, lessonId }: ScreenProps & { lessonId:
     if (words < 10) { setError('Write at least 10 words before requesting feedback.'); return; }
     setError(null); setLoading(true); setOriginal(draft);
     try {
-      const result = await repository.writingFeedback(draft, prompt);
+      const result = await repository.writingFeedback(draft, prompt, l.id);
       setFeedback(result);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Feedback unavailable. Your draft is kept.');
+      setError(isConsentRequired(e)
+        ? 'AI processing consent is needed first. Turn it on in Profile → Privacy and data, then request feedback again — your draft is kept.'
+        : `${errorMessage(e, 'Feedback unavailable.')} Your draft is kept.`);
     } finally { setLoading(false); }
   };
-  const [submitting, setSubmitting] = useState(false);
   const submit = async () => {
     setSubmitting(true);
     try {
       const result = await actions.completeLesson(l.id, l.xpReward, l.durationMinutes, l.title);
       actions.bumpSkill('writing', 2); // demo only; server owns skill scores
-      nav.replace({ name: 'LessonComplete', lessonId: l.id, xpEarned: result.xpEarned });
+      if (!result.passed) {
+        setError('The server did not mark this lesson complete yet. Keep writing and submit again — your draft is kept.');
+        return;
+      }
+      nav.replace({
+        name: 'LessonComplete', lessonId: l.id,
+        xpEarned: result.xpEarned, scorePercent: result.scorePercent,
+      });
     } catch (e) {
       setError(`Writing not submitted: ${errorMessage(e)} Your draft is kept — try again.`);
     } finally { setSubmitting(false); }
@@ -1178,10 +1290,10 @@ export function WritingLessonScreen({ nav, lessonId }: ScreenProps & { lessonId:
       <Field label="Your writing" value={draft} multiline
         onChangeText={(text) => actions.setWritingDraft(l.id, text)}
         placeholder={DEMO_MODE ? 'Write here. Your draft autosaves in this demo session.' : 'Write here. Your draft autosaves to your account.'}
-        hint={`${words} words · ${draft ? 'Draft saved in session' : 'Start typing — autosave is on'}`} />
+        hint={`${words} words · ${!draftLoaded ? 'Loading your saved draft…' : draft ? (DEMO_MODE ? 'Draft saved in session' : 'Draft autosaves to your account') : 'Start typing — autosave is on'}`} />
       {feedback ? (
         <Card>
-          <AppText variant="h4">Feedback</AppText>
+          <AppText variant="h4">Feedback{feedback.wordCount ? ` · ${feedback.wordCount} words` : ''}</AppText>
           <AppText>{feedback.summary}</AppText>
           <AppText variant="bodyMedium" color="success">Strengths</AppText>
           {feedback.strengths.map((s) => <AppText key={s} color="secondary">• {s}</AppText>)}
@@ -1203,7 +1315,8 @@ export function WritingLessonScreen({ nav, lessonId }: ScreenProps & { lessonId:
 }
 
 /* ---------------- C12 Lesson completion ---------------- */
-export function LessonCompleteScreen({ nav, lessonId, xpEarned }: ScreenProps & { lessonId: string; xpEarned: number }) {
+export function LessonCompleteScreen({ nav, lessonId, xpEarned, scorePercent }:
+  ScreenProps & { lessonId: string; xpEarned: number; scorePercent?: number }) {
   const { state } = useApp();
   const lesson = useAsync(() => repository.getLesson(lessonId), [lessonId]);
   const lessons = useAsync(() => repository.listLessons(), []);
@@ -1220,7 +1333,7 @@ export function LessonCompleteScreen({ nav, lessonId, xpEarned }: ScreenProps & 
       <Confetti />
       <HeroCard eyebrow="LESSON COMPLETE" illustration="celebrate" bubble={`+${xpEarned} XP`}
         title="Brilliant work! 🎉"
-        subtitle={l ? `You worked on: ${l.objective}` : 'Great work.'} />
+        subtitle={`${l ? `You worked on: ${l.objective}` : 'Great work.'}${scorePercent !== undefined ? ` Score: ${scorePercent}%.` : ''}`} />
       <Card tone="deep">
         <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
           <View style={{ alignItems: 'center' }}>

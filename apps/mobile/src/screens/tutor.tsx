@@ -21,7 +21,8 @@ import {
 } from '../components/ui';
 import { uid, useApp, useAsync } from '../state/AppContext';
 import { DEMO_MODE, repository } from '../data/index';
-import { apiList } from '../data/httpClient';
+import { apiRequest } from '../data/httpClient';
+import { conversationApi, errorMessage, isConsentRequired } from '../data/api';
 import { RepositoryError } from '../data/repository';
 import {
   createVoiceSession, getRecordingConsent, getVoiceQuotaAvailableSeconds,
@@ -30,7 +31,6 @@ import {
   voiceErrorMessage, voiceLiveSupport, VoiceLiveClient,
   VOICE_MIN_SESSION_SECONDS,
 } from '../data/voiceLive';
-import { pronunciationPhrases } from '../data/seed';
 import { ConversationMessage, ConversationSetup } from '../domain/types';
 import { ScreenProps } from './shared';
 import { useTheme } from '../theme/ThemeContext';
@@ -49,18 +49,22 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
   return (
     <Page>
       <ScreenHeader title="AI Tutor" subtitle="Practise speaking and writing with feedback." eyebrow="SPEAK FREELY"
-        right={<Badge label={DEMO_MODE ? '● Demo' : '● Live'} tone="success" />} />
+        right={<Badge label={DEMO_MODE ? '● Demo' : '● AI Tutor'} tone="success" />} />
       <HeroCard eyebrow="MEET LERI · AI TUTOR" illustration="coffee" minHeight={176} bubble="Hi there!"
         title="Your friendly speaking partner"
         subtitle="Guided practice at your level, with corrections explained — never judged.">
         <AppText variant="caption" color="#EDE9FF">
-          Tutor minutes: {usage.tutorMinutesUsed}/{usage.tutorMinutesLimit} this period
+          Text messages today: {usage.textMessagesUsedToday ?? usage.tutorMinutesUsed}/{usage.textMessagesLimitPerDay ?? usage.tutorMinutesLimit}
+          {' · '}Voice: {usage.voiceMinutesUsed}/{usage.voiceMinutesLimit} min this period
         </AppText>
-        <ProgressBar value={usage.tutorMinutesLimit > 0 ? (usage.tutorMinutesUsed / usage.tutorMinutesLimit) * 100 : 0} label="Tutor minutes used" onDark />
+        <ProgressBar value={(usage.textMessagesLimitPerDay ?? usage.tutorMinutesLimit) > 0
+          ? ((usage.textMessagesUsedToday ?? usage.tutorMinutesUsed) / (usage.textMessagesLimitPerDay ?? usage.tutorMinutesLimit)) * 100 : 0}
+          label="Text messages used today" onDark />
       </HeroCard>
-      {usage.tutorMinutesLimit > 0 && usage.tutorMinutesUsed >= usage.tutorMinutesLimit ? (
-        <Banner tone="warning" icon="time-outline" title="Tutor minutes used up"
-          body="Text lessons and reviews stay available. Minutes reset on your usage date."
+      {(usage.textMessagesLimitPerDay ?? 0) > 0
+        && (usage.textMessagesUsedToday ?? 0) >= (usage.textMessagesLimitPerDay ?? 0) ? (
+        <Banner tone="warning" icon="time-outline" title="Daily text messages used up"
+          body="Lessons and reviews stay available. Text messages reset tomorrow."
           actionLabel="See usage and plans" onAction={() => nav.navigate({ name: 'UsageQuota' })} />
       ) : null}
       <SectionHeader title="Practice modes" />
@@ -91,20 +95,35 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
       {state.conversations.length === 0 ? (
         <EmptyState icon="chatbubbles-outline" title="No conversations yet"
           body="Start Free Talk and your sessions will appear here." />
-      ) : state.conversations.slice(0, 4).map((conv) => (
-        <Card key={conv.id} onPress={() => nav.navigate({ name: 'Roleplay', scenarioId: conv.scenarioId })}
-          accessibilityLabel={`Conversation ${conv.title}`}>
-          <AppText variant="bodyMedium">{conv.title}</AppText>
-          <AppText variant="caption" color="secondary">{conv.startedAt} · {conv.durationMinutes} min · {conv.messages.length} messages</AppText>
-          {conv.summary ? <AppText variant="caption" color="tertiary">{conv.summary}</AppText> : null}
-        </Card>
-      ))}
+      ) : state.conversations.slice(0, 4).map((conv) => {
+        const isText = DEMO_MODE || Boolean(conv.status);
+        return (
+          <Card key={conv.id}
+            onPress={() => isText
+              ? nav.navigate({
+                name: 'TextConversation',
+                setup: conv.setup ?? defaultSetup(conv.modeId, conv.scenarioId),
+                conversationId: DEMO_MODE ? undefined : conv.id,
+              })
+              : conv.scenarioId
+                ? nav.navigate({ name: 'Roleplay', scenarioId: conv.scenarioId })
+                : undefined}
+            accessibilityLabel={`Conversation ${conv.title}`}>
+            <AppText variant="bodyMedium">{conv.title}</AppText>
+            <AppText variant="caption" color="secondary">
+              {isText ? 'Text' : 'Voice'} · {new Date(conv.startedAt).toLocaleDateString()} · {Math.round(conv.durationMinutes)} min · {conv.messages.length} messages
+              {conv.status === 'active' ? ' · in progress — tap to continue' : ''}
+            </AppText>
+            {conv.summary ? <AppText variant="caption" color="tertiary">{conv.summary}</AppText> : null}
+          </Card>
+        );
+      })}
       <Button title="Voice practice needs help?" variant="tertiary" size="small"
         onPress={() => nav.navigate({ name: 'TutorError', reason: 'help' })} />
       <AppText variant="caption" color="tertiary">
         {DEMO_MODE
           ? 'Demo simulation: replies are generated locally by simple rules; voice is typed, not spoken.'
-          : 'Text replies come from the server. Voice sessions are live on web; on this device they need the native audio module, which is not built yet.'}
+          : 'Text replies and voice sessions run on the server. Voice needs microphone permission and recording consent; text needs AI processing consent.'}
       </AppText>
     </Page>
   );
@@ -128,19 +147,30 @@ export function ConversationSetupScreen({ nav, modeId }: ScreenProps & { modeId:
     }
   }, [scenarios.data, mode, setup.scenarioId]);
   const ready = !!setup.scenarioId;
+  const proLocked = Boolean(mode?.proOnly) && state.subscription.planId === 'free' && !DEMO_MODE;
   return (
     <Page footer={(
       <View style={{ gap: 10 }}>
-        <Button title="Start voice session" icon="mic-outline" disabled={!ready}
-          onPress={() => nav.navigate({ name: 'VoiceReady', setup })} />
-        <Button title="Start text conversation" variant="secondary" disabled={!ready}
-          onPress={() => nav.navigate({ name: 'TextConversation', setup })} />
+        {proLocked ? (
+          <Button title="See Pro plans" onPress={() => nav.navigate({ name: 'PlanOverview' })} />
+        ) : (
+          <>
+            <Button title="Start voice session" icon="mic-outline" disabled={!ready}
+              onPress={() => nav.navigate({ name: 'VoiceReady', setup })} />
+            <Button title="Start text conversation" variant="secondary" disabled={!ready}
+              onPress={() => nav.navigate({ name: 'TextConversation', setup })} />
+          </>
+        )}
       </View>
     )}>
       <ScreenHeader title={mode?.title ?? 'Conversation setup'} subtitle="Sensible defaults — start in one tap." onBack={nav.goBack} eyebrow="SET UP YOUR SESSION" />
       <HeroCard eyebrow={`${setup.difficulty} · ${setup.durationMinutes} MIN · ${setup.accent.toUpperCase()}`} illustration="cloud" gradient="sunset" minHeight={156} bubble
         title="Ready when you are"
         subtitle={`${setup.style === 'guided' ? 'Guided' : 'Free-flow'} · ${setup.voice} voice · ${setup.correction} corrections`} />
+      {proLocked ? (
+        <Banner tone="warning" icon="lock-closed-outline" title="Part of Pro"
+          body="This tutor mode is included with Pro. The server enforces this too — free modes stay fully available." />
+      ) : null}
       <SectionHeader title="Topic or scenario" />
       {scenarios.loading ? <LoadingList count={1} />
         : scenarios.error ? <ErrorState message={scenarios.error} onRetry={scenarios.retry} />
@@ -190,8 +220,15 @@ export function ConversationSetupScreen({ nav, modeId }: ScreenProps & { modeId:
   );
 }
 
-/* ---------------- D3 Text conversation ---------------- */
-export function TextConversationScreen({ nav, setup }: ScreenProps & { setup: ConversationSetup }) {
+/* ---------------- D3 Text conversation ----------------
+   API mode: the conversation is created on the server with the full
+   chosen setup, messages are stored server-side, regenerate asks for
+   a new reply without duplicating the learner message, and End shows
+   the server summary + XP (never a local toast claim). Consent and
+   provider-not-configured errors are stated honestly. Demo mode keeps
+   the labelled local simulation. */
+export function TextConversationScreen({ nav, setup, conversationId }:
+  ScreenProps & { setup: ConversationSetup; conversationId?: string }) {
   const { state, actions } = useApp();
   const { theme } = useTheme();
   const scenario = useAsync(() => repository.getScenario(setup.scenarioId), [setup.scenarioId]);
@@ -199,81 +236,193 @@ export function TextConversationScreen({ nav, setup }: ScreenProps & { setup: Co
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [failedText, setFailedText] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [consentNeeded, setConsentNeeded] = useState(false);
   const [endConfirm, setEndConfirm] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [ended, setEnded] = useState<{ summary: string; xpEarned: number } | null>(null);
+  const serverIdRef = useRef<string | null>(conversationId ?? null);
   const scrollRef = useRef<ScrollView>(null);
+
+  // Load or create the server conversation once the scenario is known.
   useEffect(() => {
-    if (scenario.data && messages.length === 0) {
-      setMessages([{ id: uid('m'), speaker: 'tutor', text: scenario.data.openingLine, at: new Date().toISOString() }]);
-    }
-  }, [scenario.data, messages.length]);
-  const suggestions = useMemo(() => [
-    'It was good, because I finished an important task.',
-    'I went to the market yesterday.',
-    'Could you help me say that more naturally?',
-  ], []);
-  const send = async (raw: string) => {
+    if (!scenario.data || messages.length > 0) return;
+    let alive = true;
+    void (async () => {
+      try {
+        if (DEMO_MODE) {
+          if (alive) {
+            setMessages([{
+              id: uid('m'), speaker: 'tutor', text: scenario.data!.openingLine,
+              at: new Date().toISOString(),
+            }]);
+          }
+          return;
+        }
+        const conv = serverIdRef.current
+          ? await conversationApi.get(serverIdRef.current)
+          : await conversationApi.create(setup);
+        serverIdRef.current = conv.id;
+        if (!alive) return;
+        setMessages(conv.messages.length ? conv.messages : [{
+          id: uid('m'), speaker: 'tutor', text: scenario.data!.openingLine,
+          at: new Date().toISOString(),
+        }]);
+        if (conv.status === 'ended') {
+          setEnded({ summary: conv.summary ?? '', xpEarned: 0 });
+        }
+      } catch (e) {
+        if (alive) setSendError(errorMessage(e, 'The conversation could not be started.'));
+      }
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scenario.data]);
+
+  const suggestions = useMemo(
+    () => (scenario.data?.hints.length
+      ? scenario.data.hints
+      : ['Could you help me say that more naturally?']),
+    [scenario.data],
+  );
+
+  const send = async (raw: string, regenerate = false, append = true) => {
     const text = raw.trim();
-    if (!text || sending || !scenario.data) return;
-    setDraft(''); setFailedText(null); setSending(true);
-    const learnerMsg: ConversationMessage = { id: uid('m'), speaker: 'learner', text, at: new Date().toISOString() };
-    setMessages((m) => [...m, learnerMsg]);
-    try {
-      const reply = await repository.tutorReply(text, scenario.data, setup.correction);
+    if (!text || sending || !scenario.data || ended) return;
+    setDraft(''); setFailedText(null); setSendError(null); setSending(true);
+    if (!regenerate && append) {
       setMessages((m) => [...m, {
-        id: uid('m'), speaker: 'tutor', text: reply.text,
-        correction: reply.correction, explanation: reply.explanation, at: new Date().toISOString(),
+        id: uid('m'), speaker: 'learner', text, at: new Date().toISOString(),
       }]);
-    } catch {
-      setFailedText(text);
+    }
+    try {
+      if (DEMO_MODE) {
+        const reply = await repository.tutorReply(text, scenario.data, setup.correction);
+        setMessages((m) => [...m, {
+          id: uid('m'), speaker: 'tutor', text: reply.text,
+          correction: reply.correction, explanation: reply.explanation,
+          at: new Date().toISOString(),
+        }]);
+      } else {
+        if (!serverIdRef.current) {
+          const conv = await conversationApi.create(setup);
+          serverIdRef.current = conv.id;
+        }
+        const result = await conversationApi.sendMessage(serverIdRef.current, text, regenerate);
+        setMessages((m) => [...m, {
+          id: uid('m'), speaker: 'tutor', text: result.tutorReply.text,
+          correction: result.tutorReply.correction,
+          explanation: result.tutorReply.explanation,
+          at: new Date().toISOString(),
+        }]);
+      }
+    } catch (e) {
+      if (isConsentRequired(e)) {
+        setConsentNeeded(true);
+        setFailedText(text);
+      } else {
+        setSendError(errorMessage(e, 'Message not sent.'));
+        setFailedText(text);
+      }
     } finally {
       setSending(false);
       setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
     }
   };
-  const endSession = () => {
-    if (!scenario.data) return;
-    const minutes = Math.max(1, Math.round(messages.filter((m) => m.speaker === 'learner').length * 1.5));
-    actions.addConversation({
-      id: uid('conv'), modeId: setup.modeId, scenarioId: setup.scenarioId,
-      title: scenario.data.title, startedAt: new Date().toISOString().slice(0, 10),
-      durationMinutes: minutes, messages,
-      summary: 'Session saved. Review corrections in the transcript.',
-    });
-    actions.addHistory({ title: `Text conversation — ${scenario.data.title}`, type: 'conversation', durationMinutes: minutes, scoreLabel: 'Feedback given', xpEarned: 20 });
-    actions.addXp(20, minutes);
-    actions.useTutorMinutes(minutes, false);
-    actions.bumpSkill('speaking', 1);
-    actions.showToast('Conversation saved. +20 XP');
-    nav.resetToTab('tutor');
+
+  const grantConsentAndRetry = async () => {
+    await actions.setAiProcessingConsent(true);
+    setConsentNeeded(false);
+    if (failedText) void send(failedText, false, false);
   };
+
+  const endSession = async () => {
+    if (!scenario.data) return;
+    if (DEMO_MODE) {
+      const minutes = Math.max(1, Math.round(messages.filter((m) => m.speaker === 'learner').length * 1.5));
+      actions.addConversation({
+        id: uid('conv'), modeId: setup.modeId, scenarioId: setup.scenarioId,
+        title: scenario.data.title, startedAt: new Date().toISOString(),
+        durationMinutes: minutes, messages,
+        summary: 'Session saved in this demo. Review corrections in the transcript.',
+      });
+      actions.addHistory({ title: `Text conversation — ${scenario.data.title}`, type: 'conversation', durationMinutes: minutes, scoreLabel: 'Feedback given', xpEarned: 20 });
+      actions.addXp(20, minutes);
+      actions.bumpSkill('speaking', 1);
+      actions.showToast('Conversation saved (demo). +20 XP');
+      nav.resetToTab('tutor');
+      return;
+    }
+    setEnding(true);
+    try {
+      if (!serverIdRef.current) {
+        nav.resetToTab('tutor');
+        return;
+      }
+      const result = await conversationApi.end(serverIdRef.current);
+      setEnded({ summary: result.summary, xpEarned: result.xpEarned });
+      void actions.refreshBootstrap().catch(() => undefined);
+    } catch (e) {
+      actions.showToast(`Conversation not ended: ${errorMessage(e)}`, 'error');
+    } finally {
+      setEnding(false);
+    }
+  };
+
   return (
-    <Page scroll={false} footer={(
+    <Page scroll={false} footer={ended ? (
+      <Button title="Back to AI Tutor" onPress={() => nav.resetToTab('tutor')} />
+    ) : (
       <View style={{ gap: 8 }}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {suggestions.map((s) => <Chip key={s} label={s} onPress={() => send(s)} />)}
+          {suggestions.map((hint) => (
+            <Chip key={hint} label={hint} onPress={() => setDraft(hint)} />
+          ))}
         </View>
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
           <View style={{ flex: 1 }}>
             <Field label="Message" value={draft} onChangeText={setDraft} placeholder="Type in English…"
-              multiline returnKeyType="send" onSubmitEditing={() => send(draft)} />
+              multiline returnKeyType="send" onSubmitEditing={() => void send(draft)} />
           </View>
           <IconButton icon="mic-outline" label="Switch to voice session"
             onPress={() => nav.navigate({ name: 'VoiceReady', setup })} />
-          <Button title="Send" size="medium" loading={sending} disabled={!draft.trim()} onPress={() => send(draft)} />
+          <Button title="Send" size="medium" loading={sending} disabled={!draft.trim()} onPress={() => void send(draft)} />
         </View>
       </View>
     )}>
       <ScreenHeader title={scenario.data?.title ?? 'Conversation'}
         subtitle={`${setup.difficulty} · ${setup.style} · ${setup.correction} corrections`}
-        onBack={() => setEndConfirm(true)}
-        right={<Button title="End" size="small" variant="secondary" onPress={() => setEndConfirm(true)} />} />
+        onBack={() => (ended ? nav.resetToTab('tutor') : setEndConfirm(true))}
+        right={ended ? undefined : (
+          <Button title="End" size="small" variant="secondary" loading={ending}
+            onPress={() => setEndConfirm(true)} />
+        )} />
       <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="coffee" width={84} height={64} radius={18} bubble />
         <View style={{ flex: 1, gap: 2 }}>
           <AppText variant="bodyMedium">{scenario.data?.objective ?? 'Chat with Leri'}</AppText>
-          <AppText variant="caption" color="secondary">Corrections are gentle and explained. Tap a suggestion or type your own.</AppText>
+          <AppText variant="caption" color="secondary">
+            {DEMO_MODE
+              ? 'Demo simulation: replies are generated locally.'
+              : 'Corrections are gentle and explained. Hints fill the message box — edit before sending.'}
+          </AppText>
         </View>
       </Card>
+      {consentNeeded ? (
+        <Banner tone="warning" icon="shield-checkmark-outline" title="AI processing consent needed"
+          body="Your text is sent to the AI provider to generate tutor replies, and the transcript is stored with your account. Agree to continue — you can turn this off any time in Privacy and data."
+          actionLabel="I agree — send my message" onAction={() => void grantConsentAndRetry()} />
+      ) : null}
+      {sendError ? (
+        <Banner tone="danger" icon="cloud-offline-outline" title="Message not sent"
+          body={sendError}
+          actionLabel={failedText ? 'Retry sending' : undefined}
+          onAction={failedText ? () => void send(failedText, false, false) : undefined} />
+      ) : null}
+      {ended ? (
+        <Banner tone="success" icon="checkmark-circle-outline" title="Conversation ended"
+          body={`${ended.summary}${ended.xpEarned > 0 ? ` +${ended.xpEarned} XP awarded by the server.` : ''}`} />
+      ) : null}
       {scenario.loading ? <LoadingList count={2} />
         : scenario.error ? <ErrorState message={scenario.error} onRetry={scenario.retry} />
         : (
@@ -306,17 +455,22 @@ export function TextConversationScreen({ nav, setup }: ScreenProps & { setup: Co
                   ) : null}
                 </View>
                 )}
-                {msg.speaker === 'tutor' ? (
+                {msg.speaker === 'tutor' && !ended ? (
                   <View style={{ flexDirection: 'row', gap: 14 }}>
                     <Pressable accessibilityRole="button" accessibilityLabel="Report this response"
-                      onPress={() => { actions.reportContent(msg.id); actions.showToast('Response reported for review.', 'info'); }}
+                      onPress={() => {
+                        if (serverIdRef.current && !DEMO_MODE) {
+                          actions.reportContent(serverIdRef.current);
+                        }
+                        actions.showToast('Response reported for review.', 'info');
+                      }}
                       style={{ minHeight: 36, justifyContent: 'center' }}>
                       <AppText variant="caption" color="tertiary">Report</AppText>
                     </Pressable>
                     <Pressable accessibilityRole="button" accessibilityLabel="Regenerate response"
                       onPress={() => {
                         const lastLearner = [...messages].reverse().find((m) => m.speaker === 'learner');
-                        if (lastLearner) send(lastLearner.text);
+                        if (lastLearner) void send(lastLearner.text, true);
                         else actions.showToast('Send a message first.', 'info');
                       }}
                       style={{ minHeight: 36, justifyContent: 'center' }}>
@@ -326,18 +480,15 @@ export function TextConversationScreen({ nav, setup }: ScreenProps & { setup: Co
                 ) : null}
               </View>
             ))}
-            {sending ? <AppText color="secondary">Preparing your practice…</AppText> : null}
-            {failedText ? (
-              <Banner tone="danger" icon="cloud-offline-outline" title="Message not sent"
-                body="Connection problem. Your message is kept below."
-                actionLabel="Retry sending" onAction={() => send(failedText)} />
-            ) : null}
+            {sending ? <AppText color="secondary">Leri is replying…</AppText> : null}
           </ScrollView>
         )}
       <Dialog visible={endConfirm} title="End this conversation?"
-        body="The transcript and feedback will be saved to your history."
+        body={DEMO_MODE
+          ? 'The transcript and feedback will be saved in this demo.'
+          : 'The transcript stays on your account. The server awards XP once when you exchanged at least 3 messages.'}
         confirmLabel="End and save" cancelLabel="Keep practising"
-        onConfirm={() => { setEndConfirm(false); endSession(); }}
+        onConfirm={() => { setEndConfirm(false); void endSession(); }}
         onCancel={() => setEndConfirm(false)} />
     </Page>
   );
@@ -373,7 +524,7 @@ function DemoVoiceReadyScreen({ nav, setup }: ScreenProps & { setup: Conversatio
       <Card>
         <ListRow icon="mic-outline" title="Microphone" subtitle={state.onboarding.microphoneChoice === 'text-only'
           ? 'You chose text-only during onboarding — voice uses typed turns here.'
-          : DEMO_MODE ? 'Demo build: no audio capture. You type each spoken turn.' : 'Voice transport is not connected yet: no audio capture. You type each spoken turn.'} />
+          : DEMO_MODE ? 'Demo build: no audio capture. You type each spoken turn.' : 'Live voice needs microphone permission and recording consent; without them you type each turn.'} />
         <ListRow icon="headset-outline" title="Audio device" subtitle={DEMO_MODE ? 'Default output (demo)' : 'Default output'} />
         <ListRow icon="time-outline" title="Session length" subtitle={`${setup.durationMinutes} minutes · ${setup.accent} accent · ${setup.voice} voice`} />
         <ListRow icon="pie-chart-outline" title="Voice minutes left" subtitle={`${Math.max(0, quotaLeft)} of ${usage.voiceMinutesLimit} this period`} />
@@ -1027,6 +1178,8 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
           correctionStyle: toVoiceCorrectionStyle(setup.correction),
           requestedSeconds: setup.durationMinutes * 60,
           idempotencyKey: idempotencyKeyRef.current,
+          modeId: setup.modeId,
+          scenarioId: setup.scenarioId,
         });
         if (cancelled) return;
         sessionIdRef.current = created.sessionId;
@@ -1455,7 +1608,7 @@ export function VoiceResultsScreen(props: ScreenProps & {
 
 /* ---------------- D8 Roleplay ---------------- */
 export function RoleplayScreen({ nav, scenarioId }: ScreenProps & { scenarioId: string }) {
-  const { actions } = useApp();
+  const { state, actions } = useApp();
   const scenario = useAsync(() => repository.getScenario(scenarioId), [scenarioId]);
   const [showHints, setShowHints] = useState(false);
   const [exitConfirm, setExitConfirm] = useState(false);
@@ -1463,7 +1616,12 @@ export function RoleplayScreen({ nav, scenarioId }: ScreenProps & { scenarioId: 
   if (scenario.loading) return <Page><ScreenHeader title="Roleplay" onBack={nav.goBack} /><LoadingList /></Page>;
   if (scenario.error || !scenario.data) return <Page><ScreenHeader title="Roleplay" onBack={nav.goBack} /><ErrorState message={scenario.error ?? 'Scenario not found.'} onRetry={scenario.retry} /></Page>;
   const s = scenario.data;
-  const setup = defaultSetup(s.modeId, s.id);
+  const setup = {
+    ...defaultSetup(s.modeId, s.id),
+    difficulty: state.learningPrefs.difficulty,
+    accent: state.learningPrefs.targetAccent,
+    correction: state.learningPrefs.correctionStyle,
+  };
   return (
     <Page key={restartKey} footer={(
       <View style={{ gap: 10 }}>
@@ -1512,12 +1670,7 @@ export function PronunciationScreen({ nav }: ScreenProps) {
   const [index, setIndex] = useState(0);
   const [attempt, setAttempt] = useState('');
   const [result, setResult] = useState<{ score: number; note: string } | null>(null);
-  const remotePhrases = useAsync(
-    () => (DEMO_MODE
-      ? Promise.resolve(pronunciationPhrases)
-      : apiList<{ id: string; phrase: string; focus: string }>('/pronunciation/phrases')),
-    [],
-  );
+  const remotePhrases = useAsync(() => repository.listPronunciationPhrases(), []);
   const phrases = remotePhrases.data ?? [];
   const phrase = phrases[Math.min(index, Math.max(0, phrases.length - 1))];
   const check = () => {
@@ -1559,7 +1712,7 @@ export function PronunciationScreen({ nav }: ScreenProps) {
       </View>
     )}>
       <ScreenHeader title="Pronunciation practice"
-        subtitle={`Phrase ${index + 1} of ${phrases.length} · clarity, not accent`}
+        subtitle={`Phrase ${index + 1} of ${phrases.length}${phrase.level ? ` · ${phrase.level}` : ''} · clarity, not accent`}
         onBack={nav.goBack} />
       <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 26 }}>
         <Badge label="TARGET PHRASE" tone="white" />
@@ -1573,7 +1726,7 @@ export function PronunciationScreen({ nav }: ScreenProps) {
       <Banner tone="info" title={DEMO_MODE ? 'Demo recording' : 'Typed practice'}
         body={DEMO_MODE
           ? 'No microphone capture in this build. Type the phrase exactly as you would say it; clarity is scored by word match.'
-          : 'Microphone scoring is not connected yet. Type the phrase exactly as you would say it; this check is a local word match, not a pronunciation score, and earns no XP.'} />
+          : 'Phrases come from the server. Microphone scoring is not connected yet, so type the phrase exactly as you would say it; this check is a local word match, not a pronunciation score, and earns no XP.'} />
       <Field label="Your attempt (typed)" value={attempt} onChangeText={setAttempt}
         placeholder="Type the phrase…" multiline />
       <Button title="Check clarity" icon="mic-outline" disabled={!attempt.trim()} onPress={check} />
@@ -1605,14 +1758,32 @@ export function TutorErrorScreen({ nav, reason }: ScreenProps & { reason: string
     { id: 'timeout', icon: 'hourglass-outline' as const, title: 'Tutor timed out', body: 'The reply took too long. Retry — your message is preserved.', action: 'Retry' },
     { id: 'interrupted', icon: 'pause-circle-outline' as const, title: 'Session interrupted', body: 'A call or app switch paused the session. Resume when ready.', action: 'Resume session' },
     { id: 'locale', icon: 'globe-outline' as const, title: 'Locale not supported yet', body: 'Voice feedback for this locale is limited. Text feedback remains available.', action: 'Use text feedback' },
-    { id: 'quota', icon: 'pie-chart-outline' as const, title: 'Usage quota reached', body: 'Tutor minutes for this period are used. Lessons and reviews stay open.', action: 'See usage and plans' },
+    { id: 'quota', icon: 'pie-chart-outline' as const, title: 'Usage quota reached', body: 'Your voice or daily text limit is used up. Lessons and reviews stay open.', action: 'See usage and plans' },
   ];
   const [selected, setSelected] = useState(reason === 'help' ? 'mic-denied' : reason);
   const current = cases.find((c) => c.id === selected) ?? cases[0];
   const recover = () => {
-    if (current.id === 'quota') nav.navigate({ name: 'UsageQuota' });
-    else if (current.id === 'network') { actions.setOffline(false); actions.showToast('Reconnected.'); nav.resetToTab('tutor'); }
-    else nav.navigate({ name: 'ConversationSetup', modeId: 'free-talk' });
+    if (current.id === 'quota') { nav.navigate({ name: 'UsageQuota' }); return; }
+    if (current.id === 'network') {
+      if (DEMO_MODE) {
+        actions.setOffline(false);
+        actions.showToast('Reconnected (demo).');
+        nav.resetToTab('tutor');
+        return;
+      }
+      void (async () => {
+        try {
+          await apiRequest('/health', { auth: false });
+          await actions.refreshBootstrap();
+          actions.showToast('Reconnected — the server answered.');
+          nav.resetToTab('tutor');
+        } catch (e) {
+          actions.showToast(`Still cannot reach the server: ${errorMessage(e)}`, 'error');
+        }
+      })();
+      return;
+    }
+    nav.navigate({ name: 'ConversationSetup', modeId: 'free-talk' });
   };
   return (
     <Page footer={<Button title={current.action} onPress={recover} />}>

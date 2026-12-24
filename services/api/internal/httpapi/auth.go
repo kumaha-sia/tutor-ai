@@ -58,22 +58,49 @@ func (s *Server) issueSession(ctx context.Context, tx pgx.Tx, userID, role, devi
 	}, nil
 }
 
+// userJSON is the contract-04 UserProfile shape: locale,
+// avatarInitials, estimatedLevel and honest emailVerified /
+// verificationRequired (required only when SMTP delivery is actually
+// configured — docs/bmad/20 §5.1).
 func (s *Server) userJSON(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, userID string) (map[string]any, error) {
-	var id, email, name, role, status string
+	var id, email, name, role, status, locale, estimated string
 	var created time.Time
-	err := q.QueryRow(ctx, `SELECT u.id,u.email,u.name,u.role,u.created_at,p.onboarding_status
+	var verifiedAt *time.Time
+	err := q.QueryRow(ctx, `SELECT u.id,u.email,u.name,u.role,u.created_at,p.onboarding_status,
+		u.locale,u.email_verified_at,p.estimated_level
 		FROM users u JOIN learner_profiles p ON p.user_id=u.id WHERE u.id=$1`, userID).
-		Scan(&id, &email, &name, &role, &created, &status)
+		Scan(&id, &email, &name, &role, &created, &status, &locale, &verifiedAt, &estimated)
 	if err != nil {
 		return nil, err
 	}
+	verified := verifiedAt != nil
 	return map[string]any{
 		"id": id, "email": email, "name": name, "role": role,
-		"joinedAt":         created.UTC().Format("2006-01-02"),
-		"onboardingStatus": status, "onboardingCompleted": status == "selesai",
+		"avatarInitials":       avatarInitials(name),
+		"locale":               locale,
+		"estimatedLevel":       estimated,
+		"emailVerified":        verified,
+		"verificationRequired": s.emailConfigured() && !verified,
+		"joinedAt":             created.UTC().Format("2006-01-02"),
+		"onboardingStatus":     status, "onboardingCompleted": status == "selesai",
 	}, nil
+}
+
+func avatarInitials(name string) string {
+	parts := strings.Fields(name)
+	out := ""
+	for i, p := range parts {
+		if i >= 2 {
+			break
+		}
+		out += strings.ToUpper(p[:1])
+	}
+	if out == "" {
+		return "—"
+	}
+	return out
 }
 
 func (s *Server) register(w http.ResponseWriter, r *http.Request) {
@@ -85,9 +112,18 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	if !s.rateLimitAuth(w, r, req.Email) {
 		return
 	}
-	if !emailRe.MatchString(req.Email) || len(req.Password) < 10 || strings.TrimSpace(req.Name) == "" {
-		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
-			"nama wajib, email harus valid, kata sandi minimal 10 karakter", nil)
+	fields := map[string]string{}
+	if strings.TrimSpace(req.Name) == "" {
+		fields["name"] = "nama wajib diisi"
+	}
+	if !emailRe.MatchString(req.Email) {
+		fields["email"] = "email harus valid"
+	}
+	if len(req.Password) < 10 {
+		fields["password"] = "kata sandi minimal 10 karakter"
+	}
+	if len(fields) > 0 {
+		s.fail(w, r, validationErr(fields))
 		return
 	}
 	hash, err := s.cfg.HashPassword(req.Password)
@@ -127,6 +163,20 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// First real notification producer: welcome inbox message.
+	if err := notify(ctx, tx, userID, "product", "Welcome to LERIVO",
+		"Your account is ready. Finish onboarding and take your first lesson."); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// Verification code only when delivery is really configured;
+	// otherwise the account is not gated and nothing claims a send.
+	if s.emailConfigured() {
+		if _, err := s.issueAuthCode(ctx, tx, userID, req.Email, "verify"); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	user, err := s.userJSON(ctx, tx, userID)
 	if err != nil {
 		s.fail(w, r, err)
@@ -138,6 +188,9 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	}
 	sess["user"] = user
 	sess["onboardingCompleted"] = user["onboardingCompleted"]
+	sess["emailVerified"] = user["emailVerified"]
+	sess["verificationRequired"] = user["verificationRequired"]
+	s.processOutbox(ctx) // verification email, when delivery configured
 	writeJSON(w, http.StatusCreated, sess)
 }
 
@@ -186,6 +239,8 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	sess["user"] = user
 	sess["onboardingCompleted"] = user["onboardingCompleted"]
+	sess["emailVerified"] = user["emailVerified"]
+	sess["verificationRequired"] = user["verificationRequired"]
 	writeJSON(w, http.StatusOK, sess)
 }
 
@@ -284,7 +339,9 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"accessToken": access, "accessTokenExpiresAt": iso(exp),
 		"refreshToken": newRefresh, "user": user,
-		"onboardingCompleted": user["onboardingCompleted"],
+		"onboardingCompleted":  user["onboardingCompleted"],
+		"emailVerified":        user["emailVerified"],
+		"verificationRequired": user["verificationRequired"],
 	})
 }
 

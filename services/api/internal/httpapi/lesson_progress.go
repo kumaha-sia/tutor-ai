@@ -1,0 +1,421 @@
+package httpapi
+
+// Gelombang 7.2 (docs/bmad/20 §10): lesson start/step/complete on
+// top of the existing attempt machine, plus readable bookmarks and
+// writing drafts so they survive restart/device.
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/kumaha-sia/tutor-ai/services/api/internal/platform"
+)
+
+func (s *Server) lessonExists(r *http.Request, slug string) (version int, skill string, xpReward int, err error) {
+	err = s.pool.QueryRow(r.Context(), `SELECT version,skill,xp_reward FROM lessons
+		WHERE slug=$1 AND status='published' ORDER BY version DESC LIMIT 1`, slug).
+		Scan(&version, &skill, &xpReward)
+	if isNoRows(err) {
+		err = errNotFound
+	}
+	return
+}
+
+func (s *Server) startLesson(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("id")
+	userID := claims(r).Subject
+	ctx := r.Context()
+	if _, _, _, err := s.lessonExists(r, slug); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	if err := s.checkLessonProAccess(ctx, tx, userID, slug); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var state string
+	var step int
+	err = tx.QueryRow(ctx, `INSERT INTO lesson_progress(user_id,lesson_slug,state,started_at)
+		VALUES($1,$2,'sedang',now())
+		ON CONFLICT (user_id,lesson_slug) DO UPDATE
+		  SET started_at=COALESCE(lesson_progress.started_at, now())
+		RETURNING state,current_step`, userID, slug).Scan(&state, &step)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"lessonId": slug, "step": step, "state": state})
+}
+
+func (s *Server) saveLessonStep(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Step int `json:"step"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if req.Step < 0 || req.Step > 1000 {
+		s.fail(w, r, validationErr(map[string]string{"step": "step tidak valid"}))
+		return
+	}
+	slug := r.PathValue("id")
+	userID := claims(r).Subject
+	ctx := r.Context()
+	if _, _, _, err := s.lessonExists(r, slug); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	if err := s.checkLessonProAccess(ctx, tx, userID, slug); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO lesson_progress(user_id,lesson_slug,state,current_step,started_at)
+		VALUES($1,$2,'sedang',$3,now())
+		ON CONFLICT (user_id,lesson_slug) DO UPDATE SET current_step=EXCLUDED.current_step`,
+		userID, slug, req.Step); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"lessonId": slug, "step": req.Step, "saved": true})
+}
+
+type completeLessonReq struct {
+	Answers []struct {
+		QuestionID string `json:"questionId"`
+		Value      string `json:"value"`
+	} `json:"answers"`
+	DurationSeconds int `json:"durationSeconds"`
+}
+
+// completeLesson scores MCQ answers server-side through the attempt
+// machine; a lesson without scored questions awards completion XP
+// exactly once. Score <70 does not complete the lesson.
+func (s *Server) completeLesson(w http.ResponseWriter, r *http.Request) {
+	var req completeLessonReq
+	if r.ContentLength > 0 && !decode(w, r, &req) {
+		return
+	}
+	if req.DurationSeconds < 0 || req.DurationSeconds > 86400 {
+		s.fail(w, r, validationErr(map[string]string{"durationSeconds": "tidak valid"}))
+		return
+	}
+	slug := r.PathValue("id")
+	userID := claims(r).Subject
+	idem := r.Header.Get("Idempotency-Key")
+	ctx := r.Context()
+	version, skill, xpReward, err := s.lessonExists(r, slug)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	if err := s.checkLessonProAccess(ctx, tx, userID, slug); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// Idempotent replay of a scored attempt.
+	if idem != "" {
+		var storedScore *int
+		var storedXP int
+		var storedAnswers []byte
+		err := tx.QueryRow(ctx, `SELECT score_percent,xp_awarded,answers FROM attempts
+			WHERE user_id=$1 AND lesson_slug=$2 AND idempotency_key=$3 AND status='scored'`,
+			userID, slug, idem).Scan(&storedScore, &storedXP, &storedAnswers)
+		if err == nil {
+			var detail []map[string]any
+			_ = json.Unmarshal(storedAnswers, &detail)
+			_ = tx.Commit(ctx)
+			s.writeCompleteResult(w, r, slug, false, storedXP, storedScore, detail)
+			return
+		} else if !isNoRows(err) {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	rows, err := tx.Query(ctx, `SELECT slug,correct_index,explanation,jsonb_array_length(options)
+		FROM exercises WHERE lesson_slug=$1 AND lesson_version=$2 ORDER BY sort_order`, slug, version)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	type key struct {
+		correct, nOpts int
+		explanation    string
+	}
+	keys := map[string]key{}
+	var order []string
+	for rows.Next() {
+		var exSlug, expl string
+		var correct, n int
+		if err := rows.Scan(&exSlug, &correct, &expl, &n); err != nil {
+			rows.Close()
+			s.fail(w, r, err)
+			return
+		}
+		keys[exSlug] = key{correct, n, expl}
+		order = append(order, exSlug)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var prevState string
+	err = tx.QueryRow(ctx, `SELECT state FROM lesson_progress WHERE user_id=$1 AND lesson_slug=$2 FOR UPDATE`,
+		userID, slug).Scan(&prevState)
+	if err != nil && !isNoRows(err) {
+		s.fail(w, r, err)
+		return
+	}
+	alreadyDone := prevState == "selesai"
+
+	if len(order) == 0 {
+		// Non-MCQ lesson: completion XP exactly once, no fake score.
+		xp := 0
+		if !alreadyDone {
+			awarded, err := awardXP(ctx, tx, userID, xpReward, "lesson_complete", slug)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			xp = awarded
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO lesson_progress(user_id,lesson_slug,state,attempts,completed_at,started_at)
+			VALUES($1,$2,'selesai',1,now(),now())
+			ON CONFLICT (user_id,lesson_slug) DO UPDATE SET state='selesai',
+			completed_at=COALESCE(lesson_progress.completed_at,now())`, userID, slug); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if err := s.recordActivity(ctx, tx, userID, "lesson", slug+":"+idemOrNow(idem),
+			"Lesson completed", req.DurationSeconds, nil, skill, xp, slug); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if err := s.evaluateMilestones(ctx, tx, userID); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if err := tx.Commit(ctx); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		s.writeCompleteResult(w, r, slug, !alreadyDone, xp, nil, []map[string]any{})
+		return
+	}
+
+	given := map[string]int{}
+	for _, a := range req.Answers {
+		k, ok := keys[a.QuestionID]
+		if !ok {
+			writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
+				"jawaban untuk soal di luar lesson", nil)
+			return
+		}
+		idx, err := strconv.Atoi(a.Value)
+		if err != nil || idx < 0 || idx >= k.nOpts {
+			writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
+				"nilai jawaban tidak valid", nil)
+			return
+		}
+		given[a.QuestionID] = idx
+	}
+	correctCount := 0
+	detail := []map[string]any{}
+	for _, exSlug := range order {
+		k := keys[exSlug]
+		sel, answered := given[exSlug]
+		ok := answered && sel == k.correct
+		if ok {
+			correctCount++
+		}
+		detail = append(detail, map[string]any{
+			"questionId": exSlug, "exerciseId": exSlug, "selectedIndex": sel,
+			"answered": answered, "correct": ok,
+			"correctIndex": k.correct, "explanation": k.explanation,
+		})
+	}
+	scorePct := correctCount * 100 / len(order)
+	passed := scorePct >= 70
+	firstCompletion := passed && !alreadyDone
+	xp := 0
+	if passed {
+		if firstCompletion {
+			xp = xpReward
+		} else {
+			xp = 5
+		}
+	}
+	// Record through the attempt machine (active attempt if any).
+	attemptID := platform.NewUUID()
+	var existingAttempt string
+	err = tx.QueryRow(ctx, `SELECT id FROM attempts WHERE user_id=$1 AND lesson_slug=$2 AND status='active'`,
+		userID, slug).Scan(&existingAttempt)
+	if err == nil {
+		attemptID = existingAttempt
+	} else if !isNoRows(err) {
+		s.fail(w, r, err)
+		return
+	} else {
+		if _, err := tx.Exec(ctx, `INSERT INTO attempts(id,user_id,lesson_slug,lesson_version)
+			VALUES($1,$2,$3,$4)`, attemptID, userID, slug, version); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	detailRaw, _ := json.Marshal(detail)
+	var idemKey any
+	if idem != "" {
+		idemKey = idem
+	}
+	if _, err := tx.Exec(ctx, `UPDATE attempts SET status='scored',score_percent=$2,answers=$3,
+		xp_awarded=$4,idempotency_key=$5,submitted_at=now() WHERE id=$1`,
+		attemptID, scorePct, detailRaw, xp, idemKey); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	state := "sedang"
+	if passed || alreadyDone {
+		state = "selesai"
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO lesson_progress(user_id,lesson_slug,state,best_score,attempts,completed_at,started_at)
+		VALUES($1,$2,$3,$4,1,CASE WHEN $3='selesai' THEN now() END,now())
+		ON CONFLICT (user_id,lesson_slug) DO UPDATE SET state=EXCLUDED.state,
+		best_score=GREATEST(lesson_progress.best_score,EXCLUDED.best_score),
+		attempts=lesson_progress.attempts+1,
+		completed_at=COALESCE(lesson_progress.completed_at,EXCLUDED.completed_at)`,
+		userID, slug, state, scorePct); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if xp > 0 {
+		reason := "attempt_pass"
+		if firstCompletion {
+			reason = "lesson_complete"
+		}
+		if _, err := awardXP(ctx, tx, userID, xp, reason, attemptID); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	var title string
+	_ = tx.QueryRow(ctx, `SELECT title FROM lessons WHERE slug=$1 ORDER BY version DESC LIMIT 1`, slug).Scan(&title)
+	if err := s.recordActivity(ctx, tx, userID, "lesson", attemptID,
+		"Lesson — "+title, req.DurationSeconds, &scorePct, skill, xp, slug); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.evaluateMilestones(ctx, tx, userID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.writeCompleteResult(w, r, slug, firstCompletion, xp, &scorePct, detail)
+}
+
+func idemOrNow(idem string) string {
+	if idem != "" {
+		return idem
+	}
+	return platform.NewUUID()
+}
+
+func (s *Server) writeCompleteResult(w http.ResponseWriter, r *http.Request, slug string,
+	firstCompletion bool, xp int, score *int, detail []map[string]any) {
+	userID := claims(r).Subject
+	var totalXP int
+	_ = s.pool.QueryRow(r.Context(), `SELECT COALESCE(SUM(delta),0) FROM xp_ledger WHERE user_id=$1`, userID).Scan(&totalXP)
+	out := map[string]any{
+		"lessonId": slug, "firstCompletion": firstCompletion,
+		"xpEarned": xp, "answers": detail,
+		"progress": map[string]any{"xp": totalXP},
+	}
+	if score != nil {
+		out["scorePercent"] = *score
+		out["passed"] = *score >= 70
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) listBookmarks(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.pool.Query(r.Context(), `SELECT lesson_slug,saved_at FROM lesson_bookmarks
+		WHERE user_id=$1 ORDER BY saved_at DESC LIMIT 200`, claims(r).Subject)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer rows.Close()
+	items := []map[string]any{}
+	ids := []string{}
+	for rows.Next() {
+		var slug string
+		var savedAt time.Time
+		if err := rows.Scan(&slug, &savedAt); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		ids = append(ids, slug)
+		items = append(items, map[string]any{
+			"id": slug, "lessonId": slug, "savedAt": iso(savedAt)})
+	}
+	if err := rows.Err(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items": items, "lessonIds": ids, "nextCursor": nil})
+}
+
+func (s *Server) getWritingDraft(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("id")
+	if _, _, _, err := s.lessonExists(r, slug); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var body string
+	var updated time.Time
+	err := s.pool.QueryRow(r.Context(), `SELECT body,updated_at FROM writing_drafts
+		WHERE user_id=$1 AND lesson_slug=$2`, claims(r).Subject, slug).Scan(&body, &updated)
+	if isNoRows(err) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"id": slug, "lessonId": slug, "text": "", "updatedAt": nil})
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id": slug, "lessonId": slug, "text": body, "updatedAt": iso(updated)})
+}

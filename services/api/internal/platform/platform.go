@@ -25,17 +25,23 @@ import (
 
 // Config is loaded from the environment. Production refuses dev values.
 type Config struct {
-	Env             string
-	Addr            string
-	DatabaseURL     string
-	JWTKey          ed25519.PrivateKey
-	EncryptionKey   []byte // 32 bytes, AES-256-GCM master key
-	WebhookSecret   string
-	AccessTTL       time.Duration
-	RefreshTTL      time.Duration
-	ArgonMemoryKiB  uint32
-	ArgonIterations uint32
-	ArgonParallel   uint8
+	Env           string
+	Addr          string
+	DatabaseURL   string
+	JWTKey        ed25519.PrivateKey
+	EncryptionKey []byte // 32 bytes, AES-256-GCM master key
+	// EncryptionKeyEphemeral is true when the master key was generated
+	// per-process (dev without ENCRYPTION_MASTER_KEY). Anything hashed
+	// or encrypted with it (auth codes, outbox payloads, provider keys)
+	// is unreadable by any other process or after a restart, so
+	// cross-process tools (adminctl issue-*-code) must refuse to run.
+	EncryptionKeyEphemeral bool
+	WebhookSecret          string
+	AccessTTL              time.Duration
+	RefreshTTL             time.Duration
+	ArgonMemoryKiB         uint32
+	ArgonIterations        uint32
+	ArgonParallel          uint8
 	// ReservationTTL is the heartbeat window for a voice reservation.
 	ReservationTTL time.Duration
 	// CORSAllowedOrigins is the exact-match browser origin allowlist
@@ -52,6 +58,19 @@ type Config struct {
 	// e.g. a fake provider server). Ignored in production so a stray env
 	// var can never redirect the provider key.
 	GeminiLiveWSURL string
+	// GeminiTextBaseURL overrides the Gemini generateContent base URL
+	// (dev/test only, e.g. a fake provider). Ignored in production.
+	GeminiTextBaseURL string
+	// Email delivery (docs/bmad/20 ADR-2): EMAIL_DELIVERY=smtp plus a
+	// complete SMTP_* set enables the stdlib SMTP sender. Anything
+	// else means no delivery: outbox rows stay queued and the API
+	// never claims an email was sent.
+	EmailDelivery string
+	SMTPHost      string
+	SMTPPort      string
+	SMTPUsername  string
+	SMTPPassword  string
+	SMTPFrom      string
 	// VoiceMaxConcurrent caps simultaneous live voice sessions on this
 	// instance (VOICE_MAX_CONCURRENT, default 20).
 	VoiceMaxConcurrent int
@@ -122,6 +141,7 @@ func LoadConfig() (*Config, error) {
 		if _, err := rand.Read(c.EncryptionKey); err != nil {
 			return nil, err
 		}
+		c.EncryptionKeyEphemeral = true
 	}
 	if prod && (c.WebhookSecret == "" || c.WebhookSecret == "dev-only") {
 		return nil, errors.New("production wajib WEBHOOK_SECRET non-dev")
@@ -145,7 +165,14 @@ func LoadConfig() (*Config, error) {
 	if !prod {
 		c.GeminiAPIKey = os.Getenv("GEMINI_API_KEY")
 		c.GeminiLiveWSURL = os.Getenv("GEMINI_LIVE_WS_URL")
+		c.GeminiTextBaseURL = os.Getenv("GEMINI_TEXT_BASE_URL")
 	}
+	c.EmailDelivery = envOr("EMAIL_DELIVERY", "none")
+	c.SMTPHost = os.Getenv("SMTP_HOST")
+	c.SMTPPort = envOr("SMTP_PORT", "587")
+	c.SMTPUsername = os.Getenv("SMTP_USERNAME")
+	c.SMTPPassword = os.Getenv("SMTP_PASSWORD")
+	c.SMTPFrom = os.Getenv("SMTP_FROM")
 	return c, nil
 }
 
@@ -297,6 +324,22 @@ func MaskLast4(s string) string {
 		return "••••"
 	}
 	return "••••" + s[len(s)-4:]
+}
+
+// EmailConfigured reports whether real SMTP delivery is configured.
+// Partial configuration counts as not configured (honest 503 upstream,
+// never a pretend send).
+func (c *Config) EmailConfigured() bool {
+	return c.EmailDelivery == "smtp" && c.SMTPHost != "" && c.SMTPFrom != "" &&
+		c.SMTPUsername != "" && c.SMTPPassword != ""
+}
+
+// HashAuthCode HMACs a one-time code with the master key, bound to
+// user+kind so a code cannot be replayed across accounts/purposes.
+func (c *Config) HashAuthCode(userID, kind, code string) []byte {
+	mac := hmac.New(sha256.New, c.EncryptionKey)
+	mac.Write([]byte(userID + ":" + kind + ":" + code))
+	return mac.Sum(nil)
 }
 
 // VerifyWebhookHMAC checks hex HMAC-SHA256 of the raw body.

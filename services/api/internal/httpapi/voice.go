@@ -30,17 +30,36 @@ const (
 
 var validCorrectionStyles = map[string]bool{"gentle": true, "balanced": true, "strict": true}
 
-func tutorInstruction(difficulty, correctionStyle string) string {
+type voiceSetup struct {
+	Difficulty      string `json:"difficulty"`
+	CorrectionStyle string `json:"correctionStyle"`
+	ModeID          string `json:"modeId"`
+	ScenarioID      string `json:"scenarioId"`
+	Context         string `json:"context"`
+	LearnerRole     string `json:"learnerRole"`
+	TutorRole       string `json:"tutorRole"`
+	Objective       string `json:"objective"`
+	OpeningLine     string `json:"openingLine"`
+}
+
+func tutorInstruction(setup voiceSetup) string {
+	difficulty, correctionStyle := setup.Difficulty, setup.CorrectionStyle
 	style := map[string]string{
 		"gentle":   "Correct mistakes gently and only when they block meaning; praise effort often.",
 		"balanced": "Correct important mistakes briefly, then keep the conversation flowing.",
 		"strict":   "Correct every mistake you notice, briefly, and ask the learner to repeat the corrected sentence.",
 	}[correctionStyle]
-	return fmt.Sprintf("You are Leri, a friendly English speaking tutor for an Indonesian learner "+
+	base := fmt.Sprintf("You are Leri, a friendly English speaking tutor for an Indonesian learner "+
 		"at CEFR level %s. Speak English at that level, in short sentences. %s "+
 		"Ask one question at a time and keep replies to one or two sentences so the learner talks most. "+
 		"If the learner is stuck, offer a simple example sentence. "+
 		"When the session is about to end, wrap up warmly in one sentence.", difficulty, style)
+	if setup.ScenarioID != "" {
+		base += fmt.Sprintf(" Scenario: %s You play the role of %s; the learner plays %s. "+
+			"Objective: %s Stay in role and start by greeting the learner in character, e.g. \"%s\"",
+			setup.Context, setup.TutorRole, setup.LearnerRole, setup.Objective, setup.OpeningLine)
+	}
+	return base
 }
 
 // --- consent ---
@@ -54,12 +73,15 @@ func (s *Server) postConsent(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	if req.Kind != "recording" {
+	if req.Kind != "recording" && req.Kind != aiConsentKind {
 		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "kind consent tidak dikenal", nil)
 		return
 	}
 	if req.PolicyVersion == "" {
 		req.PolicyVersion = recordingPolicyVersion
+		if req.Kind == aiConsentKind {
+			req.PolicyVersion = aiPolicyVersion
+		}
 	}
 	if _, err := s.pool.Exec(r.Context(), `INSERT INTO consents(id,user_id,kind,granted,policy_version,source)
 		VALUES($1,$2,$3,$4,$5,'mobile')`,
@@ -95,6 +117,9 @@ func (s *Server) getConsents(w http.ResponseWriter, r *http.Request) {
 		"recordingPolicy": map[string]any{
 			"version": recordingPolicyVersion, "text": recordingPolicyText,
 		},
+		"aiProcessingPolicy": map[string]any{
+			"version": aiPolicyVersion, "text": aiPolicyText,
+		},
 	})
 }
 
@@ -124,6 +149,8 @@ type createSessionReq struct {
 	Difficulty       string `json:"difficulty"`
 	CorrectionStyle  string `json:"correctionStyle"`
 	RequestedSeconds int    `json:"requestedSeconds"`
+	ModeID           string `json:"modeId"`
+	ScenarioID       string `json:"scenarioId"`
 }
 
 func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
@@ -220,8 +247,52 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if !consent {
 		writeErr(w, r, http.StatusForbidden, "CONSENT_REQUIRED",
-			"consent perekaman wajib sebelum sesi voice pertama", nil)
+			"consent perekaman wajib sebelum sesi voice pertama", map[string]any{"kind": "recording"})
 		return
+	}
+	// Mode/scenario setup is stored and really used in the prompt;
+	// Pro modes are enforced server-side.
+	scenario := voiceSetup{}
+	if req.ModeID != "" {
+		var proOnly bool
+		err := tx.QueryRow(ctx, `SELECT pro_only FROM tutor_modes WHERE slug=$1 AND status='published'`,
+			req.ModeID).Scan(&proOnly)
+		if isNoRows(err) {
+			s.fail(w, r, validationErr(map[string]string{"modeId": "mode tidak dikenal"}))
+			return
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if proOnly && ent.PlanSlug == "free" {
+			writeErr(w, r, http.StatusForbidden, "PRO_REQUIRED", "mode tutor ini khusus Premium", nil)
+			return
+		}
+	}
+	if req.ScenarioID != "" {
+		var modeSlug string
+		err := tx.QueryRow(ctx, `SELECT mode_slug,context,learner_role,tutor_role,objective,opening_line
+			FROM tutor_scenarios WHERE slug=$1 AND status='published'`, req.ScenarioID).
+			Scan(&modeSlug, &scenario.Context, &scenario.LearnerRole, &scenario.TutorRole,
+				&scenario.Objective, &scenario.OpeningLine)
+		if isNoRows(err) {
+			s.fail(w, r, validationErr(map[string]string{"scenarioId": "skenario tidak dikenal"}))
+			return
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if req.ModeID == "" {
+			req.ModeID = modeSlug
+			var proOnly bool
+			_ = tx.QueryRow(ctx, `SELECT pro_only FROM tutor_modes WHERE slug=$1`, modeSlug).Scan(&proOnly)
+			if proOnly && ent.PlanSlug == "free" {
+				writeErr(w, r, http.StatusForbidden, "PRO_REQUIRED", "mode tutor ini khusus Premium", nil)
+				return
+			}
+		}
 	}
 	if err := s.expireStale(ctx, tx, userID); err != nil {
 		s.fail(w, r, err)
@@ -387,8 +458,11 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sessionID := platform.NewUUID()
-	setup, _ := json.Marshal(map[string]any{
-		"difficulty": req.Difficulty, "correctionStyle": req.CorrectionStyle})
+	scenario.Difficulty = req.Difficulty
+	scenario.CorrectionStyle = req.CorrectionStyle
+	scenario.ModeID = req.ModeID
+	scenario.ScenarioID = req.ScenarioID
+	setup, _ := json.Marshal(scenario)
 	if _, err := tx.Exec(ctx, `INSERT INTO voice_sessions
 		(id,user_id,reservation_id,capability,provider_key,model,voice,
 		 prompt_template_version,setup,stream_token_hash,stream_token_expires_at,idempotency_key)
@@ -545,10 +619,10 @@ func (s *Server) closeVoiceSession(ctx context.Context, sessionID, status, reaso
 		return 0, quotaState{}, err
 	}
 	defer tx.Rollback(ctx)
-	var curStatus, reservationID string
+	var curStatus, reservationID, sessionUserID string
 	var settled *int
-	err = tx.QueryRow(ctx, `SELECT status,reservation_id,settled_seconds FROM voice_sessions
-		WHERE id=$1 FOR UPDATE`, sessionID).Scan(&curStatus, &reservationID, &settled)
+	err = tx.QueryRow(ctx, `SELECT status,reservation_id,settled_seconds,user_id FROM voice_sessions
+		WHERE id=$1 FOR UPDATE`, sessionID).Scan(&curStatus, &reservationID, &settled, &sessionUserID)
 	if err != nil {
 		return 0, quotaState{}, err
 	}
@@ -597,6 +671,26 @@ func (s *Server) closeVoiceSession(ctx context.Context, sessionID, status, reaso
 		cost_estimated=true,updated_at=now() WHERE id=$1`,
 		sessionID, status, reason, used, cost); err != nil {
 		return 0, quotaState{}, err
+	}
+	// Real XP/history for a completed voice session: +10 XP once for
+	// sessions of at least 60 active seconds (docs/bmad/20 §7.3).
+	if (status == "ended" || status == "cutoff") && used >= 60 {
+		xp, err := awardXP(ctx, tx, sessionUserID, 10, "voice_session", sessionID)
+		if err != nil {
+			return 0, quotaState{}, err
+		}
+		if err := s.recordActivity(ctx, tx, sessionUserID, "voice", sessionID,
+			"Voice session", used, nil, "speaking", xp, ""); err != nil {
+			return 0, quotaState{}, err
+		}
+		if err := s.evaluateMilestones(ctx, tx, sessionUserID); err != nil {
+			return 0, quotaState{}, err
+		}
+	} else if (status == "ended" || status == "cutoff") && used > 0 {
+		if err := s.recordActivity(ctx, tx, sessionUserID, "voice", sessionID,
+			"Voice session", used, nil, "speaking", 0, ""); err != nil {
+			return 0, quotaState{}, err
+		}
 	}
 	q, err := quotaOf(ctx, tx, res.EntitlementID)
 	if err != nil {
@@ -669,6 +763,7 @@ func (s *Server) reapOnce(ctx context.Context) {
 // StartBackground runs the voice-session reaper until ctx is done.
 func (s *Server) StartBackground(ctx context.Context) {
 	s.reapOnce(ctx)
+	s.processOutbox(ctx)
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -677,6 +772,7 @@ func (s *Server) StartBackground(ctx context.Context) {
 			return
 		case <-ticker.C:
 			s.reapOnce(ctx)
+			s.processOutbox(ctx)
 		}
 	}
 }

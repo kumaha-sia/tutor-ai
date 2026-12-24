@@ -105,7 +105,13 @@ async function rawRequest<T>(path: string, opts: RequestOptions): Promise<T> {
       envelope?.message ?? `The server returned an error (${response.status}). Please try again.`,
       {
         status: response.status,
-        details: envelope?.details,
+        details: {
+          ...(envelope?.details ?? {}),
+          // 429 lockouts carry Retry-After; surface it for the UI timer.
+          ...(response.headers.get('Retry-After')
+            ? { retryAfterSeconds: Number(response.headers.get('Retry-After')) }
+            : {}),
+        },
         requestId: envelope?.requestId ?? response.headers.get('X-Request-Id') ?? undefined,
       },
     );
@@ -181,4 +187,39 @@ export async function apiList<T>(path: string): Promise<T[]> {
     if (!cursor) break;
   }
   return items;
+}
+
+/**
+ * Download a text/JSON attachment with the bearer token (data export).
+ * Returns the raw body; the caller decides how to save/share it.
+ */
+export async function apiDownloadText(path: string): Promise<string> {
+  if (!API_BASE_URL) {
+    throw new RepositoryError('SERVICE_UNAVAILABLE', NOT_CONFIGURED_MESSAGE);
+  }
+  const doFetch = () => fetch(`${API_BASE_URL}${path}`, {
+    headers: {
+      Accept: 'application/json',
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    },
+  });
+  let response = await doFetch().catch(() => {
+    throw new RepositoryError('NETWORK_OFFLINE', OFFLINE_MESSAGE);
+  });
+  if (response.status === 401 && (await refreshSession())) {
+    response = await doFetch().catch(() => {
+      throw new RepositoryError('NETWORK_OFFLINE', OFFLINE_MESSAGE);
+    });
+  }
+  const text = await response.text().catch(() => '');
+  if (!response.ok) {
+    let envelope: { code?: string; message?: string } | undefined;
+    try { envelope = (JSON.parse(text) as { error?: typeof envelope }).error; } catch { /* keep undefined */ }
+    throw new RepositoryError(
+      envelope?.code ?? 'SERVICE_UNAVAILABLE',
+      envelope?.message ?? `The server returned an error (${response.status}). Please try again.`,
+      { status: response.status },
+    );
+  }
+  return text;
 }

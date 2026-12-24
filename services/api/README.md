@@ -1,4 +1,4 @@
-# LERIVO API — irisan vertikal pertama
+# LERIVO API
 
 Go modular monolith (satu binary API; `cmd/seed`, `cmd/adminctl`).
 Scope persis `docs/bmad/01-prd-irisan-vertikal.md` §4: auth
@@ -13,9 +13,28 @@ Katalog tutor (`GET /v1/tutor/modes|scenarios|scenarios/{id}`, migrasi
 `0003` + seed 6 mode/6 skenario starter) melayani D1/D2/D4 mobile;
 tanpanya alur voice API-mode tidak bisa mencapai VoiceReady (ditemukan
 QA screenshot 24 Des 2026, `docs/bmad/11` §8).
-**Belum ada**: pembayaran, verifikasi email/reset/sosial/MFA, percakapan
-teks tutor (`/conversations`), admin web UI, LiveKit/Azure/Cartesia/
-adapter OpenAI, audio native + bukti perangkat fisik (PRD §6).
+Gelombang fitur `docs/bmad/20` (migrasi `0005`–`0009`, bukti
+`docs/bmad/21`): katalog statis server (milestones/FAQ/legal draft/
+frasa pronunciation), pemulihan akun (verify/resend/forgot/reset/
+change-password/reauth; outbox + SMTP env-gated jujur, kode manual
+`adminctl issue-reset-code|issue-verify-code <email>`), tutor teks +
+writing feedback via kemampuan `text_generation`/`gemini_text` di
+`provider_configs` (key terenkripsi admin, pagar biaya, kuota harian,
+consent AI; tanpa key 503 jujur), assessment mandiri
+(types/attempts/answers/submit/result/review + estimatedLevel nyata),
+plans tahunan $39.99 + cancel/uncancel manual grant, ekspor data
+bundle JSON tautan sekali pakai, `DELETE /me` hard delete +
+tombstone, penyelarasan kontrak (profil locale, preferences
+deep-merge, onboarding utuh, progress menit/skill nyata, lesson
+start/step/complete + metadata, notifikasi produsen, bookmark/draft
+terbaca, gating Pro server).
+**Belum ada (gerbang pihak ketiga doc 20 §11)**: pembayaran/IAP +
+verify/restore/webhook store, email produksi (domain/SMTP/SPF/DKIM —
+tanpa itu forgot/resend 503 dan jalur manual operator yang jalan),
+push notification, Azure pronunciation berskor, Cartesia TTS, social
+sign-in, LiveKit/OpenAI fallback, admin web UI, konten kurikulum
+final (seed starter A1 + 10 soal assessment starter), bukti perangkat
+fisik.
 
 ## Menjalankan
 
@@ -35,7 +54,17 @@ Env: `DATABASE_URL` (wajib), `APP_ENV`, `ADDR`, `JWT_PRIVATE_KEY`
 `WEBHOOK_SECRET`, `RESERVATION_TTL_SECONDS` (default 90),
 `CORS_ALLOWED_ORIGINS` (daftar origin browser persis, koma; di luar
 production origin localhost otomatis diizinkan untuk Expo web dev),
-`VOICE_MAX_CONCURRENT` (default 20). Voice live: key Gemini dari
+`VOICE_MAX_CONCURRENT` (default 20). Email: `EMAIL_DELIVERY=smtp` +
+`SMTP_HOST/SMTP_PORT/SMTP_USERNAME/SMTP_PASSWORD/SMTP_FROM` lengkap
+mengaktifkan sender SMTP stdlib (STARTTLS); selain itu pengiriman
+tidak terkonfigurasi — outbox menumpuk `queued`, forgot/resend 503
+`EMAIL_NOT_CONFIGURED`, verifikasi tidak menggerbangi aplikasi.
+Tutor teks: key Gemini dimasukkan admin untuk
+`text_generation/gemini_text` lewat `PUT /v1/admin/providers/
+text_generation/gemini_text/api-key`; dev override `GEMINI_API_KEY`
+juga berlaku untuknya dan `GEMINI_TEXT_BASE_URL` meng-override base
+URL generateContent (fake provider di tes); diabaikan di production.
+Voice live: key Gemini dari
 `provider_configs` terenkripsi (admin `PUT .../api-key`); khusus dev,
 `GEMINI_API_KEY` meng-override key itu dan `GEMINI_LIVE_WS_URL`
 meng-override endpoint (mis. fake server `cmd/fakegemini` — harness
