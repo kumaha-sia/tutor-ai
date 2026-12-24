@@ -1,0 +1,578 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"math"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/kumaha-sia/tutor-ai/services/api/internal/platform"
+	"github.com/kumaha-sia/tutor-ai/services/api/internal/voiceprovider"
+)
+
+// WebSocket proxy for one live voice session (docs/bmad/09 §4.2):
+// binary frames are raw PCM (16 kHz learner -> server, 24 kHz tutor ->
+// learner), text frames are JSON control. Auth is the single-use stream
+// token in the Sec-WebSocket-Protocol header (never the query string).
+// This handler must run outside the bufferedResponse envelope wrapper,
+// which is not an http.Hijacker (see Server.Handler).
+
+var errKillSwitch = errors.New("kill switch admin")
+
+type liveSession struct {
+	id         string
+	capability string
+	cancel     context.CancelCauseFunc
+}
+
+type liveRegistry struct {
+	mu   sync.Mutex
+	byID map[string]*liveSession
+	max  int
+}
+
+func newLiveRegistry(max int) *liveRegistry {
+	if max < 1 {
+		max = 20
+	}
+	return &liveRegistry{byID: map[string]*liveSession{}, max: max}
+}
+
+// add reserves a concurrency slot; false means the instance is full.
+func (r *liveRegistry) add(ls *liveSession) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.byID) >= r.max {
+		return false
+	}
+	r.byID[ls.id] = ls
+	return true
+}
+
+func (r *liveRegistry) remove(id string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.byID, id)
+}
+
+func (r *liveRegistry) has(id string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, ok := r.byID[id]
+	return ok
+}
+
+// killCapability disconnects every active session of a capability
+// (admin kill switch). Returns how many were cut.
+func (r *liveRegistry) killCapability(capability string) int {
+	r.mu.Lock()
+	var victims []*liveSession
+	for _, ls := range r.byID {
+		if ls.capability == capability {
+			victims = append(victims, ls)
+		}
+	}
+	r.mu.Unlock()
+	for _, ls := range victims {
+		ls.cancel(errKillSwitch)
+	}
+	return len(victims)
+}
+
+type streamControl struct {
+	Type string `json:"type"`
+}
+
+func (s *Server) voiceStream(w http.ResponseWriter, r *http.Request) {
+	sessionID := r.PathValue("id")
+	if origin := r.Header.Get("Origin"); origin != "" && !s.corsOriginAllowed(origin) {
+		writeErr(w, r, http.StatusForbidden, "FORBIDDEN", "origin tidak diizinkan", nil)
+		return
+	}
+	if !s.rl.allow("voice-stream-ip:"+clientIP(r), 30, time.Minute, s.now()) {
+		w.Header().Set("Retry-After", "60")
+		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "terlalu banyak percobaan sambung", nil)
+		return
+	}
+	token, offered := streamTokenFromHeader(r)
+	if token == "" {
+		writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "token sesi wajib", nil)
+		return
+	}
+	ctx := r.Context()
+	var userID, reservationID, providerKey, model, voice, status string
+	var setupRaw []byte
+	var tokenHash []byte
+	var tokenExpires time.Time
+	var tokenUsedAt *time.Time
+	var reservedSeconds int
+	err := s.pool.QueryRow(ctx, `SELECT vs.user_id,vs.reservation_id,vs.provider_key,
+		vs.model,vs.voice,vs.status,vs.setup,vs.stream_token_hash,
+		vs.stream_token_expires_at,vs.stream_token_used_at,qr.reserved_seconds
+		FROM voice_sessions vs JOIN quota_reservations qr ON qr.id=vs.reservation_id
+		WHERE vs.id=$1`, sessionID).
+		Scan(&userID, &reservationID, &providerKey, &model, &voice, &status,
+			&setupRaw, &tokenHash, &tokenExpires, &tokenUsedAt, &reservedSeconds)
+	if isNoRows(err) {
+		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "sesi tidak ditemukan", nil)
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// One generic refusal for wrong/used/expired token or wrong state:
+	// don't leak which check failed.
+	if status != "reserved" || tokenUsedAt != nil || s.now().After(tokenExpires) ||
+		subtle.ConstantTimeCompare(platform.HashToken(token), tokenHash) != 1 {
+		writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED",
+			"token sesi tidak valid, kedaluwarsa, atau sudah dipakai", nil)
+		return
+	}
+	streamCtx, cancel := context.WithCancelCause(context.Background())
+	ls := &liveSession{id: sessionID, capability: voiceCapability, cancel: cancel}
+	if !s.live.add(ls) {
+		cancel(nil)
+		w.Header().Set("Retry-After", "30")
+		writeErr(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE",
+			"batas sesi voice konkuren tercapai, coba lagi sebentar", nil)
+		return
+	}
+	defer s.live.remove(sessionID)
+	defer cancel(nil)
+	// Consume the token atomically: a second connect with it must fail
+	// even if it raced this one.
+	tag, err := s.pool.Exec(ctx, `UPDATE voice_sessions SET stream_token_used_at=now(),
+		updated_at=now() WHERE id=$1 AND stream_token_used_at IS NULL AND status='reserved'`, sessionID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "token sesi sudah dipakai", nil)
+		return
+	}
+	acceptOpts := &websocket.AcceptOptions{InsecureSkipVerify: true} // origin checked above
+	for _, p := range offered {
+		if p == "lerivo-stream" {
+			acceptOpts.Subprotocols = []string{"lerivo-stream"}
+		}
+	}
+	conn, err := websocket.Accept(w, r, acceptOpts)
+	if err != nil {
+		// Upgrade failed after token consumption: settle 0, release all.
+		_, _, _ = s.closeVoiceSession(context.Background(), sessionID, "failed", "connect_failed", 0, -1)
+		return
+	}
+	conn.SetReadLimit(64 << 10)
+	defer conn.CloseNow()
+
+	run := &streamRun{
+		s: s, conn: conn, sessionID: sessionID, reservationID: reservationID,
+		providerKey: providerKey, model: model, voice: voice,
+		reservedSeconds: reservedSeconds, setupRaw: setupRaw,
+	}
+	run.execute(streamCtx)
+}
+
+func streamTokenFromHeader(r *http.Request) (string, []string) {
+	var offered []string
+	for _, h := range r.Header.Values("Sec-WebSocket-Protocol") {
+		for _, p := range strings.Split(h, ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				offered = append(offered, p)
+			}
+		}
+	}
+	for _, p := range offered {
+		if strings.HasPrefix(p, "vst_") {
+			return p, offered
+		}
+	}
+	return "", offered
+}
+
+// streamRun owns one connected session. All writes to the mobile socket
+// happen on execute's goroutine; the mobile reader and the provider
+// adapter feed it through channels.
+type streamRun struct {
+	s               *Server
+	conn            *websocket.Conn
+	sessionID       string
+	reservationID   string
+	providerKey     string
+	model, voice    string
+	reservedSeconds int
+	setupRaw        []byte
+
+	provider        voiceprovider.Session
+	costPerMinute   int64
+	startedAt       time.Time
+	firstTutorAudio bool
+	tutorSpeaking   bool
+	lastActivity    time.Time
+	idleWarned      bool
+	usageSeq        int
+	segments        map[string]*segmentBuf
+}
+
+type segmentBuf struct {
+	text        strings.Builder
+	startedMs   int64
+	lastChunkMs int64
+}
+
+type mobileMsg struct {
+	binary  []byte
+	control string
+	err     error
+}
+
+func (run *streamRun) execute(streamCtx context.Context) {
+	s := run.s
+	ctx := context.Background()
+	// Resolve provider config + key fresh at connect time.
+	var ciphertext []byte
+	var cfgModel, cfgVoice string
+	err := s.pool.QueryRow(ctx, `SELECT model,voice,cost_per_minute_micro_usd,api_key_ciphertext
+		FROM provider_configs WHERE capability=$1 AND provider_key=$2`,
+		voiceCapability, run.providerKey).
+		Scan(&cfgModel, &cfgVoice, &run.costPerMinute, &ciphertext)
+	if err == nil {
+		// Model/voice were pinned to the session at creation; config only
+		// supplies the key + current cost rate.
+		_ = cfgModel
+		_ = cfgVoice
+	}
+	adapter, hasAdapter := s.adapters.Get(run.providerKey)
+	var apiKey string
+	if err == nil && hasAdapter {
+		apiKey, err = s.resolveProviderKey(run.providerKey, ciphertext)
+	}
+	if err != nil || !hasAdapter {
+		s.log.Error("voice provider unavailable at connect", "session_id", run.sessionID)
+		run.finish("failed", "provider_unavailable", 0, true)
+		return
+	}
+	var setup struct {
+		Difficulty      string `json:"difficulty"`
+		CorrectionStyle string `json:"correctionStyle"`
+	}
+	_ = json.Unmarshal(run.setupRaw, &setup)
+	if setup.Difficulty == "" {
+		setup.Difficulty = "A1"
+	}
+	if setup.CorrectionStyle == "" {
+		setup.CorrectionStyle = "balanced"
+	}
+	provider, err := adapter.Open(ctx, voiceprovider.Config{
+		ProviderKey: run.providerKey, Model: run.model, Voice: run.voice, APIKey: apiKey,
+	}, voiceprovider.Setup{SystemInstruction: tutorInstruction(setup.Difficulty, setup.CorrectionStyle)})
+	if err != nil {
+		// Provider failure before any tutor audio: learner pays 0.
+		s.log.Error("voice provider open failed", "session_id", run.sessionID, "err", err.Error())
+		run.finish("failed", "provider_error", 0, true)
+		return
+	}
+	run.provider = provider
+	defer provider.Close()
+
+	run.startedAt = s.now()
+	run.lastActivity = run.startedAt
+	run.segments = map[string]*segmentBuf{}
+	if _, err := s.pool.Exec(ctx, `UPDATE voice_sessions SET status='active',
+		started_at=$2,updated_at=now() WHERE id=$1`, run.sessionID, run.startedAt); err != nil {
+		s.log.Error("mark voice session active", "session_id", run.sessionID, "err", err.Error())
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE quota_reservations SET heartbeat_at=$2,expires_at=$3
+		WHERE id=$1`, run.reservationID, run.startedAt, run.startedAt.Add(s.cfg.ReservationTTL)); err != nil {
+		s.log.Error("voice heartbeat init", "session_id", run.sessionID, "err", err.Error())
+	}
+	endsAt := run.startedAt.Add(time.Duration(run.reservedSeconds) * time.Second)
+	run.sendJSON(map[string]any{
+		"type": "session_active", "sessionId": run.sessionID,
+		"reservedSeconds": run.reservedSeconds, "endsAt": iso(endsAt),
+	})
+
+	mobile := make(chan mobileMsg, 32)
+	go func() {
+		for {
+			typ, raw, err := run.conn.Read(context.Background())
+			if err != nil {
+				mobile <- mobileMsg{err: err}
+				return
+			}
+			if typ == websocket.MessageBinary {
+				mobile <- mobileMsg{binary: raw}
+			} else {
+				mobile <- mobileMsg{control: string(raw)}
+			}
+		}
+	}()
+
+	wrapUpSecs := s.wrapUpSecs
+	if half := run.reservedSeconds / 2; half < wrapUpSecs {
+		wrapUpSecs = half
+	}
+	wrapUpAt := endsAt.Add(-time.Duration(wrapUpSecs) * time.Second)
+	wrapTimer := time.NewTimer(time.Until(wrapUpAt))
+	defer wrapTimer.Stop()
+	cutoffTimer := time.NewTimer(time.Until(endsAt))
+	defer cutoffTimer.Stop()
+	heartbeat := time.NewTicker(s.heartbeatEvery)
+	defer heartbeat.Stop()
+	idleTick := time.NewTicker(500 * time.Millisecond)
+	defer idleTick.Stop()
+
+	events := provider.Events()
+	for {
+		select {
+		case <-streamCtx.Done():
+			if errors.Is(context.Cause(streamCtx), errKillSwitch) {
+				run.finish("cutoff", "kill_switch", run.elapsedUsed(), false)
+			} else {
+				run.finish("ended", "disconnected", run.elapsedUsed(), false)
+			}
+			return
+		case <-wrapTimer.C:
+			left := int(math.Ceil(time.Until(endsAt).Seconds()))
+			if left < 0 {
+				left = 0
+			}
+			run.sendJSON(map[string]any{"type": "wrap_up", "secondsLeft": left})
+		case <-cutoffTimer.C:
+			run.finish("cutoff", "quota_exhausted", run.reservedSeconds, false)
+			return
+		case <-heartbeat.C:
+			now := s.now()
+			hctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			_, err := s.pool.Exec(hctx, `UPDATE quota_reservations SET heartbeat_at=$2,
+				expires_at=$3 WHERE id=$1 AND status='active'`,
+				run.reservationID, now, now.Add(s.cfg.ReservationTTL))
+			cancel()
+			if err != nil {
+				s.log.Error("voice heartbeat", "session_id", run.sessionID, "err", err.Error())
+			}
+		case <-idleTick.C:
+			idle := s.now().Sub(run.lastActivity)
+			if s.idleEndAfter > 0 && idle >= s.idleEndAfter {
+				run.finish("ended", "idle", run.elapsedUsed(), false)
+				return
+			}
+			if s.idleWarnAfter > 0 && idle >= s.idleWarnAfter && !run.idleWarned {
+				run.idleWarned = true
+				run.sendJSON(map[string]any{"type": "idle_warning"})
+			}
+		case msg := <-mobile:
+			if msg.err != nil {
+				run.finish("ended", "disconnected", run.elapsedUsed(), false)
+				return
+			}
+			if msg.binary != nil {
+				run.lastActivity = s.now()
+				run.idleWarned = false
+				if err := provider.SendAudio(msg.binary); err != nil {
+					run.finish("failed", "provider_error", run.providerErrorUsed(), false)
+					return
+				}
+				continue
+			}
+			var ctl streamControl
+			if json.Unmarshal([]byte(msg.control), &ctl) != nil {
+				continue // invalid control frame: ignore, never crash
+			}
+			switch ctl.Type {
+			case "end":
+				run.finish("ended", "completed", run.elapsedUsed(), false)
+				return
+			case "mute", "unmute":
+				// Status only; the session clock keeps running.
+			}
+		case ev, ok := <-events:
+			if !ok {
+				run.finish("failed", "provider_error", run.providerErrorUsed(), false)
+				return
+			}
+			switch ev.Kind {
+			case voiceprovider.EventAudio:
+				run.lastActivity = s.now()
+				run.idleWarned = false
+				run.firstTutorAudio = true
+				if !run.tutorSpeaking {
+					run.tutorSpeaking = true
+					run.sendJSON(map[string]any{"type": "tutor_speaking"})
+				}
+				run.sendBinary(ev.Audio)
+			case voiceprovider.EventTranscriptIn:
+				run.onTranscript("learner", ev)
+			case voiceprovider.EventTranscriptOut:
+				run.onTranscript("tutor", ev)
+			case voiceprovider.EventInterrupted:
+				run.tutorSpeaking = false
+				run.flushSegment("tutor")
+				run.sendJSON(map[string]any{"type": "interrupted"})
+			case voiceprovider.EventTurnComplete:
+				run.tutorSpeaking = false
+				run.flushSegment("learner")
+				run.flushSegment("tutor")
+				run.sendJSON(map[string]any{"type": "turn_complete"})
+			case voiceprovider.EventUsage:
+				run.onUsage(ev.Usage)
+			case voiceprovider.EventError, voiceprovider.EventClosed:
+				run.finish("failed", "provider_error", run.providerErrorUsed(), false)
+				return
+			}
+		}
+	}
+}
+
+func (run *streamRun) elapsedUsed() int {
+	used := int(math.Ceil(run.s.now().Sub(run.startedAt).Seconds()))
+	if used < 0 {
+		used = 0
+	}
+	if used > run.reservedSeconds {
+		used = run.reservedSeconds
+	}
+	return used
+}
+
+// providerErrorUsed: failure before the first tutor audio settles 0 —
+// the learner never pays for a provider failure.
+func (run *streamRun) providerErrorUsed() int {
+	if !run.firstTutorAudio {
+		return 0
+	}
+	return run.elapsedUsed()
+}
+
+func (run *streamRun) onTranscript(speaker string, ev voiceprovider.Event) {
+	run.lastActivity = run.s.now()
+	run.idleWarned = false
+	other := "tutor"
+	if speaker == "tutor" {
+		other = "learner"
+	}
+	run.flushSegment(other)
+	offset := run.s.now().Sub(run.startedAt).Milliseconds()
+	buf := run.segments[speaker]
+	if buf == nil {
+		buf = &segmentBuf{startedMs: offset}
+		run.segments[speaker] = buf
+	}
+	buf.text.WriteString(ev.Text)
+	buf.lastChunkMs = offset
+	run.sendJSON(map[string]any{
+		"type": "transcript", "speaker": speaker, "text": ev.Text, "final": ev.Final,
+	})
+	if ev.Final {
+		run.flushSegment(speaker)
+	}
+}
+
+func (run *streamRun) flushSegment(speaker string) {
+	buf := run.segments[speaker]
+	if buf == nil {
+		return
+	}
+	delete(run.segments, speaker)
+	text := strings.TrimSpace(buf.text.String())
+	if text == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, err := run.s.pool.Exec(ctx, `INSERT INTO voice_transcript_segments
+		(id,voice_session_id,speaker,text,started_offset_ms,ended_offset_ms,source)
+		VALUES($1,$2,$3,$4,$5,$6,'provider')`,
+		platform.NewUUID(), run.sessionID, speaker, text, buf.startedMs, buf.lastChunkMs); err != nil {
+		run.s.log.Error("store transcript segment", "session_id", run.sessionID, "err", err.Error())
+	}
+}
+
+func (run *streamRun) onUsage(u *voiceprovider.Usage) {
+	if u == nil {
+		return
+	}
+	run.usageSeq++
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	tag, err := run.s.pool.Exec(ctx, `INSERT INTO provider_usage_events
+		(id,voice_session_id,provider_key,seq,input_audio_tokens,output_audio_tokens,total_tokens,raw)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (voice_session_id,seq) DO NOTHING`,
+		platform.NewUUID(), run.sessionID, run.providerKey, run.usageSeq,
+		u.InputAudioTokens, u.OutputAudioTokens, u.TotalTokens, u.Raw)
+	if err != nil {
+		run.s.log.Error("store usage event", "session_id", run.sessionID, "err", err.Error())
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		return // duplicate seq: never double-count output tokens
+	}
+	// Real Gemini usageMetadata (QA 24 Des 2026, two live sessions):
+	// promptTokenCount/promptTokensDetails are cumulative across turns
+	// (audio 1 -> 12), but responseTokensDetails is per turn (122 then
+	// 119), and totalTokenCount = cumulative prompt + current response.
+	// So input/total keep the latest report while output accumulates.
+	if _, err := run.s.pool.Exec(ctx, `UPDATE voice_sessions SET input_audio_tokens=$2,
+		output_audio_tokens=output_audio_tokens+$3,total_tokens=$4,updated_at=now() WHERE id=$1`,
+		run.sessionID, u.InputAudioTokens, u.OutputAudioTokens, u.TotalTokens); err != nil {
+		run.s.log.Error("store usage totals", "session_id", run.sessionID, "err", err.Error())
+	}
+}
+
+// finish flushes transcript, settles from server-measured duration, and
+// tells the mobile client the outcome before closing both sockets.
+func (run *streamRun) finish(status, reason string, used int, providerFailed bool) {
+	// Free the concurrency slot before closing sockets: the session is
+	// settling now, and a client that never answers the close handshake
+	// must not keep the slot (or be reported as kill-switch-killed).
+	run.s.live.remove(run.sessionID)
+	if run.segments != nil {
+		run.flushSegment("learner")
+		run.flushSegment("tutor")
+	}
+	if providerFailed {
+		run.sendJSON(map[string]any{"type": "error", "code": "PROVIDER_UNAVAILABLE",
+			"message": "tutor voice tidak tersedia, sesi tidak memotong quota"})
+	}
+	settled, q, err := run.s.closeVoiceSession(context.Background(), run.sessionID,
+		status, reason, used, run.costPerMinute)
+	if err != nil {
+		run.s.log.Error("close voice session", "session_id", run.sessionID, "err", err.Error())
+		settled = used
+	}
+	run.sendJSON(map[string]any{
+		"type": "session_ended", "reason": reason,
+		"settledSeconds": settled, "reservedSeconds": run.reservedSeconds,
+		"quota": map[string]any{"availableSeconds": q.Available},
+	})
+	if run.provider != nil {
+		_ = run.provider.Close()
+	}
+	// session_ended is already delivered; CloseNow avoids blocking up to
+	// 5 s on a close handshake a broken client may never answer.
+	_ = run.conn.CloseNow()
+}
+
+func (run *streamRun) sendJSON(v map[string]any) {
+	raw, _ := json.Marshal(v)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_ = run.conn.Write(ctx, websocket.MessageText, raw)
+}
+
+func (run *streamRun) sendBinary(pcm []byte) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	// A slow-reading client must not stall the session: the write times
+	// out and stale tutor audio is dropped rather than queued forever.
+	_ = run.conn.Write(ctx, websocket.MessageBinary, pcm)
+}

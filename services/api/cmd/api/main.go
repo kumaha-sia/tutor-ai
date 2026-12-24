@@ -47,8 +47,10 @@ func main() {
 			log.Fatalf("subcommand tidak dikenal: %s", args[0])
 		}
 	}
+	api := httpapi.New(cfg, pool)
+	go api.StartBackground(ctx) // voice-session reaper (orphans, unused tokens)
 	srv := &http.Server{
-		Addr: cfg.Addr, Handler: httpapi.New(cfg, pool).Handler(),
+		Addr: cfg.Addr, Handler: api.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	log.Printf("lerivo api listening on %s (env=%s)", cfg.Addr, cfg.Env)

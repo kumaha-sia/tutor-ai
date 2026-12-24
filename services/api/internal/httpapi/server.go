@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kumaha-sia/tutor-ai/services/api/internal/platform"
+	"github.com/kumaha-sia/tutor-ai/services/api/internal/voiceprovider"
 )
 
 type Server struct {
@@ -30,10 +31,33 @@ type Server struct {
 	log  *slog.Logger
 	now  func() time.Time
 	rl   *rateLimiter
+
+	adapters *voiceprovider.Registry
+	live     *liveRegistry
+	// Voice tunables (production defaults in New; tests shrink them).
+	minSessionSecs int
+	streamTokenTTL time.Duration
+	wrapUpSecs     int
+	heartbeatEvery time.Duration
+	idleWarnAfter  time.Duration
+	idleEndAfter   time.Duration
 }
 
 func New(cfg *platform.Config, pool *pgxpool.Pool) *Server {
-	return &Server{cfg: cfg, pool: pool, log: slog.Default(), now: time.Now, rl: newRateLimiter()}
+	return &Server{
+		cfg: cfg, pool: pool, log: slog.Default(), now: time.Now, rl: newRateLimiter(),
+		adapters: voiceprovider.NewRegistry(voiceprovider.NewGemini(cfg.GeminiLiveWSURL)),
+		live:     newLiveRegistry(cfg.VoiceMaxConcurrent),
+		// docs/bmad/08 §4: min session 60s, stream token 60s single-use,
+		// wrap_up at <=60s left, internal heartbeat 15s (TTL 90s),
+		// idle warning 60s / polite end 90s.
+		minSessionSecs: minSessionSeconds,
+		streamTokenTTL: 60 * time.Second,
+		wrapUpSecs:     60,
+		heartbeatEvery: 15 * time.Second,
+		idleWarnAfter:  60 * time.Second,
+		idleEndAfter:   90 * time.Second,
+	}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -58,6 +82,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/plans", s.listPlans)
 	mux.HandleFunc("GET /v1/me/subscription", s.auth(s.getSubscription))
 	mux.HandleFunc("GET /v1/me/quota/ledger", s.auth(s.quotaLedger))
+	mux.HandleFunc("GET /v1/tutor/modes", s.auth(s.listTutorModes))
+	mux.HandleFunc("GET /v1/tutor/scenarios", s.auth(s.listTutorScenarios))
+	mux.HandleFunc("GET /v1/tutor/scenarios/{id}", s.auth(s.getTutorScenario))
+	mux.HandleFunc("POST /v1/me/consents", s.auth(s.postConsent))
+	mux.HandleFunc("GET /v1/me/consents", s.auth(s.getConsents))
+	mux.HandleFunc("POST /v1/voice/sessions", s.auth(s.createVoiceSession))
+	mux.HandleFunc("GET /v1/voice/sessions/{id}", s.auth(s.getVoiceSession))
+	mux.HandleFunc("GET /v1/voice/sessions/{id}/stream", s.voiceStream)
 	mux.HandleFunc("POST /v1/voice/reservations", s.auth(s.createReservation))
 	mux.HandleFunc("POST /v1/voice/reservations/{id}/heartbeat", s.auth(s.heartbeat))
 	mux.HandleFunc("POST /v1/voice/reservations/{id}/settle", s.auth(s.settleReservation))
@@ -68,7 +100,23 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/admin/users/{id}/grant-plan", s.admin(s.grantPlan))
 	mux.HandleFunc("POST /v1/admin/users/{id}/revoke-plan", s.admin(s.revokePlan))
 	mux.HandleFunc("GET /v1/admin/audit-log", s.admin(s.auditLog))
-	return s.withRequestID(s.withCORS(withMuxErrorEnvelope(mux)))
+	// The voice stream upgrades to WebSocket, which needs
+	// http.Hijacker; bufferedResponse (envelope wrapper) does not
+	// implement it, so the stream path bypasses that wrapper.
+	enveloped := withMuxErrorEnvelope(mux)
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isVoiceStreamPath(r.URL.Path) {
+			mux.ServeHTTP(w, r)
+			return
+		}
+		enveloped.ServeHTTP(w, r)
+	})
+	return s.withRequestID(s.withCORS(handler))
+}
+
+func isVoiceStreamPath(path string) bool {
+	return strings.HasPrefix(path, "/v1/voice/sessions/") &&
+		strings.HasSuffix(path, "/stream")
 }
 
 // withMuxErrorEnvelope rewrites ServeMux's plain-text 404/405 responses

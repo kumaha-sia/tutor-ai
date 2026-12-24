@@ -14,16 +14,25 @@ import (
 // Every mutation is audited without secrets (PRD §4.8).
 
 func (s *Server) listProviders(w http.ResponseWriter, r *http.Request) {
+	out, err := s.providersJSON(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) providersJSON(r *http.Request) (map[string]any, error) {
 	today := s.now().UTC().Truncate(24 * time.Hour)
 	rows, err := s.pool.Query(r.Context(), `SELECT p.capability,p.provider_key,p.priority,p.enabled,
 		p.model,p.voice,p.cost_per_minute_micro_usd,p.daily_budget_micro_usd,p.on_budget_exceeded,
-		p.api_key_last4,COALESCE(d.spent_micro_usd,0),COALESCE(d.reserved_micro_usd,0)
+		p.api_key_last4,p.api_key_ciphertext IS NOT NULL,
+		COALESCE(d.spent_micro_usd,0),COALESCE(d.reserved_micro_usd,0)
 		FROM provider_configs p LEFT JOIN provider_daily_spend d
 		ON d.capability=p.capability AND d.provider_key=p.provider_key AND d.spend_date=$1
 		ORDER BY p.capability,p.priority`, today)
 	if err != nil {
-		s.fail(w, r, err)
-		return
+		return nil, err
 	}
 	defer rows.Close()
 	byCap := map[string][]map[string]any{}
@@ -31,12 +40,11 @@ func (s *Server) listProviders(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var cap, key, model, voice, onBudget, last4 string
 		var prio int
-		var enabled bool
+		var enabled, hasKey bool
 		var cost, budget, spent, reserved int64
 		if err := rows.Scan(&cap, &key, &prio, &enabled, &model, &voice, &cost, &budget,
-			&onBudget, &last4, &spent, &reserved); err != nil {
-			s.fail(w, r, err)
-			return
+			&onBudget, &last4, &hasKey, &spent, &reserved); err != nil {
+			return nil, err
 		}
 		warning := budget > 0 && (spent+reserved)*100 >= budget*80
 		if _, ok := byCap[cap]; !ok {
@@ -46,19 +54,30 @@ func (s *Server) listProviders(w http.ResponseWriter, r *http.Request) {
 		if last4 != "" {
 			masked = "••••" + last4
 		}
+		// Honest readiness for the live path: a configured provider
+		// without a compiled adapter is not a fallback.
+		adapter, hasAdapter := s.adapters.Get(key)
+		keyConfigured := hasKey || (key == "gemini_live" && s.cfg.GeminiAPIKey != "")
+		readyForLive := enabled && hasAdapter && keyConfigured && budget > 0 &&
+			adapter.ValidModel(model)
 		byCap[cap] = append(byCap[cap], map[string]any{
 			"providerKey": key, "priority": prio, "enabled": enabled,
 			"model": model, "voice": voice, "costPerMinuteMicroUsd": cost,
 			"dailyBudgetMicroUsd": budget, "onBudgetExceeded": onBudget,
-			"apiKeyMasked": masked, "spentTodayMicroUsd": spent,
+			"apiKeyMasked": masked, "apiKeyConfigured": keyConfigured,
+			"adapterRegistered": hasAdapter, "readyForLive": readyForLive,
+			"spentTodayMicroUsd":    spent,
 			"reservedTodayMicroUsd": reserved, "budgetWarning": warning,
 		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	caps := []map[string]any{}
 	for _, cap := range order {
 		caps = append(caps, map[string]any{"capability": cap, "providers": byCap[cap]})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"capabilities": caps})
+	return map[string]any{"capabilities": caps}, nil
 }
 
 type providerPatch struct {
@@ -91,6 +110,8 @@ func (s *Server) putProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	killCapability := ""
+	killedActive := 0
 	var before map[string]any
 	{
 		var prio int
@@ -148,6 +169,9 @@ func (s *Server) putProvider(w http.ResponseWriter, r *http.Request) {
 		}
 		// Kill switch: if no enabled provider remains for the capability,
 		// active reservations are cut off and their seconds released.
+		// Live sessions that are streaming are disconnected from the
+		// registry after commit and settle from server-measured active
+		// duration; reserved-but-never-connected live sessions settle 0.
 		if !enabled {
 			var remaining int
 			if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM provider_configs
@@ -156,28 +180,66 @@ func (s *Server) putProvider(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if remaining == 0 {
-				rows, err := tx.Query(ctx, `SELECT `+reservationCols+` FROM quota_reservations
-					WHERE capability=$1 AND status='active' FOR UPDATE`, capability)
+				killCapability = capability
+				rows, err := tx.Query(ctx, `SELECT qr.id,qr.user_id,qr.entitlement_id,qr.capability,
+					qr.provider_key,qr.reserved_seconds,qr.settled_seconds,qr.est_cost_micro_usd,
+					qr.spend_date,qr.status,qr.heartbeat_at,qr.expires_at,qr.created_at,
+					COALESCE(vs.id::text,''),COALESCE(vs.status,'')
+					FROM quota_reservations qr
+					LEFT JOIN voice_sessions vs ON vs.reservation_id=qr.id
+					WHERE qr.capability=$1 AND qr.status='active' FOR UPDATE OF qr`, capability)
 				if err != nil {
 					s.fail(w, r, err)
 					return
 				}
-				var actives []*reservation
+				type activeRow struct {
+					res           *reservation
+					sessionID     string
+					sessionStatus string
+				}
+				var actives []activeRow
 				for rows.Next() {
-					res, err := scanReservation(rows)
-					if err != nil {
+					var a activeRow
+					res := &reservation{}
+					if err := rows.Scan(&res.ID, &res.UserID, &res.EntitlementID, &res.Capability,
+						&res.ProviderKey, &res.ReservedSeconds, &res.SettledSeconds, &res.EstCostMicro,
+						&res.SpendDate, &res.Status, &res.HeartbeatAt, &res.ExpiresAt, &res.CreatedAt,
+						&a.sessionID, &a.sessionStatus); err != nil {
 						rows.Close()
 						s.fail(w, r, err)
 						return
 					}
-					actives = append(actives, res)
+					a.res = res
+					actives = append(actives, a)
 				}
 				rows.Close()
-				for _, res := range actives {
-					used := int(s.now().Sub(res.CreatedAt).Seconds())
-					if err := closeReservation(ctx, tx, res, "cutoff", used, "kill switch kemampuan oleh admin"); err != nil {
-						s.fail(w, r, err)
-						return
+				if err := rows.Err(); err != nil {
+					s.fail(w, r, err)
+					return
+				}
+				for _, a := range actives {
+					switch {
+					case a.sessionStatus == "active":
+						killedActive++ // disconnected via registry below
+					case a.sessionStatus == "reserved":
+						if err := closeReservation(ctx, tx, a.res, "cutoff", 0,
+							"kill switch kemampuan oleh admin"); err != nil {
+							s.fail(w, r, err)
+							return
+						}
+						if _, err := tx.Exec(ctx, `UPDATE voice_sessions SET status='cutoff',
+							end_reason='kill_switch',ended_at=now(),active_seconds=0,
+							settled_seconds=0,updated_at=now() WHERE id=$1`, a.sessionID); err != nil {
+							s.fail(w, r, err)
+							return
+						}
+					default:
+						used := int(s.now().Sub(a.res.CreatedAt).Seconds())
+						if err := closeReservation(ctx, tx, a.res, "cutoff", used,
+							"kill switch kemampuan oleh admin"); err != nil {
+							s.fail(w, r, err)
+							return
+						}
 					}
 				}
 			}
@@ -187,7 +249,16 @@ func (s *Server) putProvider(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.listProviders(w, r)
+	if killCapability != "" {
+		killedActive = s.live.killCapability(killCapability)
+	}
+	out, err := s.providersJSON(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out["killedActiveSessions"] = killedActive
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) putProviderKey(w http.ResponseWriter, r *http.Request) {

@@ -6,8 +6,16 @@ register/login/refresh berotasi+reuse/logout, profil+onboarding,
 katalog seed, assessment pilihan ganda (skor server, idempoten),
 progress/XP/streak, entitlement, quota voice ledger+reservasi/
 heartbeat/settle+webhook, konfigurasi provider admin+pagar biaya+audit.
-**Belum ada**: sesi voice live ke provider, pembayaran, verifikasi
-email/reset/sosial/MFA, wiring mobile, admin web UI (PRD §6).
+Irisan voice live (`docs/bmad/08..10`): consent perekaman, sesi speaking
+Gemini Live ter-proxy WebSocket backend (token stream sekali pakai,
+cutoff+settle server, transkrip tersimpan, audio tidak disimpan).
+Katalog tutor (`GET /v1/tutor/modes|scenarios|scenarios/{id}`, migrasi
+`0003` + seed 6 mode/6 skenario starter) melayani D1/D2/D4 mobile;
+tanpanya alur voice API-mode tidak bisa mencapai VoiceReady (ditemukan
+QA screenshot 24 Des 2026, `docs/bmad/11` §8).
+**Belum ada**: pembayaran, verifikasi email/reset/sosial/MFA, percakapan
+teks tutor (`/conversations`), admin web UI, LiveKit/Azure/Cartesia/
+adapter OpenAI, audio native + bukti perangkat fisik (PRD §6).
 
 ## Menjalankan
 
@@ -26,7 +34,16 @@ Env: `DATABASE_URL` (wajib), `APP_ENV`, `ADDR`, `JWT_PRIVATE_KEY`
 (base64 seed Ed25519 32B), `ENCRYPTION_MASTER_KEY` (base64 32B),
 `WEBHOOK_SECRET`, `RESERVATION_TTL_SECONDS` (default 90),
 `CORS_ALLOWED_ORIGINS` (daftar origin browser persis, koma; di luar
-production origin localhost otomatis diizinkan untuk Expo web dev).
+production origin localhost otomatis diizinkan untuk Expo web dev),
+`VOICE_MAX_CONCURRENT` (default 20). Voice live: key Gemini dari
+`provider_configs` terenkripsi (admin `PUT .../api-key`); khusus dev,
+`GEMINI_API_KEY` meng-override key itu dan `GEMINI_LIVE_WS_URL`
+meng-override endpoint (mis. fake server `cmd/fakegemini` — harness
+test, bukan provider); keduanya **diabaikan di production**. Dial ke
+provider menghormati `HTTPS_PROXY`/`HTTP_PROXY` env. Instalasi lama:
+seed tidak menimpa konfigurasi, jadi set model
+`gemini-2.5-flash-native-audio-latest` + voice `Kore` + pagar harian
+> 0 lewat admin sebelum sesi live pertama.
 Production menolak DATABASE_URL dev/sslmode=disable dan mewajibkan
 ketiga secret di atas (gagal start). Di dev, kunci JWT/enkripsi
 ephemeral bila env kosong (token/key lama tidak terbaca sesudah restart).
@@ -47,13 +64,17 @@ Tes: `TEST_DATABASE_URL=postgres://…/lerivo_test?sslmode=disable go test ./...
   256-bit berotasi, disimpan hash SHA-256, deteksi reuse mencabut family.
 - API key provider AES-256-GCM, kunci master dari env, write-only,
   tampil ter-mask 4 karakter terakhir.
-- Tanpa Redis/Python/worker terpisah: rate limit in-memory per instance,
-  kedaluwarsa reservasi ditutup malas (lazy) saat akses berikutnya +
-  heartbeat 410 — worker reaper berkala belum dibangun.
+- Tanpa Redis/Python/worker terpisah: rate limit in-memory per instance;
+  reaper voice in-process (ticker 30 dtk) menutup token tak terpakai
+  (settle 0) dan sesi yatim sesudah restart (settle heartbeat terakhir).
 - Batas modul: `platform` (config/crypto), `store` (pool/migrasi/seed),
-  `httpapi` (handler per domain: auth/profile/catalog/assessment/
-  progress/quota/admin). Package domain terpisah sesuai arsitektur §3
-  belum dipecah; handler memegang SQL domainnya sendiri.
+  `voiceprovider` (interface adapter `realtime_conversation` + Gemini
+  Live; kekhasan vendor tidak bocor ke domain), `httpapi` (handler per
+  domain: auth/profile/catalog/assessment/progress/quota/admin/voice).
+  `fakegemini`+`cmd/fakegemini` adalah harness test berlabel, tidak
+  diimpor binary API.
+- Sesi voice live satu instance (registry sesi di memori untuk kill
+  switch/cutoff); multi-instance butuh ADR tersendiri.
 - Angka plan/quota adalah data (`plans`): free 600 dtk, premium
   18.000 dtk; batas sesi 900 dtk, minimum 60 dtk (asumsi PRD).
 - Seed: 1 course A1 / 2 module / 6 lesson / 30 soal pilihan ganda,

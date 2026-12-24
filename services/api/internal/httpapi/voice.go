@@ -1,0 +1,695 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/kumaha-sia/tutor-ai/services/api/internal/platform"
+)
+
+// Voice live sessions (docs/bmad/08..10): consent -> atomic reservation
+// reusing the quota engine -> single-use stream token -> WebSocket proxy
+// to the provider adapter -> server-measured settle. The provider key,
+// provider name and model never appear in a mobile response.
+
+const (
+	voiceCapability        = "realtime_conversation"
+	promptTemplateVersion  = "lerivo-tutor-v1"
+	recordingPolicyVersion = "recording-v1"
+	recordingPolicyText    = "Audio sesi dikirim langsung ke provider AI untuk diproses dan tidak disimpan. " +
+		"Transkrip percakapan disimpan terikat akunmu sebagai hasil sesi sampai kamu menghapusnya. " +
+		"Sesi memotong quota voice sesuai durasi aktif yang diukur server."
+)
+
+var validCorrectionStyles = map[string]bool{"gentle": true, "balanced": true, "strict": true}
+
+func tutorInstruction(difficulty, correctionStyle string) string {
+	style := map[string]string{
+		"gentle":   "Correct mistakes gently and only when they block meaning; praise effort often.",
+		"balanced": "Correct important mistakes briefly, then keep the conversation flowing.",
+		"strict":   "Correct every mistake you notice, briefly, and ask the learner to repeat the corrected sentence.",
+	}[correctionStyle]
+	return fmt.Sprintf("You are Leri, a friendly English speaking tutor for an Indonesian learner "+
+		"at CEFR level %s. Speak English at that level, in short sentences. %s "+
+		"Ask one question at a time and keep replies to one or two sentences so the learner talks most. "+
+		"If the learner is stuck, offer a simple example sentence. "+
+		"When the session is about to end, wrap up warmly in one sentence.", difficulty, style)
+}
+
+// --- consent ---
+
+func (s *Server) postConsent(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Kind          string `json:"kind"`
+		Granted       bool   `json:"granted"`
+		PolicyVersion string `json:"policyVersion"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if req.Kind != "recording" {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "kind consent tidak dikenal", nil)
+		return
+	}
+	if req.PolicyVersion == "" {
+		req.PolicyVersion = recordingPolicyVersion
+	}
+	if _, err := s.pool.Exec(r.Context(), `INSERT INTO consents(id,user_id,kind,granted,policy_version,source)
+		VALUES($1,$2,$3,$4,$5,'mobile')`,
+		platform.NewUUID(), claims(r).Subject, req.Kind, req.Granted, req.PolicyVersion); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.getConsents(w, r)
+}
+
+func (s *Server) getConsents(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.pool.Query(r.Context(), `SELECT DISTINCT ON (kind) kind,granted,policy_version,recorded_at
+		FROM consents WHERE user_id=$1 ORDER BY kind,recorded_at DESC`, claims(r).Subject)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer rows.Close()
+	items := []map[string]any{}
+	for rows.Next() {
+		var kind, version string
+		var granted bool
+		var at time.Time
+		if err := rows.Scan(&kind, &granted, &version, &at); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		items = append(items, map[string]any{"kind": kind, "granted": granted,
+			"policyVersion": version, "recordedAt": iso(at)})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"consents": items,
+		"recordingPolicy": map[string]any{
+			"version": recordingPolicyVersion, "text": recordingPolicyText,
+		},
+	})
+}
+
+func hasRecordingConsent(ctx context.Context, tx pgx.Tx, userID string) (bool, error) {
+	var granted bool
+	err := tx.QueryRow(ctx, `SELECT granted FROM consents WHERE user_id=$1 AND kind='recording'
+		ORDER BY recorded_at DESC LIMIT 1`, userID).Scan(&granted)
+	if isNoRows(err) {
+		return false, nil
+	}
+	return granted, err
+}
+
+// --- create session ---
+
+type voiceSessionRow struct {
+	ID, UserID, ReservationID, ProviderKey, Model, Voice, Status, EndReason string
+	ReservedSeconds                                                         int
+	StartedAt, EndedAt                                                      *time.Time
+	ActiveSeconds                                                           int
+	SettledSeconds                                                          *int
+	TokenExpiresAt                                                          time.Time
+	TokenUsedAt                                                             *time.Time
+}
+
+type createSessionReq struct {
+	Difficulty       string `json:"difficulty"`
+	CorrectionStyle  string `json:"correctionStyle"`
+	RequestedSeconds int    `json:"requestedSeconds"`
+}
+
+func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
+	userID := claims(r).Subject
+	if !s.rl.allow("voice-create:"+userID, 10, time.Minute, s.now()) ||
+		!s.rl.allow("voice-create-ip:"+clientIP(r), 30, time.Minute, s.now()) {
+		w.Header().Set("Retry-After", "60")
+		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "terlalu banyak permintaan sesi", nil)
+		return
+	}
+	idem := r.Header.Get("Idempotency-Key")
+	if idem == "" {
+		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Idempotency-Key wajib", nil)
+		return
+	}
+	var req createSessionReq
+	if r.ContentLength > 0 && !decode(w, r, &req) {
+		return
+	}
+	if req.Difficulty != "" && !validLevels[req.Difficulty] {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "difficulty harus level CEFR", nil)
+		return
+	}
+	if req.CorrectionStyle == "" {
+		req.CorrectionStyle = "balanced"
+	}
+	if !validCorrectionStyles[req.CorrectionStyle] {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "correctionStyle tidak dikenal", nil)
+		return
+	}
+	if req.RequestedSeconds < 0 {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "requestedSeconds tidak boleh negatif", nil)
+		return
+	}
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	ent, err := ensureEntitlement(ctx, tx, userID, s.now()) // locks user row
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// Idempotent replay: same key returns the same session; if it never
+	// connected, a fresh stream token replaces the old one.
+	var existing voiceSessionRow
+	err = tx.QueryRow(ctx, `SELECT vs.id,vs.reservation_id,vs.status,qr.reserved_seconds,
+		vs.stream_token_expires_at,vs.stream_token_used_at
+		FROM voice_sessions vs JOIN quota_reservations qr ON qr.id=vs.reservation_id
+		WHERE vs.user_id=$1 AND vs.idempotency_key=$2`, userID, idem).
+		Scan(&existing.ID, &existing.ReservationID, &existing.Status,
+			&existing.ReservedSeconds, &existing.TokenExpiresAt, &existing.TokenUsedAt)
+	if err == nil {
+		token := ""
+		expires := existing.TokenExpiresAt
+		if existing.Status == "reserved" && existing.TokenUsedAt == nil {
+			token = platform.RandomToken("vst_")
+			expires = s.now().Add(s.streamTokenTTL)
+			if _, err := tx.Exec(ctx, `UPDATE voice_sessions SET stream_token_hash=$2,
+				stream_token_expires_at=$3,updated_at=now() WHERE id=$1`,
+				existing.ID, platform.HashToken(token), expires); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			if _, err := tx.Exec(ctx, `UPDATE quota_reservations SET expires_at=$2 WHERE id=$1`,
+				existing.ReservationID, expires); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+		}
+		q, err := quotaOf(ctx, tx, ent.ID)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if err := tx.Commit(ctx); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, s.sessionCreatedJSON(r, existing.ID, existing.ReservationID,
+			token, expires, existing.ReservedSeconds, q, ent))
+		return
+	} else if !isNoRows(err) {
+		s.fail(w, r, err)
+		return
+	}
+	consent, err := hasRecordingConsent(ctx, tx, userID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !consent {
+		writeErr(w, r, http.StatusForbidden, "CONSENT_REQUIRED",
+			"consent perekaman wajib sebelum sesi voice pertama", nil)
+		return
+	}
+	if err := s.expireStale(ctx, tx, userID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var activeID string
+	err = tx.QueryRow(ctx, `SELECT id FROM quota_reservations WHERE user_id=$1 AND status='active'`, userID).Scan(&activeID)
+	if err == nil {
+		writeErr(w, r, http.StatusConflict, "SESSION_ALREADY_ACTIVE", "masih ada sesi aktif",
+			map[string]any{"reservationId": activeID})
+		return
+	} else if !isNoRows(err) {
+		s.fail(w, r, err)
+		return
+	}
+	q, err := quotaOf(ctx, tx, ent.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	want := maxSessionSeconds
+	if req.RequestedSeconds > 0 && req.RequestedSeconds < want {
+		want = req.RequestedSeconds
+	}
+	reserve := want
+	if q.Available < reserve {
+		reserve = q.Available
+	}
+	if reserve < s.minSessionSecs {
+		writeErr(w, r, http.StatusForbidden, "QUOTA_EXHAUSTED", "quota voice periode ini habis",
+			map[string]any{"feature": "voice_seconds", "availableSeconds": q.Available,
+				"resetDate": ent.EndsAt.UTC().Format("2006-01-02")})
+		return
+	}
+	if req.Difficulty == "" {
+		var selfLevel string
+		_ = tx.QueryRow(ctx, `SELECT self_level FROM learner_profiles WHERE user_id=$1`, userID).Scan(&selfLevel)
+		if validLevels[selfLevel] {
+			req.Difficulty = selfLevel
+		} else {
+			req.Difficulty = "A1"
+		}
+	}
+	// Routing: priority order, only enabled + adapter-registered +
+	// valid model + key present + daily budget > 0, inside the budget
+	// fence. Anything else is refused honestly, never faked.
+	type prov struct {
+		key, model, voice, onBudget string
+		enabled, hasKey             bool
+		cost, budget                int64
+	}
+	rows, err := tx.Query(ctx, `SELECT provider_key,enabled,model,voice,
+		cost_per_minute_micro_usd,daily_budget_micro_usd,on_budget_exceeded,
+		api_key_ciphertext IS NOT NULL
+		FROM provider_configs WHERE capability=$1 ORDER BY priority,provider_key FOR UPDATE`,
+		voiceCapability)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var provs []prov
+	for rows.Next() {
+		var p prov
+		if err := rows.Scan(&p.key, &p.enabled, &p.model, &p.voice, &p.cost,
+			&p.budget, &p.onBudget, &p.hasKey); err != nil {
+			rows.Close()
+			s.fail(w, r, err)
+			return
+		}
+		provs = append(provs, p)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	today := s.now().UTC().Truncate(24 * time.Hour)
+	var chosen *prov
+	var estCost int64
+	budgetBlocked := false
+	var skipReasons []string
+	for i := range provs {
+		p := &provs[i]
+		adapter, hasAdapter := s.adapters.Get(p.key)
+		hasKey := p.hasKey || (p.key == "gemini_live" && s.cfg.GeminiAPIKey != "")
+		switch {
+		case !p.enabled:
+			skipReasons = append(skipReasons, p.key+":disabled")
+			continue
+		case !hasAdapter:
+			skipReasons = append(skipReasons, p.key+":no_adapter")
+			continue
+		case !adapter.ValidModel(p.model):
+			skipReasons = append(skipReasons, p.key+":invalid_model")
+			continue
+		case !hasKey:
+			skipReasons = append(skipReasons, p.key+":no_api_key")
+			continue
+		case p.budget <= 0:
+			skipReasons = append(skipReasons, p.key+":no_daily_budget")
+			continue
+		}
+		est := int64(reserve) * p.cost / 60
+		if _, err := tx.Exec(ctx, `INSERT INTO provider_daily_spend(spend_date,capability,provider_key)
+			VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, today, voiceCapability, p.key); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		var spent, reservedCost int64
+		if err := tx.QueryRow(ctx, `SELECT spent_micro_usd,reserved_micro_usd FROM provider_daily_spend
+			WHERE spend_date=$1 AND capability=$2 AND provider_key=$3 FOR UPDATE`,
+			today, voiceCapability, p.key).Scan(&spent, &reservedCost); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if spent+reservedCost+est <= p.budget {
+			chosen, estCost = p, est
+			break
+		}
+		budgetBlocked = true
+		skipReasons = append(skipReasons, p.key+":over_daily_budget")
+		if p.onBudget == "reject" {
+			break
+		}
+	}
+	if chosen == nil {
+		s.log.Warn("voice session refused: no eligible provider",
+			"request_id", requestID(r), "reasons", strings.Join(skipReasons, ","))
+		if budgetBlocked {
+			writeErr(w, r, http.StatusServiceUnavailable, "PROVIDER_BUDGET_EXHAUSTED",
+				"pagar biaya harian provider tercapai dan tidak ada fallback di bawah batas", nil)
+		} else {
+			writeErr(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE",
+				"tutor voice belum tersedia (provider dinonaktifkan atau belum dikonfigurasi admin)", nil)
+		}
+		return // no ledger entry written
+	}
+	token := platform.RandomToken("vst_")
+	tokenExpires := s.now().Add(s.streamTokenTTL)
+	res := &reservation{
+		ID: platform.NewUUID(), UserID: userID, EntitlementID: ent.ID,
+		Capability: voiceCapability, ProviderKey: chosen.key, Status: "active",
+		ReservedSeconds: reserve, EstCostMicro: estCost, SpendDate: today,
+		HeartbeatAt: s.now(), ExpiresAt: tokenExpires, CreatedAt: s.now(),
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO quota_reservations
+		(id,user_id,entitlement_id,capability,provider_key,reserved_seconds,est_cost_micro_usd,spend_date,heartbeat_at,expires_at,idempotency_key)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+		res.ID, userID, ent.ID, res.Capability, res.ProviderKey, reserve, estCost, today,
+		res.HeartbeatAt, res.ExpiresAt, "voice:"+idem); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := ledgerInsert(ctx, tx, userID, ent.ID, res.ID, "reserve", reserve,
+		"reserve:"+res.ID, "reservasi sesi voice live"); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if _, err := tx.Exec(ctx, `UPDATE provider_daily_spend SET reserved_micro_usd=reserved_micro_usd+$4
+		WHERE spend_date=$1 AND capability=$2 AND provider_key=$3`,
+		today, voiceCapability, chosen.key, estCost); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	sessionID := platform.NewUUID()
+	setup, _ := json.Marshal(map[string]any{
+		"difficulty": req.Difficulty, "correctionStyle": req.CorrectionStyle})
+	if _, err := tx.Exec(ctx, `INSERT INTO voice_sessions
+		(id,user_id,reservation_id,capability,provider_key,model,voice,
+		 prompt_template_version,setup,stream_token_hash,stream_token_expires_at,idempotency_key)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		sessionID, userID, res.ID, voiceCapability, chosen.key, chosen.model, chosen.voice,
+		promptTemplateVersion, setup, platform.HashToken(token), tokenExpires, idem); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	q2, err := quotaOf(ctx, tx, ent.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, s.sessionCreatedJSON(r, sessionID, res.ID,
+		token, tokenExpires, reserve, q2, ent))
+}
+
+func (s *Server) sessionCreatedJSON(r *http.Request, sessionID, reservationID, token string,
+	tokenExpires time.Time, reserved int, q quotaState, ent *entitlement) map[string]any {
+	scheme := "ws"
+	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+		scheme = "wss"
+	}
+	out := map[string]any{
+		"sessionId": sessionID, "reservationId": reservationID,
+		"streamUrl":            scheme + "://" + r.Host + "/v1/voice/sessions/" + sessionID + "/stream",
+		"streamTokenExpiresAt": iso(tokenExpires),
+		"reservedSeconds":      reserved,
+		"maxDurationSeconds":   reserved,
+		"quota": map[string]any{
+			"availableSeconds": q.Available,
+			"resetDate":        ent.EndsAt.UTC().Format("2006-01-02"),
+		},
+		"audio": map[string]any{
+			"inputSampleRateHz": 16000, "outputSampleRateHz": 24000,
+			"encoding": "pcm_s16le", "channels": 1,
+		},
+	}
+	if token != "" {
+		out["streamToken"] = token
+	}
+	return out
+}
+
+// --- get session result ---
+
+func (s *Server) getVoiceSession(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := r.PathValue("id")
+	// Lazy-expire a reserved session whose stream token lapsed unused.
+	var status string
+	var tokenExpires time.Time
+	err := s.pool.QueryRow(ctx, `SELECT status,stream_token_expires_at FROM voice_sessions
+		WHERE id=$1 AND user_id=$2`, id, claims(r).Subject).Scan(&status, &tokenExpires)
+	if isNoRows(err) {
+		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "sesi tidak ditemukan", nil)
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if status == "reserved" && s.now().After(tokenExpires) {
+		if _, _, err := s.closeVoiceSession(ctx, id, "expired", "expired", 0, -1); err != nil {
+			s.log.Error("lazy expire voice session", "session_id", id, "err", err.Error())
+		}
+	}
+	var vs voiceSessionRow
+	var entID string
+	err = s.pool.QueryRow(ctx, `SELECT vs.id,vs.reservation_id,vs.status,vs.end_reason,
+		qr.reserved_seconds,vs.started_at,vs.ended_at,vs.active_seconds,vs.settled_seconds,
+		qr.entitlement_id
+		FROM voice_sessions vs JOIN quota_reservations qr ON qr.id=vs.reservation_id
+		WHERE vs.id=$1 AND vs.user_id=$2`, id, claims(r).Subject).
+		Scan(&vs.ID, &vs.ReservationID, &vs.Status, &vs.EndReason, &vs.ReservedSeconds,
+			&vs.StartedAt, &vs.EndedAt, &vs.ActiveSeconds, &vs.SettledSeconds, &entID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	rows, err := s.pool.Query(ctx, `SELECT speaker,text,started_offset_ms,ended_offset_ms
+		FROM voice_transcript_segments WHERE voice_session_id=$1
+		ORDER BY started_offset_ms,created_at`, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer rows.Close()
+	transcript := []map[string]any{}
+	for rows.Next() {
+		var speaker, text string
+		var startMs, endMs int64
+		if err := rows.Scan(&speaker, &text, &startMs, &endMs); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		transcript = append(transcript, map[string]any{
+			"speaker": speaker, "text": text,
+			"startedOffsetMs": startMs, "endedOffsetMs": endMs})
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	q, err := quotaOf(ctx, tx, entID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var endsAt time.Time
+	_ = tx.QueryRow(ctx, `SELECT ends_at FROM entitlements WHERE id=$1`, entID).Scan(&endsAt)
+	_ = tx.Rollback(ctx)
+	out := map[string]any{
+		"sessionId": vs.ID, "reservationId": vs.ReservationID,
+		"status": vs.Status, "endReason": vs.EndReason,
+		"reservedSeconds": vs.ReservedSeconds,
+		"activeSeconds":   vs.ActiveSeconds,
+		"quota": map[string]any{"availableSeconds": q.Available,
+			"resetDate": endsAt.UTC().Format("2006-01-02")},
+		"transcript": transcript,
+		"audio": map[string]any{"inputSampleRateHz": 16000, "outputSampleRateHz": 24000,
+			"encoding": "pcm_s16le", "channels": 1},
+	}
+	if vs.SettledSeconds != nil {
+		out["settledSeconds"] = *vs.SettledSeconds
+		out["releasedSeconds"] = vs.ReservedSeconds - *vs.SettledSeconds
+	}
+	if vs.StartedAt != nil {
+		out["startedAt"] = iso(*vs.StartedAt)
+	}
+	if vs.EndedAt != nil {
+		out["endedAt"] = iso(*vs.EndedAt)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// --- closing / settle (server-measured only) ---
+
+// closeVoiceSession settles a live session exactly once: quota from the
+// server-measured used seconds (capped at the reservation), remainder
+// released, provider spend estimate replaced by the duration-based actual.
+// costPerMinute < 0 reads the current provider config (reaper path).
+func (s *Server) closeVoiceSession(ctx context.Context, sessionID, status, reason string,
+	used int, costPerMinute int64) (int, quotaState, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, quotaState{}, err
+	}
+	defer tx.Rollback(ctx)
+	var curStatus, reservationID string
+	var settled *int
+	err = tx.QueryRow(ctx, `SELECT status,reservation_id,settled_seconds FROM voice_sessions
+		WHERE id=$1 FOR UPDATE`, sessionID).Scan(&curStatus, &reservationID, &settled)
+	if err != nil {
+		return 0, quotaState{}, err
+	}
+	res, err := scanReservation(tx.QueryRow(ctx,
+		`SELECT `+reservationCols+` FROM quota_reservations WHERE id=$1 FOR UPDATE`, reservationID))
+	if err != nil {
+		return 0, quotaState{}, err
+	}
+	if curStatus != "reserved" && curStatus != "active" {
+		q, err := quotaOf(ctx, tx, res.EntitlementID)
+		if err != nil {
+			return 0, quotaState{}, err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return 0, quotaState{}, err
+		}
+		if settled != nil {
+			return *settled, q, nil
+		}
+		return 0, q, nil
+	}
+	if used < 0 {
+		used = 0
+	}
+	if used > res.ReservedSeconds {
+		used = res.ReservedSeconds
+	}
+	if costPerMinute < 0 {
+		_ = tx.QueryRow(ctx, `SELECT cost_per_minute_micro_usd FROM provider_configs
+			WHERE capability=$1 AND provider_key=$2`, res.Capability, res.ProviderKey).Scan(&costPerMinute)
+	}
+	cost := int64(used) * costPerMinute / 60
+	resStatus := "settled"
+	switch {
+	case status == "cutoff":
+		resStatus = "cutoff"
+	case used == 0 && (status == "failed" || status == "expired"):
+		resStatus = "released"
+	}
+	if err := closeReservationCost(ctx, tx, res, resStatus, used,
+		"settle sesi voice live: "+reason, &cost); err != nil {
+		return 0, quotaState{}, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE voice_sessions SET status=$2,end_reason=$3,
+		ended_at=now(),active_seconds=$4,settled_seconds=$4,cost_micro_usd=$5,
+		cost_estimated=true,updated_at=now() WHERE id=$1`,
+		sessionID, status, reason, used, cost); err != nil {
+		return 0, quotaState{}, err
+	}
+	q, err := quotaOf(ctx, tx, res.EntitlementID)
+	if err != nil {
+		return 0, quotaState{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, quotaState{}, err
+	}
+	s.log.Info("voice session closed", "session_id", sessionID, "status", status,
+		"reason", reason, "settled_seconds", used, "reserved_seconds", res.ReservedSeconds)
+	return used, q, nil
+}
+
+// reapOnce closes sessions that can no longer settle themselves:
+// reserved sessions whose stream token expired unused (settle 0), and
+// active sessions with a stale heartbeat that this process is not
+// streaming (orphans after a restart; settle to the last heartbeat).
+func (s *Server) reapOnce(ctx context.Context) {
+	rows, err := s.pool.Query(ctx, `SELECT id FROM voice_sessions
+		WHERE status='reserved' AND stream_token_expires_at < $1`, s.now())
+	if err == nil {
+		var ids []string
+		for rows.Next() {
+			var id string
+			if rows.Scan(&id) == nil {
+				ids = append(ids, id)
+			}
+		}
+		rows.Close()
+		for _, id := range ids {
+			if _, _, err := s.closeVoiceSession(ctx, id, "expired", "expired", 0, -1); err != nil {
+				s.log.Error("reap reserved voice session", "session_id", id, "err", err.Error())
+			}
+		}
+	}
+	rows, err = s.pool.Query(ctx, `SELECT vs.id,vs.started_at,qr.heartbeat_at,qr.reserved_seconds
+		FROM voice_sessions vs JOIN quota_reservations qr ON qr.id=vs.reservation_id
+		WHERE vs.status='active' AND qr.expires_at < $1`, s.now())
+	if err != nil {
+		return
+	}
+	type orphan struct {
+		id       string
+		started  *time.Time
+		beat     time.Time
+		reserved int
+	}
+	var orphans []orphan
+	for rows.Next() {
+		var o orphan
+		if rows.Scan(&o.id, &o.started, &o.beat, &o.reserved) == nil {
+			orphans = append(orphans, o)
+		}
+	}
+	rows.Close()
+	for _, o := range orphans {
+		if s.live.has(o.id) {
+			continue
+		}
+		used := 0
+		if o.started != nil {
+			used = int(math.Ceil(o.beat.Sub(*o.started).Seconds()))
+		}
+		if _, _, err := s.closeVoiceSession(ctx, o.id, "ended", "heartbeat_expired", used, -1); err != nil {
+			s.log.Error("reap orphan voice session", "session_id", o.id, "err", err.Error())
+		}
+	}
+}
+
+// StartBackground runs the voice-session reaper until ctx is done.
+func (s *Server) StartBackground(ctx context.Context) {
+	s.reapOnce(ctx)
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			s.reapOnce(ctx)
+		}
+	}
+}
+
+// resolveProviderKey returns the key for a live session: the dev env
+// override for Gemini wins when configured; otherwise the encrypted
+// provider_configs key is decrypted here, server-side only.
+func (s *Server) resolveProviderKey(providerKey string, ciphertext []byte) (string, error) {
+	if providerKey == "gemini_live" && s.cfg.GeminiAPIKey != "" {
+		return s.cfg.GeminiAPIKey, nil
+	}
+	if len(ciphertext) == 0 {
+		return "", fmt.Errorf("api key provider belum dikonfigurasi admin")
+	}
+	return s.cfg.DecryptSecret(ciphertext)
+}

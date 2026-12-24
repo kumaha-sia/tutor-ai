@@ -12,8 +12,8 @@ import (
 )
 
 // Quota voice: append-only ledger + atomic reservation (PRD §4.7).
-// No live provider session exists in this slice; this is the quota
-// engine that must be correct before one is built.
+// Live sessions (voice.go) reserve/settle through this same engine;
+// settle for them is server-measured, never client-claimed.
 
 const (
 	maxSessionSeconds = 900
@@ -132,6 +132,15 @@ const reservationCols = `id,user_id,entitlement_id,capability,provider_key,reser
 // closeReservation settles usedSeconds (capped at reserved) and releases
 // the remainder. Idempotent: a closed reservation is returned unchanged.
 func closeReservation(ctx context.Context, tx pgx.Tx, r *reservation, status string, used int, reason string) error {
+	return closeReservationCost(ctx, tx, r, status, used, reason, nil)
+}
+
+// closeReservationCost is closeReservation with an explicit actual
+// provider cost (micro-USD); nil computes duration x configured
+// cost/minute at settle time. Live sessions pass the rate copied when
+// the session ran, so an admin tariff change mid-session cannot move
+// the cost of a session already in flight.
+func closeReservationCost(ctx context.Context, tx pgx.Tx, r *reservation, status string, used int, reason string, actualCost *int64) error {
 	if r.Status != "active" {
 		return nil
 	}
@@ -153,11 +162,16 @@ func closeReservation(ctx context.Context, tx pgx.Tx, r *reservation, status str
 			return err
 		}
 	}
-	// Provider spend: estimate out, actual in (cost rate at settle time).
-	var costPerMin int64
-	_ = tx.QueryRow(ctx, `SELECT cost_per_minute_micro_usd FROM provider_configs
-		WHERE capability=$1 AND provider_key=$2`, r.Capability, r.ProviderKey).Scan(&costPerMin)
-	actual := int64(used) * costPerMin / 60
+	// Provider spend: estimate out, actual in.
+	var actual int64
+	if actualCost != nil {
+		actual = *actualCost
+	} else {
+		var costPerMin int64
+		_ = tx.QueryRow(ctx, `SELECT cost_per_minute_micro_usd FROM provider_configs
+			WHERE capability=$1 AND provider_key=$2`, r.Capability, r.ProviderKey).Scan(&costPerMin)
+		actual = int64(used) * costPerMin / 60
+	}
 	_, err := tx.Exec(ctx, `INSERT INTO provider_daily_spend(spend_date,capability,provider_key,spent_micro_usd,reserved_micro_usd)
 		VALUES($1,$2,$3,$4,$5) ON CONFLICT (spend_date,capability,provider_key) DO UPDATE
 		SET spent_micro_usd=provider_daily_spend.spent_micro_usd+EXCLUDED.spent_micro_usd,
@@ -182,10 +196,46 @@ func (s *Server) expireStale(ctx context.Context, tx pgx.Tx, userID string) erro
 		return err
 	}
 	if s.now().After(r.ExpiresAt) {
+		// Live session: the quota clock starts at connect, not at
+		// reservation; a never-connected session settles 0.
+		var sessionID, sessionStatus string
+		var startedAt *time.Time
+		err := tx.QueryRow(ctx, `SELECT id,status,started_at FROM voice_sessions
+			WHERE reservation_id=$1 FOR UPDATE`, r.ID).Scan(&sessionID, &sessionStatus, &startedAt)
+		if err == nil && (sessionStatus == "reserved" || sessionStatus == "active") {
+			used := 0
+			if startedAt != nil {
+				used = int(r.HeartbeatAt.Sub(*startedAt).Seconds())
+				if used < 0 {
+					used = 0
+				}
+			}
+			status, reason := "expired", "expired"
+			if sessionStatus == "active" {
+				status, reason = "ended", "heartbeat_expired"
+			}
+			if err := closeReservation(ctx, tx, r, "expired", used, "heartbeat TTL lewat (cutoff)"); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx, `UPDATE voice_sessions SET status=$2,end_reason=$3,
+				ended_at=now(),active_seconds=$4,settled_seconds=$4,updated_at=now()
+				WHERE id=$1`, sessionID, status, reason, used)
+			return err
+		}
 		used := int(r.HeartbeatAt.Sub(r.CreatedAt).Seconds())
 		return closeReservation(ctx, tx, r, "expired", used, "heartbeat TTL lewat (cutoff)")
 	}
 	return nil
+}
+
+// isLiveReservation reports whether a reservation backs a voice live
+// session. Those settle only from server-measured duration: client
+// settle/heartbeat and provider webhooks must not touch them.
+func isLiveReservation(ctx context.Context, tx pgx.Tx, reservationID string) (bool, error) {
+	var live bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM voice_sessions WHERE reservation_id=$1)`,
+		reservationID).Scan(&live)
+	return live, err
 }
 
 func reservationJSON(r *reservation, q quotaState) map[string]any {
@@ -411,6 +461,14 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if live, err := isLiveReservation(ctx, tx, res.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if live {
+		writeErr(w, r, http.StatusForbidden, "FORBIDDEN",
+			"heartbeat sesi live dipegang server lewat koneksi stream", nil)
+		return
+	}
 	if res.Status != "active" {
 		writeErr(w, r, http.StatusGone, "SESSION_EXPIRED", "reservasi sudah ditutup", nil)
 		return
@@ -472,6 +530,16 @@ func (s *Server) settleReservation(w http.ResponseWriter, r *http.Request) {
 	res, err := s.loadOwnReservation(ctx, tx, claims(r).Subject, r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if live, err := isLiveReservation(ctx, tx, res.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if live {
+		// Closing the client-claimed-duration hole (docs/bmad/08 §7.1):
+		// a live session settles only from server-measured duration.
+		writeErr(w, r, http.StatusForbidden, "FORBIDDEN",
+			"sesi live di-settle server dari durasi aktif, bukan klaim klien", nil)
 		return
 	}
 	if err := closeReservation(ctx, tx, res, "settled", req.UsedSeconds, "settle akhir sesi"); err != nil {
@@ -542,6 +610,19 @@ func (s *Server) voiceWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if live, err := isLiveReservation(ctx, tx, res.ID); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if live {
+		// Live sessions report usage in-stream to the backend and settle
+		// server-side; a webhook must never double-settle one.
+		if err := tx.Commit(ctx); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "ignored": "live_session"})
 		return
 	}
 	if err := closeReservation(ctx, tx, res, "settled", req.UsedSeconds, "settle webhook usage provider"); err != nil {

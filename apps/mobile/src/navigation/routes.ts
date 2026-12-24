@@ -43,8 +43,8 @@ export type Route =
   | { name: 'TextConversation'; setup: ConversationSetup }
   | { name: 'VoiceReady'; setup: ConversationSetup }
   | { name: 'VoiceActive'; setup: ConversationSetup }
-  | { name: 'VoiceProcessing'; setup: ConversationSetup; transcript: string; durationSeconds: number }
-  | { name: 'VoiceResults'; setup: ConversationSetup; transcript: string; durationSeconds: number }
+  | { name: 'VoiceProcessing'; setup: ConversationSetup; transcript: string; durationSeconds: number; sessionId?: string }
+  | { name: 'VoiceResults'; setup: ConversationSetup; transcript: string; durationSeconds: number; sessionId?: string }
   | { name: 'Roleplay'; scenarioId: string }
   | { name: 'Pronunciation' }
   | { name: 'TutorError'; reason: string }

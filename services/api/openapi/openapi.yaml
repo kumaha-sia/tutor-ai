@@ -32,7 +32,7 @@ paths:
   /v1/courses/{slug}:
     get: { summary: Detail course + module + lesson, responses: { '200': { description: course }, '404': { description: tidak ada } } }
   /v1/lessons:
-    get: { summary: Daftar lesson (?courseId=), responses: { '200': { description: items } } }
+    get: { summary: "Daftar lesson (?courseId=)", responses: { '200': { description: items } } }
   /v1/lessons/{slug}:
     get: { summary: Detail lesson + exercise tanpa answer key, responses: { '200': { description: lesson }, '404': { description: tidak ada } } }
   /v1/lessons/{slug}/attempts:
@@ -47,12 +47,27 @@ paths:
     get: { summary: Entitlement + quota turunan ledger, responses: { '200': { description: subscription } } }
   /v1/me/quota/ledger:
     get: { summary: Ledger quota append-only (cursor), responses: { '200': { description: items } } }
+  /v1/tutor/modes:
+    get: { summary: "Katalog mode tutor D1 (TutorMode[])", responses: { '200': { description: items + nextCursor } } }
+  /v1/tutor/scenarios:
+    get: { summary: "Katalog skenario tutor D2 (?modeId=, tanpa system prompt)", responses: { '200': { description: items + nextCursor } } }
+  /v1/tutor/scenarios/{id}:
+    get: { summary: Detail skenario tutor, responses: { '200': { description: scenario }, '404': { description: tidak ada } } }
+  /v1/me/consents:
+    get: { summary: Consent terkini + teks kebijakan perekaman, responses: { '200': { description: consents + recordingPolicy } } }
+    post: { summary: Catat consent perekaman (append-only), responses: { '200': { description: consents }, '422': { description: kind tidak dikenal } } }
+  /v1/voice/sessions:
+    post: { summary: "Buat sesi voice live (Idempotency-Key wajib): consent + reservasi atomik + routing provider beradapter + token stream sekali pakai 60 detik; tanpa key/provider/model di respons", responses: { '201': { description: sessionId + streamUrl + streamToken + reservedSeconds + quota + audio }, '403': { description: CONSENT_REQUIRED / QUOTA_EXHAUSTED }, '409': { description: SESSION_ALREADY_ACTIVE }, '503': { description: PROVIDER_BUDGET_EXHAUSTED / SERVICE_UNAVAILABLE } } }
+  /v1/voice/sessions/{id}:
+    get: { summary: Hasil sesi milik sendiri (status, alasan berakhir, durasi, detik terpotong, sisa quota, transkrip final), responses: { '200': { description: hasil sesi }, '404': { description: tidak ada / milik orang lain } } }
+  /v1/voice/sessions/{id}/stream:
+    get: { summary: "WebSocket stream sesi: auth token sekali pakai via Sec-WebSocket-Protocol (lerivo-stream, vst_...), frame biner PCM s16le 16kHz naik / 24kHz turun, frame teks JSON session_active/transcript/tutor_speaking/interrupted/turn_complete/wrap_up/idle_warning/session_ended/error; klien mengirim {type:end|mute|unmute}", security: [], responses: { '101': { description: upgrade WebSocket }, '401': { description: token tidak valid/kedaluwarsa/sudah dipakai }, '503': { description: batas sesi konkuren } } }
   /v1/voice/reservations:
-    post: { summary: Reservasi quota atomik + routing provider + pagar biaya, responses: { '201': { description: reservasi }, '403': { description: QUOTA_EXHAUSTED }, '409': { description: SESSION_ALREADY_ACTIVE }, '503': { description: PROVIDER_BUDGET_EXHAUSTED / SERVICE_UNAVAILABLE } } }
+    post: { summary: Reservasi quota atomik + routing provider + pagar biaya (mesin di bawah sesi live), responses: { '201': { description: reservasi }, '403': { description: QUOTA_EXHAUSTED }, '409': { description: SESSION_ALREADY_ACTIVE }, '503': { description: PROVIDER_BUDGET_EXHAUSTED / SERVICE_UNAVAILABLE } } }
   /v1/voice/reservations/{id}/heartbeat:
-    post: { summary: Perpanjang TTL reservasi, responses: { '200': { description: continue }, '410': { description: SESSION_EXPIRED (cutoff) } } }
+    post: { summary: Perpanjang TTL reservasi (ditolak 403 untuk sesi live — heartbeat dipegang server), responses: { '200': { description: continue }, '403': { description: sesi live }, '410': { description: SESSION_EXPIRED (cutoff) } } }
   /v1/voice/reservations/{id}/settle:
-    post: { summary: Settle usage aktual, sisa di-release, responses: { '200': { description: reservasi tertutup } } }
+    post: { summary: Settle usage aktual, sisa di-release (ditolak 403 untuk sesi live — settle dari durasi aktif server), responses: { '200': { description: reservasi tertutup }, '403': { description: sesi live } } }
   /v1/webhooks/voice/{providerKey}:
     post: { summary: Webhook usage provider (HMAC X-Signature, idempoten), security: [], responses: { '200': { description: ok }, '401': { description: tanda tangan salah } } }
   /v1/admin/providers:

@@ -202,22 +202,25 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 			return err
 		}
 	}
+	// Gemini model/voice are the proven Live values (spike evidence,
+	// docs/bmad/08 §8). Seed never overwrites admin configuration, so an
+	// existing install still needs the model/voice set via the admin API.
 	providers := []struct {
-		cap, key, model string
-		prio            int
-		cost, budget    int64
-		onBudget        string
+		cap, key, model, voice string
+		prio                   int
+		cost, budget           int64
+		onBudget               string
 	}{
-		{"realtime_conversation", "gemini_live", "gemini-live", 1, 13000, 50000000, "fallback"},
-		{"realtime_conversation", "openai_realtime_mini", "gpt-realtime-mini", 2, 35000, 20000000, "reject"},
-		{"pronunciation_assessment", "azure_pronunciation", "azure-pronunciation", 1, 22000, 10000000, "reject"},
-		{"tts_material", "cartesia_tts", "cartesia-sonic", 1, 30000, 10000000, "reject"},
+		{"realtime_conversation", "gemini_live", "gemini-2.5-flash-native-audio-latest", "Kore", 1, 13000, 50000000, "fallback"},
+		{"realtime_conversation", "openai_realtime_mini", "gpt-realtime-mini", "", 2, 35000, 20000000, "reject"},
+		{"pronunciation_assessment", "azure_pronunciation", "azure-pronunciation", "", 1, 22000, 10000000, "reject"},
+		{"tts_material", "cartesia_tts", "cartesia-sonic", "", 1, 30000, 10000000, "reject"},
 	}
 	for _, p := range providers {
 		if _, err := tx.Exec(ctx, `INSERT INTO provider_configs
-			(capability,provider_key,priority,model,cost_per_minute_micro_usd,daily_budget_micro_usd,on_budget_exceeded)
-			VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,
-			p.cap, p.key, p.prio, p.model, p.cost, p.budget, p.onBudget); err != nil {
+			(capability,provider_key,priority,model,voice,cost_per_minute_micro_usd,daily_budget_micro_usd,on_budget_exceeded)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`,
+			p.cap, p.key, p.prio, p.model, p.voice, p.cost, p.budget, p.onBudget); err != nil {
 			return err
 		}
 	}
@@ -248,6 +251,66 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 				e.slug, l.slug, e.prompt, opts, e.correct, e.explanation, j+1); err != nil {
 				return err
 			}
+		}
+	}
+	// Tutor catalogue (docs/bmad/04 §6): the same starter modes/scenarios
+	// the mobile demo seed carries, now served by the API so API-mode D1/D2
+	// can reach a voice session. Starter content, not final curriculum.
+	modes := []struct {
+		slug, title, desc, icon, defScenario string
+		proOnly                              bool
+	}{
+		{"free-talk", "Free Talk", "Open conversation on any topic you like.", "chatbubbles-outline", "s-free-day", false},
+		{"roleplay", "Roleplay", "Act out real situations with a clear goal.", "people-outline", "s-role-cafe", false},
+		{"pronunciation", "Pronunciation", "Practise phrases for clarity and confidence.", "mic-outline", "s-pron-phrases", false},
+		{"interview", "Interview Practice", "Answer common job interview questions.", "briefcase-outline", "s-interview-1", true},
+		{"travel", "Travel English", "Airports, hotels, and getting around.", "airplane-outline", "s-travel-hotel", false},
+		{"workplace", "Workplace English", "Meetings, updates, and small talk at work.", "business-outline", "s-work-meeting", true},
+	}
+	for i, m := range modes {
+		if _, err := tx.Exec(ctx, `INSERT INTO tutor_modes(slug,title,description,icon,pro_only,default_scenario_slug,sort_order)
+			VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,
+			m.slug, m.title, m.desc, m.icon, m.proOnly, m.defScenario, i+1); err != nil {
+			return err
+		}
+	}
+	scenarios := []struct {
+		slug, mode, title, context, learner, tutor, objective, opening, level string
+		hints                                                                 []string
+	}{
+		{"s-free-day", "free-talk", "Talk about your week", "A relaxed chat with your tutor.", "Yourself", "Friendly tutor",
+			"Speak for two minutes about your week using past and future forms.",
+			"Hi! How has your week been so far?", "B1",
+			[]string{"Start with one highlight.", "Use “because” to add reasons."}},
+		{"s-role-cafe", "roleplay", "Ordering at a café", "You are at a busy café in London.", "Customer", "Barista",
+			"Order a drink and a snack, ask about ingredients, and pay politely.",
+			"Good morning! What can I get for you today?", "A2",
+			[]string{"“Could I have…?” is polite.", "Ask: “Does it contain nuts?”"}},
+		{"s-pron-phrases", "pronunciation", "Clear everyday phrases", "Short phrases for clarity, not accent.", "Learner", "Pronunciation coach",
+			"Say each phrase clearly with natural stress.",
+			"Let’s practise clear phrases together. Repeat after me.", "A2",
+			[]string{"Stress the important words.", "Slow is fine — clarity first."}},
+		{"s-interview-1", "interview", "Tell me about yourself", "First minutes of a job interview.", "Candidate", "Interviewer",
+			"Give a structured 60-second introduction: present, past, future.",
+			"Thanks for coming in. To start, tell me about yourself.", "B1",
+			[]string{"Present role → experience → why this job."}},
+		{"s-travel-hotel", "travel", "Checking in at a hotel", "Evening arrival at a city hotel.", "Guest", "Receptionist",
+			"Check in, confirm breakfast time, and ask about late checkout.",
+			"Good evening, welcome! Do you have a reservation with us?", "A2",
+			[]string{"“I have a reservation under…”"}},
+		{"s-work-meeting", "workplace", "Weekly team meeting", "Your team reviews progress and blockers.", "Team member", "Team lead",
+			"Give a status update and raise one blocker politely.",
+			"Morning. Could you share your update for this week?", "B1",
+			[]string{"Done → next → blocker."}},
+	}
+	for i, sc := range scenarios {
+		hints, _ := json.Marshal(sc.hints)
+		if _, err := tx.Exec(ctx, `INSERT INTO tutor_scenarios
+			(slug,mode_slug,title,context,learner_role,tutor_role,objective,hints,opening_line,level,sort_order)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING`,
+			sc.slug, sc.mode, sc.title, sc.context, sc.learner, sc.tutor, sc.objective,
+			hints, sc.opening, sc.level, i+1); err != nil {
+			return err
 		}
 	}
 	return tx.Commit(ctx)

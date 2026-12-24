@@ -43,6 +43,18 @@ type Config struct {
 	// localhost origins are also allowed so the Expo web build can
 	// reach the API during development.
 	CORSAllowedOrigins []string
+	// GeminiAPIKey is a dev-only override (GEMINI_API_KEY): when set it
+	// wins over the encrypted provider_configs key so a QA stack can run
+	// without writing a key through the admin API. Ignored in production,
+	// where the key must come from provider_configs (admin write-only).
+	GeminiAPIKey string
+	// GeminiLiveWSURL overrides the Gemini Live endpoint (dev/test only,
+	// e.g. a fake provider server). Ignored in production so a stray env
+	// var can never redirect the provider key.
+	GeminiLiveWSURL string
+	// VoiceMaxConcurrent caps simultaneous live voice sessions on this
+	// instance (VOICE_MAX_CONCURRENT, default 20).
+	VoiceMaxConcurrent int
 }
 
 func envOr(key, def string) string {
@@ -121,6 +133,18 @@ func LoadConfig() (*Config, error) {
 		if origin = strings.TrimSpace(origin); origin != "" {
 			c.CORSAllowedOrigins = append(c.CORSAllowedOrigins, origin)
 		}
+	}
+	c.VoiceMaxConcurrent = 20
+	if v := os.Getenv("VOICE_MAX_CONCURRENT"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			return nil, fmt.Errorf("VOICE_MAX_CONCURRENT tidak valid")
+		}
+		c.VoiceMaxConcurrent = n
+	}
+	if !prod {
+		c.GeminiAPIKey = os.Getenv("GEMINI_API_KEY")
+		c.GeminiLiveWSURL = os.Getenv("GEMINI_LIVE_WS_URL")
 	}
 	return c, nil
 }

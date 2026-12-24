@@ -184,8 +184,8 @@ function renderRoute(route: Route, nav: Navigation): React.ReactNode {
     case 'TextConversation': return <TextConversationScreen nav={nav} setup={route.setup} />;
     case 'VoiceReady': return <VoiceReadyScreen nav={nav} setup={route.setup} />;
     case 'VoiceActive': return <VoiceActiveScreen nav={nav} setup={route.setup} />;
-    case 'VoiceProcessing': return <VoiceProcessingScreen nav={nav} setup={route.setup} transcript={route.transcript} durationSeconds={route.durationSeconds} />;
-    case 'VoiceResults': return <VoiceResultsScreen nav={nav} setup={route.setup} transcript={route.transcript} durationSeconds={route.durationSeconds} />;
+    case 'VoiceProcessing': return <VoiceProcessingScreen nav={nav} setup={route.setup} transcript={route.transcript} durationSeconds={route.durationSeconds} sessionId={route.sessionId} />;
+    case 'VoiceResults': return <VoiceResultsScreen nav={nav} setup={route.setup} transcript={route.transcript} durationSeconds={route.durationSeconds} sessionId={route.sessionId} />;
     case 'Roleplay': return <RoleplayScreen nav={nav} scenarioId={route.scenarioId} />;
     case 'Pronunciation': return <PronunciationScreen nav={nav} />;
     case 'TutorError': return <TutorErrorScreen nav={nav} reason={route.reason} />;
