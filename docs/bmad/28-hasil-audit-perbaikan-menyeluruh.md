@@ -20,7 +20,10 @@ mencatat yang **terbukti** sesudah perbaikan, bukan klaim batch.
   lokal: **58 PASS, 0 SKIP, 0 FAIL** (httpapi 14,9 dtk) — kelas
   "hijau karena skip" audit 27 H-9 tertutup di lokal; workflow CI
   baru `.github/workflows/api.yml` menjalankan suite yang sama
-  dengan service PostgreSQL (belum terbukti jalan di GitHub).
+  dengan service PostgreSQL (belum terbukti jalan di GitHub;
+  file workflow-nya sendiri lokal saja — snapshot konektor
+  ditolak 403 untuk `.github/workflows`, perlu push git biasa
+  dari mesin Juragan agar CI benar-benar terpasang).
 - Mobile: `tsc --noEmit` strict bersih; unit **38/38**
   (voice 11, startup 5, errors 9, hash 4, client-fixes 9 baru).
 - API probe lokal (backend hasil perbaikan + PostgreSQL lokal,
