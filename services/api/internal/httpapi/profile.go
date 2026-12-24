@@ -45,7 +45,7 @@ func (s *Server) getMe(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	user["profile"] = p
+	user["profile"] = profileEN(*p)
 	writeJSON(w, http.StatusOK, user)
 }
 
@@ -74,6 +74,25 @@ var validLevels = map[string]bool{"Pre-A1": true, "A1": true, "A2": true, "B1": 
 
 var localeRe = regexp.MustCompile(`^[a-z]{2,3}(-[A-Z]{2})?$`)
 
+// validLocale (QA29 S10): format alone accepted xx-YY. Only real
+// language tags the product can serve are stored; extend
+// deliberately when a language ships.
+func validLocale(locale string) bool {
+	if !localeRe.MatchString(locale) {
+		return false
+	}
+	lang := locale
+	if len(locale) > 3 {
+		lang = locale[:2]
+		switch locale[3:] {
+		case "US", "GB", "ID", "AU", "CA", "SG", "MY", "NZ", "IE", "ZA", "IN", "PH":
+		default:
+			return false
+		}
+	}
+	return lang == "en" || lang == "id"
+}
+
 // experienceToLevel maps onboarding experience answers to CEFR.
 func experienceToLevel(exp string) string {
 	if validLevels[exp] {
@@ -96,10 +115,13 @@ func experienceToLevel(exp string) string {
 
 func validatePatch(p *profilePatch) map[string]string {
 	fields := map[string]string{}
-	if p.Name != nil && strings.TrimSpace(*p.Name) == "" {
-		fields["name"] = "Name must not be empty"
+	if p.Name != nil && !validDisplayName(*p.Name) {
+		fields["name"] = "Enter your name (plain text, no < or >)"
 	}
-	if p.Locale != nil && !localeRe.MatchString(*p.Locale) {
+	if p.DisplayName != nil && !validDisplayName(*p.DisplayName) {
+		fields["displayName"] = "Enter your name (plain text, no < or >)"
+	}
+	if p.Locale != nil && !validLocale(*p.Locale) {
 		fields["locale"] = "Locale must look like id-ID or en"
 	}
 	if p.SelfLevel != nil && *p.SelfLevel != "" && !validLevels[*p.SelfLevel] {
@@ -227,13 +249,16 @@ func (s *Server) applyPatch(w http.ResponseWriter, r *http.Request, onboarding b
 	}
 	if patch.Experience != nil {
 		answers.Experience = *patch.Experience
-		if lvl := experienceToLevel(*patch.Experience); lvl != "" {
-			p.SelfLevel = lvl
+		// An explicit selfLevel in the same request wins over the
+		// experience mapping (QA29 T2: C2 must not become C1).
+		if patch.SelfLevel == nil {
+			if lvl := experienceToLevel(*patch.Experience); lvl != "" {
+				p.SelfLevel = lvl
+			}
 		}
 	}
-	if answers.Experience == "" && p.SelfLevel != "" {
-		answers.Experience = p.SelfLevel
-	}
+	// QA29 S14: experience stays what the learner answered; the
+	// self-estimate lives in selfLevel, never copied over it.
 	if patch.DailyTargetMinutes != nil {
 		p.DailyTargetMinutes = *patch.DailyTargetMinutes
 	}
@@ -327,6 +352,20 @@ func (s *Server) applyPatch(w http.ResponseWriter, r *http.Request, onboarding b
 		}
 	}
 	if onboarding && xpAwarded > 0 {
+		// QA29 R3: finishing onboarding today is activity today —
+		// the streak must not read 0 for a learner active right now.
+		loc := time.UTC
+		if p.Timezone != "" {
+			if l, err := time.LoadLocation(p.Timezone); err == nil {
+				loc = l
+			}
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO daily_activity(user_id,activity_date)
+			VALUES($1,$2) ON CONFLICT DO NOTHING`,
+			userID, s.now().In(loc).Format("2006-01-02")); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 		if err := s.evaluateMilestones(ctx, tx, userID); err != nil {
 			s.fail(w, r, err)
 			return
@@ -348,12 +387,12 @@ func (s *Server) applyPatch(w http.ResponseWriter, r *http.Request, onboarding b
 			"notificationsChoice": answers.NotificationsChoice,
 			"microphoneChoice":    answers.MicrophoneChoice,
 			"completed":           answers.Completed,
-			"profile":             p, "onboardingStatus": p.OnboardingStatus, "xpAwarded": xpAwarded,
+			"profile":             profileEN(p), "onboardingStatus": onboardingStatusEN(p.OnboardingStatus), "xpAwarded": xpAwarded,
 		})
 		return
 	}
-	user["profile"] = p
-	user["onboardingStatus"] = p.OnboardingStatus
+	user["profile"] = profileEN(p)
+	user["onboardingStatus"] = onboardingStatusEN(p.OnboardingStatus)
 	user["xpAwarded"] = xpAwarded
 	writeJSON(w, http.StatusOK, user)
 }
@@ -377,9 +416,7 @@ func (s *Server) getOnboarding(w http.ResponseWriter, r *http.Request) {
 	if len(answers.Goals) == 0 && p.Goal != "" {
 		answers.Goals = []string{p.Goal}
 	}
-	if answers.Experience == "" {
-		answers.Experience = p.SelfLevel
-	}
+	// QA29 S14: do not present selfLevel as the experience answer.
 	if p.DailyTargetMinutes > 0 {
 		answers.DailyMinutes = p.DailyTargetMinutes
 	}
@@ -396,8 +433,15 @@ func (s *Server) getOnboarding(w http.ResponseWriter, r *http.Request) {
 		"notificationsChoice": answers.NotificationsChoice,
 		"microphoneChoice":    answers.MicrophoneChoice,
 		"completed":           answers.Completed,
-		"profile":             p, "onboardingStatus": p.OnboardingStatus,
+		"profile":             profileEN(*p), "onboardingStatus": onboardingStatusEN(p.OnboardingStatus),
 	})
 }
 
 func (s *Server) putOnboarding(w http.ResponseWriter, r *http.Request) { s.applyPatch(w, r, true) }
+
+// profileEN returns a copy whose onboardingStatus is the English
+// API value (QA29 S14); the DB row keeps the internal state.
+func profileEN(p profile) profile {
+	p.OnboardingStatus = onboardingStatusEN(p.OnboardingStatus)
+	return p
+}

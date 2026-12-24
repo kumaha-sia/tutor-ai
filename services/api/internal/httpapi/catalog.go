@@ -479,9 +479,25 @@ func (s *Server) getLesson(w http.ResponseWriter, r *http.Request) {
 		lesson["prerequisiteLessonId"] = prerequisite
 		lesson["exercises"] = []map[string]any{}
 		lesson["blocks"] = []map[string]any{}
+		lesson["draftAnswers"] = map[string]string{}
 		writeJSON(w, http.StatusOK, lesson)
 		return
 	}
+	// Q34-S1: own saved draft answers (no keys) so overview/player
+	// resume cross-context with answers selected and Resume shown.
+	draftAnswers := map[string]string{}
+	var draftRaw []byte
+	var progressState string
+	err = s.pool.QueryRow(r.Context(), `SELECT state,draft_answers FROM lesson_progress
+		WHERE user_id=$1 AND lesson_slug=$2`, claims(r).Subject, slug).
+		Scan(&progressState, &draftRaw)
+	if err == nil && progressState != "selesai" {
+		_ = json.Unmarshal(draftRaw, &draftAnswers)
+	} else if err != nil && !isNoRows(err) {
+		s.fail(w, r, err)
+		return
+	}
+	lesson["draftAnswers"] = draftAnswers
 	ex, err := s.lessonExercises(r, slug, lesson["version"].(int))
 	if err != nil {
 		s.fail(w, r, err)

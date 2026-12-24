@@ -60,8 +60,8 @@ func (s *Server) getPreferences(w http.ResponseWriter, r *http.Request) {
 	err := s.pool.QueryRow(r.Context(),
 		`SELECT prefs FROM user_preferences WHERE user_id=$1`, claims(r).Subject).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeJSON(w, http.StatusOK, map[string]any{})
-		return
+		raw = []byte("{}")
+		err = nil
 	}
 	if err != nil {
 		s.fail(w, r, err)
@@ -72,6 +72,45 @@ func (s *Server) getPreferences(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// QA32 S1: the latest consent record is the truth for privacy
+	// toggles, so a reload can never show a consent the server
+	// does not hold (or hide one it does).
+	privacy, _ := prefs["privacy"].(map[string]any)
+	if privacy == nil {
+		privacy = map[string]any{}
+	}
+	rows, err := s.pool.Query(r.Context(), `SELECT DISTINCT ON (kind) kind,granted,policy_version
+		FROM consents WHERE user_id=$1 ORDER BY kind,recorded_at DESC`, claims(r).Subject)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind, version string
+		var granted bool
+		if err := rows.Scan(&kind, &granted, &version); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		current, known := consentPolicyVersion(kind)
+		if !known || version != current {
+			granted = false // stale policy text is not current consent
+		}
+		switch kind {
+		case "analytics":
+			privacy["analyticsConsent"] = granted
+		case "marketing":
+			privacy["marketingConsent"] = granted
+		case aiConsentKind:
+			privacy["aiProcessingConsent"] = granted
+		}
+	}
+	if err := rows.Err(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	prefs["privacy"] = privacy
 	writeJSON(w, http.StatusOK, prefs)
 }
 
@@ -82,7 +121,7 @@ func (s *Server) getPreferences(w http.ResponseWriter, r *http.Request) {
 var reminderTimeRe = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 
 var preferenceSections = map[string]map[string]bool{
-	"learning":      {"dailyGoalMinutes": true, "topics": true, "targetAccent": true, "correctionStyle": true, "difficulty": true},
+	"learning":      {"dailyGoalMinutes": true, "topics": true, "targetAccent": true, "correctionStyle": true, "difficulty": true, "difficultyChosen": true},
 	"accessibility": {"appLanguage": true, "learningLanguage": true, "subtitles": true, "textScale": true, "reducedMotion": true, "captions": true, "audioSpeed": true},
 	"notifications": {"reminders": true, "recommendations": true, "subscription": true, "productUpdates": true, "reminderTime": true},
 	"privacy":       {"analyticsConsent": true, "recordingRetention": true, "aiProcessingConsent": true, "marketingConsent": true},
@@ -113,7 +152,8 @@ func validatePreferences(patch map[string]any) map[string]string {
 				continue
 			}
 			boolKeys := map[string]bool{
-				"subtitles": true, "reducedMotion": true, "captions": true,
+				"difficultyChosen": true,
+				"subtitles":        true, "reducedMotion": true, "captions": true,
 				"reminders": true, "recommendations": true, "subscription": true,
 				"productUpdates": true, "analyticsConsent": true,
 				"marketingConsent": true, "aiProcessingConsent": true,
@@ -241,12 +281,19 @@ func (s *Server) patchPreferences(w http.ResponseWriter, r *http.Request) {
 	// Privacy toggles are real consent records, not loose preferences:
 	// aiProcessingConsent drives the text-tutor consent gate.
 	if privacy, ok := patch["privacy"].(map[string]any); ok {
-		if granted, ok := privacy["aiProcessingConsent"].(bool); ok {
-			if _, err := tx.Exec(ctx, `INSERT INTO consents(id,user_id,kind,granted,policy_version,source)
-				VALUES($1,$2,$3,$4,$5,'preferences')`,
-				platform.NewUUID(), userID, aiConsentKind, granted, aiPolicyVersion); err != nil {
-				s.fail(w, r, err)
-				return
+		for key, kind := range map[string]string{
+			"aiProcessingConsent": aiConsentKind,
+			"analyticsConsent":    "analytics",
+			"marketingConsent":    "marketing",
+		} {
+			if granted, ok := privacy[key].(bool); ok {
+				version, _ := consentPolicyVersion(kind)
+				if _, err := tx.Exec(ctx, `INSERT INTO consents(id,user_id,kind,granted,policy_version,source)
+					VALUES($1,$2,$3,$4,$5,'preferences')`,
+					platform.NewUUID(), userID, kind, granted, version); err != nil {
+					s.fail(w, r, err)
+					return
+				}
 			}
 		}
 	}
@@ -559,7 +606,7 @@ func (s *Server) listHistory(w http.ResponseWriter, r *http.Request) {
 		var xp int
 		var at time.Time
 		err := s.pool.QueryRow(r.Context(), `
-			SELECT amount,created_at FROM xp_ledger
+			SELECT delta,created_at FROM xp_ledger
 			WHERE user_id=$1 AND reason='onboarding' ORDER BY created_at LIMIT 1`, userID).Scan(&xp, &at)
 		if err == nil {
 			entries = append(entries, entry{at, map[string]any{
@@ -781,7 +828,7 @@ func (s *Server) listAuthSessions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if device == "" {
-			device = "LERIVO mobile"
+			device = "Unknown device"
 		}
 		items = append(items, map[string]any{
 			"id": id, "name": device,
@@ -813,6 +860,28 @@ func (s *Server) revokeAuthSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "revoked": true})
 }
 
+// revokeAllAuthSessions (QA29 S12): sign out everywhere else in
+// one action; the current session stays.
+func (s *Server) revokeAllAuthSessions(w http.ResponseWriter, r *http.Request) {
+	tag, err := s.pool.Exec(r.Context(), `
+		UPDATE auth_sessions SET revoked_at=now(), revoke_reason='user_revoked_all'
+		WHERE user_id=$1 AND id<>$2 AND revoked_at IS NULL`,
+		claims(r).Subject, claims(r).SessionID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if _, err := s.pool.Exec(r.Context(), `
+		UPDATE refresh_tokens SET revoked_at=now()
+		WHERE revoked_at IS NULL AND session_id IN (
+			SELECT id FROM auth_sessions WHERE user_id=$1 AND id<>$2)`,
+		claims(r).Subject, claims(r).SessionID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"revoked": tag.RowsAffected()})
+}
+
 // --- bookmarks, writing drafts, content reports (same 404 class) ---
 
 func (s *Server) putBookmark(w http.ResponseWriter, r *http.Request) {
@@ -820,6 +889,19 @@ func (s *Server) putBookmark(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// QA29 S9: a locked lesson must not leak state through the
+	// bookmark side door (start/complete already 403).
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	if err := s.checkLessonAccess(r.Context(), tx, claims(r).Subject, r.PathValue("id")); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	_ = tx.Commit(r.Context())
 	if _, err := s.pool.Exec(r.Context(), `
 		INSERT INTO lesson_bookmarks(user_id, lesson_slug) VALUES($1,$2)
 		ON CONFLICT DO NOTHING`, claims(r).Subject, r.PathValue("id")); err != nil {
@@ -854,6 +936,32 @@ func (s *Server) putWritingDraft(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// QA29 T6: drafts exist only for writing lessons; a speaking
+	// lesson must not grow a writing draft through the side door.
+	var kind string
+	if err := s.pool.QueryRow(r.Context(), `SELECT kind FROM lessons
+		WHERE slug=$1 AND status='published' ORDER BY version DESC LIMIT 1`,
+		r.PathValue("id")).Scan(&kind); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if kind != "writing" {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
+			"This lesson has no writing editor", nil)
+		return
+	}
+	// QA29 S9: same lock as start/complete for writing lessons.
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer tx.Rollback(r.Context())
+	if err := s.checkLessonAccess(r.Context(), tx, claims(r).Subject, r.PathValue("id")); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	_ = tx.Commit(r.Context())
 	if _, err := s.pool.Exec(r.Context(), `
 		INSERT INTO writing_drafts(user_id, lesson_slug, body) VALUES($1,$2,$3)
 		ON CONFLICT (user_id, lesson_slug) DO UPDATE SET body=EXCLUDED.body, updated_at=now()`,
@@ -903,6 +1011,23 @@ func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 	}
 	idem := r.Header.Get("Idempotency-Key")
 	var idemKey any
+	if idem == "" {
+		// QA29 S11: identical repeat without a key (double-tap /
+		// retry) returns the original row instead of a duplicate.
+		var existingID string
+		err := s.pool.QueryRow(r.Context(), `SELECT id FROM content_reports
+			WHERE user_id=$1 AND target_type=$2 AND target_id=$3 AND reason=$4
+			AND created_at > now() - interval '10 minutes'
+			ORDER BY created_at DESC LIMIT 1`,
+			claims(r).Subject, req.TargetType, req.TargetID, req.Reason).Scan(&existingID)
+		if err == nil {
+			writeJSON(w, http.StatusOK, map[string]any{"id": existingID, "status": "received", "deduplicated": true})
+			return
+		} else if !isNoRows(err) {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	if idem != "" {
 		idemKey = idem
 		var existingID string

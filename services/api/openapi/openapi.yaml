@@ -153,6 +153,10 @@ paths:
     post: { summary: Mulai lesson (step persisten, Pro 403), responses: { '200': { description: lessonId + step + state } } }
   /v1/me/lessons/{id}/step:
     put: { summary: Simpan step lesson, responses: { '200': { description: saved } } }
+  /v1/me/lessons/{id}/answers/{qid}:
+    put: { summary: "Autosave jawaban lesson berjalan (Q34-S1, pulih lintas konteks)", responses: { '200': { description: saved }, '403': { description: lesson terkunci/Pro }, '422': { description: soal di luar lesson / nilai tidak valid } } }
+  /v1/me/lessons/{id}/answers:
+    delete: { summary: "Buang draft jawaban lesson (retry segar)", responses: { '200': { description: cleared } } }
   /v1/me/lessons/{id}/complete:
     post: { summary: "Selesaikan lesson {answers, durationSeconds}: skor server, XP, activity; skor <70 tidak selesai", responses: { '200': { description: CompleteLessonResult } } }
   /v1/me/bookmarks:

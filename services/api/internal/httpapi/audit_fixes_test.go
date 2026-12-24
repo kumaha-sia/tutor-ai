@@ -398,9 +398,10 @@ func TestGenericReservationFences(t *testing.T) {
 	}
 }
 
-// H-5: listening transcript never ships before submit; deadline is
-// enforced on save + submit; abandon counts toward cooldown; closed
-// attempts cannot be replayed by idempotency key.
+// H-5 + QA32 T1: listening transcript never ships before submit;
+// deadline is enforced on save + submit; abandon/expire before
+// submit never starts the cooldown (only a submitted result does);
+// closed attempts cannot be replayed by idempotency key.
 func TestAssessmentTranscriptDeadlineCooldown(t *testing.T) {
 	_, ts := reset(t)
 	access, _, _ := register(t, ts, "assess-audit@example.com")
@@ -437,12 +438,13 @@ func TestAssessmentTranscriptDeadlineCooldown(t *testing.T) {
 	if status != "abandoned" {
 		t.Fatalf("attempt lewat deadline harus tertutup abandoned, dapat %s", status)
 	}
-	// Cooldown now applies (from the deadline), and replaying the
-	// closed attempt's idempotency key does not hand questions back.
-	code, body, _ = do(t, ts, "POST", "/v1/assessments/attempts", access,
+	// QA32 T1: no submitted result = no cooldown, start again now.
+	// Replaying the closed attempt's idempotency key still does not
+	// hand its questions back.
+	code, _, raw = do(t, ts, "POST", "/v1/assessments/attempts", access,
 		map[string]any{"typeId": "placement"}, nil)
-	if code != 409 || errCode(body) != "RETAKE_NOT_ALLOWED" {
-		t.Fatalf("start sesudah deadline-close = %d %v, want 409 cooldown", code, body)
+	if code != 201 {
+		t.Fatalf("start sesudah deadline-close = %d %s, want 201 tanpa cooldown", code, raw)
 	}
 	code, _, _ = do(t, ts, "POST", "/v1/assessments/attempts", access,
 		map[string]any{"typeId": "placement"},
@@ -451,8 +453,8 @@ func TestAssessmentTranscriptDeadlineCooldown(t *testing.T) {
 		t.Fatalf("replay idem attempt tertutup = %d, want 409", code)
 	}
 
-	// Abandon after seeing questions -> cooldown; immediate abandon
-	// with no answers -> free retry.
+	// QA32 T1: abandon after seeing questions/answering -> still
+	// free retry; only submit starts the 14-day cooldown.
 	access2, _, _ := register(t, ts, "assess-abandon@example.com")
 	_, start2, _ := do(t, ts, "POST", "/v1/assessments/attempts", access2,
 		map[string]any{"typeId": "placement"}, nil)
@@ -462,11 +464,14 @@ func TestAssessmentTranscriptDeadlineCooldown(t *testing.T) {
 		attempt2); err != nil {
 		t.Fatal(err)
 	}
-	do(t, ts, "POST", "/v1/assessments/attempts/"+attempt2+"/abandon", access2, map[string]any{}, nil)
-	code, body, _ = do(t, ts, "POST", "/v1/assessments/attempts", access2,
+	code, abandonBody, _ := do(t, ts, "POST", "/v1/assessments/attempts/"+attempt2+"/abandon", access2, map[string]any{}, nil)
+	if code != 200 || abandonBody["cooldownApplied"] != false {
+		t.Fatalf("abandon harus 200 cooldownApplied=false: %d %v", code, abandonBody)
+	}
+	code, _, raw = do(t, ts, "POST", "/v1/assessments/attempts", access2,
 		map[string]any{"typeId": "placement"}, nil)
-	if code != 409 || errCode(body) != "RETAKE_NOT_ALLOWED" {
-		t.Fatalf("abandon sesudah lihat soal harus cooldown: %d %v", code, body)
+	if code != 201 {
+		t.Fatalf("abandon sesudah lihat soal harus bebas retry: %d %s", code, raw)
 	}
 	access3, _, _ := register(t, ts, "assess-quick@example.com")
 	_, start3, _ := do(t, ts, "POST", "/v1/assessments/attempts", access3,

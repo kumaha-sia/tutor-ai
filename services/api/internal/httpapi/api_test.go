@@ -136,13 +136,13 @@ func TestE2EFlow(t *testing.T) {
 
 	// Onboarding bertahap: sedang -> selesai (+10 XP sekali).
 	code, body, raw := do(t, ts, "PUT", "/v1/me/onboarding", access, map[string]any{"goal": "daily"}, nil)
-	if code != 200 || body["onboardingStatus"] != "sedang" {
+	if code != 200 || body["onboardingStatus"] != "in_progress" {
 		t.Fatalf("onboarding partial %d %s", code, raw)
 	}
 	code, body, raw = do(t, ts, "PUT", "/v1/me/onboarding", access, map[string]any{
 		"displayName": "Sari", "selfLevel": "A1", "dailyTargetMinutes": 10,
 		"timezone": "Asia/Jakarta", "uiLanguage": "id", "completed": true}, nil)
-	if code != 200 || body["onboardingStatus"] != "selesai" || body["xpAwarded"].(float64) != 10 {
+	if code != 200 || body["onboardingStatus"] != "completed" || body["xpAwarded"].(float64) != 10 {
 		t.Fatalf("onboarding complete %d %s", code, raw)
 	}
 	_, body, _ = do(t, ts, "PUT", "/v1/me/onboarding", access, map[string]any{"completed": true}, nil)

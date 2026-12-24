@@ -14,7 +14,12 @@
     "test:errors": "tsc tests/errorCopy.test.ts --outDir ../../.test-out/errors --module commonjs --target es2022 --moduleResolution node --esModuleInterop --skipLibCheck --strict && node --test ../../.test-out/errors/tests/errorCopy.test.js",
     "test:hash": "tsc tests/webHash.test.ts --outDir ../../.test-out/hash --module commonjs --target es2022 --moduleResolution node --esModuleInterop --skipLibCheck --strict && node --test ../../.test-out/hash/tests/webHash.test.js",
     "test:client": "tsc tests/clientFixes.test.ts --outDir ../../.test-out/client --module commonjs --target es2022 --moduleResolution node --esModuleInterop --skipLibCheck --strict && node --test ../../.test-out/client/tests/clientFixes.test.js",
-    "test": "npm run test:voice && npm run test:startup && npm run test:errors && npm run test:hash && npm run test:client"
+    "test": "npm run test:voice && npm run test:startup && npm run test:errors && npm run test:hash && npm run test:client && npm run test:qa29a && npm run test:qa29b && npm run test:qa32 && npm run test:qa34 && npm run test:qa36",
+    "test:qa29a": "tsc tests/qa29FixA.test.ts --outDir ../../.test-out/qa29a --module commonjs --target es2022 --moduleResolution node --esModuleInterop --skipLibCheck --strict && node --test ../../.test-out/qa29a/tests/qa29FixA.test.js",
+    "test:qa29b": "tsc tests/qa29FixB.test.ts --outDir ../../.test-out/qa29b --module commonjs --target es2022 --moduleResolution node --esModuleInterop --skipLibCheck --strict && node --test ../../.test-out/qa29b/tests/qa29FixB.test.js",
+    "test:qa32": "tsc tests/qa32Fix.test.ts --outDir ../../.test-out/qa32 --module commonjs --target es2022 --moduleResolution node --esModuleInterop --skipLibCheck --strict && node --test ../../.test-out/qa32/tests/qa32Fix.test.js",
+    "test:qa34": "tsc tests/qa34Fix.test.ts --outDir ../../.test-out/qa34 --module commonjs --target es2022 --moduleResolution node --esModuleInterop --skipLibCheck --strict && node --test ../../.test-out/qa34/tests/qa34Fix.test.js",
+    "test:qa36": "tsc tests/qa36Fix.test.ts --outDir ../../.test-out/qa36 --module commonjs --target es2022 --moduleResolution node --esModuleInterop --skipLibCheck --strict && node --test ../../.test-out/qa36/tests/qa36Fix.test.js"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.3",

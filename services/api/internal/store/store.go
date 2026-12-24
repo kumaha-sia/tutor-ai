@@ -277,7 +277,7 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 		"l-a1-numbers":   {"vocabulary", "vocabulary", 5, `["v-schedule"]`},
 		"l-a1-family":    {"vocabulary", "vocabulary", 5, `["v-journey"]`},
 		"l-a1-routine":   {"grammar", "grammar", 6, `["v-improve","v-schedule"]`},
-		"l-a1-food":      {"speaking", "speaking", 6, `["v-polite","v-suggest"]`},
+		"l-a1-food":      {"speaking", "speaking", 6, `["v-menu","v-order","v-bill","v-delicious"]`},
 	}
 	for i, l := range seedLessons {
 		meta := lessonMeta[l.slug]

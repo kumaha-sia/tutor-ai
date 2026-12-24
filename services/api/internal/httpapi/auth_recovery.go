@@ -371,7 +371,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := claims(r).Subject
-	if !s.rateLimitUser(w, r, "change-password", userID, 10, time.Minute) {
+	if !s.rateLimitUser(w, r, "change-password", userID, 5, time.Minute) {
 		return
 	}
 	ctx := r.Context()

@@ -44,8 +44,8 @@ function usePulse(delay: number, reduced: boolean) {
   return v;
 }
 
-function TabItem({ tab, active, badge, onPress }: {
-  tab: TabDef; active: boolean; badge?: React.ReactNode; onPress: () => void;
+function TabItem({ tab, active, badge, badgeLabel, onPress }: {
+  tab: TabDef; active: boolean; badge?: React.ReactNode; badgeLabel?: string; onPress: () => void;
 }) {
   const { theme } = useTheme();
   const { state } = useApp();
@@ -70,7 +70,7 @@ function TabItem({ tab, active, badge, onPress }: {
     <Pressable
       onPress={onPress}
       accessibilityRole="tab"
-      accessibilityLabel={label}
+      accessibilityLabel={badgeLabel ? `${label}, ${badgeLabel}` : label}
       accessibilityState={{ selected: active }}
       style={({ pressed }) => ({
         flex: 1, alignItems: 'center', justifyContent: 'center',
@@ -243,7 +243,7 @@ export function BottomNav({ activeTab, onSwitch }: {
           <Ionicons name="flame" size={9} color="#FFFFFF" />
           <AppText variant="caption" color="#FFFFFF"
             style={{ fontWeight: '800', fontSize: 10, lineHeight: 12 }}>
-            {streak}
+            {streak}d
           </AppText>
         </View>
       );
@@ -251,11 +251,14 @@ export function BottomNav({ activeTab, onSwitch }: {
     if (id === 'profile' && unread > 0) {
       return (
         <View style={{
-          position: 'absolute', top: -6, right: -12, minWidth: 17, height: 17,
-          paddingHorizontal: 4, borderRadius: 999, alignItems: 'center', justifyContent: 'center',
-          backgroundColor: theme.colors.coral,
+          // QA32 R4: bell + count, so it cannot be mistaken for a
+          // streak or a generic number on the Profile tab.
+          position: 'absolute', top: -7, right: -20, flexDirection: 'row',
+          alignItems: 'center', gap: 1, paddingHorizontal: 5, paddingVertical: 1.5,
+          borderRadius: 999, backgroundColor: theme.colors.coral,
           borderWidth: 1.5, borderColor: theme.colors.surface,
         }}>
+          <Ionicons name="notifications" size={9} color="#FFFFFF" />
           <AppText variant="caption" color="#FFFFFF"
             style={{ fontWeight: '800', fontSize: 10, lineHeight: 12 }}>
             {unread}
@@ -324,6 +327,8 @@ export function BottomNav({ activeTab, onSwitch }: {
                 tab={tab}
                 active={activeTab === tab.id}
                 badge={badgeFor(tab.id)}
+                badgeLabel={tab.id === 'progress' && streak > 0 ? `${streak}-day streak`
+                  : tab.id === 'profile' && unread > 0 ? `${unread} unread notifications` : undefined}
                 onPress={() => onSwitch(tab.id)}
               />
             )))}

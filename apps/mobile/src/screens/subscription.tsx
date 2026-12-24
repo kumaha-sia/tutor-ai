@@ -14,6 +14,7 @@ import {
 import { useApp, useAsync } from '../state/AppContext';
 import { DEMO_MODE, repository } from '../data/index';
 import { formatDate, ScreenProps } from './shared';
+import { assessmentUsageView, checkoutPlanState, compareValueLabel, usageRowView } from '../domain/format';
 
 const DEMO_PRICE_NOTE = 'Preview prices — no payment is taken here.';
 const API_PRICE_NOTE = 'Checkout is not available yet — your current plan and usage below are real.';
@@ -61,7 +62,7 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
                 {plan.interval === 'free' ? 'No card required.'
                   : DEMO_MODE
                     ? 'Preview only — no payment is taken.'
-                    : 'Checkout is not available yet. Cancel any time and keep access to period end.'}
+                    : 'Checkout is not available yet, so there is nothing to cancel.'}
               </AppText>
               {!current ? (
                 <Button variant={plan.recommended ? 'white' : 'primary'}
@@ -98,7 +99,7 @@ export function PlanComparisonScreen({ nav }: ScreenProps) {
           <>
             <Card style={{ padding: 16 }}>
               <View style={{ flexDirection: 'row', gap: 6 }}>
-                <View style={{ flex: 1.25 }}><AppText variant="bodyMedium">Feature</AppText></View>
+                <View style={{ flex: 1.05 }}><AppText variant="bodyMedium">Feature</AppText></View>
                 {(plans.data ?? []).map((p) => (
                   <View key={p.id} style={{ flex: 1 }}>
                     <AppText variant="bodyMedium" color={state.subscription.planId === p.id ? 'primary' : undefined}>
@@ -109,11 +110,11 @@ export function PlanComparisonScreen({ nav }: ScreenProps) {
               </View>
               {labels.map((label) => (
                 <View key={label} style={{ flexDirection: 'row', gap: 6, paddingVertical: 10, borderTopWidth: 1, borderTopColor: 'rgba(139,124,246,0.18)' }}>
-                  <View style={{ flex: 1.25 }}><AppText variant="bodyMedium">{label}</AppText></View>
+                  <View style={{ flex: 1.05 }}><AppText variant="bodyMedium">{compareValueLabel(label)}</AppText></View>
                   {(plans.data ?? []).map((p) => (
                     <View key={p.id} style={{ flex: 1 }}>
                       <AppText variant="bodyMedium" color="secondary">
-                        {p.limits.find((l) => l.label === label)?.value}
+                        {compareValueLabel(p.limits.find((l) => l.label === label)?.value ?? '')}
                       </AppText>
                     </View>
                   ))}
@@ -137,9 +138,19 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
   const [method, setMethod] = useState<'card' | 'store' | 'fail'>('card');
   const [confirmed, setConfirmed] = useState(false);
   const plan = (plans.data ?? []).find((p) => p.id === planId);
-  if (plans.loading) return <Page><ScreenHeader title="Checkout" onBack={nav.goBack} /><LoadingList count={2} /></Page>;
-  if (!plan) return <Page><ScreenHeader title="Checkout" onBack={nav.goBack} /><ErrorState message="Plan not found." onRetry={plans.retry} /></Page>;
-  const tax = Math.round(plan.amountMinor * 0.1);
+  const planState = checkoutPlanState({ loading: plans.loading, planFound: Boolean(plan) });
+  if (planState.kind === 'loading') return <Page><ScreenHeader title="Checkout" onBack={nav.goBack} /><LoadingList count={2} /></Page>;
+  if (!plan) {
+    // QA29 R6: retrying an unknown plan id can never succeed.
+    return (
+      <Page footer={<Button title="Back to plans" onPress={() => nav.replace({ name: 'PlanOverview' })} />}>
+        <ScreenHeader title="Checkout" onBack={nav.goBack} />
+        <Banner tone="warning" icon="alert-circle-outline" title="That plan does not exist"
+          body={`No plan called “${planId}” is available. Choose a current plan instead — nothing was charged.`} />
+      </Page>
+    );
+  }
+  const tax = 0; // QA32 R3: preview total = listed price, no invented tax.
   const money = (minor: number) => `$${(minor / 100).toFixed(2)}`;
   return (
     <Page footer={(
@@ -161,7 +172,7 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
       <HeroCard variant="soft" illustration="cloud" minHeight={112}
         title={`${plan.name} · ${plan.priceLabel} / ${plan.interval}`}
         subtitle={DEMO_MODE
-          ? `${plan.tagline}. Total today ${money(plan.amountMinor + tax)} including tax — cancel any time.`
+          ? `${plan.tagline}. Total in this preview ${money(plan.amountMinor + tax)} — no tax is added here; any store tax would be shown by the store at a real checkout.`
           : plan.tagline} />
       {DEMO_MODE ? (
         <Banner tone="info" icon="shield-checkmark-outline" title="Preview checkout"
@@ -176,15 +187,14 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
           subtitle={plan.interval === 'year' ? 'Every 12 months' : 'Every month'} value={plan.interval} />
         {DEMO_MODE ? (
           <>
-            <ListRow icon="receipt-outline" title="Estimated tax" value={money(tax)} />
-            <ListRow icon="cash-outline" title="Total due today" value={money(plan.amountMinor + tax)} />
+            <ListRow icon="cash-outline" title="Total in this preview" value={money(plan.amountMinor + tax)} />
           </>
         ) : (
           <ListRow icon="cash-outline" title="Price" value={plan.priceLabel} />
         )}
         <AppText variant="caption" color="tertiary">
           {DEMO_MODE
-            ? `${plan.priceLabel} + ${money(tax)} tax = ${money(plan.amountMinor + tax)}. No renewal happens in this preview.`
+            ? `${plan.priceLabel} is the full preview total — no invented tax. No renewal happens in this preview.`
             : `Listed price ${plan.priceLabel}/${plan.interval}. No charge can be made until checkout exists.`}
         </AppText>
       </Card>
@@ -273,10 +283,10 @@ export function PaymentProcessingScreen({ nav, planId, outcome }:
         <Confetti />
         <HeroCard variant="compact" illustration="celebrate" bubble="Welcome to Pro!" minHeight={140}
           title={`${plan?.name ?? 'Pro'} is active 🎉`}
-          subtitle="All courses, full voice sessions, and 300 tutor minutes are unlocked. No payment was taken in this preview." />
+          subtitle="Full voice sessions, Pro tutor modes, and 300 tutor minutes are unlocked. No payment was taken in this preview." />
         <Card>
           <AppText variant="h4">What just unlocked</AppText>
-          <ListRow icon="book-outline" title="Every course" subtitle="Including English for Work and B2 material" />
+          <ListRow icon="book-outline" title="Starter A1 course" subtitle="The same 6 lessons, with Pro practice around them" />
           <ListRow icon="mic-outline" title="Full voice sessions" subtitle="300 tutor minutes this period" />
           <ListRow icon="stats-chart-outline" title="Deep progress insights" subtitle="Skill trends and detailed reports" />
         </Card>
@@ -330,8 +340,8 @@ export function SubscriptionManageScreen({ nav }: ScreenProps) {
   const sub = state.subscription;
   return (
     <Page>
-      <ScreenHeader title="Subscription" subtitle="Plan, renewal, receipts, and controls." onBack={nav.goBack} eyebrow="YOUR PLAN" />
-      <HeroCard variant="soft" illustration="coffee" minHeight={120}
+      <ScreenHeader title="Subscription" subtitle="Plan, renewal, receipts, and controls." onBack={nav.goBack} />
+      <HeroCard variant="soft" illustration="celebrate" minHeight={120}
         title={plan?.name ?? sub.planId}
         subtitle={sub.status === 'active'
           ? `Active${sub.renewalDate ? ` · access until ${formatDate(sub.renewalDate)}` : ''}`
@@ -343,15 +353,25 @@ export function SubscriptionManageScreen({ nav }: ScreenProps) {
       <Card>
         <ListRow icon="pie-chart-outline" title="Usage and quota" subtitle="Voice minutes and daily text limits"
           onPress={() => nav.navigate({ name: 'UsageQuota' })} />
-        <ListRow icon="swap-horizontal-outline" title="Change plan" subtitle="Upgrade or downgrade"
-          onPress={() => nav.navigate({ name: 'PlanOverview' })} />
-        <ListRow icon="refresh-outline" title="Restore purchase" subtitle="Check for an existing purchase"
-          onPress={() => {
-            const restored = actions.restorePurchase();
-            if (DEMO_MODE) {
-              actions.showToast(restored ? 'Purchase found and restored.' : 'No previous purchase found.', restored ? 'success' : 'info');
-            }
-          }} />
+{DEMO_MODE || sub.planId !== 'free' ? (
+          <>
+            <ListRow icon="swap-horizontal-outline" title="Change plan" subtitle="Upgrade or downgrade"
+              onPress={() => nav.navigate({ name: 'PlanOverview' })} />
+            <ListRow icon="refresh-outline" title="Restore purchase" subtitle="Check for an existing purchase"
+              onPress={() => {
+                const restored = actions.restorePurchase();
+                if (DEMO_MODE) {
+                  actions.showToast(restored ? 'Purchase found and restored.' : 'No previous purchase found.', restored ? 'success' : 'info');
+                }
+              }} />
+          </>
+        ) : (
+          // QA29 S3: Free + no checkout/IAP — no active-looking
+          // change/restore menus that cannot do anything.
+          <ListRow icon="ribbon-outline" title="See Pro plans"
+            subtitle="Checkout is not available yet; nothing to restore"
+            onPress={() => nav.navigate({ name: 'PlanOverview' })} />
+        )}
         {sub.planId !== 'free' && sub.status === 'active' ? (
           <ListRow icon="close-circle-outline" title="Cancel subscription" subtitle="Keep Pro until period end" danger
             onPress={() => nav.navigate({ name: 'Cancellation' })} />
@@ -369,11 +389,11 @@ export function SubscriptionManageScreen({ nav }: ScreenProps) {
       </Card>
       <SectionHeader title="Invoices and receipts" />
       {sub.invoices.length === 0 ? (
-        <Card><AppText color="secondary">'No invoices yet. Receipts appear here after checkout.'</AppText></Card>
+        <Card><AppText color="secondary">No invoices yet. Receipts appear here after checkout.</AppText></Card>
       ) : sub.invoices.map((invoice) => (
         <Card key={invoice.id}>
           <ListRow icon="receipt-outline" title={invoice.amountLabel}
-            subtitle={`${formatDate(invoice.date)} · ${invoice.status}`} value={invoice.id.slice(0, 12)} />
+            subtitle={`${formatDate(invoice.date)} · ${invoice.status}`} value="Preview" />
         </Card>
       ))}
     </Page>
@@ -478,44 +498,44 @@ export function UsageQuotaScreen({ nav }: ScreenProps) {
     {
       label: 'Assessments', used: usage.assessmentsUsed,
       limit: usage.assessmentsLimit, unit: 'completed assessments',
-      unlimited: Boolean(usage.assessmentsUnlimited) || usage.assessmentsLimit === 0,
+      unlimited: false, assessments: true,
     },
   ];
   return (
     <Page footer={state.subscription.planId === 'free'
       ? <Button title="See Pro plans" onPress={() => nav.navigate({ name: 'PlanOverview' })} />
       : <Button title="Manage subscription" variant="secondary" onPress={() => nav.navigate({ name: 'SubscriptionManage' })} />}>
-      <ScreenHeader title="Usage and quota" subtitle={usage.resetDate ? `Resets ${formatDate(usage.resetDate)}.` : 'Current period.'} onBack={nav.goBack} eyebrow="THIS PERIOD" />
-      <HeroCard variant="soft" illustration="coffee" minHeight={116}
+      <ScreenHeader title="Usage and quota" subtitle={usage.resetDate ? `Voice quota resets ${formatDate(usage.resetDate)}.` : 'Daily limits reset at midnight.'} onBack={nav.goBack} />
+      <HeroCard variant="soft" illustration="cloud" minHeight={116}
         title={`${Math.max(0, usage.voiceMinutesLimit - usage.voiceMinutesUsed)} voice minutes left`}
         subtitle="Voice refills on your reset date. Text limits reset daily; lessons never run out." />
       {rows.map((row) => {
+        // QA29 DS6/S2: each number appears once (badge = left,
+        // body = used/limit); assessments state their cooldown.
+        if ('assessments' in row && row.assessments) {
+          const view = assessmentUsageView(row.used);
+          return (
+            <Card key={row.label}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <AppText variant="h4">{row.label}</AppText>
+                <Badge label={view.badge} tone="info" />
+              </View>
+              <AppText color="secondary">{view.body}</AppText>
+            </Card>
+          );
+        }
+        const view = usageRowView(row);
         const left = Math.max(0, row.limit - row.used);
-        const pct = row.unlimited ? 0
-          : row.limit > 0 ? Math.min(100, (row.used / row.limit) * 100) : 0;
         return (
           <Card key={row.label}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <AppText variant="h4">{row.label}</AppText>
-              <Badge
-                label={row.unlimited ? 'Unlimited' : left === 0 ? 'Used up' : `${left} left`}
-                tone={row.unlimited ? 'success' : left === 0 ? 'danger' : pct > 80 ? 'warning' : 'success'} />
+              <Badge label={view.badge}
+                tone={left === 0 ? 'danger' : view.pct > 80 ? 'warning' : 'success'} />
             </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-              <View style={{ width: 76, alignItems: 'center', gap: 1 }}>
-                <AppText variant="h2">{row.unlimited ? '∞' : left}</AppText>
-                <AppText variant="caption" color="secondary">left</AppText>
-              </View>
-              <View style={{ flex: 1, gap: 8 }}>
-                <ProgressBar value={pct} label={`${row.label} ${row.used} of ${row.unlimited ? 'unlimited' : row.limit}`} />
-                <AppText color="secondary">
-                  {row.unlimited
-                    ? `${row.used} ${row.unit} — no limit on your plan.`
-                    : `${row.used} of ${row.limit} ${row.unit}.`}
-                </AppText>
-              </View>
-            </View>
-            {!row.unlimited && left === 0 ? (
+            <ProgressBar value={view.pct} label={`${row.label} ${row.used} of ${row.limit}`} />
+            <AppText color="secondary">{view.body}</AppText>
+            {left === 0 ? (
               <AppText variant="caption" color="warning">
                 Limit reached. Lessons, reviews, and saved words remain available.
               </AppText>

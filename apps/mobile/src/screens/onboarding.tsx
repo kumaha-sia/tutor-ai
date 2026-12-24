@@ -3,13 +3,14 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import {
   AppText, Banner, Button, Card, Chip, ChoiceRow, HeroCard, IconTile, LogoMark,
-  Illustration, Page, Screen, ScreenHeader, SpeechBubble, StepDots, Tagline, VoiceOrb, Waveform, Wordmark,
+  Illustration, LeriVoiceHero, Page, Screen, ScreenHeader, SpeechBubble, StepDots, Tagline, Waveform, Wordmark,
 } from '../components/ui';
 import { useApp } from '../state/AppContext';
 import { onboardingOptions } from '../data/seed';
 import { API_BASE_URL, DEMO_MODE } from '../data/index';
 import { BOOT_GATE_TIMEOUT_MS } from '../data/startupGate';
 import { ScreenProps } from './shared';
+import { onboardingReminderCopy } from '../domain/format';
 
 export function SplashScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
@@ -46,13 +47,16 @@ export function SplashScreen({ nav }: ScreenProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [minTimePassed, state.bootStatus, state.offline]);
   return (
-    <Screen dark style={{ alignItems: 'center', justifyContent: 'center', padding: 28, gap: 28 }}>
-      <Illustration variant="coffee" width={280} height={220} radius={36} bubble="Hi!" />
+    <Screen dark style={{ flex: 1, alignItems: 'center', justifyContent: 'space-between', padding: 28, paddingVertical: 56, gap: 20 }}>
+      <View style={{ alignItems: 'center', gap: 18, marginTop: 24 }}>
+        <Illustration variant="welcome" width={300} height={238} radius={36} bubble="Hi!" />
+      </View>
       <View style={{ alignItems: 'center', gap: 10 }}>
         <Wordmark size={54} onDark />
         <Tagline size={19} onDark />
       </View>
-      <Waveform active={!failed} bars={17} dark />
+      <View style={{ alignItems: 'center', gap: 18, paddingBottom: 12 }}>
+        <Waveform active={!failed} bars={17} dark />
       {failed ? (
         <View style={{ gap: 12, alignSelf: 'stretch' }}>
           <Banner tone="warning" icon="cloud-offline-outline" title="Offline startup"
@@ -69,6 +73,7 @@ export function SplashScreen({ nav }: ScreenProps) {
           )}
         </View>
       ) : <ActivityIndicator color="#FFB59E" accessibilityLabel="Loading LERIVO" />}
+      </View>
     </Screen>
   );
 }
@@ -254,7 +259,7 @@ export function OnboardingPlanScreen({ nav }: ScreenProps) {
       footer={<Button title="Build my learning plan" onPress={() => nav.navigate({ name: 'OnboardingNotifications' })} />}>
       <HeroCard variant="compact" illustration="celebrate" minHeight={132}
         title={levelByExperience[state.onboarding.experience] ?? 'B1'}
-        subtitle="Self-estimate only. The placement test gives a better starting point." />
+        subtitle="Provisional self-estimate only — not a verified level. The placement test gives a better starting point." />
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <Card tone="soft" style={{ flex: 1, padding: 16, gap: 8 }}>
           <IconTile icon="time-outline" size={44} toneKey="daily" />
@@ -311,8 +316,8 @@ export function OnboardingNotificationsScreen({ nav }: ScreenProps) {
         </View>
       )}>
       <HeroCard variant="soft" illustration="cloud" minHeight={112}
-        title="Your daily goal is close"
-        subtitle="6 of 10 minutes done. One short lesson finishes today." />
+        title={onboardingReminderCopy(state.onboarding.dailyMinutes).title}
+        subtitle={onboardingReminderCopy(state.onboarding.dailyMinutes).body} />
       <Card>
         <AppText variant="h4">Remind me at</AppText>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -347,7 +352,7 @@ export function OnboardingMicrophoneScreen({ nav }: ScreenProps) {
         </>
       )}>
       <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 18 }}>
-        <VoiceOrb size={140} active />
+        <LeriVoiceHero size={170} active variant="celebrate" />
         <Waveform active dark />
         <AppText color="#EDE9FF" style={{ textAlign: 'center' }}>
           Speaking practice is where confidence grows. You can pause or end a session at any time, and nothing is recorded in the background.

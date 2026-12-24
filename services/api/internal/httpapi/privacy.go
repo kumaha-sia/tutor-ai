@@ -44,7 +44,7 @@ func (s *Server) buildExportBundle(ctx context.Context, tx pgx.Tx, userID string
 	bundle["profile"] = map[string]any{
 		"displayName": displayName, "goal": goal, "selfLevel": selfLevel,
 		"dailyTargetMinutes": daily, "timezone": tz, "uiLanguage": uiLang,
-		"onboardingStatus": status, "estimatedLevel": estimated, "answers": answers,
+		"onboardingStatus": onboardingStatusEN(status), "estimatedLevel": estimated, "answers": answers,
 	}
 	err = tx.QueryRow(ctx, `SELECT prefs FROM user_preferences WHERE user_id=$1`, userID).Scan(&prefsRaw)
 	if err == nil {
@@ -62,7 +62,7 @@ func (s *Server) buildExportBundle(ctx context.Context, tx pgx.Tx, userID string
 	}{
 		{"consents", `SELECT kind,granted,policy_version,recorded_at FROM consents WHERE user_id=$1 ORDER BY recorded_at`},
 		{"xpLedger", `SELECT delta,reason,ref,created_at FROM xp_ledger WHERE user_id=$1 ORDER BY created_at`},
-		{"lessonProgress", `SELECT lesson_slug,state,best_score,attempts,current_step,completed_at FROM lesson_progress WHERE user_id=$1`},
+		{"lessonProgress", `SELECT lesson_slug,state,best_score,attempts,current_step,draft_answers,completed_at FROM lesson_progress WHERE user_id=$1`},
 		{"lessonAttempts", `SELECT id,lesson_slug,status,score_percent,answers,xp_awarded,started_at,submitted_at FROM attempts WHERE user_id=$1 ORDER BY started_at`},
 		{"assessmentAttempts", `SELECT id,type_slug,status,score_percent,estimated_level,skill_scores,result,started_at,submitted_at FROM assessment_attempts WHERE user_id=$1 ORDER BY started_at`},
 		{"savedVocabulary", `SELECT vocabulary_id,saved_at FROM saved_vocabulary WHERE user_id=$1`},
@@ -136,6 +136,9 @@ func (s *Server) buildExportBundle(ctx context.Context, tx pgx.Tx, userID string
 		vs["transcript"] = segs
 	}
 	bundle["voiceSessions"] = voices
+	// QA29 R8: the bundle states exactly what it contains (and
+	// what it never contains) instead of a vague "everything".
+	bundle["contents"] = exportContents()
 	return bundle, nil
 }
 
@@ -251,6 +254,7 @@ func (s *Server) requestDataExport(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"requestId": requestID, "status": "ready",
+		"sizeBytes": len(bundleRaw), "contents": exportContents(),
 		"downloadToken": token, "expiresAt": iso(expires),
 		"downloadPath": "/v1/me/data-export/" + requestID + "/download",
 	})
@@ -499,16 +503,39 @@ func (s *Server) createSupportMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Message = strings.TrimSpace(req.Message)
-	if req.Message == "" || utf8.RuneCountInString(req.Message) > 4000 {
-		s.fail(w, r, validationErr(map[string]string{"message": "Message is required, max 4000 characters"}))
+	// Q36-R2: empty vs too-long are different mistakes; a filled
+	// message must never be told it is "required".
+	if req.Message == "" {
+		s.fail(w, r, validationErr(map[string]string{"message": "Message is required"}))
 		return
+	}
+	if utf8.RuneCountInString(req.Message) > 4000 {
+		s.fail(w, r, validationErr(map[string]string{"message": "Message is too long (max 4000 characters)"}))
+		return
+	}
+	idem := r.Header.Get("Idempotency-Key")
+	if idem == "" {
+		// QA29 S11: identical repeat without a key returns the
+		// original message instead of stacking duplicates.
+		var existingID, existingStatus string
+		err := s.pool.QueryRow(r.Context(), `SELECT id,status FROM support_messages
+			WHERE user_id=$1 AND message=$2
+			AND created_at > now() - interval '10 minutes'
+			ORDER BY created_at DESC LIMIT 1`,
+			claims(r).Subject, req.Message).Scan(&existingID, &existingStatus)
+		if err == nil {
+			writeJSON(w, http.StatusOK, map[string]any{"id": existingID, "status": existingStatus, "deduplicated": true})
+			return
+		} else if !isNoRows(err) {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	if !s.rl.allow("support:"+claims(r).Subject, 10, time.Hour, s.now()) {
 		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many support messages", nil)
 		return
 	}
 	id := platform.NewUUID()
-	idem := r.Header.Get("Idempotency-Key")
 	var idemKey any
 	if idem != "" {
 		idemKey = idem
@@ -585,4 +612,23 @@ func (s *Server) listSupportMessages(w http.ResponseWriter, r *http.Request) {
 		next = makeTimeCursor(last.at, last.id)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": next})
+}
+
+// exportContents is the honest manifest shown in the UI and
+// embedded in the bundle (QA29 R8).
+func exportContents() []string {
+	return []string{
+		"Profile and onboarding answers",
+		"Preferences and consents",
+		"Lesson progress, attempts and bookmarks",
+		"Assessment attempts and answers",
+		"Saved vocabulary and writing drafts",
+		"Text conversations with messages",
+		"Voice session transcripts (audio is never stored)",
+		"Activity, XP ledger and milestones",
+		"Subscription entitlements and quota ledger",
+		"Notifications, support messages and content reports",
+		"Sessions (device names and times)",
+		"Never included: password, tokens, or provider keys",
+	}
 }

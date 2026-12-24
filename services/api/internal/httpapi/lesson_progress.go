@@ -48,11 +48,12 @@ func (s *Server) startLesson(w http.ResponseWriter, r *http.Request) {
 	}
 	var state string
 	var step int
+	var draftRaw []byte
 	err = tx.QueryRow(ctx, `INSERT INTO lesson_progress(user_id,lesson_slug,state,started_at)
 		VALUES($1,$2,'sedang',now())
 		ON CONFLICT (user_id,lesson_slug) DO UPDATE
 		  SET started_at=COALESCE(lesson_progress.started_at, now())
-		RETURNING state,current_step`, userID, slug).Scan(&state, &step)
+		RETURNING state,current_step,draft_answers`, userID, slug).Scan(&state, &step, &draftRaw)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -61,8 +62,15 @@ func (s *Server) startLesson(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// Q34-S1: saved draft answers ride along so a fresh context
+	// resumes with answers selected, not a blank step.
+	answers := map[string]string{}
+	if state != "selesai" {
+		_ = json.Unmarshal(draftRaw, &answers)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"lessonId": slug, "step": step, "state": state})
+		"lessonId": slug, "step": step, "state": lessonStateEN(state),
+		"answers": answers})
 }
 
 func (s *Server) saveLessonStep(w http.ResponseWriter, r *http.Request) {
@@ -216,6 +224,7 @@ func (s *Server) completeLesson(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, `INSERT INTO lesson_progress(user_id,lesson_slug,state,attempts,completed_at,started_at)
 			VALUES($1,$2,'selesai',1,now(),now())
 			ON CONFLICT (user_id,lesson_slug) DO UPDATE SET state='selesai',
+			draft_answers='{}'::jsonb,current_step=0,
 			completed_at=COALESCE(lesson_progress.completed_at,now())`, userID, slug); err != nil {
 			s.fail(w, r, err)
 			return
@@ -330,6 +339,7 @@ func (s *Server) completeLesson(w http.ResponseWriter, r *http.Request) {
 		ON CONFLICT (user_id,lesson_slug) DO UPDATE SET state=EXCLUDED.state,
 		best_score=GREATEST(lesson_progress.best_score,EXCLUDED.best_score),
 		attempts=lesson_progress.attempts+1,
+		draft_answers='{}'::jsonb,current_step=0,
 		completed_at=COALESCE(lesson_progress.completed_at,EXCLUDED.completed_at)`,
 		userID, slug, state, scorePct); err != nil {
 		s.fail(w, r, err)
@@ -445,4 +455,104 @@ func (s *Server) getWritingDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id": slug, "lessonId": slug, "text": body, "updatedAt": iso(updated)})
+}
+
+// saveLessonAnswer autosaves one in-progress lesson answer (Q34-S1)
+// so it is restored from any context, not only the local draft.
+// The question must belong to the lesson's current version and the
+// value must be a valid option index — the same validation complete
+// applies, so a draft can never hold an unscorable answer. Locked
+// or Pro lessons are refused by checkLessonAccess like start/step.
+func (s *Server) saveLessonAnswer(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Value string `json:"value"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	slug, qid := r.PathValue("id"), r.PathValue("qid")
+	userID := claims(r).Subject
+	ctx := r.Context()
+	version, _, _, err := s.lessonExists(r, slug)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	if err := s.checkLessonAccess(ctx, tx, userID, slug); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var nOpts int
+	err = tx.QueryRow(ctx, `SELECT jsonb_array_length(options) FROM exercises
+		WHERE slug=$1 AND lesson_slug=$2 AND lesson_version=$3`,
+		qid, slug, version).Scan(&nOpts)
+	if isNoRows(err) {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
+			"Answer for a question outside this lesson", nil)
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	idx, err := strconv.Atoi(req.Value)
+	if err != nil || idx < 0 || idx >= nOpts {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
+			"Invalid answer value", nil)
+		return
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO lesson_progress(user_id,lesson_slug,state,draft_answers,started_at)
+		VALUES($1,$2,'sedang',jsonb_build_object($3::text,$4::text),now())
+		ON CONFLICT (user_id,lesson_slug) DO UPDATE
+		  SET draft_answers=lesson_progress.draft_answers || EXCLUDED.draft_answers`,
+		userID, slug, qid, req.Value); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"lessonId": slug, "questionId": qid, "saved": true})
+}
+
+// clearLessonAnswers discards the server draft for a fresh retry
+// (Q34-S1): after a scored attempt the answers were revealed, so
+// they must never come back as a restored draft.
+func (s *Server) clearLessonAnswers(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("id")
+	userID := claims(r).Subject
+	ctx := r.Context()
+	if _, _, _, err := s.lessonExists(r, slug); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	if err := s.checkLessonAccess(ctx, tx, userID, slug); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if _, err := tx.Exec(ctx, `UPDATE lesson_progress
+		SET draft_answers='{}'::jsonb,current_step=0
+		WHERE user_id=$1 AND lesson_slug=$2`, userID, slug); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"lessonId": slug, "cleared": true})
 }

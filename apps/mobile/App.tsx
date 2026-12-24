@@ -26,13 +26,14 @@ import { AppProvider, useApp } from './src/state/AppContext';
 import { AppText, Gradient, Illustration, LogoMark, OfflineBanner, ToastHost } from './src/components/ui';
 import { Pressable, webColumnStyle } from './src/components/pressable';
 import { warmUpApi } from './src/data/httpClient';
+import { registerServiceWorker } from './src/data/serviceWorker';
 import { DEMO_MODE } from './src/data/index';
 import { FONT_GATE_TIMEOUT_MS, fontGateState } from './src/data/startupGate';
 import { BottomNav } from './src/components/BottomNav';
 import {
   IMMERSIVE_ROUTES, Navigation, Route, TAB_ROOTS, TabId,
 } from './src/navigation/routes';
-import { hashToRoute, HashLocation, routeToHash } from './src/navigation/webHash';
+import { hashToRoute, HashLocation, normalizeHash, routeToHash } from './src/navigation/webHash';
 import {
   OnboardingDailyScreen, OnboardingExperienceScreen, OnboardingGoalScreen,
   OnboardingInterestsScreen, OnboardingMicrophoneScreen, OnboardingNotificationsScreen,
@@ -247,7 +248,14 @@ function AppShell() {
   // demo design-review preview never touch the URL.
   const isWeb = Platform.OS === 'web' && typeof window !== 'undefined' && !preview;
   const initialHash = useMemo(
-    () => (isWeb ? hashToRoute(window.location.hash) : null),
+    () => {
+      if (!isWeb) return null;
+      // QA29 S8: a bogus hash is replaced immediately, never left
+      // in the URL while Welcome renders.
+      const normalized = normalizeHash(window.location.hash);
+      if (normalized) window.history.replaceState(null, '', normalized);
+      return hashToRoute(window.location.hash);
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
@@ -415,6 +423,13 @@ function AppShell() {
     if (!isWeb) return undefined;
     const onPop = () => {
       historyDepthRef.current = Math.max(0, historyDepthRef.current - 1);
+      const normalized = normalizeHash(window.location.hash);
+      if (normalized) {
+        window.history.replaceState(null, '', normalized);
+        setPhase('auth');
+        setAuthStack([{ name: 'Welcome' }]);
+        return;
+      }
       const loc = hashToRoute(window.location.hash);
       if (!loc) return;
       if (loc.phase === 'auth') {
@@ -463,6 +478,69 @@ function AppShell() {
           (components/ui.tsx) because RN Modal renders outside this
           tree. */}
       {Platform.OS === 'web' && windowWidth >= 900 ? (
+        phase === 'main' ? (
+          // DT2 (QA29): real desktop layout for the signed-in app —
+          // left navigation rail + wide content column. The marketing
+          // panel below is auth-only, never repeated on app screens.
+          <Gradient
+            colors={theme.mode === 'dark'
+              ? ['#141033', '#1E1460', '#3B1470']
+              : ['#FFF3E4', '#F6EFFF', '#EDE9FE']}
+            direction="diagonal" decor style={{ flex: 1, flexDirection: 'row' }}>
+            <View style={{
+              width: 248, paddingHorizontal: 22, paddingVertical: 30, gap: 10,
+            }}>
+              <LogoMark size={46} wordmark onDark={theme.mode === 'dark'} />
+              <View style={{ height: 14 }} />
+              {([
+                ['home', 'home-outline', 'Home'],
+                ['learn', 'book-outline', 'Learn'],
+                ['tutor', 'mic-outline', 'Speak'],
+                ['progress', 'stats-chart-outline', 'Progress'],
+                ['profile', 'person-outline', 'Profile'],
+              ] as const).map(([tab, icon, label]) => {
+                const active = activeTab === tab;
+                return (
+                  <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={label}
+                    accessibilityState={{ selected: active }}
+                    onPress={() => nav.switchTab(tab)}
+                    style={({ pressed }) => ({
+                      flexDirection: 'row', alignItems: 'center', gap: 12,
+                      borderRadius: 18, paddingHorizontal: 16, paddingVertical: 13,
+                      backgroundColor: active
+                        ? (theme.mode === 'dark' ? 'rgba(167,139,250,0.28)' : 'rgba(255,255,255,0.85)')
+                        : 'transparent',
+                      opacity: pressed ? 0.85 : 1,
+                    })}>
+                    <Ionicons name={icon} size={21}
+                      color={active ? theme.colors.violet : theme.colors.textSecondary} />
+                    <AppText variant="bodyMedium"
+                      color={theme.mode === 'dark' ? '#EDE9FF' : undefined}
+                      style={{ fontWeight: active ? '800' : '600' }}>{label}</AppText>
+                  </Pressable>
+                );
+              })}
+              <View style={{ flex: 1 }} />
+              <Illustration variant="cloud" width={150} height={118} />
+              <AppText variant="caption"
+                color={theme.mode === 'dark' ? '#C9C2E8' : 'secondary'}>
+                Short daily lessons, real conversation practice with Leri.
+              </AppText>
+            </View>
+            <View style={{ flex: 1, alignItems: 'center', paddingVertical: 18, paddingRight: 22 }}>
+              <View style={[{
+                flex: 1, width: '100%', maxWidth: 860, borderRadius: 36, overflow: 'hidden',
+                borderWidth: 1,
+                borderColor: theme.mode === 'dark' ? 'rgba(167,139,250,0.35)' : 'rgba(221,214,254,0.9)',
+                ...theme.shadows.floating,
+              }]}>
+                <OfflineBanner />
+                <View style={{ flex: 1 }}>{renderRoute(route, nav)}</View>
+                <ToastHost />
+              </View>
+            </View>
+          </Gradient>
+        ) : (
         <Gradient
           colors={theme.mode === 'dark'
             ? ['#141033', '#1E1460', '#3B1470']
@@ -514,6 +592,7 @@ function AppShell() {
             </View>
           </View>
         </Gradient>
+        )
       ) : (
         <View style={[{ flex: 1 }, webColumnStyle()]}>
           <OfflineBanner />
@@ -540,6 +619,31 @@ class StartupErrorBoundary extends React.Component<
     return { error };
   }
 
+  componentDidCatch(error: Error) {
+    // QA29 K1: log for developers, never show raw JS to the learner.
+    console.error('LERIVO render error', error);
+  }
+
+  componentDidMount() {
+    // Navigating away (hash change / browser Back) must not leave the
+    // boundary stuck on screen (QA29 K1).
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.addEventListener('hashchange', this.resetOnNavigate);
+      window.addEventListener('popstate', this.resetOnNavigate);
+    }
+  }
+
+  componentWillUnmount() {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.removeEventListener('hashchange', this.resetOnNavigate);
+      window.removeEventListener('popstate', this.resetOnNavigate);
+    }
+  }
+
+  resetOnNavigate = () => {
+    if (this.state.error) this.setState((st) => ({ error: null, attempt: st.attempt + 1 }));
+  };
+
   render() {
     if (!this.state.error) {
       return <React.Fragment key={this.state.attempt}>{this.props.children}</React.Fragment>;
@@ -551,10 +655,7 @@ class StartupErrorBoundary extends React.Component<
       }}>
         <Text style={{ color: '#FFFFFF', fontSize: 28, fontWeight: '800' }}>LERIVO</Text>
         <Text style={{ color: '#FFB59E', fontSize: 16, textAlign: 'center' }}>
-          The app hit an error while starting. No data was changed.
-        </Text>
-        <Text style={{ color: '#C9C2F5', fontSize: 13, textAlign: 'center' }}>
-          {this.state.error.message}
+          Something went wrong on this screen. No data was changed — try again, or go back.
         </Text>
         <Pressable
           accessibilityRole="button"
@@ -585,6 +686,7 @@ export default function App() {
   // Wake a paused/sleeping API host as soon as the web app loads, so
   // the first real request is not the one paying the cold start.
   useEffect(() => {
+    if (Platform.OS === 'web') registerServiceWorker();
     if (Platform.OS === 'web' && !DEMO_MODE) warmUpApi();
   }, []);
   useEffect(() => {

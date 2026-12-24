@@ -21,6 +21,7 @@ import { typography, TypographyVariant } from '../theme/tokens';
 import { useApp } from '../state/AppContext';
 import { DEMO_MODE } from '../data/config';
 import { errorMessage } from '../data/errorCopy';
+import { pageBottomPadding, scrollAffordanceVisible, scrollHintPlacement } from '../domain/format';
 
 export type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -498,24 +499,47 @@ export function Page({ children, footer, scroll = true, dark = false, gap = 15 }
   footer?: React.ReactNode; scroll?: boolean; dark?: boolean; gap?: number;
 }>) {
   const { theme } = useTheme();
+  // DT1 (QA29+QA32): bottom padding clears sticky footer + floating
+  // bottom nav so the last card can scroll fully into view, and a
+  // "Scroll for more" chevron disc marks a fold-cut card as scrollable
+  // content, not a broken layout. It hides at the bottom.
+  const [metrics, setMetrics] = useState({ content: 0, viewport: 0, offset: 0 });
+  const showScrollHint = scroll && scrollAffordanceVisible({
+    contentHeight: metrics.content, viewportHeight: metrics.viewport, offsetY: metrics.offset,
+  });
   const content = (
-    <View style={[{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: 30, gap },
+    <View style={[{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: pageBottomPadding(Boolean(footer), true), gap },
       scroll ? undefined : { flex: 1, paddingBottom: 10 }]}>{children}</View>
   );
-  const fade = dark || theme.mode === 'dark'
-    ? ['rgba(16,13,43,0)', 'rgba(16,13,43,0.92)']
-    : ['rgba(255,248,240,0)', 'rgba(255,248,240,0.94)'];
   return (
     <Screen dark={dark}>
       {scroll ? (
-        <View style={{ flex: 1 }}>
-          <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{content}</ScrollView>
-          {/* Soft fade at the fold: content dissolving under the footer
-              reads as "scroll for more", not as a hard cut mid-card. */}
-          <Gradient pointerEvents="none" colors={fade} direction="vertical"
-            style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 34 }} />
-        </View>
+        <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+          scrollEventThrottle={64}
+          onLayout={(e) => setMetrics((m) => ({ ...m, viewport: e.nativeEvent.layout.height }))}
+          onContentSizeChange={(_w, h) => setMetrics((m) => ({ ...m, content: h }))}
+          onScroll={(e) => setMetrics((m) => ({ ...m, offset: e.nativeEvent.contentOffset.y }))}>
+          {content}
+        </ScrollView>
       ) : <View style={{ flex: 1 }}>{content}</View>}
+      {showScrollHint ? (
+        // Q34-R2: right-edge chevron disc, never a centred pill —
+        // it must not cover a CTA label sitting in the fold.
+        <View pointerEvents="none" accessible accessibilityLabel="Scroll for more content"
+          style={{
+            position: 'absolute', zIndex: 15,
+            right: scrollHintPlacement(Boolean(footer)).right,
+            bottom: scrollHintPlacement(Boolean(footer)).bottom,
+            width: scrollHintPlacement(Boolean(footer)).size,
+            height: scrollHintPlacement(Boolean(footer)).size,
+            alignItems: 'center', justifyContent: 'center',
+            backgroundColor: dark ? 'rgba(255,255,255,0.16)' : theme.colors.violet,
+            borderRadius: 999, opacity: 0.92,
+            ...theme.shadows.floating,
+          }}>
+          <Ionicons name="chevron-down" size={18} color="#FFFFFF" />
+        </View>
+      ) : null}
       {footer ? (
         <View style={{
           paddingHorizontal: 20, paddingTop: 10, paddingBottom: 11, gap: 8,
@@ -554,9 +578,9 @@ export function ScreenHeader({ title, subtitle, onBack, right, dark = false }: {
         {/* Title wraps instead of truncating: numberOfLines={1} cut
             "What would you like to achieve?" to "…ach…" on a real
             phone width. Long titles shrink a step and wrap. */}
-        <AppText variant="h2" color={dark ? '#FFFFFF' : undefined}
+        <AppText variant="h2" color={dark ? '#FFFFFF' : undefined} numberOfLines={2}
           style={title.length > 28 ? { fontSize: 20, lineHeight: 25 }
-            : title.length > 13 ? { fontSize: 21, lineHeight: 26 } : undefined}>{title}</AppText>
+            : title.length >= 13 ? { fontSize: 21, lineHeight: 26 } : undefined}>{title}</AppText>
         {subtitle ? <AppText color={dark ? '#C9C2E8' : 'secondary'}>{subtitle}</AppText> : null}
       </View>
       {right}
@@ -601,6 +625,7 @@ export function Button({ title, onPress, variant = 'primary', size = 'large', di
   const gradient = variant === 'primary' ? ['#4F46E5', '#7C3AED', '#C026D3', '#D92D20']
     : variant === 'destructive' ? theme.gradients.coral : null;
   const fg = variant === 'primary' || variant === 'destructive' ? '#FFFFFF'
+    : disabled ? theme.colors.textSecondary
     : variant === 'white' ? '#6D28D9'
     : variant === 'destructiveGhost' ? theme.colors.danger : theme.colors.primary;
   const inner = (
@@ -630,20 +655,23 @@ export function Button({ title, onPress, variant = 'primary', size = 'large', di
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading} onPress={onPress}
       style={({ pressed }) => [{
-        borderRadius: 999, opacity: disabled ? 0.66 : pressed ? 0.9 : 1,
+        borderRadius: 999, opacity: pressed && !disabled ? 0.9 : 1,
         transform: [{ scale: pressed && !disabled ? 0.985 : 1 }],
       }, style]}
     >
       {gradient ? (
         <Gradient colors={gradient} direction="diagonal"
-          style={{ borderRadius: 999, ...theme.shadows.button }}>{inner}</Gradient>
+          style={{ borderRadius: 999, opacity: disabled ? 0.45 : 1, ...theme.shadows.button }}>{inner}</Gradient>
       ) : (
         <View style={{
           borderRadius: 999,
-          backgroundColor: variant === 'tertiary' || variant === 'destructiveGhost' ? 'transparent'
+          // QA29 DR5: disabled = calm lavender surface with readable
+          // text and a real border, never a washed-out ghost.
+          backgroundColor: disabled ? theme.colors.lavenderSoft
+            : variant === 'tertiary' || variant === 'destructiveGhost' ? 'transparent'
             : variant === 'white' ? '#EDE9FE' : theme.colors.surface,
-          borderWidth: variant === 'tertiary' || variant === 'destructiveGhost' ? 0 : 1.5,
-          borderColor: theme.colors.borderStrong,
+          borderWidth: !disabled && (variant === 'tertiary' || variant === 'destructiveGhost') ? 0 : 1.5,
+          borderColor: disabled ? theme.colors.violet : theme.colors.borderStrong,
           ...(variant === 'tertiary' || variant === 'destructiveGhost' ? {} : theme.shadows.floating),
         }}>{inner}</View>
       )}
@@ -1020,11 +1048,14 @@ export function ChoiceRow({ title, subtitle, icon, selected, onPress, multi = fa
         </Gradient>
       ) : (
         <View style={{
+          // QA32 DS3: dashed outline + plus reads as "tap to choose",
+          // never as a hollow/broken radio button.
           width: 29, height: 29, borderRadius: multi ? 9 : 15,
-          borderWidth: 2, borderColor: theme.colors.borderStrong, backgroundColor: theme.colors.surface,
+          borderWidth: 2, borderStyle: 'dashed', borderColor: theme.colors.violet,
+          backgroundColor: theme.colors.lavenderSoft,
           alignItems: 'center', justifyContent: 'center',
         }}>
-          <View style={{ width: 9, height: 9, borderRadius: multi ? 3 : 5, backgroundColor: theme.colors.lavender }} />
+          <Ionicons name="add" size={16} color={theme.colors.violet} />
         </View>
       )}
     </>
@@ -1549,9 +1580,11 @@ export function PathConnector({ flip = false }: { flip?: boolean }) {
 }
 
 /* ---------- Feedback states ---------- */
-export function Banner({ title, body, tone = 'info', icon = 'information-circle-outline', actionLabel, onAction }: {
+export function Banner({ title, body, tone = 'info', icon = 'information-circle-outline', actionLabel, onAction, onDismiss }: {
   title: string; body?: string; tone?: 'info' | 'success' | 'warning' | 'danger';
   icon?: IconName; actionLabel?: string; onAction?: () => void;
+  /** QA29 S5: transient notices can be dismissed. */
+  onDismiss?: () => void;
 }) {
   const { theme } = useTheme();
   const map = {
@@ -1583,17 +1616,29 @@ export function Banner({ title, body, tone = 'info', icon = 'information-circle-
           </Pressable>
         ) : null}
       </View>
+      {onDismiss ? (
+        <Pressable onPress={onDismiss} accessibilityRole="button" accessibilityLabel={`Dismiss: ${title}`}
+          hitSlop={8} style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="close" size={18} color={theme.colors.textSecondary} />
+        </Pressable>
+      ) : null}
     </Gradient>
   );
 }
 
-export function EmptyState({ icon, title, body, actionLabel, onAction, illustration = 'cloud' }: {
+export function EmptyState({ icon, title, body, actionLabel, onAction, illustration = 'cloud', compact = false }: {
   icon: IconName; title: string; body: string; actionLabel?: string; onAction?: () => void;
   illustration?: IllustrationVariant;
+  /** QA32 R2: small empty state that stays above the fold. */
+  compact?: boolean;
 }) {
   return (
-    <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 16, gap: 7 }}>
-      <Illustration variant={illustration} width={168} height={128} radius={24} />
+    <Card tone="soft" style={{ alignItems: 'center', paddingVertical: compact ? 12 : 16, gap: 7 }}>
+      {compact ? (
+        <IconTile icon={icon} size={46} toneKey={title} />
+      ) : (
+        <Illustration variant={illustration} width={168} height={128} radius={24} />
+      )}
       <AppText variant="h4" style={{ textAlign: 'center' }}>{title}</AppText>
       <AppText color="secondary" style={{ textAlign: 'center' }}>{body}</AppText>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -1651,14 +1696,14 @@ export function Confetti({ pieces = 26 }: { pieces?: number }) {
   }, [progress, state.accessibility.reducedMotion]);
   const colors = ['#7C3AED', '#EC4899', '#FF4D3D', '#FFB59E', '#F5A623', '#3B3BD6', '#3ED6A4'];
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', top: 96, left: 0, right: 0, height: 330, overflow: 'hidden', zIndex: 6 }}>
+    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 56, overflow: 'hidden', zIndex: 1, opacity: 0.65 }}>
       {Array.from({ length: pieces }).map((_, i) => {
         const seed = (i * 37) % 100;
         const left = `${(seed * 1.7 + i * 13) % 100}%` as never;
         const delay = (i % 10) / 14;
         const fall = progress.interpolate({
           inputRange: [0, 1],
-          outputRange: [-30 - delay * 220, 560 - delay * 220],
+          outputRange: [-24 - delay * 30, 62 - delay * 30],
         });
         const sway = progress.interpolate({
           inputRange: [0, 0.5, 1],
@@ -1783,6 +1828,43 @@ export function Waveform({ active, bars = 28, dark = false, height = 58 }: {
  * 3D voice orb: SVG radial-gradient sphere (pink core → violet → indigo),
  * gloss highlight, tilted glowing orbit rings, halo, breathing pulse.
  */
+/** DT3 (QA29): Leri herself is the voice moment — 3D mascot inside
+ *  the halo rings, not an abstract hollow orb. */
+export function LeriVoiceHero({ size = 190, active = true, variant = 'coffee' }: {
+  size?: number; active?: boolean; variant?: IllustrationVariant;
+}) {
+  const { theme } = useTheme();
+  return (
+    <View accessible accessibilityLabel={active ? 'Leri, listening' : 'Leri, ready'}
+      style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{
+        position: 'absolute', width: size, height: size, borderRadius: size / 2,
+        borderWidth: 1.6, borderColor: 'rgba(167,139,250,0.45)',
+      }} />
+      <View style={{
+        position: 'absolute', width: size * 0.84, height: size * 0.84, borderRadius: size * 0.42,
+        borderWidth: 2.2, borderColor: 'rgba(244,114,182,0.5)',
+      }} />
+      <Gradient colors={['#3B3BD6', '#7C3AED', '#EC4899']} direction="diagonal"
+        style={{
+          width: size * 0.72, height: size * 0.72, borderRadius: size * 0.36,
+          alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
+          borderWidth: 3, borderColor: 'rgba(255,255,255,0.85)', ...theme.shadows.glow,
+        }}>
+        <Illustration variant={variant} width={size * 0.66} height={size * 0.66} />
+      </Gradient>
+      <View style={{
+        position: 'absolute', right: size * 0.04, bottom: size * 0.08,
+        width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+        backgroundColor: active ? theme.colors.coral : theme.colors.violet,
+        borderWidth: 3, borderColor: '#FFFFFF', ...theme.shadows.button,
+      }}>
+        <Ionicons name={active ? 'mic' : 'mic-outline'} size={20} color="#FFFFFF" />
+      </View>
+    </View>
+  );
+}
+
 export function VoiceOrb({ size = 190, active = true, icon = null }: {
   size?: number; active?: boolean; icon?: IconName | null;
 }) {
@@ -1945,10 +2027,10 @@ export function ToastHost() {
     : state.toast.kind === 'info' ? ['#3B3BD6', '#7C3AED'] : ['#0E9F6E', '#3ED6A4'];
   return (
     <Pressable onPress={actions.dismissToast} accessibilityRole="button" accessibilityLiveRegion="polite" accessibilityLabel={`Notification: ${state.toast.message}`}
-      style={{ position: 'absolute', left: 20, right: 20, top: 12, zIndex: 20 }}>
+      style={{ position: 'absolute', left: 28, right: 28, top: 14, zIndex: 20 }}>
       <Gradient colors={colors} direction="diagonal"
         style={{
-          borderRadius: 999, paddingVertical: 14, paddingHorizontal: 18,
+          borderRadius: 24, paddingVertical: 13, paddingHorizontal: 16,
           flexDirection: 'row', gap: 10, alignItems: 'center', ...theme.shadows.floating,
         }}>
         <Ionicons name={state.toast.kind === 'error' ? 'alert-circle' : 'checkmark-circle'} size={20} color="#FFFFFF" />
@@ -1989,11 +2071,15 @@ export function OfflineBanner() {
           : 'Connection problem'}
         body={DEMO_MODE
           ? 'Network features will show retry states. Drafts stay on screen.'
-          : retrying
-            ? 'Contacting the LERIVO server — if it was asleep this can take a few seconds. Data shown is the last loaded.'
-            : retryError
-              ? `${retryError} Data shown is the last loaded; drafts stay on screen.`
-              : 'The LERIVO server could not be reached. Data shown is the last loaded; drafts stay on screen.'}
+          : !state.session.signedIn
+            ? 'The LERIVO server could not be reached, so your session could not be checked yet. You are not signed out — reconnect and retry.'
+            : state.snapshotSavedAt
+              ? `You are still signed in. Showing your last loaded data from ${new Date(state.snapshotSavedAt).toLocaleString()}; drafts stay on screen. Reconnect to refresh.`
+              : retrying
+                ? 'Contacting the LERIVO server — if it was asleep this can take a few seconds. Data shown is the last loaded.'
+                : retryError
+                  ? `${retryError} Data shown is the last loaded; drafts stay on screen.`
+                  : 'The LERIVO server could not be reached. Data shown is the last loaded; drafts stay on screen.'}
         actionLabel={DEMO_MODE ? 'Reconnect' : retrying ? 'Trying…' : retryError ? 'Try again' : 'Retry'}
         onAction={retry} />
     </View>

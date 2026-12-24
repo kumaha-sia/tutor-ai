@@ -13,6 +13,10 @@ export interface UserProfile {
   avatarInitials: string;
   locale: string;
   estimatedLevel: CefrLevel;
+  /** Where estimatedLevel came from: a placement/periodic result, the
+   *  onboarding self-estimate (provisional), or not placed yet (QA29 T2). */
+  levelSource?: 'self-estimate' | 'assessment' | 'none';
+  selfLevel?: string;
   joinedAt: string;
   emailVerified?: boolean;
   verificationRequired?: boolean;
@@ -79,6 +83,12 @@ export interface Lesson {
   article?: string;
   writingPrompt?: string;
   proOnly?: boolean;
+  /** Server lock state (QA29 K1): locked lessons carry no blocks. */
+  locked?: boolean;
+  /** Q34-S1: own saved draft answers by question id (API mode), so a
+   *  fresh context resumes with answers selected. No answer keys. */
+  draftAnswers?: Record<string, string>;
+  prerequisiteLessonId?: string;
 }
 
 export interface Course {
@@ -128,6 +138,10 @@ export interface ConversationMessage {
   explanation?: string;
   at: string;
   reported?: boolean;
+  /** Per-message send state (QA29 T5): a failed bubble keeps its
+   *  "Not sent" label no matter what is sent afterwards. */
+  status?: 'sending' | 'sent' | 'failed';
+  error?: string;
 }
 
 export interface Conversation {
@@ -167,6 +181,15 @@ export interface AssessmentType {
   retakePolicy: string;
   /** Server cooldown: earliest retake time, null when available now. */
   availableAt?: string | null;
+  /** Q34-S1: attempt already running on the server (any device), so
+   *  the center/instructions can offer Resume with the real count
+   *  and deadline instead of pretending nothing is in progress. */
+  activeAttempt?: {
+    attemptId: string;
+    answeredCount: number;
+    questionCount: number;
+    deadlineAt?: string | null;
+  } | null;
 }
 
 export type QuestionKind = 'multiple-choice' | 'fill-in' | 'matching' | 'listening' | 'reading' | 'spoken' | 'writing';
@@ -235,6 +258,7 @@ export interface SubscriptionUsage {
   assessmentsUsed: number;
   assessmentsLimit: number;
   assessmentsUnlimited?: boolean;
+  assessmentsNote?: string;
   textMessagesUsedToday?: number;
   textMessagesLimitPerDay?: number;
   writingFeedbackUsedToday?: number;
@@ -265,7 +289,7 @@ export interface HistoryEntry {
   id: string;
   date: string;
   title: string;
-  type: 'lesson' | 'voice' | 'assessment' | 'writing' | 'conversation';
+  type: 'lesson' | 'voice' | 'assessment' | 'writing' | 'conversation' | 'onboarding';
   durationMinutes: number;
   scoreLabel?: string;
   xpEarned: number;
@@ -315,6 +339,9 @@ export interface LearningPrefs {
   targetAccent: string;
   correctionStyle: 'gentle' | 'balanced' | 'detailed';
   difficulty: CefrLevel;
+  /** True only when the user explicitly picked a difficulty; until
+   *  then tutor difficulty follows the learner level (QA29 T2). */
+  difficultyChosen?: boolean;
 }
 
 export interface AccessibilityPrefs {

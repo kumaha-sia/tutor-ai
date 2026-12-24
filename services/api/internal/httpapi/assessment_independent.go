@@ -178,12 +178,18 @@ func (s *Server) listAssessmentTypes(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	rows, err := s.pool.Query(ctx, `SELECT t.slug,t.title,t.description,t.duration_minutes,
 		t.skills,t.affects_path,t.timed,t.retake_cooldown_hours,t.retake_policy,
-		(SELECT MAX(GREATEST(COALESCE(a.submitted_at,'epoch'::timestamptz),
-		                     COALESCE(a.abandoned_at,'epoch'::timestamptz)))
+		(SELECT MAX(a.submitted_at)
 		 FROM assessment_attempts a
 		 WHERE a.user_id=$1 AND a.type_slug=t.slug
-		   AND (a.status='submitted' OR a.abandoned_at IS NOT NULL))
-		FROM assessment_types t WHERE t.status='published' ORDER BY t.sort_order,t.slug`, userID)
+		   AND a.status='submitted'),
+		act.id,act.deadline_at,
+		COALESCE(jsonb_array_length(act.question_slugs),0),
+		(SELECT COUNT(*) FROM assessment_answers aa
+		 WHERE aa.attempt_id=act.id AND btrim(aa.value)<>'')
+		FROM assessment_types t
+		LEFT JOIN assessment_attempts act
+		  ON act.user_id=$1 AND act.type_slug=t.slug AND act.status='active'
+		WHERE t.status='published' ORDER BY t.sort_order,t.slug`, userID)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -196,8 +202,12 @@ func (s *Server) listAssessmentTypes(w http.ResponseWriter, r *http.Request) {
 		var skills []byte
 		var affects, timed bool
 		var lastSubmitted *time.Time
+		var activeID *string
+		var activeDeadline *time.Time
+		var activeQuestions, activeAnswered int
 		if err := rows.Scan(&slug, &title, &desc, &duration, &skills, &affects, &timed,
-			&cooldown, &policy, &lastSubmitted); err != nil {
+			&cooldown, &policy, &lastSubmitted,
+			&activeID, &activeDeadline, &activeQuestions, &activeAnswered); err != nil {
 			s.fail(w, r, err)
 			return
 		}
@@ -210,11 +220,27 @@ func (s *Server) listAssessmentTypes(w http.ResponseWriter, r *http.Request) {
 				availableAt = iso(at)
 			}
 		}
+		// Q34-S1: surface the running attempt (any device) so the
+		// center can offer Resume with the real answered count and
+		// deadline. An attempt past its deadline+grace is not
+		// resumable and is not advertised; start closes it honestly.
+		var activeAttempt any
+		if activeID != nil && (activeDeadline == nil ||
+			!s.now().After(activeDeadline.Add(assessmentDeadlineGrace))) {
+			var deadlineAt any
+			if activeDeadline != nil {
+				deadlineAt = iso(*activeDeadline)
+			}
+			activeAttempt = map[string]any{
+				"attemptId": *activeID, "answeredCount": activeAnswered,
+				"questionCount": activeQuestions, "deadlineAt": deadlineAt,
+			}
+		}
 		items = append(items, map[string]any{
 			"id": slug, "title": title, "description": desc,
 			"durationMinutes": duration, "skills": skillList,
 			"affectsPath": affects, "timed": timed, "retakePolicy": policy,
-			"availableAt": availableAt,
+			"availableAt": availableAt, "activeAttempt": activeAttempt,
 		})
 	}
 	if err := rows.Err(); err != nil {
@@ -291,8 +317,9 @@ func (s *Server) startAssessmentAttempt(w http.ResponseWriter, r *http.Request) 
 	}
 	if attemptID == "" {
 		// Resume the one active attempt for this type, unless its
-		// deadline has passed: then it closes as abandoned and the
-		// retake cooldown applies from the deadline.
+		// deadline has passed: then it closes as abandoned with no
+		// score and no cooldown (QA32 T1: only a submitted result
+		// starts the retake cooldown).
 		err := tx.QueryRow(ctx, `SELECT id,question_slugs,deadline_at FROM assessment_attempts
 			WHERE user_id=$1 AND type_slug=$2 AND status='active' FOR UPDATE`,
 			userID, req.TypeID).Scan(&attemptID, &questionSlugsRaw, &deadline)
@@ -303,7 +330,7 @@ func (s *Server) startAssessmentAttempt(w http.ResponseWriter, r *http.Request) 
 		if err == nil && deadline != nil && s.now().After(deadline.Add(assessmentDeadlineGrace)) {
 			if _, err := tx.Exec(ctx, `UPDATE assessment_attempts
 				SET status='abandoned',abandoned_at=$2 WHERE id=$1`,
-				attemptID, *deadline); err != nil {
+				attemptID, s.now()); err != nil {
 				s.fail(w, r, err)
 				return
 			}
@@ -313,12 +340,9 @@ func (s *Server) startAssessmentAttempt(w http.ResponseWriter, r *http.Request) 
 	if attemptID == "" {
 		if cooldown > 0 {
 			var last *time.Time
-			if err := tx.QueryRow(ctx, `SELECT MAX(GREATEST(
-					COALESCE(submitted_at,'epoch'::timestamptz),
-					COALESCE(abandoned_at,'epoch'::timestamptz)))
+			if err := tx.QueryRow(ctx, `SELECT MAX(submitted_at)
 				FROM assessment_attempts
-				WHERE user_id=$1 AND type_slug=$2
-				  AND (status='submitted' OR abandoned_at IS NOT NULL)`,
+				WHERE user_id=$1 AND type_slug=$2 AND status='submitted'`,
 				userID, req.TypeID).Scan(&last); err != nil {
 				s.fail(w, r, err)
 				return
@@ -529,15 +553,15 @@ func (s *Server) saveAssessmentAnswer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) abandonAssessmentAttempt(w http.ResponseWriter, r *http.Request) {
-	// Abandoning after seeing the questions counts toward the retake
-	// cooldown (audit H-5); an immediate accidental abandon with no
-	// answers saved does not.
+	// QA32 T1: abandoning before submit never starts the retake
+	// cooldown. No result exists to protect, question order and
+	// option order are shuffled per attempt, and placement only
+	// guides the learner's own path — locking someone out for
+	// 14 days for an accidental tap (or a dropped connection)
+	// punishes the learner without protecting any credential.
+	// The cooldown applies only after a submitted, scored result.
 	tag, err := s.pool.Exec(r.Context(), `UPDATE assessment_attempts
-		SET status='abandoned',
-		    abandoned_at=CASE
-		      WHEN started_at < $3::timestamptz - interval '60 seconds'
-		        OR EXISTS(SELECT 1 FROM assessment_answers WHERE attempt_id=assessment_attempts.id)
-		      THEN $3::timestamptz ELSE NULL END
+		SET status='abandoned', abandoned_at=$3
 		WHERE id=$1 AND user_id=$2 AND status='active'`,
 		r.PathValue("id"), claims(r).Subject, s.now())
 	if err != nil {
@@ -548,7 +572,10 @@ func (s *Server) abandonAssessmentAttempt(w http.ResponseWriter, r *http.Request
 		s.fail(w, r, errNotFound)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"attemptId": r.PathValue("id"), "status": "abandoned"})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"attemptId": r.PathValue("id"), "status": "abandoned",
+		"cooldownApplied": false, "canRetakeImmediately": true,
+	})
 }
 
 var linkingWords = []string{"because", "but", "and", "so", "then", "first", "after", "however", "although", "also", "when", "if"}
@@ -699,11 +726,11 @@ func (s *Server) submitAssessmentAttempt(w http.ResponseWriter, r *http.Request)
 	}
 	if deadline != nil && s.now().After(deadline.Add(assessmentDeadlineGrace)) {
 		// Deadline is real (audit H-5): no score, no XP, no level
-		// change from a late submit. The attempt closes as abandoned
-		// and the retake cooldown runs from the deadline.
+		// change from a late submit. The attempt closes as abandoned;
+		// with no submitted result there is no cooldown (QA32 T1).
 		if _, err := tx.Exec(ctx, `UPDATE assessment_attempts
 			SET status='abandoned',abandoned_at=$2,submitted_late=true WHERE id=$1`,
-			attemptID, *deadline); err != nil {
+			attemptID, s.now()); err != nil {
 			s.fail(w, r, err)
 			return
 		}

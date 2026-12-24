@@ -198,8 +198,13 @@ export function refreshSession(): Promise<boolean> {
         // Refresh token rejected/reused: session is gone for good.
         await setSessionTokens(null);
         sessionExpiredHandler?.();
+        return false;
       }
-      return false;
+      // QA32 S3: a transport failure is NOT a signed-out session.
+      // Swallowing it here dumped signed-in learners on Welcome
+      // after an offline reload; propagate so callers can show the
+      // honest offline state (and restore last-loaded data).
+      throw e;
     } finally {
       refreshInFlight = null;
     }
@@ -220,7 +225,14 @@ async function apiRequestOnce<T>(path: string, opts: RequestOptions): Promise<T>
   } catch (e) {
     const isAuthError = e instanceof RepositoryError && e.status === 401 && e.code === 'UNAUTHENTICATED';
     if (isAuthError && !opts.isRetry && opts.auth !== false && !path.startsWith('/auth/')) {
-      const refreshed = await refreshSession();
+      let refreshed = false;
+      try {
+        refreshed = await refreshSession();
+      } catch (refreshError) {
+        // Offline during refresh: surface the transport error, not
+        // a misleading 401 (QA32 S3).
+        throw refreshError;
+      }
       if (refreshed) return rawRequest<T>(path, { ...opts, isRetry: true });
     }
     throw e;
@@ -254,6 +266,9 @@ let warmUpStarted = false;
  */
 export function warmUpApi(): void {
   if (warmUpStarted || !API_BASE_URL) return;
+  // R9: do not fire a request we know will fail offline (browser
+  // network console noise with no benefit).
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   warmUpStarted = true;
   void apiRequest('/health', { auth: false }).catch(() => undefined);
 }

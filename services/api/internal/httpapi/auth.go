@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -40,6 +41,63 @@ func (c credentials) deviceLabel() string {
 	}
 }
 
+// deviceLabelForRequest (QA29 S12): when the client sends no device
+// fields, derive an honest label from the User-Agent instead of
+// storing "" (which the session list then invented as "LERIVO
+// mobile" even for web sign-ins).
+func deviceLabelForRequest(c credentials, userAgent string) string {
+	if label := c.deviceLabel(); label != "" {
+		return label
+	}
+	ua := userAgent
+	browser := "Web browser"
+	switch {
+	case strings.Contains(ua, "Edg/"):
+		browser = "Edge"
+	case strings.Contains(ua, "OPR/") || strings.Contains(ua, "Opera"):
+		browser = "Opera"
+	case strings.Contains(ua, "Firefox/"):
+		browser = "Firefox"
+	case strings.Contains(ua, "Chrome/") || strings.Contains(ua, "Chromium/"):
+		browser = "Chrome"
+	case strings.Contains(ua, "Safari/"):
+		browser = "Safari"
+	}
+	osName := ""
+	switch {
+	case strings.Contains(ua, "Windows"):
+		osName = "Windows"
+	case strings.Contains(ua, "Android"):
+		osName = "Android"
+	case strings.Contains(ua, "iPhone") || strings.Contains(ua, "iPad"):
+		osName = "iOS"
+	case strings.Contains(ua, "Mac OS X") || strings.Contains(ua, "Macintosh"):
+		osName = "macOS"
+	case strings.Contains(ua, "Linux"):
+		osName = "Linux"
+	}
+	if osName != "" {
+		return browser + " on " + osName + " (web)"
+	}
+	return browser + " (web)"
+}
+
+// validDisplayName (QA29 S10): names are plain text. Markup/control
+// characters are rejected at the door so dirty data never persists
+// (renderers treat it as text today; exports/other clients may not).
+func validDisplayName(name string) bool {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return false
+	}
+	for _, r := range name {
+		if r == '<' || r == '>' || r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
 // issueSession creates auth_session + first refresh token of a new family.
 func (s *Server) issueSession(ctx context.Context, tx pgx.Tx, userID, role, device string) (map[string]any, error) {
 	sessionID := platform.NewUUID()
@@ -67,38 +125,67 @@ func (s *Server) issueSession(ctx context.Context, tx pgx.Tx, userID, role, devi
 func (s *Server) userJSON(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, userID string) (map[string]any, error) {
-	var id, email, name, role, status, locale, estimated string
+	var id, email, name, role, status, locale, estimated, selfLevel string
+	var assessed bool
 	var created time.Time
 	var verifiedAt *time.Time
 	err := q.QueryRow(ctx, `SELECT u.id,u.email,u.name,u.role,u.created_at,p.onboarding_status,
-		u.locale,u.email_verified_at,p.estimated_level
+		u.locale,u.email_verified_at,p.estimated_level,p.self_level,
+		EXISTS(SELECT 1 FROM assessment_attempts a WHERE a.user_id=u.id
+			AND a.status='submitted' AND a.type_slug IN ('placement','periodic-review'))
 		FROM users u JOIN learner_profiles p ON p.user_id=u.id WHERE u.id=$1`, userID).
-		Scan(&id, &email, &name, &role, &created, &status, &locale, &verifiedAt, &estimated)
+		Scan(&id, &email, &name, &role, &created, &status, &locale, &verifiedAt, &estimated, &selfLevel, &assessed)
 	if err != nil {
 		return nil, err
 	}
 	verified := verifiedAt != nil
+	// QA29 T2: a level that only came from the onboarding
+	// self-estimate is provisional and must say so everywhere.
+	levelSource := "none"
+	if assessed {
+		levelSource = "assessment"
+	} else if selfLevel != "" {
+		levelSource = "self-estimate"
+	}
 	return map[string]any{
 		"id": id, "email": email, "name": name, "role": role,
 		"avatarInitials":       avatarInitials(name),
 		"locale":               locale,
 		"estimatedLevel":       estimated,
+		"levelSource":          levelSource,
+		"selfLevel":            selfLevel,
 		"emailVerified":        verified,
 		"verificationRequired": s.emailConfigured() && !verified,
 		"joinedAt":             created.UTC().Format("2006-01-02"),
-		"onboardingStatus":     status, "onboardingCompleted": status == "selesai",
+		"onboardingStatus":     onboardingStatusEN(status), "onboardingCompleted": status == "selesai",
 	}, nil
+}
+
+// onboardingStatusEN (QA29 S14): DB keeps the internal Indonesian
+// state; the API speaks English like every other field.
+func onboardingStatusEN(status string) string {
+	switch status {
+	case "selesai":
+		return "completed"
+	case "sedang":
+		return "in_progress"
+	default:
+		return "not_started"
+	}
 }
 
 func avatarInitials(name string) string {
 	parts := strings.Fields(name)
 	out := ""
-	for i, p := range parts {
-		if i >= 2 {
+	for _, p := range parts {
+		if len([]rune(out)) >= 2 {
 			break
 		}
 		for _, r := range p {
-			out += strings.ToUpper(string(r))
+			// QA29 S10: initials are letters/digits only, never "<S".
+			if unicode.IsLetter(r) || unicode.IsDigit(r) {
+				out += strings.ToUpper(string(r))
+			}
 			break
 		}
 	}
@@ -118,8 +205,8 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fields := map[string]string{}
-	if strings.TrimSpace(req.Name) == "" {
-		fields["name"] = "Name is required"
+	if !validDisplayName(req.Name) {
+		fields["name"] = "Enter your name (plain text, no < or >)"
 	}
 	if utf8.RuneCountInString(req.Name) > 100 {
 		fields["name"] = "Name is too long"
@@ -169,14 +256,14 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	sess, err := s.issueSession(ctx, tx, userID, "learner", req.deviceLabel())
+	sess, err := s.issueSession(ctx, tx, userID, "learner", deviceLabelForRequest(req, r.UserAgent()))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	// First real notification producer: welcome inbox message.
 	if err := notify(ctx, tx, userID, "product", "Welcome to LERIVO",
-		"Your account is ready. Finish onboarding and take your first lesson."); err != nil {
+		"Your account is ready. Take your first lesson whenever you are ready."); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -234,7 +321,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	sess, err := s.issueSession(ctx, tx, userID, role, req.deviceLabel())
+	sess, err := s.issueSession(ctx, tx, userID, role, deviceLabelForRequest(req, r.UserAgent()))
 	if err != nil {
 		s.fail(w, r, err)
 		return

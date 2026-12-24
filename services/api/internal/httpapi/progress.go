@@ -106,7 +106,7 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 		if step > 0 {
 			lessonStep[slug] = step
 		}
-		lessons = append(lessons, map[string]any{"lessonId": slug, "state": state,
+		lessons = append(lessons, map[string]any{"lessonId": slug, "state": lessonStateEN(state),
 			"bestScore": best, "attempts": attempts, "currentStep": step})
 	}
 	prows.Close()
@@ -510,10 +510,17 @@ func (s *Server) subscriptionJSON(ctx context.Context, tx pgx.Tx, userID string,
 	if q.Settled == 0 {
 		voiceUsedMin = 0
 	}
+	// QA29 S13: Free has no subscription period — the calendar
+	// month is only the voice-quota window (usage.resetDate).
+	// Presenting it as a plan period invented dates for everyone.
+	var periodStart, periodEnd any
+	if premium {
+		periodStart, periodEnd = iso(ent.StartsAt), iso(ent.EndsAt)
+	}
 	out := map[string]any{
 		"planId": ent.PlanSlug, "planName": ent.PlanName, "status": status,
 		"source": ent.Source, "billingSource": billingSourceLabel(ent.Source, ent.PlanSlug),
-		"periodStart": iso(ent.StartsAt), "periodEnd": iso(ent.EndsAt),
+		"periodStart": periodStart, "periodEnd": periodEnd,
 		"renewalDate": renewal,
 		"resetDate":   ent.EndsAt.UTC().Format("2006-01-02"),
 		"usage": map[string]any{
@@ -524,7 +531,7 @@ func (s *Server) subscriptionJSON(ctx context.Context, tx pgx.Tx, userID string,
 			"tutorMessagesUsed": textToday, "tutorMessagesLimit": msgLimit,
 			"voiceMinutesUsed": voiceUsedMin, "voiceMinutesLimit": ent.PlanSecs / 60,
 			"assessmentsUsed": assessmentsPeriod, "assessmentsLimit": 0,
-			"assessmentsUnlimited":  true,
+			"assessmentsUnlimited": false, "assessmentsNote": "Placement: retake 14 days after submitting (abandoning never locks you out); skill checks any time.",
 			"textMessagesUsedToday": textToday, "textMessagesLimitPerDay": msgLimit,
 			"writingFeedbackUsedToday": writingToday, "writingFeedbackLimitPerDay": writingLimit,
 			"resetDate": ent.EndsAt.UTC().Format("2006-01-02"),
@@ -670,4 +677,17 @@ func (s *Server) uncancelSubscription(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status": "active", "accessUntil": iso(ent.EndsAt), "planId": ent.PlanSlug,
 	})
+}
+
+// lessonStateEN (QA29 S14): internal DB state stays Indonesian;
+// every API surface speaks English.
+func lessonStateEN(state string) string {
+	switch state {
+	case "selesai":
+		return "completed"
+	case "sedang":
+		return "in_progress"
+	default:
+		return state
+	}
 }

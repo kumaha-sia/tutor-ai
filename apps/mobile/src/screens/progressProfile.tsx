@@ -13,12 +13,13 @@ import {
 import { useApp, useAsync, useStrings } from '../state/AppContext';
 import { DEMO_MODE, repository } from '../data/index';
 import { apiRequest } from '../data/httpClient';
-import { DataExportResult, errorMessage, userApi } from '../data/api';
+import { DataExportResult, errorMessage, fieldErrors, userApi } from '../data/api';
 import { Platform, Share } from 'react-native';
 
 const formatWhen = (value: string) => formatDateTime(value) || value;
 import { useTheme } from '../theme/ThemeContext';
 import { emailError, formatDate, formatDateTime, formatDurationMinutes, formatTime, lessonRoute, ScreenProps, skillLabel } from './shared';
+import { appearancePreview, avatarInitials, capProfileNameInput, deleteAccountErrorCopy, exportContentsLabel, formatBytes, goalCountLabel, inboxLabel, levelDisplayLabel, plural, PROFILE_NAME_MAX, profileFieldErrors, profileNameError, SUPPORT_MESSAGE_MAX, SUPPORT_SENT_BODY_API, SUPPORT_SENT_BODY_DEMO, supportMessageError } from '../domain/format';
 
 /* ---------------- G1 Progress overview ---------------- */
 export function ProgressOverviewScreen({ nav }: ScreenProps) {
@@ -73,7 +74,7 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
           </AppText>
         )}
         <AppText variant="caption" color="tertiary">
-          Level {state.user.estimatedLevel} estimate (not certification) · {state.progress.xp.toLocaleString()} XP · {state.progress.streakDays}-day streak
+          Level {levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource)} (not certification) · {state.progress.xp.toLocaleString()} XP · {state.progress.streakDays}-day streak
         </AppText>
       </Card>
 
@@ -86,11 +87,17 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
           { label: 'Pronunciation', value: skill('pronunciation') },
           { label: 'Listening', value: skill('listening') },
         ]} />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, justifyContent: 'center' }}>
-          {(['speaking', 'vocabulary', 'grammar', 'pronunciation', 'listening'] as const).map((k) => (
-            <Badge key={k} label={`${skillLabel(k)} ${skill(k)}`} tone="info" />
-          ))}
-        </View>
+        {['speaking', 'vocabulary', 'grammar', 'pronunciation', 'listening'].every((k) => skill(k) === 0) ? (
+          <AppText variant="caption" color="tertiary" style={{ textAlign: 'center' }}>
+            No scored practice yet — the radar fills in as you practise. It is not a level judgement.
+          </AppText>
+        ) : (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, justifyContent: 'center' }}>
+            {(['speaking', 'vocabulary', 'grammar', 'pronunciation', 'listening'] as const).map((k) => (
+              <Badge key={k} label={`${skillLabel(k)} ${skill(k)}`} tone="info" />
+            ))}
+          </View>
+        )}
       </Card>
       <SectionHeader title="Achievements" actionLabel="View all"
         onAction={() => nav.navigate({ name: 'Milestones' })} />
@@ -212,12 +219,14 @@ export function SkillDetailScreen({ nav, skill }: ScreenProps & { skill: string 
           ? nav.navigate({ name: 'Pronunciation' })
           : skill === 'speaking' ? nav.switchTab('tutor') : nav.switchTab('learn')} />
     )}>
-      <ScreenHeader title={skillLabel(skill)} subtitle={`Estimated ${state.user.estimatedLevel} overall`} onBack={nav.goBack} />
+      <ScreenHeader title={skillLabel(skill)} subtitle={`Estimated ${levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource)} overall`} onBack={nav.goBack} />
       <HeroCard variant="compact" illustration="welcome" gradient="violet" minHeight={132}
-        title={`${detail.score} / 100`}
+        title={skillLabel(skill)}
         subtitle={remote.error
           ? 'Showing your last loaded progress — refresh failed.'
-          : 'From your scored practice so far'} />
+          : detail.trend.length
+            ? `Score ${detail.score} of 100 from ${plural(detail.trend.length, 'scored activity', 'scored activities')}`
+            : 'No scored practice yet — your first activity starts the trend'} />
       <Card>
         <AppText variant="h4">Recent scored activities</AppText>
         {detail.trend.length >= 2 ? (
@@ -263,14 +272,16 @@ export function LearningHistoryScreen({ nav }: ScreenProps) {
   const lessons = useAsync(() => repository.listLessons(), []);
   const [filter, setFilter] = useState<'all' | 'lesson' | 'voice' | 'assessment' | 'conversation' | 'writing'>('all');
   const rows = state.history.filter((h) => filter === 'all' || h.type === filter);
-  const icons = { lesson: 'book-outline', voice: 'mic-outline', assessment: 'clipboard-outline', conversation: 'chatbubbles-outline', writing: 'create-outline' } as const;
+  const icons = { lesson: 'book-outline', voice: 'mic-outline', assessment: 'clipboard-outline', conversation: 'chatbubbles-outline', writing: 'create-outline', onboarding: 'sparkles-outline' } as const;
   return (
     <Page>
-      <ScreenHeader title="Learning history" subtitle="Every session, newest first." onBack={nav.goBack} eyebrow="YOUR JOURNEY" />
+      <ScreenHeader title="Learning history" subtitle="Every session, newest first." onBack={nav.goBack} />
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="cloud" width={78} height={58} radius={18} />
         <AppText color="secondary" style={{ flex: 1 }}>
-          {state.history.length} sessions logged — look how far you have come.
+          {state.history.length === 0
+            ? 'Nothing logged yet — your first session will appear here.'
+            : `${plural(state.history.length, 'entry', 'entries')} logged — look how far you have come.`}
         </AppText>
         <Badge label={`${state.progress.xp} XP`} tone="coral" />
       </Card>
@@ -372,10 +383,10 @@ export function ProfileOverviewScreen({ nav }: ScreenProps) {
       <ScreenHeader title="Profile" subtitle="Account, preferences, and plan."
         right={<IconButton icon="notifications-outline" label="Notifications" badge={unread || undefined}
           onPress={() => nav.navigate({ name: 'Notifications' })} />} />
-      <HeroCard variant="compact" illustration="coffee" minHeight={140}
+      <HeroCard variant="compact" illustration="welcome" minHeight={140}
         title={state.user.name} subtitle={state.user.email}>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          <Badge label={`Est. ${state.user.estimatedLevel}`} tone="white" />
+          <Badge label={`Est. ${levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource)}`} tone="white" />
           <Badge label={state.subscription.planId === 'free' ? 'Free plan' : 'Pro'} tone="white" />
         </View>
         <AppText variant="caption" color="#EDE9FF">
@@ -435,7 +446,7 @@ export function EditProfileScreen({ nav }: ScreenProps) {
   const [saving, setSaving] = useState(false);
   const save = () => {
     const next = {
-      name: name.trim().length < 2 ? 'Enter your name.' : undefined,
+      name: profileNameError(name),
       email: emailError(email),
     };
     setErrors(next);
@@ -443,7 +454,7 @@ export function EditProfileScreen({ nav }: ScreenProps) {
     setSaving(true);
     const patch = {
       name: name.trim(), email: email.trim().toLowerCase(), locale,
-      avatarInitials: name.trim().split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase(),
+      avatarInitials: avatarInitials(name),
     };
     if (DEMO_MODE) {
       setTimeout(() => {
@@ -456,21 +467,32 @@ export function EditProfileScreen({ nav }: ScreenProps) {
     }
     actions.updateUser(patch)
       .then(() => { actions.showToast('Profile saved.'); nav.goBack(); })
-      .catch((e) => setErrors({ email: errorMessage(e, 'Profile could not be saved.') }))
+      .catch((e) => {
+        // QA29 T4: server field errors belong to their own field.
+        const fields = fieldErrors(e);
+        const mapped = profileFieldErrors(fields);
+        setErrors(mapped.name || mapped.email || mapped.locale
+          ? mapped
+          : { name: errorMessage(e, 'Profile could not be saved.') });
+      })
       .finally(() => setSaving(false));
   };
   return (
     <Page footer={<Button title="Save changes" loading={saving} onPress={save} />}>
       <ScreenHeader title="Edit profile" subtitle="Changes apply across the app immediately." onBack={nav.goBack} />
       <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16 }}>
-        <Avatar initials={name.trim().split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase() || '—'} size={68} />
+        <Avatar initials={avatarInitials(name) || '—'} size={68} />
         <View style={{ flex: 1, gap: 2 }}>
-          <AppText variant="h4">{name.trim() || 'Your name'}</AppText>
+          <AppText variant="h4" numberOfLines={1}>{name.trim() || 'Your name'}</AppText>
           <AppText variant="caption" color="secondary">Avatar uses your initials.</AppText>
         </View>
         <Illustration variant="cloud" width={84} height={62} />
       </Card>
-      <Field label="Full name" value={name} onChangeText={setName} error={errors.name} autoComplete="name" />
+      {/* Q36-R1: no native maxLength (UTF-16 units split emoji);
+          cap by code point to match the server's rune limit. */}
+      <Field label="Full name" value={name}
+        onChangeText={(v) => { const capped = capProfileNameInput(v); setName(capped); setErrors((er) => ({ ...er, name: profileNameError(capped) })); }}
+        error={errors.name} autoComplete="name" hint={`${[...name].length}/${PROFILE_NAME_MAX}`} />
       <Field label="Email address" value={email} onChangeText={setEmail} error={errors.email}
         keyboardType="email-address" autoCapitalize="none" autoComplete="email"
         hint="Changing email needs re-verification; name and locale save right away." />
@@ -483,9 +505,7 @@ export function EditProfileScreen({ nav }: ScreenProps) {
       <SectionHeader title="Learning goals" />
       <Card>
         <AppText color="secondary">
-          {state.onboarding.goals.length
-            ? `${state.onboarding.goals.length} goal(s) selected during onboarding.`
-            : 'No onboarding goals yet.'}
+          {goalCountLabel(state.onboarding.goals.length)}
         </AppText>
         <Button title="Review goals" variant="secondary" size="medium"
           onPress={() => nav.navigate({ name: 'LearningPreferences' })} />
@@ -501,8 +521,8 @@ export function LearningPreferencesScreen({ nav }: ScreenProps) {
   const topics = ['Daily life', 'Career', 'Technology', 'Travel', 'Culture', 'Study', 'Hobbies', 'Business', 'Entertainment'];
   return (
     <Page>
-      <ScreenHeader title="Learning preferences" subtitle="Applied to your path and tutor immediately." onBack={nav.goBack} eyebrow="MAKE IT YOURS" />
-      <HeroCard variant="soft" illustration="travel" minHeight={112}
+      <ScreenHeader title="Learning preferences" subtitle="Applied to your path and tutor immediately." onBack={nav.goBack} />
+      <HeroCard variant="soft" illustration="reading" minHeight={112}
         title={`${prefs.dailyGoalMinutes} minutes a day`}
         subtitle={`${prefs.topics.length} topics · ${prefs.targetAccent} accent · ${prefs.correctionStyle} corrections`} />
       <SectionHeader title="Daily goal" />
@@ -539,7 +559,7 @@ export function LearningPreferencesScreen({ nav }: ScreenProps) {
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {(['A1', 'A2', 'B1', 'B2', 'C1'] as const).map((level) => (
           <Chip key={level} label={level} selected={prefs.difficulty === level}
-            onPress={() => actions.setLearningPrefs({ difficulty: level })} />
+            onPress={() => actions.setLearningPrefs({ difficulty: level, difficultyChosen: true })} />
         ))}
       </View>
       <SectionHeader title="Reminder schedule" />
@@ -573,15 +593,24 @@ export function AppearanceScreen({ nav }: ScreenProps) {
           selected={state.themeMode === opt.mode} onPress={() => choose(opt.mode)} />
       ))}
       <SectionHeader title="Preview" />
-      <HeroCard variant="compact" illustration="welcome" minHeight={136}
-        title="Order your favorite coffee"
-        subtitle="Warm ivory, violet and coral — in light or navy-ink dark.">
-        <ProgressBar value={68} label="Preview progress" onDark />
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Badge label="B1" tone="white" /><Badge label="Saved" tone="white" /><Badge label="Review" tone="white" />
-        </View>
-        <Button title="Primary action" variant="white" size="medium" onPress={() => actions.showToast('Preview only.', 'info')} />
-      </HeroCard>
+      {(() => {
+        const preview = appearancePreview({
+          levelLabel: levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource),
+          dailyGoalMinutes: state.learningPrefs.dailyGoalMinutes,
+          minutesToday: state.progress.minutesToday,
+          themeMode: state.themeMode,
+        });
+        return (
+          <HeroCard variant="compact" illustration="welcome" minHeight={136}
+            title={preview.title} subtitle={preview.subtitle}>
+            <ProgressBar value={preview.progress} label="Today's goal progress" onDark />
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              {preview.badges.map((b) => <Badge key={b} label={b} tone="white" />)}
+            </View>
+            <Button title="Primary action" variant="white" size="medium" onPress={() => actions.showToast('Preview only.', 'info')} />
+          </HeroCard>
+        );
+      })()}
       <Card>
         <AppText variant="h4">Palette</AppText>
         <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -594,9 +623,7 @@ export function AppearanceScreen({ nav }: ScreenProps) {
           style={{ height: 18, borderRadius: 999 }} />
       </Card>
       <AppText variant="caption" color="tertiary">
-        {DEMO_MODE
-          ? 'Preference applies immediately.'
-          : 'Preference saves to your account and applies on restart.'}
+        {'Applies immediately on this device and saves to your account for other devices.'}
       </AppText>
     </Page>
   );
@@ -608,7 +635,7 @@ export function LanguageAccessibilityScreen({ nav }: ScreenProps) {
   const a11y = state.accessibility;
   return (
     <Page>
-      <ScreenHeader title="Language and accessibility" subtitle="Make LERIVO comfortable to use." onBack={nav.goBack} eyebrow="COMFORT FIRST" />
+      <ScreenHeader title="Language and accessibility" subtitle="Make LERIVO comfortable to use." onBack={nav.goBack} />
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="cloud" width={78} height={58} radius={18} bubble="Your way" />
         <AppText color="secondary" style={{ flex: 1 }}>Big text, captions, calm motion — learning should fit you, not the other way round.</AppText>
@@ -664,10 +691,10 @@ export function NotificationsScreen({ nav }: ScreenProps) {
   const icons = { reminder: 'alarm-outline', recommendation: 'sparkles-outline', subscription: 'ribbon-outline', product: 'megaphone-outline' } as const;
   return (
     <Page>
-      <ScreenHeader title="Notifications" subtitle="Gentle nudges, under your control." onBack={nav.goBack}
-        right={tab === 'inbox' && state.notifications.some((n) => !n.read) ? (
-          <Button title="Mark all read" size="small" variant="secondary" onPress={actions.markAllNotificationsRead} />
-        ) : undefined} />
+      <ScreenHeader title="Notifications" subtitle="Gentle nudges, under your control." onBack={nav.goBack} />
+      {tab === 'inbox' && state.notifications.some((n) => !n.read) ? (
+        <Button title="Mark all read" size="medium" variant="secondary" onPress={actions.markAllNotificationsRead} />
+      ) : null}
       <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="cloud" width={76} height={56} radius={18} />
         <AppText color="secondary" style={{ flex: 1 }}>
@@ -675,7 +702,7 @@ export function NotificationsScreen({ nav }: ScreenProps) {
         </AppText>
       </Card>
       <SegmentedControl value={tab} onChange={setTab} options={[
-        { value: 'inbox', label: `Inbox (${state.notifications.filter((n) => !n.read).length})` },
+        { value: 'inbox', label: inboxLabel(state.notifications.filter((n) => !n.read).length) },
         { value: 'settings', label: 'Settings' },
       ]} />
       {tab === 'inbox' ? (
@@ -701,7 +728,7 @@ export function NotificationsScreen({ nav }: ScreenProps) {
             value={prefs.subscription} onValueChange={(v) => actions.setNotificationPrefs({ subscription: v })} />
           <Divider />
           <SwitchRow title="Product updates (marketing)" subtitle="Separate opt-in. Off by default."
-            value={prefs.productUpdates} onValueChange={(v) => actions.setNotificationPrefs({ productUpdates: v })} />
+            value={prefs.productUpdates} onValueChange={(v) => void actions.setConsent('marketing', v)} />
           <Divider />
           <AppText variant="bodyMedium">Reminder time</AppText>
           <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
@@ -733,6 +760,8 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
   const [exportError, setExportError] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const privacy = state.privacy;
   const exportData = () => {
     if (!DEMO_MODE) {
@@ -743,7 +772,7 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
     }
     const summary = [
       `Name: ${state.user.name}`, `Email: ${state.user.email}`,
-      `Estimated level: ${state.user.estimatedLevel}`, `XP: ${state.progress.xp}`,
+      `Estimated level: ${levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource)}`, `XP: ${state.progress.xp}`,
       `Lessons completed: ${state.progress.completedLessonIds.length}`,
       `Saved words: ${state.savedVocabularyIds.length}`,
       `Conversations: ${state.conversations.length}`, `History entries: ${state.history.length}`,
@@ -754,10 +783,10 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
   };
   return (
     <Page>
-      <ScreenHeader title="Privacy and data" subtitle="Your data, your controls." onBack={nav.goBack} eyebrow="TRUST & SAFETY" />
+      <ScreenHeader title="Privacy and data" subtitle="Your data, your controls." onBack={nav.goBack} />
       <HeroCard variant="soft" illustration="cloud" minHeight={112}
         title="Private by default"
-        subtitle="Consent is granular, export is one tap, and deletion is real." />
+        subtitle="Consent is granular, export needs your password, and deletion is real." />
       <Card>
         <SwitchRow title="AI processing consent" subtitle="Allow AI feedback on your practice (required for tutor text and writing feedback)."
           value={privacy.aiProcessingConsent}
@@ -765,23 +794,11 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
         <Divider />
         <SwitchRow title="Analytics consent" subtitle="Anonymous usage analytics. Off by default."
           value={privacy.analyticsConsent}
-          onValueChange={(v) => {
-            actions.setPrivacy({ analyticsConsent: v });
-            if (!DEMO_MODE) {
-              userApi.recordConsent('analytics', v).catch((e) =>
-                actions.showToast(`Analytics consent not saved: ${errorMessage(e)}`, 'error'));
-            }
-          }} />
+          onValueChange={(v) => void actions.setConsent('analytics', v)} />
         <Divider />
         <SwitchRow title="Marketing consent" subtitle="Product update emails. Separate opt-in."
           value={privacy.marketingConsent}
-          onValueChange={(v) => {
-            actions.setPrivacy({ marketingConsent: v });
-            if (!DEMO_MODE) {
-              userApi.recordConsent('marketing', v).catch((e) =>
-                actions.showToast(`Marketing consent not saved: ${errorMessage(e)}`, 'error'));
-            }
-          }} />
+          onValueChange={(v) => void actions.setConsent('marketing', v)} />
       </Card>
       <SectionHeader title="Audio retention" />
       <Banner tone="info" icon="mic-outline" title="Audio is not stored"
@@ -794,10 +811,11 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
         <ListRow icon="document-text-outline" title="Privacy policy" onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'privacy' })} />
         <Divider />
         <ListRow icon="download-outline" title="Export my data" subtitle={DEMO_MODE ? 'Prepare a summary of your data' : 'Password required; one-time download'} onPress={exportData} />
+        <AppText variant="caption" color="tertiary">{exportContentsLabel()}</AppText>
       </Card>
       {exportReady && !exportDone ? (
         <Banner tone="success" title="Export ready"
-          body={`One-time download${exportReady.expiresAt ? `, expires ${formatTime(exportReady.expiresAt)}` : ''}.`}
+          body={`One-time download${exportReady.sizeBytes ? ` (${formatBytes(exportReady.sizeBytes)})` : ''}${exportReady.expiresAt ? `, expires ${formatDate(exportReady.expiresAt.slice(0, 10))} ${formatTime(exportReady.expiresAt)}` : ''}. ${exportContentsLabel()}`}
           actionLabel={exporting ? 'Downloading…' : 'Download now'}
           onAction={() => {
             void (async () => {
@@ -850,7 +868,7 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
       ) : null}
       <Button title="Delete my data" variant="destructive" onPress={() => setDeleteConfirm(true)} />
       <Dialog visible={exportConfirm} title="Download your data?"
-        body="Enter your password. The server prepares a one-time download of your learning data."
+        body={`Enter your password. The server prepares a one-time download. ${exportContentsLabel()}`}
         confirmLabel={exporting ? 'Preparing…' : 'Prepare export'} cancelLabel="Cancel"
         onConfirm={() => {
           if (!exportPassword) {
@@ -885,16 +903,24 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
         body={DEMO_MODE
           ? 'Progress, history, saved words, and preferences will be reset. This cannot be undone.'
           : 'Your account and learning data will be deleted on the server. This cannot be undone. Enter your password to confirm.'}
-        confirmLabel="Delete data" cancelLabel="Keep data" destructive
+        confirmLabel={deleting ? 'Deleting…' : 'Delete data'} cancelLabel="Keep data" destructive
         onConfirm={() => {
-          void actions.deleteAccountData(DEMO_MODE ? undefined : deletePassword).then((ok) => {
-            if (ok) { setDeleteConfirm(false); nav.exitToWelcome(); }
-          });
+          setDeleting(true); setDeleteError(null);
+          void actions.deleteAccountData(DEMO_MODE ? undefined : deletePassword)
+            .then((result) => {
+              if (result.ok) { setDeleteConfirm(false); nav.exitToWelcome(); }
+              // Q34-R3: failure stays visible in the dialog.
+              else setDeleteError(deleteAccountErrorCopy(result.error));
+            })
+            .finally(() => setDeleting(false));
         }}
-        onCancel={() => setDeleteConfirm(false)}>
+        onCancel={() => { setDeleteConfirm(false); setDeleteError(null); }}>
         {!DEMO_MODE ? (
-          <Field label="Password" value={deletePassword} onChangeText={setDeletePassword}
-            secure placeholder="Your password" />
+          <Field label="Password" value={deletePassword}
+            onChangeText={(v) => { setDeletePassword(v); setDeleteError(null); }}
+            secure placeholder="Your password" error={deleteError ?? undefined} />
+        ) : deleteError ? (
+          <Banner tone="danger" icon="alert-circle-outline" title="Not deleted" body={deleteError} />
         ) : null}
       </Dialog>
     </Page>
@@ -908,13 +934,14 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
   const [query, setQuery] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
+  const [messageError, setMessageError] = useState<string | undefined>(undefined);
   const [sent, setSent] = useState(false);
   const [sending, setSending] = useState(false);
   const filtered = (faqs.data ?? []).filter((f) =>
     !query || `${f.question} ${f.answer} ${f.category}`.toLowerCase().includes(query.toLowerCase()));
   return (
     <Page>
-      <ScreenHeader title="Help and support" subtitle="Answers first, humans when needed." onBack={nav.goBack} eyebrow="WE’RE HERE" />
+      <ScreenHeader title="Help and support" subtitle="Answers first, humans when needed." onBack={nav.goBack}  />
       <HeroCard variant="soft" illustration="reading" minHeight={112}
         title="How can Leri help?"
         subtitle="Search answers below or message the team." />
@@ -940,15 +967,19 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
       <SectionHeader title="Contact support" />
       {sent ? (
         <Banner tone="success" title="Message received"
-          body={DEMO_MODE
-            ? 'Your message is noted here; support replies by email once connected.'
-            : 'Your message is stored for the support team, who reply by email.'} />
+          body={DEMO_MODE ? SUPPORT_SENT_BODY_DEMO : SUPPORT_SENT_BODY_API} />
       ) : (
         <Card>
-          <Field label="Your message" value={message} onChangeText={setMessage} multiline
+          <Field label="Your message" value={message} multiline
+            onChangeText={(v) => { setMessage(v); setMessageError(supportMessageError(v)); }}
+            error={messageError}
+            hint={`${[...message.trim()].length}/${SUPPORT_MESSAGE_MAX}`}
             placeholder="Describe the issue…" />
-          <Button title="Send message" loading={sending} disabled={message.trim().length < 5}
+          <Button title="Send message" loading={sending}
+            disabled={message.trim().length < 5 || Boolean(messageError)}
             onPress={() => {
+              const err = supportMessageError(message);
+              if (err) { setMessageError(err); return; }
               setSending(true);
               actions.sendSupportMessage(message.trim())
                 .then((ok) => { if (ok || DEMO_MODE) { setSent(true); setMessage(''); } })
@@ -1011,6 +1042,8 @@ export function SignOutDeleteScreen({ nav }: ScreenProps) {
   const [deleteStep, setDeleteStep] = useState(0);
   const [typed, setTyped] = useState('');
   const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   return (
     <Page>
       <ScreenHeader title="Sign out / delete account" subtitle="Deliberate, reversible where possible." onBack={nav.goBack} eyebrow="ACCOUNT" />
@@ -1044,18 +1077,28 @@ export function SignOutDeleteScreen({ nav }: ScreenProps) {
             <Field label="Type DELETE to confirm" value={typed} onChangeText={setTyped}
               autoCapitalize="characters" placeholder="DELETE" />
             {!DEMO_MODE ? (
-              <Field label="Password" value={deletePassword} onChangeText={setDeletePassword}
-                secure placeholder="Your password" />
+              <Field label="Password" value={deletePassword}
+                onChangeText={(v) => { setDeletePassword(v); setDeleteError(null); }}
+                secure placeholder="Your password" error={deleteError ?? undefined} />
             ) : null}
-            <Button title="Permanently delete" variant="destructive"
+            {deleteError && DEMO_MODE ? (
+              <Banner tone="danger" icon="alert-circle-outline" title="Account not deleted"
+                body={deleteError} />
+            ) : null}
+            <Button title="Permanently delete" variant="destructive" loading={deleting}
               disabled={typed !== 'DELETE' || (!DEMO_MODE && !deletePassword)}
               onPress={() => {
-                void actions.deleteAccountData(DEMO_MODE ? undefined : deletePassword).then((ok) => {
-                  if (ok) nav.exitToWelcome();
-                });
+                setDeleting(true); setDeleteError(null);
+                void actions.deleteAccountData(DEMO_MODE ? undefined : deletePassword)
+                  .then((result) => {
+                    if (result.ok) nav.exitToWelcome();
+                    // Q34-R3: error attached to the form, in view.
+                    else setDeleteError(deleteAccountErrorCopy(result.error));
+                  })
+                  .finally(() => setDeleting(false));
               }} />
             <Button title="Cancel deletion" variant="tertiary"
-              onPress={() => { setDeleteStep(0); setTyped(''); }} />
+              onPress={() => { setDeleteStep(0); setTyped(''); setDeleteError(null); }} />
           </View>
         )}
       </Card>

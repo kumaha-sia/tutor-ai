@@ -23,7 +23,13 @@ const (
 	voiceCapability        = "realtime_conversation"
 	promptTemplateVersion  = "lerivo-tutor-v1"
 	recordingPolicyVersion = "recording-v1"
-	recordingPolicyText    = "Session audio is sent directly to the AI provider for processing and is not stored. " +
+	analyticsPolicyVersion = "analytics-v1"
+	analyticsPolicyText    = "Anonymous usage analytics help us see which lessons and features are used. " +
+		"No lesson answers, transcripts, or recordings are included. Off unless you turn it on."
+	marketingPolicyVersion = "marketing-v1"
+	marketingPolicyText    = "Product update emails about new LERIVO features and lessons. " +
+		"Separate opt-in, off by default, and you can turn it off any time."
+	recordingPolicyText = "Session audio is sent directly to the AI provider for processing and is not stored. " +
 		"The conversation transcript is stored with your account as the session result until you delete it. " +
 		"Sessions use voice quota based on the active duration measured by the server."
 )
@@ -64,6 +70,23 @@ func tutorInstruction(setup voiceSetup) string {
 
 // --- consent ---
 
+// consentPolicyVersion is the single registry of consent kinds the
+// server really records (QA32 S1: analytics/marketing toggles must
+// persist, never fail silently behind an ON switch).
+func consentPolicyVersion(kind string) (string, bool) {
+	switch kind {
+	case "recording":
+		return recordingPolicyVersion, true
+	case aiConsentKind:
+		return aiPolicyVersion, true
+	case "analytics":
+		return analyticsPolicyVersion, true
+	case "marketing":
+		return marketingPolicyVersion, true
+	}
+	return "", false
+}
+
 func (s *Server) postConsent(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Kind          string `json:"kind"`
@@ -73,13 +96,10 @@ func (s *Server) postConsent(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	if req.Kind != "recording" && req.Kind != aiConsentKind {
+	currentVersion, known := consentPolicyVersion(req.Kind)
+	if !known {
 		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "Unknown consent kind", nil)
 		return
-	}
-	currentVersion := recordingPolicyVersion
-	if req.Kind == aiConsentKind {
-		currentVersion = aiPolicyVersion
 	}
 	if req.PolicyVersion == "" {
 		req.PolicyVersion = currentVersion
@@ -130,6 +150,12 @@ func (s *Server) getConsents(w http.ResponseWriter, r *http.Request) {
 		},
 		"aiProcessingPolicy": map[string]any{
 			"version": aiPolicyVersion, "text": aiPolicyText,
+		},
+		"analyticsPolicy": map[string]any{
+			"version": analyticsPolicyVersion, "text": analyticsPolicyText,
+		},
+		"marketingPolicy": map[string]any{
+			"version": marketingPolicyVersion, "text": marketingPolicyText,
 		},
 	})
 }

@@ -41,6 +41,10 @@ export const vocabulary: VocabularyItem[] = [
   { id: 'v-polite', word: 'polite', partOfSpeech: 'adjective', phonetic: '/pəˈlaɪt/', definition: 'Showing good manners and respect.', example: 'It is polite to say thank you.', translationId: 'sopan', related: ['courteous', 'respectful'], level: 'A2' },
   { id: 'v-deadline', word: 'deadline', partOfSpeech: 'noun', phonetic: '/ˈdedlaɪn/', definition: 'The latest time something must be finished.', example: 'The report deadline is Friday.', translationId: 'tenggat waktu', related: ['due date', 'schedule'], level: 'B1' },
   { id: 'v-suggest', word: 'suggest', partOfSpeech: 'verb', phonetic: '/səˈdʒest/', definition: 'To offer an idea for someone to consider.', example: 'I suggest we start with the easier task.', translationId: 'menyarankan', related: ['recommend', 'propose'], level: 'B1' },
+  { id: 'v-menu', word: 'menu', partOfSpeech: 'noun', phonetic: '/ˈmenjuː/', definition: 'The list of food and drinks you can order.', example: 'Could we see the menu, please?', translationId: 'menu', related: ['dish', 'order'], level: 'A1' },
+  { id: 'v-order', word: 'order', partOfSpeech: 'verb', phonetic: '/ˈɔːdə/', definition: 'To ask for food or drink in a restaurant.', example: 'I would like to order the soup.', translationId: 'memesan', related: ['menu', 'bill'], level: 'A1' },
+  { id: 'v-bill', word: 'bill', partOfSpeech: 'noun', phonetic: '/bɪl/', definition: 'The paper that shows how much you must pay.', example: 'Could we have the bill, please?', translationId: 'tagihan', related: ['pay', 'receipt'], level: 'A1' },
+  { id: 'v-delicious', word: 'delicious', partOfSpeech: 'adjective', phonetic: '/dɪˈlɪʃəs/', definition: 'Tasting very good.', example: 'This soup is delicious.', translationId: 'lezat', related: ['tasty', 'yummy'], level: 'A1' },
 ];
 
 const q = (id: string, prompt: string, options: string[], correctIndex: number, explanation: string) =>
@@ -210,7 +214,7 @@ export const pronunciationPhrases = [
 ];
 
 export const assessmentTypes: AssessmentType[] = [
-  { id: 'placement', title: 'Placement test', description: 'Find your starting level and a personal learning path.', durationMinutes: 12, skills: ['grammar', 'vocabulary', 'listening', 'reading'], affectsPath: true, timed: true, retakePolicy: 'You can retake after 14 days.' },
+  { id: 'placement', title: 'Placement test', description: 'Find your starting level and a personal learning path.', durationMinutes: 12, skills: ['grammar', 'vocabulary', 'listening', 'reading'], affectsPath: true, timed: true, retakePolicy: 'After you submit, you can retake after 14 days. Abandoning before you submit does not lock you out — you can start again right away.' },
   { id: 'skill-check', title: 'Skill check', description: 'A short check of one skill area with feedback.', durationMinutes: 6, skills: ['grammar', 'vocabulary'], affectsPath: false, timed: false, retakePolicy: 'Retake any time.' },
   { id: 'lesson-quiz', title: 'Lesson quiz', description: 'Review questions from your recent lessons.', durationMinutes: 5, skills: ['vocabulary', 'grammar'], affectsPath: false, timed: false, retakePolicy: 'Retake any time.' },
   { id: 'periodic-review', title: 'Periodic review', description: 'Monthly review across skills to update your estimate.', durationMinutes: 15, skills: ['speaking', 'listening', 'reading', 'writing', 'grammar'], affectsPath: true, timed: true, retakePolicy: 'Once per month.' },
@@ -235,25 +239,25 @@ export const assessmentQuestions: AssessmentQuestion[] = [
 
 export const plans: Plan[] = [
   { id: 'free', name: 'Free', tagline: 'Start learning every day', priceLabel: '$0', amountMinor: 0, currency: 'USD', interval: 'free',
-    benefits: ['Everyday and Travel courses', '10 AI tutor minutes per month', 'Placement test and lesson quizzes', 'Daily goal and streak'],
+    benefits: ['Starter A1 course (6 lessons)', '10 voice tutor minutes per month', '30 text messages per day', 'Placement test (retake every 14 days)'],
     limits: [
       { label: 'Tutor minutes', value: '10 / month' }, { label: 'Voice practice', value: 'Basic phrases' },
-      { label: 'Courses', value: 'Core courses' }, { label: 'Tests', value: 'Placement + quizzes' },
+      { label: 'Courses', value: 'Starter A1 course' }, { label: 'Assessments', value: 'Placement + quizzes' },
       { label: 'Insights', value: 'Basic' }, { label: 'Your path', value: 'Goal-based path' },
     ] },
-  { id: 'pro-monthly', name: 'Pro Monthly', tagline: 'Full practice, billed monthly', priceLabel: '$9.99', amountMinor: 999, currency: 'USD', interval: 'month',
-    benefits: ['All courses including Work and Writing', '300 AI tutor minutes per month', 'Full voice sessions with feedback', 'Monthly review and skill insights'],
+  { id: 'pro-monthly', name: 'Pro Monthly', tagline: 'Full practice, billed monthly', priceLabel: '$4.99', amountMinor: 499, currency: 'USD', interval: 'month',
+    benefits: ['300 voice tutor minutes per month', 'Pro tutor modes (Interview, Workplace)', '300 text messages per day', '100 writing feedback per day'],
     limits: [
       { label: 'Tutor minutes', value: '300 / month' }, { label: 'Voice practice', value: 'Full sessions' },
-      { label: 'Courses', value: 'All courses' }, { label: 'Tests', value: 'All types' },
+      { label: 'Courses', value: 'Starter A1 course' }, { label: 'Assessments', value: 'Placement + quizzes' },
       { label: 'Insights', value: 'Detailed trends' }, { label: 'Your path', value: 'Adaptive path' },
     ] },
-  { id: 'pro-annual', name: 'Pro Annual', tagline: 'Best value, billed yearly', priceLabel: '$59.99', amountMinor: 5999, currency: 'USD', interval: 'year', recommended: true,
-    benefits: ['Everything in Pro Monthly', 'Two months free compared with monthly', 'Priority new content access', 'Annual progress report'],
+  { id: 'pro-annual', name: 'Pro Annual', tagline: 'Best value, billed yearly', priceLabel: '$39.99', amountMinor: 3999, currency: 'USD', interval: 'year', recommended: true,
+    benefits: ['Everything in Pro Monthly', '300 voice tutor minutes every month', 'Pro tutor modes (Interview, Workplace)'],
     limits: [
       { label: 'Tutor minutes', value: '300 / month' }, { label: 'Voice practice', value: 'Full sessions' },
-      { label: 'Courses', value: 'All courses' }, { label: 'Tests', value: 'All types' },
-      { label: 'Insights', value: 'Detailed + annual report' }, { label: 'Your path', value: 'Adaptive path' },
+      { label: 'Courses', value: 'Starter A1 course' }, { label: 'Assessments', value: 'Placement + quizzes' },
+      { label: 'Insights', value: 'Detailed trends' }, { label: 'Your path', value: 'Adaptive path' },
     ] },
 ];
 

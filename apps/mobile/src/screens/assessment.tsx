@@ -21,7 +21,12 @@ import {
 } from '../domain/types';
 import { formatDate, formatDateTime, ScreenProps, skillLabel } from './shared';
 import { assessmentDraftKey, clearDraft, readDraft, writeDraft } from '../data/localDrafts';
-import { parseAssessmentDraft } from '../domain/format';
+import {
+  ABANDON_DIALOG_BODY, ASSESSMENT_PAUSE_BODY_API, ASSESSMENT_PAUSE_BODY_DEMO,
+  ASSESSMENT_TIMED_RULE, answerCompleteness, assessmentExpired,
+  assessmentPauseExpired, assessmentResumeIndex, levelDisplayLabel,
+  mergeServerAnswers, parseAssessmentDraft, restoredBannerVisible,
+} from '../domain/format';
 
 interface Session {
   /** Server attempt id (API mode); undefined in demo mode. */
@@ -65,7 +70,31 @@ async function restoreSession(userId: string, typeId: AssessmentTypeId): Promise
   if (session && session.typeId === typeId) return session;
   if (!userId) return null;
   const draft = parseAssessmentDraft(await readDraft(assessmentDraftKey(userId, typeId)), userId, typeId);
-  if (!draft) return null;
+  if (!draft) {
+    // Q34-S1 cross-context: no local draft (new browser/device) but
+    // the server may hold a running attempt. Only fetch it when the
+    // types list says one is active — never create an attempt (and
+    // start its deadline) from a deep link.
+    if (DEMO_MODE) return null;
+    const types = await repository.listAssessmentTypes().catch(() => []);
+    const active = types.find((t) => t.id === typeId)?.activeAttempt;
+    if (!active) return null;
+    const attempt = await assessmentApi.startAttempt(typeId);
+    if (attempt.attemptId !== active.attemptId) return null;
+    const answers = mergeServerAnswers(
+      attempt.answers, {}, attempt.questions.map((q) => q.id),
+    );
+    session = {
+      attemptId: attempt.attemptId, typeId, questions: attempt.questions,
+      index: assessmentResumeIndex(attempt.questions, answers),
+      answers,
+      secondsLeft: attempt.timeLimitSeconds ?? null,
+      deadlineAtMs: attempt.deadlineAt ? new Date(attempt.deadlineAt).getTime() : null,
+      startedAt: Date.now(),
+    };
+    persistSession(userId);
+    return session;
+  }
   if (draft.questions.length > 0) {
     session = {
       attemptId: draft.attemptId, typeId,
@@ -85,11 +114,13 @@ async function restoreSession(userId: string, typeId: AssessmentTypeId): Promise
     clearPersistedSession(userId, typeId);
     return null;
   }
-  const ids = new Set(attempt.questions.map((q) => q.id));
+  const answers = mergeServerAnswers(
+    attempt.answers, draft.answers, attempt.questions.map((q) => q.id),
+  );
   session = {
     attemptId: attempt.attemptId, typeId, questions: attempt.questions,
-    index: Math.min(draft.index, Math.max(0, attempt.questions.length - 1)),
-    answers: Object.fromEntries(Object.entries(draft.answers).filter(([k]) => ids.has(k))),
+    index: assessmentResumeIndex(attempt.questions, answers, draft.index),
+    answers,
     secondsLeft: attempt.timeLimitSeconds ?? null,
     deadlineAtMs: attempt.deadlineAt ? new Date(attempt.deadlineAt).getTime() : draft.deadlineAtMs,
     startedAt: draft.startedAt,
@@ -150,7 +181,7 @@ export function AssessmentCenterScreen({ nav }: ScreenProps) {
     <Page>
       <ScreenHeader title="Assessment center" subtitle="Know where you stand, kindly and clearly." onBack={nav.goBack} eyebrow="SKILL CHECK" />
       <HeroCard variant="soft" illustration="reading" minHeight={118} bubble="You can do it"
-        title={`Currently estimated ${state.user.estimatedLevel}`}
+        title={`Currently estimated ${levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource)}`}
         subtitle="Results estimate your learning level to guide your path. They are not official CEFR certification." />
       {types.loading ? <LoadingList />
         : types.error ? <ErrorState message={types.error} onRetry={types.retry} />
@@ -163,7 +194,14 @@ export function AssessmentCenterScreen({ nav }: ScreenProps) {
               <AppText variant="h4" style={{ flex: 1 }}>{type.title}</AppText>
             </View>
             <AppText color="secondary">{type.description}</AppText>
+            {type.activeAttempt ? (
+              <Banner tone="warning" icon="refresh-outline" title="Assessment in progress"
+                body={`${type.activeAttempt.answeredCount} of ${type.activeAttempt.questionCount} answered on the server. Tap to resume — your answers are kept.${type.activeAttempt.deadlineAt ? ` Deadline ${formatDateTime(type.activeAttempt.deadlineAt)}; pausing does not stop it.` : ''}`} />
+            ) : null}
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              {type.activeAttempt ? (
+                <Badge label={`Resume · ${type.activeAttempt.answeredCount}/${type.activeAttempt.questionCount} answered`} tone="warning" />
+              ) : null}
               <Badge label={`${type.durationMinutes} min`} tone="info" />
               <Badge label={type.timed ? 'Timed' : 'Untimed'} tone={type.timed ? 'warning' : 'success'} />
               <Badge label={type.affectsPath ? 'Updates your path' : 'Practice only'} />
@@ -202,22 +240,46 @@ export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { ty
     if (!userId) return undefined;
     void readDraft(assessmentDraftKey(userId, typeId)).then((raw) => {
       const draft = parseAssessmentDraft(raw, userId, typeId);
-      if (alive && draft) {
+      if (alive && draft && !assessmentExpired(draft.deadlineAtMs)) {
         setResumable(Object.values(draft.answers).filter((v) => v.trim()).length);
       }
     });
     return () => { alive = false; };
   }, [state.user.id, typeId]);
+  // Q34-S1: the server attempt counts too — a fresh context has no
+  // local draft but the attempt (and its deadline) is still running.
+  const activeAttempt = type?.activeAttempt ?? null;
+  const resumableCount = Math.max(resumable, activeAttempt?.answeredCount ?? 0);
+  const hasResumable = resumableCount > 0 || Boolean(activeAttempt);
   const start = async () => {
     if (!type) return;
     setStarting(true); setError(null);
     try {
       if (DEMO_MODE) {
-        const questions = await repository.getAssessmentQuestions(typeId);
+        // Q34-R1/S1: demo runs on the same deadline as the real app
+        // (pausing does not stop it) and resuming a demo draft keeps
+        // its answers, position, and original deadline.
+        const draft = parseAssessmentDraft(
+          await readDraft(assessmentDraftKey('demo', typeId)), 'demo', typeId,
+        );
+        const liveDraft = draft && !assessmentExpired(draft.deadlineAtMs) ? draft : null;
+        const questions = liveDraft && liveDraft.questions.length > 0
+          ? liveDraft.questions as AssessmentQuestion[]
+          : await repository.getAssessmentQuestions(typeId);
+        const answers = mergeServerAnswers(
+          undefined, liveDraft?.answers ?? {}, questions.map((q) => q.id),
+        );
+        const deadlineAtMs = type.timed
+          ? (liveDraft?.deadlineAtMs ?? Date.now() + type.durationMinutes * 60_000)
+          : null;
         session = {
-          typeId, questions, index: 0, answers: {},
-          secondsLeft: type.timed ? type.durationMinutes * 60 : null,
-          startedAt: Date.now(),
+          typeId, questions,
+          index: assessmentResumeIndex(questions, answers, liveDraft?.index),
+          answers,
+          secondsLeft: deadlineAtMs
+            ? Math.max(0, Math.round((deadlineAtMs - Date.now()) / 1000)) : null,
+          deadlineAtMs,
+          startedAt: liveDraft?.startedAt ?? Date.now(),
         };
       } else {
         const attempt = await assessmentApi.startAttempt(typeId);
@@ -229,13 +291,21 @@ export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { ty
           await readDraft(assessmentDraftKey(userId, typeId)), userId, typeId,
         );
         const sameAttempt = draft?.attemptId === attempt.attemptId;
-        const ids = new Set(attempt.questions.map((q) => q.id));
+        // Q34-S1: server answers are restored even with no local
+        // draft (fresh context); a same-attempt local draft overlays
+        // them, a different attempt's draft never leaks in.
+        const answers = mergeServerAnswers(
+          attempt.answers,
+          sameAttempt ? draft.answers : {},
+          attempt.questions.map((q) => q.id),
+        );
         session = {
           attemptId: attempt.attemptId,
           typeId, questions: attempt.questions,
-          index: sameAttempt ? Math.min(draft.index, Math.max(0, attempt.questions.length - 1)) : 0,
-          answers: sameAttempt
-            ? Object.fromEntries(Object.entries(draft.answers).filter(([k]) => ids.has(k))) : {},
+          index: assessmentResumeIndex(
+            attempt.questions, answers, sameAttempt ? draft.index : undefined,
+          ),
+          answers,
           secondsLeft: attempt.timeLimitSeconds ?? null,
           deadlineAtMs: attempt.deadlineAt ? new Date(attempt.deadlineAt).getTime() : null,
           startedAt: sameAttempt ? draft.startedAt : Date.now(),
@@ -252,7 +322,7 @@ export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { ty
     ? type.availableAt : null;
   return (
     <Page footer={(
-      <Button title={cooldownUntil ? `Retake from ${formatDate(cooldownUntil)}` : resumable > 0 ? `Resume assessment (${resumable} answered)` : 'I understand — start'}
+      <Button title={cooldownUntil ? `Retake from ${formatDate(cooldownUntil)}` : hasResumable ? `Resume assessment (${resumableCount} answered)` : 'I understand — start'}
         loading={starting} disabled={!type || Boolean(cooldownUntil)} onPress={start} />
     )}>
       <ScreenHeader title={type?.title ?? 'Assessment'} subtitle="Read this before the timer starts." onBack={nav.goBack} eyebrow="BEFORE YOU BEGIN" />
@@ -270,7 +340,8 @@ export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { ty
           </Card>
           <Card>
             <AppText variant="h4">Rules</AppText>
-            <AppText color="secondary">• {type.timed ? (DEMO_MODE ? 'Timed — remaining time is always visible. Pausing stops the timer.' : 'Timed — remaining time is always visible and the server deadline applies.') : 'Untimed — take as long as you need.'}</AppText>
+            <AppText color="secondary">• {type.timed ? ASSESSMENT_TIMED_RULE : 'Untimed — take as long as you need.'}</AppText>
+            <AppText color="secondary">• {DEMO_MODE ? 'Answers are kept on this device in this preview; in the real app they autosave to the server.' : 'Answers autosave to the server as you go, so you can resume on another device.'}</AppText>
             <AppText color="secondary">• You can go back and change answers before submitting.</AppText>
             <AppText color="secondary">• {type.retakePolicy}</AppText>
             <AppText color="secondary">• Listening questions show a transcript (no lesson audio yet); spoken/written answers are typed and rubric-scored, labelled as such.</AppText>
@@ -280,10 +351,10 @@ export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { ty
             body="Questions cannot load until you reconnect. Nothing is lost." /> : null}
           {cooldownUntil ? (
             <Banner tone="warning" icon="time-outline" title="Retake cooldown"
-              body={`You took this recently. It opens again on ${formatDateTime(cooldownUntil)} so the result stays meaningful.`} />
+              body={`You submitted this recently, so the 14-day retake cooldown applies. It opens again on ${formatDateTime(cooldownUntil)} so the result stays meaningful. (Abandoning an attempt before submitting never starts this cooldown.)`} />
           ) : null}
-          {resumable > 0 ? <Banner tone="info" icon="refresh-outline" title="Assessment in progress"
-            body={`You have ${resumable} saved answer${resumable === 1 ? '' : 's'} from before. Resuming keeps them and the original server deadline.`} /> : null}
+          {hasResumable ? <Banner tone="info" icon="refresh-outline" title="Assessment in progress"
+            body={`You have ${resumableCount} saved answer${resumableCount === 1 ? '' : 's'} from before${activeAttempt ? ` (${activeAttempt.answeredCount} of ${activeAttempt.questionCount} on the server)` : ''}. Resuming keeps them${activeAttempt?.deadlineAt ? ` and the original deadline (${formatDateTime(activeAttempt.deadlineAt)}), which keeps running while paused` : ' and the original deadline'}.`} /> : null}
           {error ? <Banner tone="danger" title="Could not start" body={error} /> : null}
         </>
       ) : <ErrorState message="Assessment type not found." onRetry={types.retry} />}
@@ -302,6 +373,8 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
   const submitRef = React.useRef<() => Promise<void>>(async () => undefined);
   const [restoring, setRestoring] = useState(!(session && session.typeId === typeId));
   const [restored, setRestored] = useState(false);
+  const [restoredAt, setRestoredAt] = useState<{ step: number; at: number } | null>(null);
+  const [expiredNotice, setExpiredNotice] = useState<string | null>(null);
   const s = session && session.typeId === typeId ? session : null;
   // Refresh mid-assessment: restore attempt + answers + index (T1)
   // instead of "No assessment in progress" while the deadline runs.
@@ -315,10 +388,36 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
       if (state.bootStatus !== 'loading') setRestoring(false);
       return undefined;
     }
-    void restoreSession(userId, typeId)
+    void (async () => {
+      // QA29 T3: an attempt whose deadline passed while away must
+      // say so — never vanish into a generic empty state.
+      const draft = parseAssessmentDraft(
+        await readDraft(assessmentDraftKey(userId, typeId)), userId, typeId,
+      );
+      if (draft && assessmentExpired(draft.deadlineAtMs)) {
+        clearPersistedSession(userId, typeId);
+        if (session?.typeId === typeId) session = null;
+        if (alive) {
+          setExpiredNotice(
+            `Your previous ${typeId.replace(/-/g, ' ')} attempt ran out of time `
+            + `(${Object.values(draft.answers).filter((v) => v.trim()).length} answered). `
+            + 'It was closed without a score, so your level did not change, '
+            + 'and no retake cooldown applies — you can start again right away '
+            + 'from the assessment center.',
+          );
+          setRestoring(false);
+        }
+        return;
+      }
+      const restoredSession = await restoreSession(userId, typeId);
+      return restoredSession;
+    })()
       .then((restoredSession) => {
-        if (!alive) return;
-        if (restoredSession) setRestored(true);
+        if (!alive || expiredNotice) return;
+        if (restoredSession) {
+          setRestored(true);
+          setRestoredAt({ step: restoredSession.index, at: Date.now() });
+        }
         setRestoring(false);
         force((n) => n + 1);
       })
@@ -361,8 +460,14 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
     return (
       <Page footer={<Button title="Go to assessment center" onPress={() => nav.replace({ name: 'AssessmentCenter' })} />}>
         <ScreenHeader title="Assessment" onBack={nav.goBack} />
-        <EmptyState icon="clipboard-outline" illustration="reading" title="No assessment in progress"
-          body="Start from the assessment center so instructions and timing are clear. Pick one below to begin." />
+        {expiredNotice ? (
+          <Banner tone="warning" icon="timer-outline" title="Attempt expired" body={expiredNotice} />
+        ) : null}
+        <EmptyState icon="clipboard-outline" illustration="reading"
+          title={expiredNotice ? 'That attempt has ended' : 'No assessment in progress'}
+          body={expiredNotice
+            ? 'Start again from the assessment center whenever you are ready — an expired attempt has no cooldown.'
+            : 'Start from the assessment center so instructions and timing are clear. Pick one below to begin.'} />
         <Card onPress={() => nav.replace({ name: 'AssessmentInstructions', typeId: 'placement' })}
           accessibilityLabel="Placement test, 12 minutes, timed">
           <ListRow icon="clipboard-outline" title="Placement test"
@@ -423,21 +528,44 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
       void actions.refreshBootstrap().catch(() => undefined);
       nav.replace({ name: 'AssessmentResult', resultId: result.id });
     } catch (e) {
-      setSaveError(`Could not submit: ${errorMessage(e)} Your answers are kept — try again.`);
+      const msg = errorMessage(e);
+      if (/deadline|expired/i.test(msg)) {
+        clearPersistedSession(state.user.id, typeId);
+        session = null;
+        setExpiredNotice(
+          'Time ran out before this attempt could be submitted. It was closed '
+          + 'without a score, so your level did not change, and no retake '
+          + 'cooldown applies — you can start again right away.',
+        );
+        force((n) => n + 1);
+      } else {
+        setSaveError(`Could not submit: ${msg} Your answers are kept — try again.`);
+      }
     } finally { setSubmitting(false); }
   };
   submitRef.current = submit;
+  const completeness = answerCompleteness(question, answer);
   const timeLabel = s.secondsLeft === null ? 'Untimed'
     : `${Math.floor(s.secondsLeft / 60)}:${String(s.secondsLeft % 60).padStart(2, '0')} left`;
   return (
     <Page footer={(
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button title="Previous" variant="secondary" disabled={s.index === 0} style={{ flex: 1 }}
-          onPress={() => { s.index -= 1; persistSession(DEMO_MODE ? 'demo' : state.user.id); force((n) => n + 1); }} />
-        {s.index === s.questions.length - 1
-          ? <Button title="Submit assessment" loading={submitting} style={{ flex: 2 }} onPress={() => setSubmitConfirm(true)} />
-          : <Button title="Next question" style={{ flex: 2 }} disabled={!answer.trim()}
-              onPress={() => { s.index += 1; persistSession(DEMO_MODE ? 'demo' : state.user.id); force((n) => n + 1); }} />}
+      <View style={{ gap: 8 }}>
+        {!completeness.complete && s.index !== s.questions.length - 1 ? (
+          <AppText variant="caption" color="secondary" style={{ textAlign: 'center' }}
+            accessibilityLiveRegion="polite">
+            {question.kind === 'matching'
+              ? `Match all ${completeness.total} pairs to continue (${completeness.matched}/${completeness.total} matched).`
+              : 'Answer this question to continue.'}
+          </AppText>
+        ) : null}
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Button title="Previous" variant="secondary" disabled={s.index === 0} style={{ flex: 1 }}
+            onPress={() => { s.index -= 1; persistSession(DEMO_MODE ? 'demo' : state.user.id); force((n) => n + 1); }} />
+          {s.index === s.questions.length - 1
+            ? <Button title="Submit assessment" loading={submitting} style={{ flex: 2 }} onPress={() => setSubmitConfirm(true)} />
+            : <Button title="Next question" style={{ flex: 2 }} disabled={!completeness.complete}
+                onPress={() => { s.index += 1; persistSession(DEMO_MODE ? 'demo' : state.user.id); force((n) => n + 1); }} />}
+        </View>
       </View>
     )}>
       <ScreenHeader title={`Question ${s.index + 1} of ${s.questions.length}`}
@@ -447,14 +575,19 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
           onPress={() => nav.navigate({ name: 'AssessmentPause', typeId })} />} />
       <ProgressBar value={(answeredCount / s.questions.length) * 100} label="Questions answered" />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Illustration variant="coffee" width={76} height={58} radius={18} />
+        <Illustration variant="reading" width={76} height={58} radius={18} />
         <AppText color="secondary" style={{ flex: 1 }}>
           {answeredCount === 0 ? 'First question — trust your instinct.' : `${answeredCount} answered. Steady and confident!`}
         </AppText>
         <Badge label={timeLabel} tone="coral" />
       </View>
-      {restored ? <Banner tone="info" icon="refresh-outline" title="Assessment restored"
-        body="Your saved answers and remaining time were restored after the refresh." /> : null}
+      {restored && restoredAt && restoredBannerVisible({
+        shownStep: restoredAt.step, currentStep: s.index, shownAt: restoredAt.at, now: Date.now(),
+      }) ? (
+        <Banner tone="info" icon="refresh-outline" title="Assessment restored"
+          body={DEMO_MODE ? 'Your saved answers and remaining time were restored on this device.' : 'Your saved answers and remaining time were restored from the server.'}
+          onDismiss={() => setRestored(false)} />
+      ) : null}
       {saveError ? <Banner tone="warning" icon="cloud-offline-outline" title="Saving problem" body={saveError} /> : null}
       {s.secondsLeft !== null && s.secondsLeft <= 60 ? (
         <Banner tone="warning" icon="timer-outline" title="One minute left"
@@ -481,6 +614,9 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
               autoCapitalize="none" placeholder="Type one word" />
           ) : question.kind === 'matching' ? (
             <View style={{ gap: 12 }}>
+              <AppText variant="caption" color="secondary">
+                Match every word on the left with one meaning ({completeness.matched}/{completeness.total} matched).
+              </AppText>
               {(question.matchingLeft ?? (question.pairs ?? []).map((pair) => pair.left)).map((left, i) => {
                 const chosen = answer.split('|');
                 const rights = question.matchingRight ?? (question.pairs ?? []).map((pair) => pair.right);
@@ -532,6 +668,9 @@ export function AssessmentPauseScreen({ nav, typeId }: ScreenProps & { typeId: A
   const [abandon, setAbandon] = useState(false);
   const [, force] = useState(0);
   const s = session && session.typeId === typeId ? session : null;
+  // QA32 S2: an attempt that expired while paused is dead — say so
+  // here too, never offer Resume into a closed attempt.
+  const expired = Boolean(s && assessmentPauseExpired(s.deadlineAtMs));
   useEffect(() => {
     if (session && session.typeId === typeId) return;
     const userId = DEMO_MODE ? 'demo' : state.user.id;
@@ -549,7 +688,14 @@ export function AssessmentPauseScreen({ nav, typeId }: ScreenProps & { typeId: A
   return (
     <Page footer={(
       <View style={{ gap: 10 }}>
-        {s ? (
+        {s && expired ? (
+          <Button title="Go to assessment center"
+            onPress={() => {
+              clearPersistedSession(DEMO_MODE ? 'demo' : state.user.id, typeId);
+              session = null;
+              nav.replace({ name: 'AssessmentCenter' });
+            }} />
+        ) : s ? (
           <>
             <Button title="Resume assessment"
               onPress={() => nav.replace({ name: 'AssessmentQuestion', typeId })} />
@@ -561,24 +707,32 @@ export function AssessmentPauseScreen({ nav, typeId }: ScreenProps & { typeId: A
         )}
       </View>
     )}>
-      <ScreenHeader title="Assessment paused" subtitle="Take a breath — your answers are saved." onBack={() => nav.replace({ name: 'AssessmentQuestion', typeId })} />
+      <ScreenHeader title={expired ? 'Attempt expired' : 'Assessment paused'}
+        subtitle={expired ? 'The deadline passed while you were away.' : 'Take a breath — your answers are saved.'}
+        onBack={() => (expired
+          ? nav.replace({ name: 'AssessmentCenter' })
+          : nav.replace({ name: 'AssessmentQuestion', typeId }))} />
+      {expired ? (
+        <Banner tone="warning" icon="timer-outline" title="Attempt expired"
+          body="This attempt ran out of time and was closed without a score, so your level did not change. No retake cooldown applies — you can start again right away from the assessment center." />
+      ) : null}
       <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 16 }}>
         <Illustration variant="cloud" width={176} height={132} radius={24} bubble="Take a breath" />
         <CircularProgress value={s ? (Object.keys(s.answers).length / s.questions.length) * 100 : 0}
           label={s ? `${Object.keys(s.answers).filter((k) => s.answers[k]?.trim()).length}/${s.questions.length}` : '0'}
           sublabel="answered" />
         <AppText color="secondary" style={{ textAlign: 'center' }}>
-          {s?.secondsLeft !== null && s
-            ? DEMO_MODE
-              ? `Timer paused at ${Math.floor((s.secondsLeft ?? 0) / 60)}:${String((s.secondsLeft ?? 0) % 60).padStart(2, '0')} `
-              : `${Math.floor((s.secondsLeft ?? 0) / 60)}:${String((s.secondsLeft ?? 0) % 60).padStart(2, '0')} left — pausing does not stop the server deadline.`
-            : 'This assessment is untimed.'}
+          {!s
+            ? 'No assessment in progress.'
+            : s.secondsLeft !== null
+              ? `${Math.floor((s.secondsLeft ?? 0) / 60)}:${String((s.secondsLeft ?? 0) % 60).padStart(2, '0')} left — pausing does not stop the deadline.`
+              : 'This assessment is untimed.'}
         </AppText>
       </Card>
       <Banner tone="info" title="Interruptions"
-        body={DEMO_MODE ? 'If the app backgrounds or the network drops, answers stay on this device and you resume from the same question.' : 'Answers autosave to the server; if the network drops, unsaved answers are re-sent when you submit.'} />
+        body={DEMO_MODE ? ASSESSMENT_PAUSE_BODY_DEMO : ASSESSMENT_PAUSE_BODY_API} />
       <Dialog visible={abandon} title="Abandon this assessment?"
-        body="Answers will be discarded and no result is recorded."
+        body={ABANDON_DIALOG_BODY}
         confirmLabel="Abandon" cancelLabel="Keep my answers" destructive
         onConfirm={() => {
           const attemptId = s?.attemptId;

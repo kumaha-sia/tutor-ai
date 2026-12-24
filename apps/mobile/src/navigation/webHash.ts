@@ -181,3 +181,11 @@ export function tabRoot(tab: TabId): Route {
     default: return { name: 'Home' };
   }
 }
+
+/** S8: an unknown hash must not linger in the URL while Welcome is
+ *  shown. Returns the hash to replace it with, or null when the
+ *  current hash is valid (or empty). */
+export function normalizeHash(hash: string): string | null {
+  if (!hash || hash === '#') return null;
+  return hashToRoute(hash) ? null : '#/auth/Welcome';
+}

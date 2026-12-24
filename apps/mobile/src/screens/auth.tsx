@@ -13,6 +13,8 @@ import { emailError, formatDateTime, passwordError, passwordStrength, ScreenProp
 import { DEMO_MODE } from '../data/index';
 import { AuthSession, authApi, errorMessage, fieldErrors, userApi } from '../data/api';
 import { RepositoryError } from '../data/repository';
+import { parseRegisterDraft, serializeRegisterDraft } from '../domain/format';
+import { clearDraft, readDraftSync, registerDraftKey, writeDraft } from '../data/localDrafts';
 
 /** Session awaiting email verification (register/login response). */
 let pendingSession: AuthSession | null = null;
@@ -36,7 +38,7 @@ function AuthShell({ title, subtitle, onBack, children, footer }: React.PropsWit
     <Page footer={footer}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <LogoMark size={42} wordmark />
-        <Illustration variant="coffee" width={84} height={60} radius={20} />
+        <Illustration variant="welcome" width={84} height={60} radius={20} />
       </View>
       <ScreenHeader title={title} subtitle={subtitle} onBack={onBack} />
       {children}
@@ -147,11 +149,16 @@ export function SignInScreen({ nav }: ScreenProps) {
 
 export function CreateAccountScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  // QA29 S6: name/email survive a refresh (password never stored).
+  const [draft] = useState(() => parseRegisterDraft(readDraftSync(registerDraftKey)));
+  const [name, setName] = useState(draft?.name ?? '');
+  const [email, setEmail] = useState(draft?.email ?? '');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [marketing, setMarketing] = useState(false);
+  const [marketing, setMarketing] = useState(draft?.marketing ?? false);
+  useEffect(() => {
+    if (name || email) writeDraft(registerDraftKey, serializeRegisterDraft({ name, email, marketing }));
+  }, [name, email, marketing]);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [loading, setLoading] = useState(false);
   const strength = passwordStrength(password);
@@ -172,11 +179,22 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
       void (async () => {
         try {
           const session = await authApi.register(name.trim(), email.trim().toLowerCase(), password);
+          clearDraft(registerDraftKey);
           pendingSession = session;
-          actions.setPrivacy({ marketingConsent: marketing });
           if (marketing) {
             // Recorded consent, not just a preference (audit B2).
-            await userApi.recordConsent('marketing', true).catch(() => undefined);
+            // QA32 S1: failure is surfaced and the toggle state
+            // stays OFF — an opt-in is never silently lost or faked.
+            try {
+              await userApi.recordConsent('marketing', true);
+              actions.setPrivacy({ marketingConsent: true });
+            } catch (e) {
+              actions.setPrivacy({ marketingConsent: false });
+              actions.showToast(
+                `Account created, but your product-updates opt-in was not saved: ${errorMessage(e)} You can turn it on in Privacy and data.`,
+                'error',
+              );
+            }
           }
           if (!session.verificationRequired || session.emailVerified) {
             await actions.completeSignIn(session);
@@ -195,6 +213,7 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
     }
     setTimeout(() => {
       setLoading(false);
+      clearDraft(registerDraftKey);
       accounts.set(email.trim().toLowerCase(), { name: name.trim(), password, verified: false });
       actions.setPrivacy({ marketingConsent: marketing });
       newCode();
@@ -234,7 +253,7 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
       <SwitchRow title="Product updates by email" subtitle="Optional marketing. Off unless you turn it on."
         value={marketing} onValueChange={setMarketing} />
       <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Illustration variant="travel" width={92} height={86} radius={18} />
+        <Illustration variant="welcome" width={92} height={86} radius={18} />
         <View style={{ flex: 1, gap: 3 }}>
           <AppText variant="bodyMedium">Your plan travels with you</AppText>
           <AppText variant="caption" color="secondary">Streak, XP, saved words and tutor history stay in sync on every device.</AppText>
@@ -293,11 +312,15 @@ export function VerifyEmailScreen({ nav, email }: ScreenProps & { email: string 
   };
 
   return (
-    <AuthShell title="Verify your email" subtitle={`We sent a 6-digit code to ${maskEmail(email)}.`} onBack={nav.goBack}
+    <AuthShell title="Verify your email" subtitle={`Enter the 6-digit code for ${maskEmail(email)}.`} onBack={nav.goBack}
       footer={<Button title="Verify and continue" loading={verifying} disabled={code.trim().length !== 6} onPress={verify} />}>
       {DEMO_MODE ? (
-        <Banner tone="info" title="Your code"
-          body={`Email delivery is not set up yet, so here is your verification code: ${sentCode}.`} />
+        <>
+          <Banner tone="info" title="Preview only"
+            body="No email exists in this preview, so no code was sent. Use the demo code button to fill the preview code." />
+          <Button title="Fill demo code" variant="secondary" size="medium"
+            onPress={() => { setCode(sentCode); setError(undefined); }} />
+        </>
       ) : (
         <Banner tone="info" title="Check your inbox"
           body="Enter the 6-digit code we emailed you. It expires in 15 minutes; request a new one below if needed. If email delivery is not set up, the operator can give you a manual code." />
@@ -488,7 +511,12 @@ export function ResetPasswordScreen({ nav, email }: ScreenProps & { email: strin
     <AuthShell title="Reset password" subtitle={`Enter the code for ${maskEmail(email)} and choose a new password.`} onBack={nav.goBack}
       footer={<Button title="Set new password" loading={resetting} onPress={submit} />}>
       {DEMO_MODE ? (
-        <Banner tone="info" title="Your reset code" body={`Email delivery is not set up yet, so here is your code: ${pendingCode || '(request one first)'}.`} />
+        <>
+          <Banner tone="info" title="Preview only"
+            body="No email exists in this preview, so no code was sent. Use the demo code button to fill the preview code." />
+          <Button title="Fill demo code" variant="secondary" size="medium"
+            onPress={() => { if (pendingCode) { setCode(pendingCode); setErrors({}); } }} />
+        </>
       ) : (
         <Banner tone="info" title="Enter your recovery code" body="Enter the 6-digit code from your email — or the manual code from the operator — and choose a new password. All other sessions will be signed out." />
       )}
@@ -509,7 +537,7 @@ export function ResetPasswordScreen({ nav, email }: ScreenProps & { email: strin
         secure autoComplete="new-password" placeholder="Repeat your new password"
         returnKeyType="go" onSubmitEditing={submit} />
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Illustration variant="coffee" width={104} height={92} />
+        <Illustration variant="cloud" width={104} height={92} />
         <View style={{ flex: 1, gap: 3 }}>
           <AppText variant="bodyMedium">A password Leri would approve of</AppText>
           <AppText variant="caption" color="secondary">
@@ -546,6 +574,16 @@ export function SocialSignInScreen({ nav }: ScreenProps) {
         <ListRow icon="sync-outline" title="Plan and progress in sync" subtitle="Streak, XP and saved words on every device" />
         <ListRow icon="chatbubbles-outline" title="Tutor history kept" subtitle="Conversations and corrections stay with your account" />
         <ListRow icon="shield-checkmark-outline" title="You stay in control" subtitle="Export or delete your data any time in Privacy" />
+      </Card>
+      <Card tone="peach">
+        <AppText variant="h4">How email sign-in works</AppText>
+        <AppText color="secondary">1. Create your account with email and a password.</AppText>
+        <AppText color="secondary">2. Your onboarding plan is saved to that account.</AppText>
+        <AppText color="secondary">3. Sign in on any device — progress follows you.</AppText>
+        <AppText variant="caption" color="tertiary">
+          When Google/Apple sign-in is connected, it will appear here and
+          link to the same account. Nothing to set up today.
+        </AppText>
       </Card>
     </AuthShell>
   );
@@ -605,8 +643,8 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
   };
   return (
     <Page>
-      <ScreenHeader title="Session and security" subtitle="Devices, expiry, and sensitive actions." onBack={nav.goBack} eyebrow="ACCOUNT SAFETY" />
-      <HeroCard variant="soft" illustration="coffee" minHeight={116}
+      <ScreenHeader title="Session and security" subtitle="Devices, expiry, and sensitive actions." onBack={nav.goBack} />
+      <HeroCard variant="soft" illustration="cloud" minHeight={116}
         title={state.session.signedIn ? 'You are signed in securely' : 'No active session'}
         subtitle="Sensitive actions always ask for your password again." />
       <Card>
@@ -624,7 +662,10 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
                 onPress={() => { void actions.revokeDevice(device.id).then(() => actions.showToast('Device session revoked.', 'info')); }} />
             )} />
         ))}
-        {state.session.devices.length === 1 ? <AppText variant="caption" color="tertiary">No other devices.</AppText> : null}
+        {state.session.devices.length === 1 ? <AppText variant="caption" color="tertiary">No other devices.</AppText> : (
+          <Button title="Sign out all other devices" variant="secondary" size="medium"
+            onPress={() => { void actions.revokeAllDevices(); }} />
+        )}
       </Card>
       <Card>
         <AppText variant="h4">Sensitive actions</AppText>

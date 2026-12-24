@@ -19,7 +19,7 @@ import {
 } from './httpClient';
 import { RepositoryError } from './repository';
 import { Platform } from 'react-native';
-import { deviceLabel } from '../domain/format';
+import { deviceLabel, historyEntryView } from '../domain/format';
 
 export interface AuthSession {
   accessToken: string;
@@ -75,6 +75,9 @@ export interface AssessmentAttemptStart {
   attemptId: string;
   typeId: AssessmentTypeId;
   questions: AssessmentQuestion[];
+  /** Q34-S1: answers already saved on the server for this attempt
+   *  (displayed option indexes), restored cross-context. */
+  answers?: Record<string, string>;
   timeLimitSeconds?: number | null;
   deadlineAt?: string | null;
 }
@@ -106,6 +109,20 @@ export interface DataExportResult {
   downloadToken?: string;
   downloadPath?: string;
   expiresAt?: string;
+  sizeBytes?: number;
+  contents?: string[];
+}
+
+/** Deterministic idempotency key for one user intent (QA29 S11):
+ *  retries of the same support message/report reuse the key. */
+function stableIdempotencyKey(intent: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < intent.length; i += 1) {
+    h1 = Math.imul(h1 ^ intent.charCodeAt(i), 0x01000193) >>> 0;
+    h2 = Math.imul(h2 + intent.charCodeAt(i), 31) >>> 0;
+  }
+  return `intent-${h1.toString(36)}-${h2.toString(36)}-${intent.length}`;
 }
 
 const SKILLS: SkillKey[] = ['speaking', 'listening', 'reading', 'writing', 'vocabulary', 'grammar', 'pronunciation'];
@@ -232,6 +249,10 @@ export const authApi = {
   async revokeSession(id: string): Promise<void> {
     await apiRequest(`/auth/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
+  /** QA29 S12: sign out everywhere else in one action. */
+  async revokeAllSessions(): Promise<{ revoked: number }> {
+    return apiRequest('/auth/sessions', { method: 'DELETE' });
+  },
   async changePassword(currentPassword: string, newPassword: string): Promise<void> {
     await apiRequest('/auth/change-password', {
       method: 'POST', body: { currentPassword, newPassword },
@@ -291,9 +312,13 @@ export const userApi = {
       method: 'POST', body: {}, idempotencyKey: newIdempotencyKey(),
     });
   },
-  async recordConsent(kind: string, granted: boolean, policyVersion = '1'): Promise<void> {
+  async recordConsent(kind: string, granted: boolean, policyVersion?: string): Promise<void> {
+    // QA32 S1: omit policyVersion unless the caller read the current
+    // policy text from the server — the server stamps its current
+    // version; a made-up client default ('1') only produced 422s.
     await apiRequest('/me/consents', {
-      method: 'POST', body: { kind, granted, policyVersion },
+      method: 'POST',
+      body: policyVersion ? { kind, granted, policyVersion } : { kind, granted },
     });
   },
   async milestones(): Promise<Milestone[]> {
@@ -308,10 +333,16 @@ export const userApi = {
     return raw.lessonIds ?? (raw.items ?? []).map((i) => i.lessonId);
   },
   async writingDraft(lessonId: string): Promise<string> {
-    const raw = await apiRequest<{ text?: string }>(
-      `/me/writing-drafts/${encodeURIComponent(lessonId)}`,
-    );
-    return raw.text ?? '';
+    try {
+      const raw = await apiRequest<{ text?: string }>(
+        `/me/writing-drafts/${encodeURIComponent(lessonId)}`,
+      );
+      return raw.text ?? '';
+    } catch (e) {
+      // QA29 T6: no draft yet is an empty draft, not an error banner.
+      if (e instanceof RepositoryError && (e.code === 'NOT_FOUND' || e.status === 404)) return '';
+      throw e;
+    }
   },
   async requestDataExport(password: string): Promise<DataExportResult> {
     return apiRequest<DataExportResult>('/me/data-export', {
@@ -335,7 +366,12 @@ export const userApi = {
     await setSessionTokens(null);
   },
   async sendSupportMessage(message: string): Promise<{ id: string; status: string }> {
-    return apiRequest('/support/messages', { method: 'POST', body: { message } });
+    // QA29 S11: stable key per message text — a retry/double-tap
+    // replays instead of stacking duplicate support rows.
+    return apiRequest('/support/messages', {
+      method: 'POST', body: { message },
+      idempotencyKey: stableIdempotencyKey(`support:${message}`),
+    });
   },
 };
 
@@ -368,7 +404,9 @@ export async function fetchBootstrap(): Promise<BootstrapData> {
     secondary<VocabularyItem[]>('saved vocabulary', () => apiList('/me/saved-vocabulary'), []),
     secondary<string[]>('bookmarks', () => userApi.bookmarks(), []),
     secondary<AppNotification[]>('notifications', () => apiList('/me/notifications'), []),
-    secondary<HistoryEntry[]>('history', () => apiList('/me/history'), []),
+    secondary<HistoryEntry[]>('history', async () =>
+      (await apiList<Parameters<typeof historyEntryView>[0]>('/me/history'))
+        .map((h) => historyEntryView(h) as HistoryEntry), []),
     secondary<AssessmentResult[]>('assessment results', () => apiList('/assessments/results'), []),
     secondary<Conversation[]>('conversations', () => apiList('/conversations'), []),
     secondary<SessionState['devices']>('devices', () => authApi.sessions(), []),
@@ -393,9 +431,27 @@ export async function fetchBootstrap(): Promise<BootstrapData> {
 }
 
 export const lessonApi = {
-  async start(lessonId: string): Promise<{ lessonId: string; step?: number; state?: string }> {
+  async start(lessonId: string): Promise<{
+    lessonId: string; step?: number; state?: string;
+    answers?: Record<string, string>;
+  }> {
     return apiRequest(`/me/lessons/${encodeURIComponent(lessonId)}/start`, {
       method: 'POST', body: {}, idempotencyKey: newIdempotencyKey(),
+    });
+  },
+  /** Q34-S1: autosave one lesson answer server-side so it survives
+   *  a fresh browser/device, not only the local draft. */
+  async saveAnswer(lessonId: string, questionId: string, value: string): Promise<void> {
+    await apiRequest(
+      `/me/lessons/${encodeURIComponent(lessonId)}/answers/${encodeURIComponent(questionId)}`,
+      { method: 'PUT', body: { value } },
+    );
+  },
+  /** Q34-S1: discard the server draft (fresh retry after a scored
+   *  attempt) so revealed answers are never restored as a draft. */
+  async clearAnswers(lessonId: string): Promise<void> {
+    await apiRequest(`/me/lessons/${encodeURIComponent(lessonId)}/answers`, {
+      method: 'DELETE',
     });
   },
   async saveStep(lessonId: string, step: number): Promise<void> {
@@ -433,7 +489,8 @@ export const lessonApi = {
     await apiRequest('/reports', {
       method: 'POST',
       body: { targetType: 'content', targetId, reason },
-      idempotencyKey: newIdempotencyKey(),
+      // QA29 S11: same report intent = same key (retry-safe).
+      idempotencyKey: stableIdempotencyKey(`report:${targetId}:${reason}`),
     });
   },
   async markNotificationRead(id: string): Promise<void> {

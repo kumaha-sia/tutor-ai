@@ -170,14 +170,18 @@ func TestWave0ContractFixes(t *testing.T) {
 	}
 
 	// Bookmarks + drafts readable after "restart" (fresh GET).
-	do(t, ts, "PUT", "/v1/me/bookmarks/l-a1-food", access, map[string]any{}, nil)
+	do(t, ts, "PUT", "/v1/me/bookmarks/l-a1-greetings", access, map[string]any{}, nil)
 	_, bookmarks, _ := do(t, ts, "GET", "/v1/me/bookmarks", access, nil, nil)
-	if fmt.Sprint(bookmarks["lessonIds"]) != "[l-a1-food]" {
+	if fmt.Sprint(bookmarks["lessonIds"]) != "[l-a1-greetings]" {
 		t.Fatalf("bookmarks GET: %v", bookmarks)
 	}
-	do(t, ts, "PUT", "/v1/me/writing-drafts/l-a1-food", access,
+	if _, err := testPool.Exec(context.Background(),
+		`UPDATE lessons SET kind='writing' WHERE slug='l-a1-greetings'`); err != nil {
+		t.Fatal(err)
+	}
+	do(t, ts, "PUT", "/v1/me/writing-drafts/l-a1-greetings", access,
 		map[string]any{"text": "I would like some rice."}, nil)
-	_, draft, _ := do(t, ts, "GET", "/v1/me/writing-drafts/l-a1-food", access, nil, nil)
+	_, draft, _ := do(t, ts, "GET", "/v1/me/writing-drafts/l-a1-greetings", access, nil, nil)
 	if draft["text"] != "I would like some rice." {
 		t.Fatalf("draft GET: %v", draft)
 	}
@@ -801,7 +805,7 @@ func TestWave5SubscriptionCancel(t *testing.T) {
 	usage := sub["usage"].(map[string]any)
 	if usage["voiceMinutesLimit"].(float64) != 300 ||
 		usage["textMessagesLimitPerDay"].(float64) != 300 ||
-		usage["assessmentsUnlimited"] != true {
+		usage["assessmentsUnlimited"] != false { // QA29 S2: cooldown, never unlimited
 		t.Fatalf("usage per fitur salah: %v", usage)
 	}
 	code, body, _ = do(t, ts, "POST", "/v1/me/subscription/cancel", access,

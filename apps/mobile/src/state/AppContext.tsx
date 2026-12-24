@@ -24,8 +24,8 @@ import {
   emptyProgress, errorMessage, fetchBootstrap, lessonApi, userApi,
 } from '../data/api';
 import { setConnectivityHandler, setSessionExpiredHandler } from '../data/httpClient';
-import { clearDraft, onboardingDraftKey, readDraft, readDraftSync, writeDraft } from '../data/localDrafts';
-import { parseOnboardingDraft } from '../domain/format';
+import { bootstrapSnapshotKey, clearDraft, onboardingDraftKey, readDraft, readDraftSync, writeDraft } from '../data/localDrafts';
+import { avatarInitials, consentToggleAfterFailure, parseBootstrapSnapshot, parseOnboardingDraft, serializeBootstrapSnapshot } from '../domain/format';
 import { RepositoryError } from '../data/repository';
 import { StringKey, strings } from '../i18n/strings';
 
@@ -63,6 +63,9 @@ export interface AppState {
   /** True when onboarding answers were restored from a local draft
    *  after a refresh/restart (audit T2) — shown, never silent. */
   onboardingRestored: boolean;
+  /** QA32 S3: when the shown data was last loaded from the server
+   *  (offline snapshot restore); null when live. */
+  snapshotSavedAt: number | null;
 }
 
 const SKILL_KEYS: SkillKey[] = ['speaking', 'listening', 'reading', 'writing', 'vocabulary', 'grammar', 'pronunciation'];
@@ -124,6 +127,7 @@ const emptyState = (): AppState => ({
   toast: null,
   sessionNotice: null,
   onboardingRestored: false,
+  snapshotSavedAt: null,
 });
 
 const demoState = (): AppState => ({
@@ -165,16 +169,16 @@ const demoState = (): AppState => ({
     planId: 'free', status: 'free', renewalDate: null, billingSource: 'None (Free plan)',
     usage: {
       tutorMinutesUsed: 7, tutorMinutesLimit: 30, voiceMinutesUsed: 4, voiceMinutesLimit: 10,
-      assessmentsUsed: 1, assessmentsLimit: 0, assessmentsUnlimited: true,
+      assessmentsUsed: 1, assessmentsLimit: 0, assessmentsUnlimited: false,
       textMessagesUsedToday: 7, textMessagesLimitPerDay: 30,
-      writingFeedbackUsedToday: 1, writingFeedbackLimitPerDay: 10, resetDate: '2027-01-01',
+      writingFeedbackUsedToday: 1, writingFeedbackLimitPerDay: 10, resetDate: '',
     },
     invoices: [],
   },
   conversations: [...seedConversations],
   history: [...seedHistory],
   notifications: [
-    { id: 'n1', title: 'Your daily goal is close', body: '6 of 10 minutes done. One short lesson finishes today.', at: 'Today, 08:00', read: false, kind: 'reminder' },
+    { id: 'n1', title: 'Your daily goal is close', body: 'One short lesson finishes today\'s goal.', at: 'Today, 08:00', read: false, kind: 'reminder' },
     { id: 'n2', title: 'New recommendation', body: 'Grammar Essentials matches your recent skill check.', at: 'Yesterday', read: false, kind: 'recommendation' },
   ],
   learningPrefs: { dailyGoalMinutes: 10, topics: ['Daily life', 'Career'], targetAccent: 'American', correctionStyle: 'balanced', difficulty: 'B1' },
@@ -212,6 +216,7 @@ export interface AppActions {
   refreshBootstrap: () => Promise<void>;
   signOut: () => Promise<void>;
   revokeDevice: (id: string) => Promise<void>;
+  revokeAllDevices: () => Promise<void>;
   updateUser: (patch: Partial<UserProfile>) => Promise<void>;
   addXp: (amount: number, minutes: number) => void;
   completeLesson: (
@@ -236,6 +241,9 @@ export interface AppActions {
   loadWritingDraft: (lessonId: string) => Promise<string>;
   sendSupportMessage: (message: string) => Promise<boolean>;
   setAiProcessingConsent: (granted: boolean) => Promise<void>;
+  /** QA32 S1: analytics/marketing consent, recorded server-side;
+   *  the toggle reverts if the save fails. */
+  setConsent: (kind: 'analytics' | 'marketing', granted: boolean) => Promise<void>;
   restorePurchase: () => boolean;
   useTutorMinutes: (minutes: number, voice: boolean) => void;
   markNotificationRead: (id: string) => void;
@@ -249,7 +257,7 @@ export interface AppActions {
   setWritingDraft: (lessonId: string, text: string) => void;
   reportContent: (id: string) => void;
   requestDataExport: (password: string) => Promise<DataExportResult | null>;
-  deleteAccountData: (password?: string) => Promise<boolean>;
+  deleteAccountData: (password?: string) => Promise<{ ok: boolean; error?: string }>;
   resetDemo: () => void;
 }
 
@@ -291,7 +299,16 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     toastTimer.current = setTimeout(() => patch((s) => ({ ...s, toast: null })), 3200);
   }, [patch]);
 
-  const applyBootstrap = useCallback((data: BootstrapData, session?: AuthSession) => {
+  const applyBootstrap = useCallback((data: BootstrapData, session?: AuthSession, snapshotSavedAt: number | null = null) => {
+    // QA32 S3: keep the last-loaded state so an offline reload can
+    // restore it (with an honest banner) instead of Welcome. The
+    // snapshot is cleared on sign-out/session-expiry/delete.
+    if (!DEMO_MODE && snapshotSavedAt === null) {
+      try {
+        const raw = serializeBootstrapSnapshot(data);
+        if (raw.length < 400000) writeDraft(bootstrapSnapshotKey, raw);
+      } catch { /* storage full: offline restore just unavailable */ }
+    }
     patch((s) => ({
       ...s,
       user: data.user,
@@ -300,7 +317,8 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       bootStatus: 'ready',
       bootError: null,
       sessionNotice: null,
-      offline: false,
+      offline: snapshotSavedAt !== null,
+      snapshotSavedAt,
       session: {
         signedIn: true,
         email: data.user.email,
@@ -439,12 +457,23 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       }
       await completeSignIn(session);
     } catch (e) {
+      // QA32 S3: offline reload with a stored session restores the
+      // last-loaded snapshot into the real app (banner says so);
+      // Welcome is only for genuinely signed-out learners.
+      if (isOfflineError(e)) {
+        const snap = parseBootstrapSnapshot<BootstrapData>(readDraftSync(bootstrapSnapshotKey))
+          ?? parseBootstrapSnapshot<BootstrapData>(await readDraft(bootstrapSnapshotKey));
+        if (snap) {
+          applyBootstrap(snap.data, undefined, snap.savedAt);
+          return;
+        }
+      }
       patch((s) => ({
         ...s, bootStatus: 'error', bootError: errorMessage(e),
         offline: isOfflineError(e) ? true : s.offline,
       }));
     }
-  }, [completeSignIn, patch]);
+  }, [applyBootstrap, completeSignIn, patch]);
 
   const refreshBootstrap = useCallback(async () => {
     if (DEMO_MODE) return;
@@ -474,6 +503,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     setSessionExpiredHandler(() => {
       clearPendingWork();
       clearDraft(onboardingDraftKey);
+      clearDraft(bootstrapSnapshotKey);
       setState((s) => ({
         ...emptyState(), bootStatus: 'signed-out',
         themeMode: s.themeMode, accessibility: s.accessibility,
@@ -494,7 +524,15 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     if (typeof window !== 'undefined' && typeof navigator !== 'undefined') {
       if (!navigator.onLine) patch((s) => ({ ...s, offline: true }));
       const onOffline = () => patch((s) => ({ ...s, offline: true }));
-      const onOnline = () => patch((s) => ({ ...s, offline: false }));
+      const onOnline = () => {
+        // Back online with snapshot data on screen: refresh for
+        // real instead of silently calling stale data live (S3).
+        if (stateRef.current.snapshotSavedAt !== null) {
+          void refreshBootstrap().catch(() => undefined);
+        } else {
+          patch((s) => ({ ...s, offline: false }));
+        }
+      };
       window.addEventListener('offline', onOffline);
       window.addEventListener('online', onOnline);
       return () => {
@@ -512,7 +550,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         : { ...s, onboarding: answers, onboardingRestored: true }));
     });
     return undefined;
-  }, [patch]);
+  }, [patch, refreshBootstrap]);
 
   const actions = useMemo<AppActions>(() => ({
     showToast,
@@ -537,7 +575,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       if (!DEMO_MODE) return; // API mode must go through completeSignIn.
       patch((s) => ({
         ...s,
-        user: { ...s.user, email, name: name ?? s.user.name, avatarInitials: (name ?? s.user.name).split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase() },
+        user: { ...s.user, email, name: name ?? s.user.name, avatarInitials: avatarInitials(name ?? s.user.name) },
         session: { ...s.session, signedIn: true, email, expiresAt: 'Session valid until you sign out' },
       }));
     },
@@ -551,6 +589,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       }
       clearPendingWork();
       clearDraft(onboardingDraftKey);
+      clearDraft(bootstrapSnapshotKey);
       try { await authApi.logout(); } catch { /* local sign-out still happens */ }
       setState((s) => ({
         ...emptyState(), bootStatus: 'signed-out',
@@ -565,6 +604,19 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         }
       }
       patch((s) => ({ ...s, session: { ...s.session, devices: s.session.devices.filter((d) => d.id !== id) } }));
+    },
+    revokeAllDevices: async () => {
+      if (!DEMO_MODE) {
+        try { await authApi.revokeAllSessions(); } catch (e) {
+          showToast(errorMessage(e, 'Could not revoke other devices.'), 'error');
+          return;
+        }
+      }
+      patch((s) => ({
+        ...s,
+        session: { ...s.session, devices: s.session.devices.filter((d) => d.current) },
+      }));
+      showToast('Other devices signed out.', 'info');
     },
     updateUser: async (p) => {
       if (DEMO_MODE) { patch((s) => ({ ...s, user: { ...s.user, ...p } })); return; }
@@ -726,7 +778,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
           ...s,
           subscription: {
             planId, status: pro ? 'active' : 'free',
-            renewalDate: pro ? (planId === 'pro-annual' ? '2027-12-23' : '2027-01-23') : null,
+            renewalDate: pro ? (planId === 'pro-annual' ? '2027-12-24' : '2027-01-24') : null,
             billingSource: pro ? 'Demo checkout (no payment processed)' : 'None (Free plan)',
             usage: {
               ...s.subscription.usage,
@@ -734,9 +786,9 @@ export function AppProvider({ children }: React.PropsWithChildren) {
               textMessagesLimitPerDay: pro ? 300 : 30,
               writingFeedbackLimitPerDay: pro ? 100 : 10,
             },
-            invoices: pro ? [{ id: uid('inv'), date: today(), amountLabel: planId === 'pro-annual' ? '$59.99' : '$9.99', status: 'Preview receipt' }, ...s.subscription.invoices] : s.subscription.invoices,
+            invoices: pro ? [{ id: 'preview-receipt', date: today(), amountLabel: planId === 'pro-annual' ? '$39.99' : '$4.99', status: 'Preview receipt' }, ...s.subscription.invoices] : s.subscription.invoices,
           },
-          notifications: [{ id: uid('n'), title: pro ? 'Pro is active' : 'You are on Free', body: pro ? 'All courses and full voice sessions are unlocked.' : 'Core courses remain available.', at: 'Just now', read: false, kind: 'subscription' as const }, ...s.notifications],
+          notifications: [{ id: uid('n'), title: pro ? 'Pro is active' : 'You are on Free', body: pro ? 'Full voice sessions and Pro tutor modes are unlocked.' : 'The starter course remains available.', at: 'Just now', read: false, kind: 'subscription' as const }, ...s.notifications],
         };
       });
     },
@@ -776,15 +828,45 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       }
     },
     setAiProcessingConsent: async (granted) => {
+      const previous = stateRef.current.privacy.aiProcessingConsent;
       patch((s) => ({ ...s, privacy: { ...s.privacy, aiProcessingConsent: granted } }));
       if (DEMO_MODE) return;
-      // The preference toggle writes the real consent record server-side
-      // (doc 21 §5.9); queuePrefs also persists the preference itself.
-      queuePrefs({ privacy: { aiProcessingConsent: granted } });
       try {
         await userApi.recordConsent('ai_processing', granted, 'ai-processing-v1');
+        queuePrefs({ privacy: { aiProcessingConsent: granted } });
       } catch (e) {
+        patch((s) => ({
+          ...s,
+          privacy: { ...s.privacy, aiProcessingConsent: consentToggleAfterFailure(previous) },
+          offline: isOfflineError(e) ? true : s.offline,
+        }));
         showToast(`AI consent not saved: ${errorMessage(e)}`, 'error');
+      }
+    },
+    setConsent: async (kind, granted) => {
+      const key = kind === 'analytics' ? 'analyticsConsent' : 'marketingConsent';
+      const previous = stateRef.current.privacy[key];
+      patch((s) => ({
+        ...s,
+        privacy: { ...s.privacy, [key]: granted },
+        notificationPrefs: kind === 'marketing'
+          ? { ...s.notificationPrefs, productUpdates: granted } : s.notificationPrefs,
+      }));
+      if (DEMO_MODE) return;
+      try {
+        await userApi.recordConsent(kind, granted);
+        queuePrefs({ privacy: { [key]: granted } });
+      } catch (e) {
+        // QA32 S1: revert — the switch must match the server record.
+        patch((s) => ({
+          ...s,
+          privacy: { ...s.privacy, [key]: consentToggleAfterFailure(previous) },
+          notificationPrefs: kind === 'marketing'
+            ? { ...s.notificationPrefs, productUpdates: consentToggleAfterFailure(previous) }
+            : s.notificationPrefs,
+          offline: isOfflineError(e) ? true : s.offline,
+        }));
+        showToast(`${kind === 'analytics' ? 'Analytics' : 'Marketing'} consent not saved: ${errorMessage(e)}`, 'error');
       }
     },
     restorePurchase: () => {
@@ -882,25 +964,28 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       if (DEMO_MODE) {
         repository.setOffline(false);
         setState(demoState());
-        return true;
+        return { ok: true };
       }
       if (!password) {
-        showToast('Enter your password to delete your account.', 'error');
-        return false;
+        return { ok: false, error: 'Enter your password to delete your account.' };
       }
       try {
         await userApi.deleteAccount(password);
         clearPendingWork();
         clearDraft(onboardingDraftKey);
+        clearDraft(bootstrapSnapshotKey);
         setState((s) => ({
           ...emptyState(), bootStatus: 'signed-out',
           themeMode: s.themeMode, accessibility: s.accessibility,
           sessionNotice: 'Your account and learning data were deleted. You can create a new account any time.',
         }));
-        return true;
+        return { ok: true };
       } catch (e) {
-        showToast(errorMessage(e, 'Account deletion failed.'), 'error');
-        return false;
+        // Q34-R3: return the failure so the screen shows it inline
+        // next to the form — a toast alone can sit outside the fold,
+        // and toast+inline would duplicate the same error.
+        const error = errorMessage(e, 'Account deletion failed.');
+        return { ok: false, error };
       }
     },
     resetDemo: () => {

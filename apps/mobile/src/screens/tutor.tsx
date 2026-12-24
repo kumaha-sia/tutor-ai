@@ -17,7 +17,7 @@ import {
   AppText, Badge, Banner, Button, Card, Chip, ChoiceRow, CircularProgress, Confetti,
   Dialog, EmptyState, ErrorState, Field, Gradient, HeroCard, IconButton,
   IconTile, ListRow, LoadingList, Illustration, Page, ProgressBar, SamplePlayer,
-  ScreenHeader, SectionHeader, SkillBar, SpeechBubble, VoiceOrb,
+  LeriVoiceHero, ScreenHeader, SectionHeader, SkillBar, SpeechBubble,
   Waveform,
 } from '../components/ui';
 import { uid, useApp, useAsync } from '../state/AppContext';
@@ -34,6 +34,9 @@ import {
 } from '../data/voiceLive';
 import { ConversationMessage, ConversationSetup } from '../domain/types';
 import { formatDate, formatDurationMinutes, ScreenProps } from './shared';
+import {
+  defaultTutorDifficulty, markMessageFailed, markMessageStatus,
+pronunciationTypedCopy } from '../domain/format';
 import { useTheme } from '../theme/ThemeContext';
 
 const defaultSetup = (modeId: string, scenarioId: string): ConversationSetup => ({
@@ -134,7 +137,10 @@ export function ConversationSetupScreen({ nav, modeId }: ScreenProps & { modeId:
   const mode = (modes.data ?? []).find((m) => m.id === modeId);
   const [setup, setSetup] = useState<ConversationSetup>(() => ({
     ...defaultSetup(modeId, ''),
-    difficulty: state.learningPrefs.difficulty,
+    difficulty: defaultTutorDifficulty(
+      state.user.estimatedLevel, state.learningPrefs.difficulty,
+      Boolean(state.learningPrefs.difficultyChosen),
+    ) as ConversationSetup['difficulty'],
     accent: state.learningPrefs.targetAccent,
     correction: state.learningPrefs.correctionStyle,
   }));
@@ -176,7 +182,7 @@ export function ConversationSetupScreen({ nav, modeId }: ScreenProps & { modeId:
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {(['A1', 'A2', 'B1', 'B2', 'C1'] as const).map((level) => (
           <Chip key={level} label={level} selected={setup.difficulty === level}
-            onPress={() => setSetup((s) => ({ ...s, difficulty: level }))} />
+            onPress={() => { setSetup((s) => ({ ...s, difficulty: level })); }} />
         ))}
       </View>
       <SectionHeader title="Style" />
@@ -228,17 +234,21 @@ export function TextConversationScreen({ nav, setup, conversationId }:
   const [messages, setMessages] = useState<ConversationMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
-  const [failedText, setFailedText] = useState<string | null>(null);
-  const [failedId, setFailedId] = useState<string | null>(null);
-  const [sendError, setSendError] = useState<string | null>(null);
+  // QA29 T5: failure state lives on each message (status/error), never
+  // in one global failedId — a later send/validation error cannot
+  // erase an earlier bubble's "Not sent" label.
+  const [bannerError, setBannerError] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
   const [consentNeeded, setConsentNeeded] = useState(false);
   const [endConfirm, setEndConfirm] = useState(false);
   const [ending, setEnding] = useState(false);
   const [ended, setEnded] = useState<{ summary: string; xpEarned: number } | null>(null);
+  const [reportTarget, setReportTarget] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState('Inaccurate correction');
   const serverIdRef = useRef<string | null>(conversationId ?? null);
   const scrollRef = useRef<ScrollView>(null);
+  const failedMessages = messages.filter((m) => m.status === 'failed');
 
-  // Load or create the server conversation once the scenario is known.
   useEffect(() => {
     if (!scenario.data || messages.length > 0) return;
     let alive = true;
@@ -248,7 +258,7 @@ export function TextConversationScreen({ nav, setup, conversationId }:
           if (alive) {
             setMessages([{
               id: uid('m'), speaker: 'tutor', text: scenario.data!.openingLine,
-              at: new Date().toISOString(),
+              at: new Date().toISOString(), status: 'sent',
             }]);
           }
           return;
@@ -258,26 +268,25 @@ export function TextConversationScreen({ nav, setup, conversationId }:
           : await conversationApi.create(setup);
         serverIdRef.current = conv.id;
         if (!alive) return;
-        setMessages(conv.messages.length ? conv.messages : [{
-          id: uid('m'), speaker: 'tutor', text: scenario.data!.openingLine,
+        setMessages((conv.messages.length ? conv.messages : [{
+          id: uid('m'), speaker: 'tutor' as const, text: scenario.data!.openingLine,
           at: new Date().toISOString(),
-        }]);
+        }]).map((m) => ({ ...m, status: 'sent' as const })));
         if (conv.status === 'ended') {
           setEnded({ summary: conv.summary ?? '', xpEarned: 0 });
         }
       } catch (e) {
-        if (alive) setSendError(errorMessage(e, 'The conversation could not be started.'));
+        if (alive) setBannerError(errorMessage(e, 'The conversation could not be started.'));
       }
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scenario.data]);
 
-  // Keep the newest bubble fully above the composer footer.
   useEffect(() => {
     const id = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
     return () => clearTimeout(id);
-  }, [messages.length, failedId]);
+  }, [messages.length, failedMessages.length]);
 
   const suggestions = useMemo(
     () => (scenario.data?.hints.length
@@ -286,37 +295,40 @@ export function TextConversationScreen({ nav, setup, conversationId }:
     [scenario.data],
   );
 
-  const send = async (raw: string, regenerate = false, append = true) => {
+  const send = async (raw: string, regenerate = false, retryId?: string) => {
     const text = raw.trim();
     if (!text || sending || !scenario.data || ended) return;
-    // Regenerate must never erase a failed message's "Not sent" state
-    // (audit S3): if the last learner message failed, retry that first.
-    if (regenerate && failedId) {
-      actions.showToast('Your last message was not sent yet — tap “Not sent — tap to retry” first.', 'error');
+    if (regenerate && failedMessages.length) {
+      actions.showToast('A message above was not sent yet — tap “Not sent — tap to retry” first.', 'error');
       return;
     }
-    const prevFailed = { id: failedId, text: failedText, error: sendError };
-    setDraft(''); setFailedText(null); setSendError(null); setSending(true);
-    // The learner bubble is appended before the request and is never
-    // removed on failure: it stays with a "Not sent" status + Retry.
-    let learnerId: string | null = null;
-    if (!regenerate && append) {
+    // Client-side length check: an over-long draft is a validation
+    // problem, not a sent message, and must not disturb other bubbles.
+    if (!regenerate && text.length > 2000) {
+      setValidationError(`Message is too long (${text.length}/2000 characters). Shorten it and send again — nothing was sent.`);
+      return;
+    }
+    setValidationError(null);
+    if (!retryId && !regenerate) setDraft('');
+    setSending(true);
+    let learnerId: string | null = retryId ?? null;
+    if (!regenerate && !retryId) {
       learnerId = uid('m');
       const id = learnerId;
       setMessages((m) => [...m, {
-        id, speaker: 'learner', text, at: new Date().toISOString(),
+        id, speaker: 'learner', text, at: new Date().toISOString(), status: 'sending',
       }]);
-    } else if (!regenerate) {
-      learnerId = [...messages].reverse().find((m) => m.speaker === 'learner' && m.text === text)?.id ?? null;
+    } else if (learnerId) {
+      const id = learnerId;
+      setMessages((m) => markMessageStatus(m, id, 'sending'));
     }
-    if (learnerId) setFailedId(null);
     try {
       if (DEMO_MODE) {
         const reply = await repository.tutorReply(text, scenario.data, setup.correction);
         setMessages((m) => [...m, {
           id: uid('m'), speaker: 'tutor', text: reply.text,
           correction: reply.correction, explanation: reply.explanation,
-          at: new Date().toISOString(),
+          at: new Date().toISOString(), status: 'sent',
         }]);
       } else {
         if (!serverIdRef.current) {
@@ -328,26 +340,24 @@ export function TextConversationScreen({ nav, setup, conversationId }:
           id: uid('m'), speaker: 'tutor', text: result.tutorReply.text,
           correction: result.tutorReply.correction,
           explanation: result.tutorReply.explanation,
-          at: new Date().toISOString(),
+          at: new Date().toISOString(), status: 'sent',
         }]);
       }
-      setFailedId(null);
+      if (learnerId) {
+        const id = learnerId;
+        setMessages((m) => markMessageStatus(m, id, 'sent'));
+      }
+      setBannerError(null);
     } catch (e) {
       if (regenerate) {
-        // A failed regenerate changes nothing about the learner
-        // message: restore its exact previous failed/sent state.
-        setFailedId(prevFailed.id);
-        setFailedText(prevFailed.text);
-        setSendError(prevFailed.error
-          ?? `Regenerate failed: ${errorMessage(e, 'The tutor could not reply.')} Your message above is unchanged.`);
-      } else {
-        setFailedId(learnerId);
+        setBannerError(`Regenerate failed: ${errorMessage(e, 'The tutor could not reply.')} Your messages above are unchanged.`);
+      } else if (learnerId) {
+        const id = learnerId;
         if (isConsentRequired(e)) {
           setConsentNeeded(true);
-          setFailedText(text);
+          setMessages((m) => markMessageFailed(m, id, 'AI processing consent needed — agree above to send.'));
         } else {
-          setSendError(errorMessage(e, 'Message not sent.'));
-          setFailedText(text);
+          setMessages((m) => markMessageFailed(m, id, errorMessage(e, 'Message not sent.')));
         }
       }
     } finally {
@@ -359,7 +369,8 @@ export function TextConversationScreen({ nav, setup, conversationId }:
   const grantConsentAndRetry = async () => {
     await actions.setAiProcessingConsent(true);
     setConsentNeeded(false);
-    if (failedText) void send(failedText, false, false);
+    const failed = failedMessages[0];
+    if (failed) void send(failed.text, false, failed.id);
   };
 
   const endSession = async () => {
@@ -400,20 +411,26 @@ export function TextConversationScreen({ nav, setup, conversationId }:
       <Button title="Back to AI Tutor" onPress={() => nav.resetToTab('tutor')} />
     ) : (
       <View style={{ gap: 8 }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -20 }}
-          contentContainerStyle={{ flexDirection: 'row', gap: 8, paddingHorizontal: 20 }}>
+        {/* DT3: suggestion chips wrap fully instead of cutting off
+            at the right edge of a horizontal scroller. */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {suggestions.map((hint) => (
             <Chip key={hint} label={hint} onPress={() => setDraft(hint)} />
           ))}
-        </ScrollView>
+        </View>
+        {validationError ? (
+          <AppText variant="caption" color="danger" accessibilityLiveRegion="polite">
+            {validationError}
+          </AppText>
+        ) : null}
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
           <View style={{ flex: 1 }}>
-            <Field label="Message" value={draft} onChangeText={setDraft} placeholder="Type in English…"
+            <Field label="Message" value={draft} onChangeText={(v) => { setDraft(v); setValidationError(null); }}
+              placeholder="Type in English…"
               multiline returnKeyType="send" onSubmitEditing={() => void send(draft)}
               style={{ minHeight: 56 }}
+              hint={`${draft.length}/2000`}
               onKeyPress={(e) => {
-                // Web multiline inputs never fire onSubmitEditing for
-                // Enter; send on Enter, keep Shift+Enter for a newline.
                 const ev = e as unknown as { nativeEvent: { key: string; shiftKey?: boolean }; preventDefault?: () => void };
                 if (Platform.OS === 'web' && ev.nativeEvent.key === 'Enter' && !ev.nativeEvent.shiftKey) {
                   ev.preventDefault?.();
@@ -434,7 +451,8 @@ export function TextConversationScreen({ nav, setup, conversationId }:
           <Button title="End" size="small" variant="secondary" loading={ending}
             onPress={() => setEndConfirm(true)} />
         )} />
-      {messages.length <= 1 && !consentNeeded && !sendError ? (
+      {messages.length <= 1 && !consentNeeded && !bannerError ? (
+      <>
       <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="coffee" width={84} height={64} radius={18} bubble />
         <View style={{ flex: 1, gap: 2 }}>
@@ -444,17 +462,37 @@ export function TextConversationScreen({ nav, setup, conversationId }:
           </AppText>
         </View>
       </Card>
+      <Card>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Illustration variant="welcome" width={96} height={76} radius={20} bubble="Hi!" />
+          <View style={{ flex: 1, gap: 2 }}>
+            <AppText variant="h4">Try saying…</AppText>
+            <AppText variant="caption" color="secondary">
+              Tap a starter to fill the message box, then make it yours.
+            </AppText>
+          </View>
+        </View>
+        {[
+          'Hi Leri! Today I want to practise speaking.',
+          'Can you ask me a question about my day?',
+          'Please correct me gently when I make a mistake.',
+        ].map((starter) => (
+          <Chip key={starter} label={starter} onPress={() => setDraft(starter)} />
+        ))}
+        <AppText variant="caption" color="tertiary">
+          Short answers are fine — Leri keeps the conversation going and explains every correction.
+        </AppText>
+      </Card>
+      </>
       ) : null}
       {consentNeeded ? (
         <Banner tone="warning" icon="shield-checkmark-outline" title="AI processing consent needed"
           body="Your text is sent to the AI provider to generate tutor replies, and the transcript is stored with your account. Agree to continue — you can turn this off any time in Privacy and data."
           actionLabel="I agree — send my message" onAction={() => void grantConsentAndRetry()} />
       ) : null}
-      {sendError ? (
-        <Banner tone="danger" icon="cloud-offline-outline" title="Message not sent"
-          body={sendError}
-          actionLabel={failedText ? 'Retry sending' : undefined}
-          onAction={failedText ? () => void send(failedText, false, false) : undefined} />
+      {bannerError ? (
+        <Banner tone="danger" icon="cloud-offline-outline" title="Something went wrong"
+          body={bannerError} />
       ) : null}
       {ended ? (
         <Banner tone="success" icon="checkmark-circle-outline" title="Conversation ended"
@@ -472,18 +510,9 @@ export function TextConversationScreen({ nav, setup, conversationId }:
                 <AppText variant="caption" color="tertiary">
                   {msg.speaker === 'learner' ? state.user.name.split(' ')[0] : 'Leri (tutor)'}
                 </AppText>
-                {msg.id === failedId && failedText ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel="Retry sending this message"
-                    onPress={() => void send(failedText, false, false)}
-                    hitSlop={8} style={{ alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center' }}>
-                    <AppText variant="caption" color="danger" style={{ fontWeight: '800' }}>
-                      Not sent — tap to retry
-                    </AppText>
-                  </Pressable>
-                ) : null}
                 {msg.speaker === 'learner' ? (
                   <Gradient colors={theme.gradients.primary} direction="diagonal"
-                    style={{ borderRadius: 22, borderBottomRightRadius: 6, padding: 14, ...theme.shadows.soft }}>
+                    style={{ borderRadius: 22, borderBottomRightRadius: 6, padding: 14, ...theme.shadows.soft, opacity: msg.status === 'failed' ? 0.75 : 1 }}>
                     <AppText color="#FFFFFF" variant="bodyMedium">{msg.text}</AppText>
                   </Gradient>
                 ) : (
@@ -503,23 +532,37 @@ export function TextConversationScreen({ nav, setup, conversationId }:
                   ) : null}
                 </View>
                 )}
+                {msg.status === 'sending' ? (
+                  <AppText variant="caption" color="tertiary" style={{ alignSelf: 'flex-end' }}>Sending…</AppText>
+                ) : null}
+                {msg.status === 'failed' ? (
+                  <View style={{ alignSelf: 'flex-end', alignItems: 'flex-end', gap: 2 }}>
+                    <Pressable accessibilityRole="button" accessibilityLabel="Retry sending this message"
+                      onPress={() => void send(msg.text, false, msg.id)}
+                      hitSlop={8} style={{ minHeight: 44, justifyContent: 'center' }}>
+                      <AppText variant="caption" color="danger" style={{ fontWeight: '800' }}>
+                        Not sent — tap to retry
+                      </AppText>
+                    </Pressable>
+                    {msg.error ? (
+                      <AppText variant="caption" color="danger" style={{ textAlign: 'right' }}>{msg.error}</AppText>
+                    ) : null}
+                  </View>
+                ) : null}
                 {msg.speaker === 'tutor' && !ended ? (
                   <View style={{ flexDirection: 'row', gap: 8 }}>
                     <Pressable accessibilityRole="button" accessibilityLabel="Report this response"
-                      onPress={() => {
-                        if (serverIdRef.current && !DEMO_MODE) {
-                          actions.reportContent(serverIdRef.current);
-                        }
-                        actions.showToast('Response reported for review.', 'info');
-                      }}
+                      onPress={() => setReportTarget(msg.id)}
                       hitSlop={6} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, backgroundColor: theme.colors.lavenderSoft }}>
-                      <AppText variant="caption" color="primary" style={{ fontWeight: '800' }}>Report</AppText>
+                      <AppText variant="caption" color="primary" style={{ fontWeight: '800' }}>
+                        {msg.reported ? 'Reported' : 'Report'}
+                      </AppText>
                     </Pressable>
                     <Pressable accessibilityRole="button" accessibilityLabel="Regenerate response"
                       onPress={() => {
-                        const lastLearner = [...messages].reverse().find((m) => m.speaker === 'learner');
-                        if (failedId) {
-                          actions.showToast('Your last message was not sent yet — tap “Not sent — tap to retry” first.', 'error');
+                        const lastLearner = [...messages].reverse().find((m) => m.speaker === 'learner' && m.status !== 'failed');
+                        if (failedMessages.length) {
+                          actions.showToast('A message above was not sent yet — tap “Not sent — tap to retry” first.', 'error');
                         } else if (lastLearner) void send(lastLearner.text, true);
                         else actions.showToast('Send a message first — there is nothing to regenerate yet.', 'info');
                       }}
@@ -540,6 +583,25 @@ export function TextConversationScreen({ nav, setup, conversationId }:
         confirmLabel="End and save" cancelLabel="Keep practising"
         onConfirm={() => { setEndConfirm(false); void endSession(); }}
         onCancel={() => setEndConfirm(false)} />
+      <Dialog visible={reportTarget !== null} title="Report this response?"
+        body={`Reason: ${reportReason}. The response is flagged for review; your conversation is not changed.`}
+        confirmLabel="Report" cancelLabel="Cancel"
+        onConfirm={() => {
+          if (serverIdRef.current && !DEMO_MODE) {
+            actions.reportContent(serverIdRef.current);
+          }
+          setMessages((m) => m.map((x) => (x.id === reportTarget ? { ...x, reported: true } : x)));
+          setReportTarget(null);
+          actions.showToast('Response reported for review.', 'info');
+        }}
+        onCancel={() => setReportTarget(null)}>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
+          {['Inaccurate correction', 'Inappropriate', 'Off-topic', 'Other'].map((reason) => (
+            <Chip key={reason} label={reason} selected={reportReason === reason}
+              onPress={() => setReportReason(reason)} />
+          ))}
+        </View>
+      </Dialog>
     </Page>
   );
 }
@@ -562,7 +624,7 @@ function DemoVoiceReadyScreen({ nav, setup }: ScreenProps & { setup: Conversatio
       <ScreenHeader title="Voice session" subtitle="Typed turns, no microphone needed." onBack={nav.goBack} />
       <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 20 }}>
         <Badge label="● Leri is ready" tone="white" />
-        <VoiceOrb size={154} active={false} />
+        <LeriVoiceHero size={154} active={false} />
         <AppText variant="h3" color="#FFFFFF" style={{ textAlign: 'center' }}>{scenario.data?.title ?? 'Loading scenario…'}</AppText>
         <AppText color="#D8CCFF" style={{ textAlign: 'center' }}>{scenario.data?.objective}</AppText>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -720,7 +782,7 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
       </View>
 
       <View style={{ alignItems: 'center', gap: 4 }}>
-        <VoiceOrb size={140} active={active} />
+        <LeriVoiceHero size={180} active={active} />
         <Waveform active={active} dark bars={34} height={34} />
         <AppText variant="bodyMedium" color="#E9E2FF" style={{ fontWeight: '800' }}>{fmt}</AppText>
         {paused || muted ? (
@@ -835,7 +897,7 @@ function DemoVoiceProcessingScreen({ nav, setup, transcript, durationSeconds }:
   return (
     <Page footer={<Button title="Cancel review" variant="secondary" onPress={() => setCancelled(true)} />}>
       <Card tone="deep" style={{ alignItems: 'center', gap: 12, paddingVertical: 24, marginTop: 16 }}>
-        <VoiceOrb size={148} active icon="sparkles" />
+        <LeriVoiceHero size={180} active variant="celebrate" />
         <AppText variant="h2" color="#FFFFFF" style={{ textAlign: 'center' }}>Reviewing your conversation…</AppText>
         <AppText color="#D8CCFF" style={{ textAlign: 'center' }}>
           The session has ended — the microphone is off. We are preparing pronunciation, fluency, and grammar feedback.
@@ -998,7 +1060,7 @@ export function LiveVoiceReadyScreen({ nav, setup }: ScreenProps & { setup: Conv
       <ScreenHeader title="Voice session" subtitle="Ready when you are." onBack={nav.goBack} eyebrow="AI VOICE TUTOR · LIVE" />
       <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 28 }}>
         <Badge label={support.supported ? '● Leri is ready' : '● Voice unavailable here'} tone="white" />
-        <VoiceOrb size={154} active={false} />
+        <LeriVoiceHero size={154} active={false} />
         <AppText variant="h3" color="#FFFFFF" style={{ textAlign: 'center' }}>{scenario.data?.title ?? 'Loading scenario…'}</AppText>
         <AppText color="#D8CCFF" style={{ textAlign: 'center' }}>{scenario.data?.objective}</AppText>
         <Waveform active={false} dark />
@@ -1375,7 +1437,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
       </View>
 
       <View style={{ alignItems: 'center', gap: 4 }}>
-        <VoiceOrb size={140} active={active || tutorSpeaking} />
+        <LeriVoiceHero size={180} active={active || tutorSpeaking} />
         <Waveform active={active || tutorSpeaking} dark bars={34} height={34} />
         <AppText variant="bodyMedium" color="#E9E2FF" style={{ fontWeight: '800' }}>
           {formatClock(elapsed)} / {formatClock(reservedSeconds)}
@@ -1533,7 +1595,7 @@ export function LiveVoiceProcessingScreen({ nav, setup, transcript, durationSeco
   return (
     <Page footer={<Button title="Skip review" variant="secondary" onPress={() => setCancelled(true)} />}>
       <Card tone="deep" style={{ alignItems: 'center', gap: 12, paddingVertical: 24, marginTop: 16 }}>
-        <VoiceOrb size={148} active icon="sparkles" />
+        <LeriVoiceHero size={180} active variant="celebrate" />
         <AppText variant="h2" color="#FFFFFF" style={{ textAlign: 'center' }}>Wrapping up your session…</AppText>
         <AppText color="#D8CCFF" style={{ textAlign: 'center' }}>
           The session has ended — the microphone is off. We are fetching the final
@@ -1669,7 +1731,10 @@ export function RoleplayScreen({ nav, scenarioId }: ScreenProps & { scenarioId: 
   const s = scenario.data;
   const setup = {
     ...defaultSetup(s.modeId, s.id),
-    difficulty: state.learningPrefs.difficulty,
+    difficulty: defaultTutorDifficulty(
+      state.user.estimatedLevel, state.learningPrefs.difficulty,
+      Boolean(state.learningPrefs.difficultyChosen),
+    ) as ConversationSetup['difficulty'],
     accent: state.learningPrefs.targetAccent,
     correction: state.learningPrefs.correctionStyle,
   };
@@ -1701,9 +1766,9 @@ export function RoleplayScreen({ nav, scenarioId }: ScreenProps & { scenarioId: 
         </Card>
       ) : null}
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button title="Restart" variant="secondary" style={{ flex: 1 }}
+        <Button title="Restart" variant="secondary" icon="refresh-outline" style={{ flex: 1 }}
           onPress={() => { setRestartKey((k) => k + 1); setShowHints(false); actions.showToast('Roleplay reset.', 'info'); }} />
-        <Button title="Exit" variant="tertiary" style={{ flex: 1 }} onPress={() => setExitConfirm(true)} />
+        <Button title="Exit" variant="secondary" icon="exit-outline" style={{ flex: 1 }} onPress={() => setExitConfirm(true)} />
       </View>
       <Dialog visible={exitConfirm} title="Exit roleplay?"
         body="Progress in this scenario preview will be lost. Saved conversations stay in history."
@@ -1721,7 +1786,12 @@ export function PronunciationScreen({ nav }: ScreenProps) {
   const [attempt, setAttempt] = useState('');
   const [result, setResult] = useState<{ score: number; note: string } | null>(null);
   const remotePhrases = useAsync(() => repository.listPronunciationPhrases(), []);
-  const phrases = remotePhrases.data ?? [];
+  const phrases = [...(remotePhrases.data ?? [])].sort((a, b) => {
+    const order = ['Pre-A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+    const target = order.indexOf(state.user.estimatedLevel);
+    return Math.abs(order.indexOf(a.level ?? 'A1') - target)
+      - Math.abs(order.indexOf(b.level ?? 'A1') - target);
+  });
   const phrase = phrases[Math.min(index, Math.max(0, phrases.length - 1))];
   const check = () => {
     const normalize = (t: string) => t.toLowerCase().replace(/[^a-z\s]/g, '').split(/\s+/).filter(Boolean);
@@ -1730,12 +1800,7 @@ export function PronunciationScreen({ nav }: ScreenProps) {
     if (got.length === 0) { actions.showToast('Type the phrase as you would say it first.', 'error'); return; }
     const matched = target.filter((w) => got.includes(w)).length;
     const score = Math.round((matched / target.length) * 100);
-    setResult({
-      score,
-      note: score >= 90 ? 'Very clear. Stress and word order sound natural.'
-        : score >= 60 ? `Mostly clear. Focus: ${phrase.focus}.`
-        : `Keep going — clarity first. Focus: ${phrase.focus}. Listen to the model and retry.`,
-    });
+    setResult({ score, note: pronunciationTypedCopy(score, phrase.focus).note });
     if (score >= 60) { actions.bumpSkill('pronunciation', 1); actions.addXp(5, 1); }
   };
   if (!DEMO_MODE && remotePhrases.loading) {
@@ -1765,7 +1830,7 @@ export function PronunciationScreen({ nav }: ScreenProps) {
         subtitle={`Phrase ${index + 1} of ${phrases.length}${phrase.level ? ` · ${phrase.level}` : ''} · clarity, not accent`}
         onBack={nav.goBack} />
       <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 18 }}>
-        <VoiceOrb size={116} active={!!result} />
+        <LeriVoiceHero size={160} active={!!result} />
         <AppText variant="h3" color="#FFFFFF" style={{ textAlign: 'center' }}>“{phrase.phrase}”</AppText>
         <AppText color="#D8CCFF">Focus: {phrase.focus}</AppText>
         <Waveform active={!!result} dark />
@@ -1783,7 +1848,7 @@ export function PronunciationScreen({ nav }: ScreenProps) {
             <CircularProgress value={result.score} size={96} label={`${result.score}`} sublabel="clarity" />
             <View style={{ flex: 1, gap: 4 }}>
               <AppText variant="h4">Intelligibility</AppText>
-              <AppText color="secondary">{result.score >= 60 ? 'Clear and confident — keep that rhythm.' : 'Clarity first, speed later. Listen and retry.'}</AppText>
+              <AppText color="secondary">{pronunciationTypedCopy(result.score, phrase.focus).headline}</AppText>
             </View>
             <Illustration variant="celebrate" width={84} height={64} radius={18} />
           </View>

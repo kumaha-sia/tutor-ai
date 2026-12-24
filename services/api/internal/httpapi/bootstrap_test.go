@@ -1,6 +1,9 @@
 package httpapi
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 // Audit 2026-12-24: every route mobile fetchBootstrap calls right
 // after register must answer 200 for a brand-new learner — a 404
@@ -68,6 +71,12 @@ func TestBootstrapEndpointsAfterRegister(t *testing.T) {
 	code, _, raw = do(t, ts, "DELETE", "/v1/auth/sessions/"+currentID, access, nil, nil)
 	if code != 422 {
 		t.Fatalf("revoke current session = %d %s, want 422", code, raw)
+	}
+
+	// Writing drafts only exist for writing lessons (QA29 T6).
+	if _, err := testPool.Exec(context.Background(),
+		`UPDATE lessons SET kind='writing' WHERE slug='l-a1-greetings'`); err != nil {
+		t.Fatal(err)
 	}
 
 	// Same-class write endpoints mobile already calls.

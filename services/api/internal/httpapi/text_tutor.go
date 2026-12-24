@@ -520,10 +520,18 @@ func (s *Server) conversationJSONLimit(ctx context.Context, q interface {
 	}
 	var setupMap map[string]any
 	_ = json.Unmarshal(setup, &setupMap)
+	// QA29 S14: planned length from setup is its own field; the
+	// elapsed durationMinutes is 0 until the conversation ends and
+	// must not pretend the 5-minute setup never existed.
+	planned := 0.0
+	if v, ok := setupMap["durationMinutes"].(float64); ok {
+		planned = v
+	}
 	return map[string]any{
 		"id": id, "modeId": modeSlug, "scenarioId": scenarioSlug,
 		"title": title, "startedAt": iso(started), "durationMinutes": duration,
-		"messages": messages, "summary": summary, "status": status, "setup": setupMap,
+		"plannedDurationMinutes": planned,
+		"messages":               messages, "summary": summary, "status": status, "setup": setupMap,
 	}, nil
 }
 
@@ -812,8 +820,13 @@ func (s *Server) postConversationMessage(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	req.Text = strings.TrimSpace(req.Text)
-	if !req.Regenerate && (req.Text == "" || utf8.RuneCountInString(req.Text) > maxTextChars) {
-		s.fail(w, r, validationErr(map[string]string{"text": "Text is required, max 2000 characters"}))
+	// Q36-R2 (same class): separate empty from too-long wording.
+	if !req.Regenerate && req.Text == "" {
+		s.fail(w, r, validationErr(map[string]string{"text": "Text is required"}))
+		return
+	}
+	if !req.Regenerate && utf8.RuneCountInString(req.Text) > maxTextChars {
+		s.fail(w, r, validationErr(map[string]string{"text": "Text is too long (max 2000 characters)"}))
 		return
 	}
 	userID, convID := claims(r).Subject, r.PathValue("id")

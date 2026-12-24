@@ -7,6 +7,9 @@ import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 
 export const onboardingDraftKey = 'lerivo.draft.onboarding';
+export const registerDraftKey = 'lerivo.draft.register';
+/** QA32 S3: last-loaded bootstrap for honest offline restore. */
+export const bootstrapSnapshotKey = 'lerivo.bootstrap.snapshot.v1';
 export const assessmentDraftKey = (userId: string, typeId: string) =>
   `lerivo.draft.assessment.${userId}.${typeId}`;
 export const lessonDraftKey = (userId: string, lessonId: string) =>
