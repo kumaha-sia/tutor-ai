@@ -145,8 +145,10 @@ Dua hambatan lingkungan VM yang harus diketahui (bukan masalah kode):
    **in-process** (`org.gradle.daemon=false`, tanpa fork daemon)
    dengan `--offline`.
 2. RAM VM ketat (available ±100–300 MB saat build): heap Gradle
-   dibatasi 1 GB, workers 2, arsitektur `arm64-v8a` saja untuk APK
-   preview ini.
+   dibatasi 1 GB, workers 2. APK preview hasil build ini ternyata
+   memuat **4 ABI** (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`),
+   bukan `arm64-v8a` saja seperti tertulis semula — koreksi dari QA
+   `15` §5.
 
 Hasil build: **sukses** — `assembleRelease` selesai
 (`BUILD SUCCESSFUL`, 415 actionable tasks) dan APK ada di §5.
@@ -202,7 +204,10 @@ APK **ada**, dibangun lokal dari kode commit ini:
 - Ukuran: 69.655.366 byte (±66,4 MiB)
 - SHA-256: `f5753799879d6db24208c752a9d4d9947abd6759ff1d42059dfbf6f49040da0e`
 - Package `com.lerivo.app` [ASSUMPTION], versionName 2.0.0,
-  minSdk 24, targetSdk 34, compileSdk 35, arsitektur **arm64-v8a saja**
+  minSdk 24, targetSdk 34, compileSdk 35, arsitektur **4 ABI:
+  `arm64-v8a` (13 `.so`), `armeabi-v7a` (12), `x86` (12),
+  `x86_64` (12)** — koreksi QA `15` §5 atas klaim semula
+  "arm64-v8a saja"
 - Signing: debug keystore bawaan template Expo (bukan rilis)
 - Terverifikasi di dalam APK: kelas `id.lerivo.voiceaudio.*` ada di
   dex, izin `RECORD_AUDIO` + `MODIFY_AUDIO_SETTINGS` ada di manifest
@@ -222,7 +227,8 @@ adb install -r apps/mobile/dist/lerivo-preview.apk
 atau buka file APK di HP dan izinkan "install unknown apps" untuk
 aplikasi file manager/browser yang dipakai. APK ini standalone
 (JS ter-embed, signing debug bawaan template — bukan signing rilis
-Play Store) dan hanya `arm64-v8a`.
+Play Store) dan memuat 4 ABI (`arm64-v8a`, `armeabi-v7a`, `x86`,
+`x86_64`).
 
 Rebuild dengan URL backend yang bisa dijangkau HP:
 
