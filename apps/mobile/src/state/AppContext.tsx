@@ -28,6 +28,7 @@ import { bootstrapSnapshotKey, clearDraft, onboardingDraftKey, readDraft, readDr
 import { avatarInitials, consentToggleAfterFailure, parseBootstrapSnapshot, parseOnboardingDraft, serializeBootstrapSnapshot } from '../domain/format';
 import { RepositoryError } from '../data/repository';
 import { StringKey, strings } from '../i18n/strings';
+import { DEFAULT_THEME_MODE } from '../theme/tokens';
 
 export interface ToastState { id: number; message: string; kind: 'success' | 'info' | 'error' }
 
@@ -120,7 +121,7 @@ const emptyState = (): AppState => ({
   assessmentResults: [],
   notifications: [],
   ...defaultPrefs(),
-  themeMode: 'system',
+  themeMode: DEFAULT_THEME_MODE,
   offline: false,
   writingDrafts: {},
   reportedContent: [],

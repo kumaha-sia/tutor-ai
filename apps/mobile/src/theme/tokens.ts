@@ -5,6 +5,17 @@
 // Gradient) — no native gradient dependency.
 export type ThemeMode = 'light' | 'dark' | 'system';
 
+/** Juragan's decision (24 Dec 2026): new users and anyone who has not
+ *  chosen a theme start in light, regardless of the device setting.
+ *  A saved manual choice (light/dark/system) always wins over this. */
+export const DEFAULT_THEME_MODE: ThemeMode = 'light';
+
+/** Resolve the effective theme for a mode + device colour scheme. */
+export function resolveThemeMode(mode: ThemeMode, system: string | null | undefined): 'light' | 'dark' {
+  if (mode === 'system') return system === 'dark' ? 'dark' : 'light';
+  return mode;
+}
+
 export type Theme = {
   mode: 'light' | 'dark';
   colors: {

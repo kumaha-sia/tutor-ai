@@ -1,14 +1,19 @@
 import React, { createContext, useContext, useMemo, useState } from 'react';
 import { useColorScheme } from 'react-native';
-import { darkTheme, lightTheme, Theme, ThemeMode } from './tokens';
+import { darkTheme, DEFAULT_THEME_MODE, lightTheme, resolveThemeMode, Theme, ThemeMode } from './tokens';
 
 type ThemeContextValue = { theme: Theme; mode: ThemeMode; setMode: (mode: ThemeMode) => void };
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: React.PropsWithChildren) {
   const system = useColorScheme();
-  const [mode, setMode] = useState<ThemeMode>('system');
-  const theme = useMemo(() => mode === 'system' ? (system === 'dark' ? darkTheme : lightTheme) : mode === 'dark' ? darkTheme : lightTheme, [mode, system]);
+  // Default light (Juragan, 24 Dec 2026); App.tsx syncs in the saved
+  // manual choice from app state as soon as it is known.
+  const [mode, setMode] = useState<ThemeMode>(DEFAULT_THEME_MODE);
+  const theme = useMemo(
+    () => (resolveThemeMode(mode, system) === 'dark' ? darkTheme : lightTheme),
+    [mode, system],
+  );
   return <ThemeContext.Provider value={{ theme, mode, setMode }}>{children}</ThemeContext.Provider>;
 }
 export function useTheme() {
