@@ -5,11 +5,12 @@
 // server quota reservation, WebSocket PCM streaming with web
 // microphone capture/playback, live transcript, and server-reported
 // duration/quota — no local scores and no XP/quota decided locally.
-// Native has no audio module yet and says so honestly. Demo mode is a
+// Android uses the native audio module (docs/bmad/12); iOS has none
+// yet and says so honestly. Demo mode is a
 // labelled simulation: typed turns, local rule-based replies, demo
 // scores, no microphone and no server session.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Platform, Pressable, ScrollView, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
   AppText, Badge, Banner, Button, Card, Chip, ChoiceRow, CircularProgress, Confetti,
@@ -845,8 +846,10 @@ export function LiveVoiceReadyScreen({ nav, setup }: ScreenProps & { setup: Conv
       <Card>
         <ListRow icon="mic-outline" title="Microphone"
           subtitle={support.supported
-            ? 'Your browser will ask for microphone permission when the session starts. If you deny it, no session is created and no minutes are used.'
-            : 'No native audio module in this build yet — voice cannot capture audio on this device.'} />
+            ? Platform.OS === 'web'
+              ? 'Your browser will ask for microphone permission when the session starts. If you deny it, no session is created and no minutes are used.'
+              : 'Your phone will ask for microphone permission when the session starts. If you deny it, no session is created and no minutes are used.'
+            : 'Voice cannot capture audio in this build on this device yet.'} />
         <ListRow icon="headset-outline" title="Audio device" subtitle="Default output — headphones recommended so Leri does not hear herself." />
         <ListRow icon="time-outline" title="Session length"
           subtitle={`${setup.durationMinutes} minutes · ${setup.difficulty} · ${setup.correction} corrections`} />
@@ -879,6 +882,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
   const [wrapUpLeft, setWrapUpLeft] = useState<number | null>(null);
   const [idleWarned, setIdleWarned] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [voiceLevel, setVoiceLevel] = useState(0);
 
   const clientRef = useRef<VoiceLiveClient | null>(null);
   const sessionIdRef = useRef<string | null>(null);
@@ -985,6 +989,19 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
             setTimeout(() => { if (!cancelled) goProcessingRef.current(settled); }, 900);
             break;
           }
+        }
+      },
+      onLevel: ({ input, output }) => {
+        if (!cancelled) setVoiceLevel(Math.max(input, output));
+      },
+      onInterruption: (reason) => {
+        if (cancelled) return;
+        if (reason === 'focus_loss') {
+          setStatusLine('Interrupted by a call or another app — ending the session; unused minutes are returned.');
+        } else if (reason === 'noisy') {
+          setStatusLine('Headphones disconnected — audio moved to the speaker.');
+        } else {
+          setStatusLine('Audio device changed — session continues.');
         }
       },
       onClose: ({ ended }) => {
@@ -1166,6 +1183,19 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
         <AppText variant="caption" color="#9890C4" style={{ textAlign: 'center' }}>
           {statusLine}
         </AppText>
+        {phase === 'live' ? (
+          <View
+            accessibilityLabel="Voice level"
+            style={{
+              width: 160, height: 6, borderRadius: 3, overflow: 'hidden',
+              backgroundColor: 'rgba(255,255,255,0.14)',
+            }}>
+            <View style={{
+              height: 6, borderRadius: 3, backgroundColor: '#3ED6A4',
+              width: `${Math.round(Math.min(1, voiceLevel) * 100)}%`,
+            }} />
+          </View>
+        ) : null}
         {phase === 'live' ? (
           <AppText variant="caption" color="#9890C4">
             {formatMinutesSeconds(remaining)} of reserved time left — the server ends the session at zero.

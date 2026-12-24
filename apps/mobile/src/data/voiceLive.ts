@@ -7,16 +7,27 @@
 // key/model never reach the client; quota, cutoff and settle are decided
 // by the server, this module only transports audio and surfaces events.
 //
-// Audio capture/playback is implemented for web (getUserMedia + WebAudio).
-// Native has no audio module in this build yet: voiceLiveSupport() says
-// so honestly and the screens must not pretend otherwise.
+// Audio capture/playback sits behind VoiceAudioEngine
+// (voiceAudioEngine.ts, docs/bmad/13 §9): web uses getUserMedia +
+// WebAudio, Android uses the local Kotlin module
+// modules/lerivo-voice-audio (docs/bmad/12). iOS has no native module
+// yet and voiceLiveSupport() says so honestly.
 import { Platform } from 'react-native';
 import { apiRequest, newIdempotencyKey } from './httpClient';
 import { RepositoryError } from './repository';
-import { decodePcm16, newResamplerState, resampleToPcm16, ResamplerState } from './pcm';
+import {
+  NativeVoiceAudioEngine,
+  PcmFrameAccumulator,
+  VoiceAudioEngine,
+  VoiceAudioError,
+  WebVoiceAudioEngine,
+} from './voiceAudioEngine';
+import * as LerivoVoiceAudio from '../../modules/lerivo-voice-audio/src/LerivoVoiceAudio';
 
-export const VOICE_INPUT_SAMPLE_RATE = 16000;
-export const VOICE_OUTPUT_SAMPLE_RATE = 24000;
+export {
+  VOICE_INPUT_SAMPLE_RATE,
+  VOICE_OUTPUT_SAMPLE_RATE,
+} from './voiceAudioEngine';
 /** Server minimum reservation (quota.go minSessionSeconds). */
 export const VOICE_MIN_SESSION_SECONDS = 60;
 
@@ -284,10 +295,22 @@ export interface VoiceLiveSupport {
 }
 
 export function voiceLiveSupport(): VoiceLiveSupport {
+  if (Platform.OS === 'android') {
+    if (LerivoVoiceAudio.isAvailable()) {
+      return { supported: true, reason: null };
+    }
+    return {
+      supported: false,
+      reason: 'Live voice needs the LERIVO Android app build with the native audio '
+        + 'module; it is not available in Expo Go or this build. '
+        + 'Use text conversation here, or open LERIVO on the web for voice practice.',
+    };
+  }
   if (Platform.OS !== 'web') {
     return {
       supported: false,
-      reason: 'Live voice is not supported on this device yet: the native audio module has not been built. '
+      reason: 'Live voice is not supported on this device yet: the native audio '
+        + 'module exists for Android only so far. '
         + 'Use text conversation here, or open LERIVO on the web for voice practice.',
     };
   }
@@ -306,36 +329,59 @@ export function voiceLiveSupport(): VoiceLiveSupport {
   return { supported: true, reason: null };
 }
 
+/** Engine for this platform; the only platform branch in the client. */
+function createVoiceAudioEngine(): VoiceAudioEngine {
+  if (Platform.OS === 'android') {
+    return new NativeVoiceAudioEngine(LerivoVoiceAudio);
+  }
+  return new WebVoiceAudioEngine();
+}
+
 export interface VoiceLiveHandlers {
   onEvent: (event: VoiceStreamEvent) => void;
   /** Socket closed. `ended` is true when session_ended arrived first. */
   onClose: (info: { ended: boolean }) => void;
+  /** Optional RMS levels 0–1 (mic/tutor) for the session indicator. */
+  onLevel?: (level: { input: number; output: number }) => void;
+  /**
+   * Optional native interruption (phone call / focus loss / route
+   * change). The client already flushes playback; the screen decides
+   * copy. focus_loss also ends the session politely via end().
+   */
+  onInterruption?: (reason: 'focus_loss' | 'route_change' | 'noisy') => void;
 }
 
 /**
- * One live session: microphone capture (resampled to PCM16 16 kHz),
- * tutor playback (PCM16 24 kHz scheduled gaplessly, flushed on
- * barge-in `interrupted`), and the control channel (mute/unmute/end).
- * Web only — construct after voiceLiveSupport() passes.
+ * One live session: protocol client shared by web and native.
+ * Owns the WebSocket, event parsing, 3200-byte uplink framing and the
+ * control channel (mute/unmute/end); capture/playback belong to the
+ * platform VoiceAudioEngine (docs/bmad/13 §9). Construct after
+ * voiceLiveSupport() passes.
  */
 export class VoiceLiveClient {
   private handlers: VoiceLiveHandlers;
+  private engine: VoiceAudioEngine;
   private ws: WebSocket | null = null;
-  private stream: MediaStream | null = null;
-  private ctx: AudioContext | null = null;
-  private source: MediaStreamAudioSourceNode | null = null;
-  private processor: ScriptProcessorNode | null = null;
   private muted = false;
   private ended = false;
   private disposed = false;
-  private resampler: ResamplerState = newResamplerState();
-  private pendingPcm: number[] = [];
-  // Playback scheduling.
-  private nextPlayAt = 0;
-  private playing = new Set<AudioBufferSourceNode>();
+  private capturing = false;
+  private uplink = new PcmFrameAccumulator();
 
-  constructor(handlers: VoiceLiveHandlers) {
+  constructor(handlers: VoiceLiveHandlers, engine?: VoiceAudioEngine) {
     this.handlers = handlers;
+    this.engine = engine ?? createVoiceAudioEngine();
+    this.engine.onLevel = (level) => {
+      if (!this.disposed) this.handlers.onLevel?.(level);
+    };
+    this.engine.onInterruption = (reason) => {
+      if (this.disposed) return;
+      this.engine.flushPlayback();
+      this.handlers.onInterruption?.(reason);
+      // A phone call / focus loss must not leave a session running
+      // unattended: end politely; the server settles elapsed time.
+      if (reason === 'focus_loss' && !this.ended) this.end();
+    };
   }
 
   /**
@@ -348,29 +394,11 @@ export class VoiceLiveClient {
       throw new VoiceLiveError('unsupported', support.reason ?? 'Live voice is not supported here.');
     }
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
+      await this.engine.acquire();
     } catch (e) {
-      const name = (e as { name?: string })?.name ?? '';
-      if (name === 'NotAllowedError' || name === 'SecurityError') {
-        throw new VoiceLiveError(
-          'mic-denied',
-          'Microphone permission was denied, so the voice session did not start and no minutes were used. '
-            + 'Allow microphone access in your browser, or use text conversation.',
-        );
-      }
-      throw new VoiceLiveError(
-        'mic-unavailable',
-        'No usable microphone was found, so the voice session did not start and no minutes were used.',
-      );
+      if (e instanceof VoiceAudioError) throw new VoiceLiveError(e.code, e.message);
+      throw e;
     }
-    const Ctor = (globalThis as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext })
-      .AudioContext
-      ?? (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) throw new VoiceLiveError('unsupported', 'WebAudio is not available in this browser.');
-    this.ctx = new Ctor();
-    await this.ctx.resume().catch(() => undefined);
   }
 
   /**
@@ -379,9 +407,6 @@ export class VoiceLiveClient {
    * (e.g. provider unavailable — settled 0 by the server).
    */
   connect(created: VoiceSessionCreated): Promise<void> {
-    if (!this.ctx || !this.stream) {
-      return Promise.reject(new VoiceLiveError('mic-unavailable', 'Microphone is not ready.'));
-    }
     return new Promise<void>((resolve, reject) => {
       let settled = false;
       const ws = new WebSocket(created.streamUrl, ['lerivo-stream', created.streamToken]);
@@ -391,7 +416,7 @@ export class VoiceLiveClient {
         if (typeof msg.data === 'string') {
           const event = parseStreamEvent(msg.data);
           if (!event) return;
-          if (event.type === 'interrupted') this.flushPlayback();
+          if (event.type === 'interrupted') this.engine.flushPlayback();
           if (event.type === 'session_ended') this.ended = true;
           this.handlers.onEvent(event);
           if (!settled && event.type === 'session_active') {
@@ -406,7 +431,7 @@ export class VoiceLiveClient {
             ));
           }
         } else if (msg.data instanceof ArrayBuffer) {
-          this.playPcm24k(msg.data);
+          this.engine.play(msg.data);
         }
       };
       ws.onerror = () => {
@@ -436,8 +461,8 @@ export class VoiceLiveClient {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
-    this.stream?.getAudioTracks().forEach((track) => { track.enabled = !muted; });
-    if (muted) this.pendingPcm = [];
+    this.engine.setMuted(muted);
+    if (muted) this.uplink.clear();
     this.sendControl(muted ? 'mute' : 'unmute');
   }
 
@@ -449,13 +474,9 @@ export class VoiceLiveClient {
   dispose(): void {
     this.disposed = true;
     this.stopCapture();
-    this.flushPlayback();
-    this.stream?.getTracks().forEach((track) => track.stop());
-    this.stream = null;
+    this.engine.dispose();
     if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.close();
     this.ws = null;
-    if (this.ctx && this.ctx.state !== 'closed') void this.ctx.close().catch(() => undefined);
-    this.ctx = null;
   }
 
   private sendControl(type: 'end' | 'mute' | 'unmute'): void {
@@ -465,69 +486,24 @@ export class VoiceLiveClient {
   }
 
   private startCapture(): void {
-    if (!this.ctx || !this.stream || this.processor) return;
-    this.source = this.ctx.createMediaStreamSource(this.stream);
-    // ScriptProcessor is deprecated but universally available and needs no
-    // separate worklet module for Metro web to serve; buffer ~85 ms at 48k.
-    this.processor = this.ctx.createScriptProcessor(4096, 1, 1);
-    this.processor.onaudioprocess = (event: AudioProcessingEvent) => {
+    if (this.capturing || this.disposed) return;
+    this.capturing = true;
+    this.engine.startCapture((pcm16k) => {
       if (this.muted || this.ended || this.disposed) return;
-      const input = event.inputBuffer.getChannelData(0);
-      const pcm = resampleToPcm16(this.resampler, input, this.ctx?.sampleRate ?? VOICE_INPUT_SAMPLE_RATE, VOICE_INPUT_SAMPLE_RATE);
-      for (let i = 0; i < pcm.length; i += 1) this.pendingPcm.push(pcm[i]);
-      // Flush ~100 ms frames (1600 samples) — well under the server read limit.
-      while (this.pendingPcm.length >= 1600) {
-        const frame = Int16Array.from(this.pendingPcm.splice(0, 1600));
+      // Exact 3200-byte / 100 ms frames on the wire, whatever chunk
+      // size the engine produced (docs/bmad/13 §5.1).
+      for (const frame of this.uplink.push(pcm16k)) {
         if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-          this.ws.send(frame.buffer);
+          this.ws.send(frame);
         }
       }
-    };
-    this.source.connect(this.processor);
-    // ScriptProcessor only runs while connected to the destination; route
-    // through a muted gain so the learner never hears themselves.
-    const sink = this.ctx.createGain();
-    sink.gain.value = 0;
-    this.processor.connect(sink);
-    sink.connect(this.ctx.destination);
+    });
   }
 
   private stopCapture(): void {
-    if (this.processor) {
-      this.processor.onaudioprocess = null;
-      this.processor.disconnect();
-      this.processor = null;
-    }
-    if (this.source) {
-      this.source.disconnect();
-      this.source = null;
-    }
-    this.pendingPcm = [];
-  }
-
-  private playPcm24k(data: ArrayBuffer): void {
-    if (!this.ctx || this.disposed) return;
-    const decoded = decodePcm16(data);
-    if (decoded.length === 0) return;
-    const buffer = this.ctx.createBuffer(1, decoded.length, VOICE_OUTPUT_SAMPLE_RATE);
-    buffer.getChannelData(0).set(decoded);
-    const source = this.ctx.createBufferSource();
-    source.buffer = buffer;
-    source.connect(this.ctx.destination);
-    const startAt = Math.max(this.ctx.currentTime + 0.02, this.nextPlayAt);
-    source.start(startAt);
-    this.nextPlayAt = startAt + buffer.duration;
-    this.playing.add(source);
-    source.onended = () => { this.playing.delete(source); };
-  }
-
-  /** Barge-in: drop queued tutor audio immediately. */
-  private flushPlayback(): void {
-    this.playing.forEach((source) => {
-      try { source.stop(); } catch { /* already ended */ }
-    });
-    this.playing.clear();
-    this.nextPlayAt = 0;
+    this.capturing = false;
+    this.uplink.clear();
+    this.engine.stopCapture();
   }
 }
 

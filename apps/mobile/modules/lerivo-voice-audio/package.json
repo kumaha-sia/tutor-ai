@@ -1,0 +1,13 @@
+{
+  "name": "lerivo-voice-audio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local Expo module: full-duplex voice audio (Android). PCM16 16 kHz capture with platform AEC, 24 kHz playback with barge-in flush. See docs/bmad/12-architecture-audio-native-android.md.",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "peerDependencies": {
+    "expo": "*",
+    "react": "*",
+    "react-native": "*"
+  }
+}
