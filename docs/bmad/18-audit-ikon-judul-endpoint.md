@@ -70,3 +70,16 @@ berikutnya, bukan ditambal mock.
   yang terbukti font ikon ter-embed di APK dan jalur render-nya
   tidak lagi bergantung load runtime.
 - APK dan font `.ttf` biner lokal; snapshot konektor hanya teks.
+
+## Konvensi nama file APK (24 Des 2026)
+
+Juragan: mengunduh APK bernama sama dengan yang lama membuat nama
+berubah di belakang ekstensi dan harus rename manual. Konvensi
+tetap mulai sekarang: setiap APK yang diserahkan bernama unik
+berversi naik, pola `lerivo-preview-YYYY-MM-DD-vN.apk`, N naik
+satu setiap penyerahan APK baru (tidak pernah memakai ulang nama
+lama). APK perbaikan ikon/judul/endpoint ini adalah v4:
+`apps/mobile/dist/lerivo-preview-2026-12-24-v4.apk`, salinan
+persis `lerivo-preview.apk` tanpa rebuild, SHA-256 sama
+`9d8cd2bf269ab36e1cd605b36e6f006bbf0fa72192f80cc2ad01b541508d78e6`.
+Build berikutnya v5, dan seterusnya.

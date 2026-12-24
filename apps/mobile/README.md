@@ -91,3 +91,10 @@ Not connected yet, labelled honestly in-app instead of simulated:
 - CEFR level is an estimate, not certification.
 
 See `../../docs/AUDIT_MOBILE.md` for the 64-screen audit table and gaps.
+
+## APK file naming
+
+Every handed-over APK gets a unique, increasing versioned name:
+`dist/lerivo-preview-YYYY-MM-DD-vN.apk` (N increments per handover,
+never reuse a previous name), so downloads never collide with an
+older APK on the phone. Latest: `lerivo-preview-2026-12-24-v4.apk`.
