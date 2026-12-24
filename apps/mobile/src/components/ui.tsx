@@ -529,8 +529,12 @@ export function ScreenHeader({ title, subtitle, onBack, right, eyebrow, dark = f
       ) : null}
       <View style={{ flex: 1, gap: 1 }}>
         {eyebrow ? <AppText variant="label" color={dark ? '#FFB59E' : 'coral'}>{eyebrow}</AppText> : null}
-        <AppText variant="h2" color={dark ? '#FFFFFF' : undefined} numberOfLines={1}
-          style={title.length > 13 ? { fontSize: 21, lineHeight: 26 } : undefined}>{title}</AppText>
+        {/* Title wraps instead of truncating: numberOfLines={1} cut
+            "What would you like to achieve?" to "…ach…" on a real
+            phone width. Long titles shrink a step and wrap. */}
+        <AppText variant="h2" color={dark ? '#FFFFFF' : undefined}
+          style={title.length > 28 ? { fontSize: 20, lineHeight: 25 }
+            : title.length > 13 ? { fontSize: 21, lineHeight: 26 } : undefined}>{title}</AppText>
         {subtitle ? <AppText color={dark ? '#C9C2E8' : 'secondary'}>{subtitle}</AppText> : null}
       </View>
       {right}
