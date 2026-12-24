@@ -8,16 +8,28 @@ import {
 import { useApp } from '../state/AppContext';
 import { onboardingOptions } from '../data/seed';
 import { API_BASE_URL, DEMO_MODE } from '../data/index';
+import { BOOT_GATE_TIMEOUT_MS } from '../data/startupGate';
 import { ScreenProps } from './shared';
 
 export function SplashScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
   const [failed, setFailed] = useState(false);
   const [minTimePassed, setMinTimePassed] = useState(false);
+  const [bootAttempt, setBootAttempt] = useState(0);
   useEffect(() => {
     const id = setTimeout(() => setMinTimePassed(true), DEMO_MODE ? 1400 : 700);
     return () => clearTimeout(id);
   }, []);
+  // Bootstrap must never spin forever (slow/paused server, hung secure
+  // storage): past the limit, show the honest error + retry below.
+  useEffect(() => {
+    if (DEMO_MODE || failed) return undefined;
+    const id = setTimeout(() => {
+      if (state.bootStatus === 'loading') setFailed(true);
+    }, BOOT_GATE_TIMEOUT_MS);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bootAttempt, failed]);
   useEffect(() => {
     if (!minTimePassed) return;
     if (DEMO_MODE) {
@@ -51,7 +63,7 @@ export function SplashScreen({ nav }: ScreenProps) {
             <Button title="Continue offline" onPress={() => nav.replace({ name: 'Welcome' })} />
           ) : (
             <>
-              <Button title="Try again" onPress={() => { setFailed(false); void actions.retryBootstrap(); }} />
+              <Button title="Try again" onPress={() => { setFailed(false); setBootAttempt((n) => n + 1); void actions.retryBootstrap(); }} />
               <Button title="Continue to sign in" variant="secondary" onPress={() => nav.replace({ name: 'Welcome' })} />
             </>
           )}

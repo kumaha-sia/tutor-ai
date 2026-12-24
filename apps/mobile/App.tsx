@@ -4,7 +4,9 @@
 // review/screenshots and are honoured ONLY in the explicit demo build
 // (EXPO_PUBLIC_DEMO_MODE=1); API builds never seed preview data.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BackHandler, Platform, StatusBar, View } from 'react-native';
+import {
+  ActivityIndicator, BackHandler, Platform, Pressable, StatusBar, Text, View,
+} from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import {
@@ -17,6 +19,7 @@ import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { AppProvider, useApp } from './src/state/AppContext';
 import { OfflineBanner, ToastHost } from './src/components/ui';
 import { DEMO_MODE } from './src/data/index';
+import { FONT_GATE_TIMEOUT_MS, fontGateState } from './src/data/startupGate';
 import { BottomNav } from './src/components/BottomNav';
 import {
   IMMERSIVE_ROUTES, Navigation, Route, TAB_ROOTS, TabId,
@@ -335,21 +338,88 @@ function AppShell() {
   );
 }
 
+/**
+ * Last-resort error boundary: a render crash must show an honest error
+ * with a retry, never a blank screen (24 Dec 2026 blank-screen audit).
+ */
+class StartupErrorBoundary extends React.Component<
+  React.PropsWithChildren,
+  { error: Error | null; attempt: number }
+> {
+  state = { error: null as Error | null, attempt: 0 };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (!this.state.error) {
+      return <React.Fragment key={this.state.attempt}>{this.props.children}</React.Fragment>;
+    }
+    return (
+      <View style={{
+        flex: 1, backgroundColor: '#17123B', alignItems: 'center',
+        justifyContent: 'center', padding: 28, gap: 16,
+      }}>
+        <Text style={{ color: '#FFFFFF', fontSize: 28, fontWeight: '800' }}>LERIVO</Text>
+        <Text style={{ color: '#FFB59E', fontSize: 16, textAlign: 'center' }}>
+          The app hit an error while starting. No data was changed.
+        </Text>
+        <Text style={{ color: '#C9C2F5', fontSize: 13, textAlign: 'center' }}>
+          {this.state.error.message}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => this.setState((s) => ({ error: null, attempt: s.attempt + 1 }))}
+          style={{
+            backgroundColor: '#FF7A59', borderRadius: 999,
+            paddingHorizontal: 28, paddingVertical: 14,
+          }}
+        >
+          <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>Try again</Text>
+        </Pressable>
+      </View>
+    );
+  }
+}
+
 export default function App() {
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold,
     Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold,
   });
-  if (!fontsLoaded) {
-    return <View style={{ flex: 1, backgroundColor: '#17123B' }} />;
+  const [fontTimedOut, setFontTimedOut] = useState(false);
+  useEffect(() => {
+    if (fontsLoaded || fontError) return undefined;
+    const id = setTimeout(() => setFontTimedOut(true), FONT_GATE_TIMEOUT_MS);
+    return () => clearTimeout(id);
+  }, [fontsLoaded, fontError]);
+
+  // Fonts are a progressive enhancement. The previous gate rendered an
+  // empty navy view while !fontsLoaded and ignored fontError, so a
+  // failed/hung font load on device meant a blank screen forever.
+  if (fontGateState(fontsLoaded, fontError, fontTimedOut) === 'loading') {
+    return (
+      <View style={{
+        flex: 1, backgroundColor: '#17123B', alignItems: 'center',
+        justifyContent: 'center', gap: 20,
+      }}>
+        <Text style={{ color: '#FFFFFF', fontSize: 40, fontWeight: '800', letterSpacing: 2 }}>
+          LERIVO
+        </Text>
+        <ActivityIndicator color="#FFB59E" accessibilityLabel="Loading LERIVO" />
+      </View>
+    );
   }
   return (
-    <SafeAreaProvider>
-      <AppProvider>
-        <ThemeProvider>
-          <AppShell />
-        </ThemeProvider>
-      </AppProvider>
-    </SafeAreaProvider>
+    <StartupErrorBoundary>
+      <SafeAreaProvider>
+        <AppProvider>
+          <ThemeProvider>
+            <AppShell />
+          </ThemeProvider>
+        </AppProvider>
+      </SafeAreaProvider>
+    </StartupErrorBoundary>
   );
 }

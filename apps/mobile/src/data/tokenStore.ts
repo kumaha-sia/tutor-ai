@@ -14,12 +14,22 @@ import * as SecureStore from 'expo-secure-store';
 
 const REFRESH_KEY = 'lerivo.refreshToken';
 
+/** Secure storage must never hang startup: race it against a limit. */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_resolve, reject) => {
+      setTimeout(() => reject(new Error('secure storage timed out')), ms);
+    }),
+  ]);
+}
+
 export async function loadRefreshToken(): Promise<string | null> {
   try {
     if (Platform.OS === 'web') {
       return typeof localStorage !== 'undefined' ? localStorage.getItem(REFRESH_KEY) : null;
     }
-    return await SecureStore.getItemAsync(REFRESH_KEY);
+    return await withTimeout(SecureStore.getItemAsync(REFRESH_KEY), 5000);
   } catch {
     return null;
   }
