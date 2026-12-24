@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
+import { Ionicons } from '@expo/vector-icons';
 import {
   PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold,
 } from '@expo-google-fonts/plus-jakarta-sans';
@@ -387,6 +388,11 @@ export default function App() {
   const [fontsLoaded, fontError] = useFonts({
     PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold,
     Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold,
+    // Icon font: also embedded natively via the expo-font config plugin
+    // (assets/fonts/ionicons.ttf) so Ionicons render on Android even
+    // when runtime Font.loadAsync hangs/fails — the icon component
+    // renders an empty <Text/> until the font reports loaded.
+    ...Ionicons.font,
   });
   const [fontTimedOut, setFontTimedOut] = useState(false);
   useEffect(() => {

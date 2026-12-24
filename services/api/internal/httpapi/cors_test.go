@@ -51,7 +51,9 @@ func TestCORSProductionAllowlistOnly(t *testing.T) {
 }
 
 func TestUnknownRouteErrorEnvelope(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/v1/me/preferences", nil)
+	// /v1/me/preferences used to be the unknown-route example; it is a
+	// real route since the bootstrap audit (2026-12-24).
+	req := httptest.NewRequest(http.MethodGet, "/v1/rute-yang-tidak-ada", nil)
 	req.Header.Set("Origin", "http://localhost:8081")
 	rec := httptest.NewRecorder()
 	corsHandler("dev", nil).ServeHTTP(rec, req)
