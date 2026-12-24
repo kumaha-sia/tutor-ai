@@ -195,9 +195,9 @@ func withMuxErrorEnvelope(next http.Handler) http.Handler {
 		next.ServeHTTP(rec, r)
 		plain := strings.HasPrefix(rec.header.Get("Content-Type"), "text/plain")
 		if plain && (rec.status == http.StatusNotFound || rec.status == http.StatusMethodNotAllowed) {
-			code, msg := "NOT_FOUND", "endpoint tidak ditemukan"
+			code, msg := "NOT_FOUND", "Endpoint not found"
 			if rec.status == http.StatusMethodNotAllowed {
-				code, msg = "METHOD_NOT_ALLOWED", "metode tidak diizinkan untuk endpoint ini"
+				code, msg = "METHOD_NOT_ALLOWED", "Method not allowed for this endpoint"
 			}
 			writeErr(w, r, rec.status, code, msg, nil)
 			return
@@ -270,7 +270,7 @@ func (s *Server) corsOriginAllowed(origin string) bool {
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	if err := s.pool.Ping(r.Context()); err != nil {
-		writeErr(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "database tidak terjangkau", nil)
+		writeErr(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "Database unreachable", nil)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
@@ -312,7 +312,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	s.log.Error("internal", "request_id", requestID(r), "err", err.Error())
-	writeErr(w, r, http.StatusInternalServerError, "INTERNAL", "kesalahan internal", nil)
+	writeErr(w, r, http.StatusInternalServerError, "INTERNAL", "Internal error", nil)
 }
 
 type ctxKey int
@@ -352,7 +352,7 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		cl, err := s.cfg.VerifyAccess(tok, s.now())
 		if err != nil || tok == "" {
-			writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "token tidak valid atau kedaluwarsa", nil)
+			writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Token is invalid or has expired", nil)
 			return
 		}
 		var active bool
@@ -360,7 +360,7 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 			`SELECT EXISTS(SELECT 1 FROM auth_sessions WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL)`,
 			cl.SessionID, cl.Subject).Scan(&active)
 		if err != nil || !active {
-			writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "sesi telah dicabut", nil)
+			writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "This session was revoked", nil)
 			return
 		}
 		ctx := context.WithValue(r.Context(), ctxClaims, cl)
@@ -382,7 +382,7 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "body tidak valid: "+err.Error(), nil)
+		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid request body: "+err.Error(), nil)
 		return false
 	}
 	return true
@@ -436,7 +436,7 @@ func (s *Server) rateLimitAuth(w http.ResponseWriter, r *http.Request, email str
 	if !s.rl.allow("ip:"+clientIP(r), 30, time.Minute, now) ||
 		(email != "" && !s.rl.allow("email:"+email, 10, time.Minute, now)) {
 		w.Header().Set("Retry-After", "60")
-		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "terlalu banyak percobaan", nil)
+		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many attempts", nil)
 		return false
 	}
 	return true
@@ -455,7 +455,7 @@ func audit(ctx context.Context, tx pgx.Tx, actorID, action, target string, detai
 
 func iso(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
-var errNotFound = errf(http.StatusNotFound, "NOT_FOUND", "tidak ditemukan")
+var errNotFound = errf(http.StatusNotFound, "NOT_FOUND", "Not found")
 
 func isNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
 

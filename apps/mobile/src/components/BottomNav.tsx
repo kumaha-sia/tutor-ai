@@ -2,13 +2,14 @@
 // orb in the centre, sliding lavender indicator, bouncing active icon.
 // Animated (built-in) only; honours the in-app reduced-motion setting.
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, View } from 'react-native';
+import { Animated, View } from 'react-native';
+import { Pressable } from './pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../theme/ThemeContext';
 import { useApp, useStrings } from '../state/AppContext';
 import type { TabId } from '../navigation/routes';
-import { AppText, Gradient } from './ui';
+import { AppText, Gradient, USE_NATIVE_DRIVER } from './ui';
 
 type TabDef = {
   id: TabId; icon: string; activeIcon: string;
@@ -34,8 +35,8 @@ function usePulse(delay: number, reduced: boolean) {
     if (reduced) { v.setValue(0); return; }
     const loop = Animated.loop(Animated.sequence([
       Animated.delay(delay),
-      Animated.timing(v, { toValue: 1, duration: 1500, useNativeDriver: true }),
-      Animated.timing(v, { toValue: 0, duration: 0, useNativeDriver: true }),
+      Animated.timing(v, { toValue: 1, duration: 1500, useNativeDriver: USE_NATIVE_DRIVER }),
+      Animated.timing(v, { toValue: 0, duration: 0, useNativeDriver: USE_NATIVE_DRIVER }),
     ]));
     loop.start();
     return () => loop.stop();
@@ -57,8 +58,8 @@ function TabItem({ tab, active, badge, onPress }: {
     if (active && !wasActive.current && !reduced) {
       bounce.setValue(0);
       Animated.sequence([
-        Animated.spring(bounce, { toValue: 1, friction: 4, tension: 220, useNativeDriver: true }),
-        Animated.spring(bounce, { toValue: 0, friction: 6, tension: 160, useNativeDriver: true }),
+        Animated.spring(bounce, { toValue: 1, friction: 4, tension: 220, useNativeDriver: USE_NATIVE_DRIVER }),
+        Animated.spring(bounce, { toValue: 0, friction: 6, tension: 160, useNativeDriver: USE_NATIVE_DRIVER }),
       ]).start();
     }
     wasActive.current = active;
@@ -125,8 +126,8 @@ function SpeakOrb({ active, label, onPress }: {
   useEffect(() => {
     if (reduced) { breathe.setValue(0.5); return; }
     const loop = Animated.loop(Animated.sequence([
-      Animated.timing(breathe, { toValue: 1, duration: 1600, useNativeDriver: true }),
-      Animated.timing(breathe, { toValue: 0, duration: 1600, useNativeDriver: true }),
+      Animated.timing(breathe, { toValue: 1, duration: 1600, useNativeDriver: USE_NATIVE_DRIVER }),
+      Animated.timing(breathe, { toValue: 0, duration: 1600, useNativeDriver: USE_NATIVE_DRIVER }),
     ]));
     loop.start();
     return () => loop.stop();
@@ -135,7 +136,7 @@ function SpeakOrb({ active, label, onPress }: {
   useEffect(() => {
     if (reduced) { pop.setValue(active ? 1 : 0); return; }
     Animated.spring(pop, {
-      toValue: active ? 1 : 0, friction: 5, tension: 180, useNativeDriver: true,
+      toValue: active ? 1 : 0, friction: 5, tension: 180, useNativeDriver: USE_NATIVE_DRIVER,
     }).start();
   }, [active, pop, reduced]);
 
@@ -218,10 +219,10 @@ export function BottomNav({ activeTab, onSwitch }: {
     }
     Animated.parallel([
       Animated.spring(slide, {
-        toValue: activeIndex, friction: 9, tension: 90, useNativeDriver: true,
+        toValue: activeIndex, friction: 9, tension: 90, useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.timing(indicatorOpacity, {
-        toValue: activeIndex === CENTER ? 0 : 1, duration: 220, useNativeDriver: true,
+        toValue: activeIndex === CENTER ? 0 : 1, duration: 220, useNativeDriver: USE_NATIVE_DRIVER,
       }),
     ]).start();
   }, [activeIndex, slide, indicatorOpacity, reduced]);

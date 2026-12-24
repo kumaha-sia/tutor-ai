@@ -4,8 +4,15 @@
 // - On 401 UNAUTHENTICATED, one shared refresh is attempted and the
 //   original request retried once (contract §3).
 // - Error envelope {error:{code,message,details,requestId}} maps to
-//   RepositoryError; network failure maps to NETWORK_OFFLINE. Nothing
-//   here ever substitutes seed/mock data.
+//   RepositoryError. Transport failures are distinguished honestly:
+//   NETWORK_OFFLINE (unreachable), NETWORK_TIMEOUT (our abort fired —
+//   a paused host may still be waking), SERVER_WAKING (gateway
+//   502/503/504 with no API envelope). Nothing here ever substitutes
+//   seed/mock data.
+// - Idempotent GETs retry twice with backoff on those transport /
+//   gateway failures (a sleeping host often answers on retry);
+//   mutations never auto-retry. warmUpApi() pings /health once on web
+//   load so the cold start is paid before the first real request.
 import { API_BASE_URL } from './config';
 import { RepositoryError } from './repository';
 import { loadRefreshToken, saveRefreshToken } from './tokenStore';
@@ -50,6 +57,26 @@ export function newIdempotencyKey(): string {
 }
 
 const OFFLINE_MESSAGE = 'Cannot reach the LERIVO server. Check your connection and try again.';
+const TIMEOUT_MESSAGE =
+  'The LERIVO server took too long to respond. It may still be waking up — wait a moment and try again.';
+const WAKING_MESSAGE =
+  'The LERIVO server is waking up and is not ready yet. Wait a few seconds and try again.';
+const REQUEST_TIMEOUT_MS = 20000;
+/** Data export can be a large bundle; give it longer than a normal call. */
+const DOWNLOAD_TIMEOUT_MS = 60000;
+/** Backoff before GET retry 1 and 2 (sleeping-host friendly). */
+const GET_RETRY_DELAYS_MS = [700, 1800];
+
+const sleep = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+
+/** Transport/gateway failures a GET may retry (never a mutation). */
+function isRetryableTransportError(e: unknown): boolean {
+  if (!(e instanceof RepositoryError)) return false;
+  return e.code === 'NETWORK_OFFLINE'
+    || e.code === 'NETWORK_TIMEOUT'
+    || e.code === 'SERVER_WAKING'
+    || e.status === 502 || e.status === 503 || e.status === 504;
+}
 const NOT_CONFIGURED_MESSAGE =
   'The LERIVO API is not configured in this build (EXPO_PUBLIC_API_URL is not set). No sample data is shown instead.';
 
@@ -77,7 +104,8 @@ async function rawRequest<T>(path: string, opts: RequestOptions): Promise<T> {
   if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, REQUEST_TIMEOUT_MS);
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
@@ -87,7 +115,12 @@ async function rawRequest<T>(path: string, opts: RequestOptions): Promise<T> {
       signal: controller.signal,
     });
   } catch {
-    throw new RepositoryError('NETWORK_OFFLINE', OFFLINE_MESSAGE);
+    // Our own abort = timeout (host slow/waking), anything else =
+    // unreachable. The copy must not blame the user's connection for
+    // a server that simply did not answer in time.
+    throw timedOut
+      ? new RepositoryError('NETWORK_TIMEOUT', TIMEOUT_MESSAGE)
+      : new RepositoryError('NETWORK_OFFLINE', OFFLINE_MESSAGE);
   } finally {
     clearTimeout(timer);
   }
@@ -100,9 +133,17 @@ async function rawRequest<T>(path: string, opts: RequestOptions): Promise<T> {
   }
   if (!response.ok) {
     const envelope = (parsed as { error?: { code?: string; message?: string; details?: Record<string, unknown>; requestId?: string } } | null)?.error;
+    // Gateway 502/503/504 without the API envelope = the host/proxy
+    // answered, not the API (paused machine still waking). That is a
+    // different, retryable state from an API-level SERVICE_UNAVAILABLE
+    // (e.g. provider not configured), which always carries an envelope.
+    const gatewayWaking = !envelope
+      && (response.status === 502 || response.status === 503 || response.status === 504);
     throw new RepositoryError(
-      envelope?.code ?? (response.status === 404 ? 'NOT_FOUND' : 'SERVICE_UNAVAILABLE'),
-      envelope?.message ?? `The server returned an error (${response.status}). Please try again.`,
+      envelope?.code ?? (gatewayWaking ? 'SERVER_WAKING'
+        : response.status === 404 ? 'NOT_FOUND' : 'SERVICE_UNAVAILABLE'),
+      envelope?.message ?? (gatewayWaking ? WAKING_MESSAGE
+        : `The server returned an error (${response.status}). Please try again.`),
       {
         status: response.status,
         details: {
@@ -160,7 +201,7 @@ export function takeLastRefreshedSession() {
   return session;
 }
 
-export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+async function apiRequestOnce<T>(path: string, opts: RequestOptions): Promise<T> {
   try {
     return await rawRequest<T>(path, opts);
   } catch (e) {
@@ -171,6 +212,37 @@ export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Pr
     }
     throw e;
   }
+}
+
+export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Promise<T> {
+  const isGet = (opts.method ?? 'GET') === 'GET';
+  // GETs are idempotent: retry transport/gateway failures twice with
+  // backoff so a waking host gets a chance to answer. Mutations are
+  // never replayed automatically (a timed-out POST may have landed).
+  const maxAttempts = isGet ? GET_RETRY_DELAYS_MS.length + 1 : 1;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      return await apiRequestOnce<T>(path, opts);
+    } catch (e) {
+      lastError = e;
+      if (attempt >= maxAttempts - 1 || !isRetryableTransportError(e)) throw e;
+      await sleep(GET_RETRY_DELAYS_MS[attempt]);
+    }
+  }
+  throw lastError;
+}
+
+let warmUpStarted = false;
+/**
+ * Fire-and-forget health ping (web load): wakes a paused API host
+ * early. Uses apiRequest so it inherits the GET retry/backoff; the
+ * result is intentionally ignored — bootstrap surfaces real errors.
+ */
+export function warmUpApi(): void {
+  if (warmUpStarted || !API_BASE_URL) return;
+  warmUpStarted = true;
+  void apiRequest('/health', { auth: false }).catch(() => undefined);
 }
 
 /** Unwrap a cursor-paginated list, following nextCursor (bounded). */
@@ -197,19 +269,32 @@ export async function apiDownloadText(path: string): Promise<string> {
   if (!API_BASE_URL) {
     throw new RepositoryError('SERVICE_UNAVAILABLE', NOT_CONFIGURED_MESSAGE);
   }
-  const doFetch = () => fetch(`${API_BASE_URL}${path}`, {
-    headers: {
-      Accept: 'application/json',
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-    },
-  });
-  let response = await doFetch().catch(() => {
-    throw new RepositoryError('NETWORK_OFFLINE', OFFLINE_MESSAGE);
-  });
+  // Bounded wait, but never auto-retried: the export token is
+  // one-time, so a blind replay could burn it. Timeout copy is
+  // distinguished from unreachable, same as rawRequest.
+  const doFetch = async (): Promise<Response> => {
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, DOWNLOAD_TIMEOUT_MS);
+    try {
+      return await fetch(`${API_BASE_URL}${path}`, {
+        headers: {
+          Accept: 'application/json',
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        signal: controller.signal,
+      });
+    } catch {
+      throw timedOut
+        ? new RepositoryError('NETWORK_TIMEOUT', TIMEOUT_MESSAGE)
+        : new RepositoryError('NETWORK_OFFLINE', OFFLINE_MESSAGE);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  let response = await doFetch();
   if (response.status === 401 && (await refreshSession())) {
-    response = await doFetch().catch(() => {
-      throw new RepositoryError('NETWORK_OFFLINE', OFFLINE_MESSAGE);
-    });
+    response = await doFetch();
   }
   const text = await response.text().catch(() => '');
   if (!response.ok) {

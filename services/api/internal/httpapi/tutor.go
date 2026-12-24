@@ -88,7 +88,7 @@ func (s *Server) getTutorScenario(w http.ResponseWriter, r *http.Request) {
 		FROM tutor_scenarios WHERE status='published' AND slug=$1`, r.PathValue("id"))
 	item, err := scanScenario(row.Scan)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "skenario tidak ditemukan", nil)
+		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "Scenario not found", nil)
 		return
 	}
 	if err != nil {

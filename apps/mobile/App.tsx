@@ -3,28 +3,36 @@
 // Web preview deep links (?screen=home&theme=dark) exist for design
 // review/screenshots and are honoured ONLY in the explicit demo build
 // (EXPO_PUBLIC_DEMO_MODE=1); API builds never seed preview data.
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, BackHandler, Platform, Pressable, StatusBar, Text, View,
+  ActivityIndicator, BackHandler, Platform, StatusBar, Text, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
-import { Ionicons } from '@expo/vector-icons';
-import {
-  PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold,
-} from '@expo-google-fonts/plus-jakarta-sans';
-import {
-  Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold,
-} from '@expo-google-fonts/inter';
+import Ionicons from '@expo/vector-icons/Ionicons';
+// Direct per-weight subpath imports: the package index re-exports
+// every weight/italic, which Metro then bundles as font assets even
+// though only these eight are loaded below.
+import { PlusJakartaSans_600SemiBold } from '@expo-google-fonts/plus-jakarta-sans/600SemiBold';
+import { PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans/700Bold';
+import { PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans/800ExtraBold';
+import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
+import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
+import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
+import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
+import { Inter_800ExtraBold } from '@expo-google-fonts/inter/800ExtraBold';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { AppProvider, useApp } from './src/state/AppContext';
 import { OfflineBanner, ToastHost } from './src/components/ui';
+import { Pressable, webColumnStyle } from './src/components/pressable';
+import { warmUpApi } from './src/data/httpClient';
 import { DEMO_MODE } from './src/data/index';
 import { FONT_GATE_TIMEOUT_MS, fontGateState } from './src/data/startupGate';
 import { BottomNav } from './src/components/BottomNav';
 import {
   IMMERSIVE_ROUTES, Navigation, Route, TAB_ROOTS, TabId,
 } from './src/navigation/routes';
+import { hashToRoute, HashLocation, routeToHash } from './src/navigation/webHash';
 import {
   OnboardingDailyScreen, OnboardingExperienceScreen, OnboardingGoalScreen,
   OnboardingInterestsScreen, OnboardingMicrophoneScreen, OnboardingNotificationsScreen,
@@ -234,10 +242,30 @@ function AppShell() {
   // provider starts at 'system', then follows the saved preference.
   useEffect(() => { setMode(state.themeMode); }, [state.themeMode, setMode]);
   const preview = useMemo(previewRoute, []);
+  // Web hash routing (browser Back + refresh restore). Native and the
+  // demo design-review preview never touch the URL.
+  const isWeb = Platform.OS === 'web' && typeof window !== 'undefined' && !preview;
+  const initialHash = useMemo(
+    () => (isWeb ? hashToRoute(window.location.hash) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const pendingMainRef = useRef<HashLocation | null>(
+    initialHash?.phase === 'main' ? initialHash : null,
+  );
+  const replaceNextRef = useRef(false);
+  const firstSyncRef = useRef(true);
+  const historyDepthRef = useRef(0);
   const [phase, setPhase] = useState<'auth' | 'main'>(preview?.main ? 'main' : 'auth');
-  const [authStack, setAuthStack] = useState<Route[]>([
-    preview && !preview.main ? preview.route : { name: 'Splash' },
-  ]);
+  const [authStack, setAuthStack] = useState<Route[]>(() => {
+    if (preview && !preview.main) return [preview.route];
+    // Refresh on a specific auth screen (e.g. SignIn) stays there,
+    // with Welcome underneath for the in-app back button.
+    if (initialHash?.phase === 'auth' && initialHash.route.name !== 'Welcome') {
+      return [{ name: 'Welcome' }, initialHash.route];
+    }
+    return [{ name: 'Splash' }];
+  });
   const [activeTab, setActiveTab] = useState<TabId>(preview?.tab ?? 'home');
   const [tabStacks, setTabStacks] = useState<Record<TabId, Route[]>>(() => {
     const stacks: Record<TabId, Route[]> = {
@@ -289,8 +317,15 @@ function AppShell() {
 
   const nav = useMemo<Navigation>(() => ({
     navigate: (next) => setStack((s) => [...s, next]),
-    replace: (next) => setStack((s) => [...s.slice(0, -1), next]),
-    goBack: () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)),
+    replace: (next) => { replaceNextRef.current = true; setStack((s) => [...s.slice(0, -1), next]); },
+    goBack: () => {
+      // On web, in-app back and browser Back share one history.
+      if (isWeb && stack.length > 1 && historyDepthRef.current > 0) {
+        window.history.back();
+        return;
+      }
+      setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
+    },
     switchTab: (tab) => { setPhase('main'); setActiveTab(tab); },
     resetToTab: (tab, next) => {
       setPhase('main');
@@ -301,19 +336,32 @@ function AppShell() {
       }));
     },
     enterApp: () => {
+      replaceNextRef.current = true;
       setPhase('main');
-      setActiveTab('home');
-      setTabStacks({
+      const pending = pendingMainRef.current;
+      pendingMainRef.current = null;
+      const stacks: Record<TabId, Route[]> = {
         home: [TAB_ROOTS.home], learn: [TAB_ROOTS.learn], tutor: [TAB_ROOTS.tutor],
         progress: [TAB_ROOTS.progress], profile: [TAB_ROOTS.profile],
-      });
+      };
+      if (pending) {
+        // Refresh/deep-link restore: land back on the hashed screen.
+        setActiveTab(pending.tab);
+        stacks[pending.tab] = pending.route.name === TAB_ROOTS[pending.tab].name
+          ? [pending.route] : [TAB_ROOTS[pending.tab], pending.route];
+      } else {
+        setActiveTab('home');
+      }
+      setTabStacks(stacks);
     },
     exitToWelcome: () => {
+      replaceNextRef.current = true;
+      pendingMainRef.current = null;
       setPhase('auth');
       setAuthStack([{ name: 'Welcome' }]);
     },
     canGoBack: stack.length > 1,
-  }), [setStack, stack.length]);
+  }), [setStack, stack.length, isWeb]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -322,6 +370,78 @@ function AppShell() {
     });
     return () => sub.remove();
   }, [stack.length, nav]);
+
+  // Session expired / signed out while inside the app (refresh-token
+  // rejection clears state to bootStatus 'signed-out'): return to
+  // Welcome instead of leaving an empty main UI with zeroed data.
+  // Demo/preview builds seed their own session and are exempt; the
+  // verification-required state is also 'signed-out' but lives in the
+  // auth phase, so it never triggers this.
+  useEffect(() => {
+    if (DEMO_MODE || preview) return;
+    if (phase === 'main' && state.bootStatus === 'signed-out') {
+      setPhase('auth');
+      setAuthStack([{ name: 'Welcome' }]);
+      setActiveTab('home');
+      setTabStacks({
+        home: [TAB_ROOTS.home], learn: [TAB_ROOTS.learn], tutor: [TAB_ROOTS.tutor],
+        progress: [TAB_ROOTS.progress], profile: [TAB_ROOTS.profile],
+      });
+    }
+  }, [phase, state.bootStatus, preview]);
+
+  // Mirror the visible screen into the URL hash (web only).
+  useEffect(() => {
+    if (!isWeb) return;
+    const hash = routeToHash(phase, activeTab, route);
+    if (!hash) return;
+    if (window.location.hash === hash) { firstSyncRef.current = false; replaceNextRef.current = false; return; }
+    if (firstSyncRef.current || replaceNextRef.current) {
+      window.history.replaceState(null, '', hash);
+    } else {
+      window.history.pushState(null, '', hash);
+      historyDepthRef.current += 1;
+    }
+    firstSyncRef.current = false;
+    replaceNextRef.current = false;
+  }, [isWeb, phase, activeTab, route]);
+
+  const bootRef = useRef(state.bootStatus);
+  bootRef.current = state.bootStatus;
+  const signedInRef = useRef(state.session.signedIn);
+  signedInRef.current = state.session.signedIn;
+  useEffect(() => {
+    if (!isWeb) return undefined;
+    const onPop = () => {
+      historyDepthRef.current = Math.max(0, historyDepthRef.current - 1);
+      const loc = hashToRoute(window.location.hash);
+      if (!loc) return;
+      if (loc.phase === 'auth') {
+        setPhase('auth');
+        setAuthStack(loc.route.name === 'Welcome'
+          ? [{ name: 'Welcome' }] : [{ name: 'Welcome' }, loc.route]);
+        return;
+      }
+      if (!signedInRef.current && bootRef.current !== 'ready' && bootRef.current !== 'demo') {
+        // Signed out (or session expired): a main hash must not
+        // resurrect the app; land on Welcome with an honest hash.
+        pendingMainRef.current = null;
+        setPhase('auth');
+        setAuthStack([{ name: 'Welcome' }]);
+        window.history.replaceState(null, '', '#/auth/Welcome');
+        return;
+      }
+      setPhase('main');
+      setActiveTab(loc.tab);
+      setTabStacks((all) => ({
+        ...all,
+        [loc.tab]: loc.route.name === TAB_ROOTS[loc.tab].name
+          ? [loc.route] : [TAB_ROOTS[loc.tab], loc.route],
+      }));
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [isWeb]);
 
   const showTabs = phase === 'main' && !IMMERSIVE_ROUTES.has(route.name);
 
@@ -334,10 +454,18 @@ function AppShell() {
         barStyle={theme.mode === 'dark' ? 'light-content' : 'dark-content'}
         backgroundColor={theme.colors.canvas}
       />
-      <OfflineBanner />
-      <View style={{ flex: 1 }}>{renderRoute(route, nav)}</View>
-      {showTabs ? <BottomNav activeTab={activeTab} onSwitch={nav.switchTab} /> : null}
-      <ToastHost />
+      {/* Web desktop: content + bottom nav + toast live in a centred
+          column (maxWidth 560); the canvas background above stays
+          full-bleed. Phone-width web is 100% wide = unchanged, and
+          native gets no column style at all. Modal/sheet constrain
+          themselves the same way (components/ui.tsx) because RN
+          Modal renders outside this tree. */}
+      <View style={[{ flex: 1 }, webColumnStyle()]}>
+        <OfflineBanner />
+        <View style={{ flex: 1 }}>{renderRoute(route, nav)}</View>
+        {showTabs ? <BottomNav activeTab={activeTab} onSwitch={nav.switchTab} /> : null}
+        <ToastHost />
+      </View>
     </SafeAreaView>
   );
 }
@@ -398,6 +526,11 @@ export default function App() {
     ...Ionicons.font,
   });
   const [fontTimedOut, setFontTimedOut] = useState(false);
+  // Wake a paused/sleeping API host as soon as the web app loads, so
+  // the first real request is not the one paying the cold start.
+  useEffect(() => {
+    if (Platform.OS === 'web' && !DEMO_MODE) warmUpApi();
+  }, []);
   useEffect(() => {
     if (fontsLoaded || fontError) return undefined;
     const id = setTimeout(() => setFontTimedOut(true), FONT_GATE_TIMEOUT_MS);

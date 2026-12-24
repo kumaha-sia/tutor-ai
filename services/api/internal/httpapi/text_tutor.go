@@ -27,7 +27,7 @@ const (
 	defaultTextBase = "https://generativelanguage.googleapis.com"
 	aiConsentKind   = "ai_processing"
 	aiPolicyVersion = "ai-processing-v1"
-	aiPolicyText    = "Teks percakapan dan tulisanmu dikirim ke provider AI untuk menghasilkan balasan/feedback tutor. Transkrip disimpan terikat akunmu."
+	aiPolicyText    = "Your conversation text and writing are sent to the AI provider to generate tutor replies and feedback. The transcript is stored with your account."
 	maxTextChars    = 2000
 	maxContextMsgs  = 12
 )
@@ -121,10 +121,10 @@ func (s *Server) reserveTextBudget(ctx context.Context, tx pgx.Tx) (*textProvide
 	}
 	if budgetBlocked {
 		return nil, errf(http.StatusServiceUnavailable, "PROVIDER_BUDGET_EXHAUSTED",
-			"pagar biaya harian tutor teks tercapai; coba lagi besok, lesson tetap bisa jalan")
+			"The daily text tutor budget is reached; try again tomorrow — lessons stay available")
 	}
 	return nil, errf(http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE",
-		"tutor teks belum tersedia (provider belum dikonfigurasi admin: API key text_generation belum dimasukkan)")
+		"The text tutor is not available yet (provider not configured)")
 }
 
 func (s *Server) settleTextBudget(ctx context.Context, tx pgx.Tx, cfg *textProviderCfg, success bool) error {
@@ -154,7 +154,7 @@ func (s *Server) checkAIConsentAndQuota(ctx context.Context, tx pgx.Tx, userID, 
 	}
 	if !granted {
 		return false, &apiErr{http.StatusForbidden, "CONSENT_REQUIRED",
-			"consent pemrosesan AI wajib sebelum tutor teks pertama",
+			"AI processing consent is required before your first text tutor session",
 			map[string]any{"kind": aiConsentKind, "policyVersion": aiPolicyVersion, "policyText": aiPolicyText}}
 	}
 	premium, err := s.isPremiumUser(ctx, tx, userID)
@@ -175,7 +175,7 @@ func (s *Server) checkAIConsentAndQuota(ctx context.Context, tx pgx.Tx, userID, 
 	if used >= limit {
 		reset := s.now().UTC().Truncate(24*time.Hour).AddDate(0, 0, 1)
 		return false, &apiErr{http.StatusForbidden, "QUOTA_EXHAUSTED",
-			"kuota harian fitur ini habis",
+			"Today's quota for this feature is used up",
 			map[string]any{"feature": kind, "limit": limit, "used": used,
 				"resetDate": reset.Format("2006-01-02")}}
 	}
@@ -226,17 +226,17 @@ func (s *Server) generateText(ctx context.Context, cfg *textProviderCfg, system 
 		req.Header.Set("x-goog-api-key", cfg.apiKey)
 		resp, err := s.textHTTP.Do(req)
 		if err != nil {
-			lastErr = fmt.Errorf("provider teks tidak terjangkau")
+			lastErr = fmt.Errorf("Text provider unreachable")
 			continue
 		}
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 		resp.Body.Close()
 		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
-			lastErr = fmt.Errorf("provider teks error %d", resp.StatusCode)
+			lastErr = fmt.Errorf("text provider error %d", resp.StatusCode)
 			continue
 		}
 		if resp.StatusCode != http.StatusOK {
-			return "", 0, 0, fmt.Errorf("provider teks menolak permintaan (%d)", resp.StatusCode)
+			return "", 0, 0, fmt.Errorf("text provider rejected the request (%d)", resp.StatusCode)
 		}
 		var parsed struct {
 			Candidates []struct {
@@ -252,14 +252,14 @@ func (s *Server) generateText(ctx context.Context, cfg *textProviderCfg, system 
 			} `json:"usageMetadata"`
 		}
 		if err := json.Unmarshal(raw, &parsed); err != nil || len(parsed.Candidates) == 0 {
-			return "", 0, 0, fmt.Errorf("respons provider teks tidak valid")
+			return "", 0, 0, fmt.Errorf("Invalid text provider response")
 		}
 		var sb strings.Builder
 		for _, part := range parsed.Candidates[0].Content.Parts {
 			sb.WriteString(part.Text)
 		}
 		if strings.TrimSpace(sb.String()) == "" {
-			return "", 0, 0, fmt.Errorf("respons provider teks kosong")
+			return "", 0, 0, fmt.Errorf("empty text provider response")
 		}
 		return sb.String(), parsed.UsageMetadata.PromptTokenCount,
 			parsed.UsageMetadata.CandidatesTokenCount, nil
@@ -287,7 +287,7 @@ func (s *Server) generateJSON(ctx context.Context, cfg *textProviderCfg, system 
 	}
 	if err := validate([]byte(raw2)); err != nil {
 		return nil, 0, 0, errf(http.StatusBadGateway, "PROVIDER_ERROR",
-			"respons tutor tidak valid; coba kirim lagi")
+			"Invalid tutor response; please send again")
 	}
 	return []byte(raw2), inTok + in2, outTok + out2, nil
 }
@@ -400,7 +400,7 @@ func (s *Server) createConversation(w http.ResponseWriter, r *http.Request) {
 	}
 	setup := req.Setup
 	if setup.Difficulty != "" && !validLevels[setup.Difficulty] {
-		s.fail(w, r, validationErr(map[string]string{"difficulty": "harus level CEFR"}))
+		s.fail(w, r, validationErr(map[string]string{"difficulty": "Must be a CEFR level"}))
 		return
 	}
 	if setup.Correction == "" {
@@ -453,7 +453,7 @@ func (s *Server) createConversation(w http.ResponseWriter, r *http.Request) {
 		err := tx.QueryRow(ctx, `SELECT pro_only FROM tutor_modes WHERE slug=$1 AND status='published'`,
 			setup.ModeID).Scan(&proOnly)
 		if isNoRows(err) {
-			s.fail(w, r, validationErr(map[string]string{"modeId": "mode tidak dikenal"}))
+			s.fail(w, r, validationErr(map[string]string{"modeId": "Unknown mode"}))
 			return
 		}
 		if err != nil {
@@ -478,7 +478,7 @@ func (s *Server) createConversation(w http.ResponseWriter, r *http.Request) {
 		err := tx.QueryRow(ctx, `SELECT mode_slug,opening_line FROM tutor_scenarios
 			WHERE slug=$1 AND status='published'`, setup.ScenarioID).Scan(&modeSlug, &openingLine)
 		if isNoRows(err) {
-			s.fail(w, r, validationErr(map[string]string{"scenarioId": "skenario tidak dikenal"}))
+			s.fail(w, r, validationErr(map[string]string{"scenarioId": "Unknown scenario"}))
 			return
 		}
 		if err != nil {
@@ -617,13 +617,13 @@ func (s *Server) postConversationMessage(w http.ResponseWriter, r *http.Request)
 	}
 	req.Text = strings.TrimSpace(req.Text)
 	if !req.Regenerate && (req.Text == "" || len(req.Text) > maxTextChars) {
-		s.fail(w, r, validationErr(map[string]string{"text": "teks wajib, maks 2000 karakter"}))
+		s.fail(w, r, validationErr(map[string]string{"text": "Text is required, max 2000 characters"}))
 		return
 	}
 	userID, convID := claims(r).Subject, r.PathValue("id")
 	if !s.rl.allow("text-msg:"+userID, 20, time.Minute, s.now()) {
 		w.Header().Set("Retry-After", "60")
-		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "maks 20 pesan per menit", nil)
+		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Max 20 messages per minute", nil)
 		return
 	}
 	idem := r.Header.Get("Idempotency-Key")
@@ -641,7 +641,7 @@ func (s *Server) postConversationMessage(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if status != "active" {
-		writeErr(w, r, http.StatusConflict, "CONFLICT", "percakapan sudah diakhiri", nil)
+		writeErr(w, r, http.StatusConflict, "CONFLICT", "This conversation has ended", nil)
 		return
 	}
 	if idem != "" {
@@ -698,7 +698,7 @@ func (s *Server) postConversationMessage(w http.ResponseWriter, r *http.Request)
 		}
 		if learnerText == "" {
 			writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
-				"belum ada pesan learner untuk di-regenerate", nil)
+				"No learner message to regenerate yet", nil)
 			return
 		}
 	}
@@ -922,14 +922,14 @@ func (s *Server) writingFeedback(w http.ResponseWriter, r *http.Request) {
 	words := len(strings.Fields(req.Text))
 	if words < 10 || words > 500 {
 		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
-			"teks harus 10–500 kata untuk feedback",
+			"Text must be 10-500 words for feedback",
 			map[string]any{"fields": map[string]any{"text": "10–500 kata"}})
 		return
 	}
 	userID := claims(r).Subject
 	if !s.rl.allow("writing:"+userID, 20, time.Minute, s.now()) {
 		w.Header().Set("Retry-After", "60")
-		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "terlalu banyak permintaan", nil)
+		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many requests", nil)
 		return
 	}
 	idem := r.Header.Get("Idempotency-Key")

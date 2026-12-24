@@ -23,9 +23,9 @@ const (
 	voiceCapability        = "realtime_conversation"
 	promptTemplateVersion  = "lerivo-tutor-v1"
 	recordingPolicyVersion = "recording-v1"
-	recordingPolicyText    = "Audio sesi dikirim langsung ke provider AI untuk diproses dan tidak disimpan. " +
-		"Transkrip percakapan disimpan terikat akunmu sebagai hasil sesi sampai kamu menghapusnya. " +
-		"Sesi memotong quota voice sesuai durasi aktif yang diukur server."
+	recordingPolicyText    = "Session audio is sent directly to the AI provider for processing and is not stored. " +
+		"The conversation transcript is stored with your account as the session result until you delete it. " +
+		"Sessions use voice quota based on the active duration measured by the server."
 )
 
 var validCorrectionStyles = map[string]bool{"gentle": true, "balanced": true, "strict": true}
@@ -74,7 +74,7 @@ func (s *Server) postConsent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Kind != "recording" && req.Kind != aiConsentKind {
-		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "kind consent tidak dikenal", nil)
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "Unknown consent kind", nil)
 		return
 	}
 	if req.PolicyVersion == "" {
@@ -158,12 +158,12 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 	if !s.rl.allow("voice-create:"+userID, 10, time.Minute, s.now()) ||
 		!s.rl.allow("voice-create-ip:"+clientIP(r), 30, time.Minute, s.now()) {
 		w.Header().Set("Retry-After", "60")
-		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "terlalu banyak permintaan sesi", nil)
+		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many session requests", nil)
 		return
 	}
 	idem := r.Header.Get("Idempotency-Key")
 	if idem == "" {
-		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Idempotency-Key wajib", nil)
+		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Idempotency-Key is required", nil)
 		return
 	}
 	var req createSessionReq
@@ -171,18 +171,18 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Difficulty != "" && !validLevels[req.Difficulty] {
-		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "difficulty harus level CEFR", nil)
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "difficulty must be a CEFR level", nil)
 		return
 	}
 	if req.CorrectionStyle == "" {
 		req.CorrectionStyle = "balanced"
 	}
 	if !validCorrectionStyles[req.CorrectionStyle] {
-		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "correctionStyle tidak dikenal", nil)
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "Unknown correction style", nil)
 		return
 	}
 	if req.RequestedSeconds < 0 {
-		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "requestedSeconds tidak boleh negatif", nil)
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "requestedSeconds must not be negative", nil)
 		return
 	}
 	ctx := r.Context()
@@ -247,7 +247,7 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if !consent {
 		writeErr(w, r, http.StatusForbidden, "CONSENT_REQUIRED",
-			"consent perekaman wajib sebelum sesi voice pertama", map[string]any{"kind": "recording"})
+			"Recording consent is required before your first voice session", map[string]any{"kind": "recording"})
 		return
 	}
 	// Mode/scenario setup is stored and really used in the prompt;
@@ -258,7 +258,7 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 		err := tx.QueryRow(ctx, `SELECT pro_only FROM tutor_modes WHERE slug=$1 AND status='published'`,
 			req.ModeID).Scan(&proOnly)
 		if isNoRows(err) {
-			s.fail(w, r, validationErr(map[string]string{"modeId": "mode tidak dikenal"}))
+			s.fail(w, r, validationErr(map[string]string{"modeId": "Unknown mode"}))
 			return
 		}
 		if err != nil {
@@ -277,7 +277,7 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 			Scan(&modeSlug, &scenario.Context, &scenario.LearnerRole, &scenario.TutorRole,
 				&scenario.Objective, &scenario.OpeningLine)
 		if isNoRows(err) {
-			s.fail(w, r, validationErr(map[string]string{"scenarioId": "skenario tidak dikenal"}))
+			s.fail(w, r, validationErr(map[string]string{"scenarioId": "Unknown scenario"}))
 			return
 		}
 		if err != nil {
@@ -423,10 +423,10 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 			"request_id", requestID(r), "reasons", strings.Join(skipReasons, ","))
 		if budgetBlocked {
 			writeErr(w, r, http.StatusServiceUnavailable, "PROVIDER_BUDGET_EXHAUSTED",
-				"pagar biaya harian provider tercapai dan tidak ada fallback di bawah batas", nil)
+				"The daily provider budget is reached and no fallback is within budget", nil)
 		} else {
 			writeErr(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE",
-				"tutor voice belum tersedia (provider dinonaktifkan atau belum dikonfigurasi admin)", nil)
+				"The voice tutor is not available yet (provider disabled or not configured)", nil)
 		}
 		return // no ledger entry written
 	}
@@ -523,7 +523,7 @@ func (s *Server) getVoiceSession(w http.ResponseWriter, r *http.Request) {
 	err := s.pool.QueryRow(ctx, `SELECT status,stream_token_expires_at FROM voice_sessions
 		WHERE id=$1 AND user_id=$2`, id, claims(r).Subject).Scan(&status, &tokenExpires)
 	if isNoRows(err) {
-		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "sesi tidak ditemukan", nil)
+		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "Session not found", nil)
 		return
 	}
 	if err != nil {
@@ -785,7 +785,7 @@ func (s *Server) resolveProviderKey(providerKey string, ciphertext []byte) (stri
 		return s.cfg.GeminiAPIKey, nil
 	}
 	if len(ciphertext) == 0 {
-		return "", fmt.Errorf("api key provider belum dikonfigurasi admin")
+		return "", fmt.Errorf("Provider API key is not configured yet")
 	}
 	return s.cfg.DecryptSecret(ciphertext)
 }

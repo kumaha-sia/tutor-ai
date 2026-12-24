@@ -196,7 +196,7 @@ func (s *Server) requestDataExport(w http.ResponseWriter, r *http.Request) {
 	}
 	if !ok {
 		writeErr(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS",
-			"kata sandi atau token reauth tidak valid", nil)
+			"Password or reauth token is invalid", nil)
 		return
 	}
 	var recent int
@@ -274,7 +274,7 @@ func (s *Server) getDataExport(w http.ResponseWriter, r *http.Request) {
 func (s *Server) downloadDataExport(w http.ResponseWriter, r *http.Request) {
 	token := r.URL.Query().Get("token")
 	if token == "" {
-		writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "token unduhan wajib", nil)
+		writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Download token is required", nil)
 		return
 	}
 	ctx := r.Context()
@@ -299,7 +299,7 @@ func (s *Server) downloadDataExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if usedAt != nil || (expires != nil && s.now().After(*expires)) {
-		writeErr(w, r, http.StatusGone, "GONE", "tautan unduhan sudah dipakai atau kedaluwarsa", nil)
+		writeErr(w, r, http.StatusGone, "GONE", "Download link already used or expired", nil)
 		return
 	}
 	if _, err := tx.Exec(ctx, `UPDATE export_requests SET download_used_at=now() WHERE id=$1`,
@@ -329,7 +329,7 @@ func (s *Server) deleteMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !req.Confirm {
-		s.fail(w, r, validationErr(map[string]string{"confirm": "konfirmasi wajib (confirm: true)"}))
+		s.fail(w, r, validationErr(map[string]string{"confirm": "Confirmation is required (confirm: true)"}))
 		return
 	}
 	userID := claims(r).Subject
@@ -357,7 +357,7 @@ func (s *Server) deleteMe(w http.ResponseWriter, r *http.Request) {
 	}
 	if !ok {
 		writeErr(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS",
-			"kata sandi atau token reauth tidak valid; akun tidak dihapus", nil)
+			"Password or reauth token is invalid; account was not deleted", nil)
 		return
 	}
 	// Tombstone without PII: actor null, target = hash of the user id.
@@ -405,11 +405,11 @@ func (s *Server) createSupportMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Message = strings.TrimSpace(req.Message)
 	if req.Message == "" || len(req.Message) > 4000 {
-		s.fail(w, r, validationErr(map[string]string{"message": "pesan wajib, maks 4000 karakter"}))
+		s.fail(w, r, validationErr(map[string]string{"message": "Message is required, max 4000 characters"}))
 		return
 	}
 	if !s.rl.allow("support:"+claims(r).Subject, 10, time.Hour, s.now()) {
-		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "terlalu banyak pesan support", nil)
+		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many support messages", nil)
 		return
 	}
 	id := platform.NewUUID()

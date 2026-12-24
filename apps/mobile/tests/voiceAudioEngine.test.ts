@@ -14,6 +14,7 @@ import {
   pcmRmsLevel,
   UPLINK_FRAME_BYTES,
   VoiceAudioError,
+  WebVoiceAudioEngine,
 } from '../src/data/voiceAudioEngine';
 import { decodePcm16 } from '../src/data/pcm';
 
@@ -219,4 +220,95 @@ test('native engine: start failure surfaces as interruption + lastError', async 
   assert.equal(engine.lastError?.code, 'input_unavailable');
   assert.deepEqual(interruptions, ['focus_loss']);
   engine.dispose();
+});
+
+// --- Web engine dispose races (audit: no live mic track left) -------
+
+class FakeTrack { stopped = false; enabled = true; stop() { this.stopped = true; } }
+class FakeStream {
+  tracks = [new FakeTrack()];
+  getTracks() { return this.tracks; }
+  getAudioTracks() { return this.tracks; }
+}
+class FakeAudioContext {
+  static nextState = 'running';
+  state = FakeAudioContext.nextState;
+  sampleRate = 48000;
+  currentTime = 0;
+  destination = {};
+  async resume() { /* stays in nextState */ }
+  async close() { this.state = 'closed'; }
+}
+
+function installWebFakes(getUserMedia: () => Promise<FakeStream>) {
+  const g = globalThis as Record<string, unknown>;
+  const prevNav = g.navigator;
+  const prevCtx = g.AudioContext;
+  Object.defineProperty(g, 'navigator', {
+    value: { mediaDevices: { getUserMedia } }, configurable: true,
+  });
+  g.AudioContext = FakeAudioContext;
+  return () => {
+    Object.defineProperty(g, 'navigator', { value: prevNav, configurable: true });
+    g.AudioContext = prevCtx;
+  };
+}
+
+test('web engine: dispose during getUserMedia stops the late stream tracks', async () => {
+  const stream = new FakeStream();
+  let resolveMic: (s: FakeStream) => void = () => undefined;
+  const restore = installWebFakes(
+    () => new Promise<FakeStream>((r) => { resolveMic = r; }),
+  );
+  try {
+    const engine = new WebVoiceAudioEngine();
+    const acquiring = engine.acquire();
+    engine.dispose(); // user backed out while permission prompt open
+    resolveMic(stream);
+    await assert.rejects(acquiring, (e: unknown) => {
+      assert.ok(e instanceof VoiceAudioError);
+      assert.equal(e.code, 'cancelled');
+      return true;
+    });
+    assert.equal(stream.tracks[0].stopped, true, 'mic track must not stay live');
+  } finally { restore(); }
+});
+
+test('web engine: suspended AudioContext fails honestly and releases mic', async () => {
+  FakeAudioContext.nextState = 'suspended';
+  const stream = new FakeStream();
+  const restore = installWebFakes(async () => stream);
+  try {
+    const engine = new WebVoiceAudioEngine();
+    await assert.rejects(engine.acquire(), (e: unknown) => {
+      assert.ok(e instanceof VoiceAudioError);
+      assert.equal(e.code, 'mic-unavailable');
+      assert.match(e.message, /audio blocked/);
+      assert.match(e.message, /no minutes were used/);
+      return true;
+    });
+    assert.equal(stream.tracks[0].stopped, true);
+  } finally {
+    FakeAudioContext.nextState = 'running';
+    restore();
+  }
+});
+
+test('native engine: dispose during permission request cancels acquire', async () => {
+  const fake = new FakeNativeModule();
+  fake.granted = true;
+  let resolvePerm: () => void = () => undefined;
+  const original = fake.getPermissionsAsync;
+  fake.getPermissionsAsync = () => new Promise((r) => {
+    resolvePerm = () => { void original().then(r); };
+  });
+  const engine = new NativeVoiceAudioEngine(fake);
+  const acquiring = engine.acquire();
+  engine.dispose();
+  resolvePerm();
+  await assert.rejects(acquiring, (e: unknown) => {
+    assert.ok(e instanceof VoiceAudioError);
+    assert.equal(e.code, 'cancelled');
+    return true;
+  });
 });

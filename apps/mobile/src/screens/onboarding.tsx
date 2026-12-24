@@ -74,6 +74,7 @@ export function SplashScreen({ nav }: ScreenProps) {
 }
 
 export function WelcomeScreen({ nav }: ScreenProps) {
+  const { state, actions } = useApp();
   return (
     <Page footer={(
       <>
@@ -82,6 +83,12 @@ export function WelcomeScreen({ nav }: ScreenProps) {
       </>
     )}>
       <LogoMark size={46} wordmark />
+      {state.sessionNotice ? (
+        <Banner tone="warning" icon="time-outline" title="Session ended"
+          body={state.sessionNotice}
+          actionLabel="Sign in again"
+          onAction={() => { actions.clearSessionNotice(); nav.navigate({ name: 'SignIn' }); }} />
+      ) : null}
       <View style={{ position: 'relative' }}>
         <Illustration variant="welcome" height={272} radius={36} style={{ width: '100%' }} />
       </View>

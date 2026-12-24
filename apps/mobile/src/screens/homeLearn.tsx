@@ -1,16 +1,17 @@
 // C1–C12 Home & learning (design system §8C)
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, ScrollView, View } from 'react-native';
+import { Animated, ScrollView, View } from 'react-native';
+import { Pressable } from '../components/pressable';
 import Svg, { Ellipse, Path as SvgPath } from 'react-native-svg';
 
 const AnimatedSvgPath = Animated.createAnimatedComponent(SvgPath);
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   AchievementBadge, AppText, Avatar, Badge, Banner, BarChart, Button, Card,
   Chip, CircularProgress, EmptyState, ErrorState, Field, HeroCard, IconButton,
   Confetti, Floaty, Gradient, IconTile, ListRow, LoadingList, Illustration, Page, PathConnector, PathNode, PulseHalo, RiseIn, Twinkle,
   ProgressBar, SamplePlayer, ScreenHeader, SearchField, SectionHeader,
-  SegmentedControl, SkillBar, SpeechBubble, Waveform,
+  SegmentedControl, SkillBar, SpeechBubble, USE_NATIVE_DRIVER, Waveform,
 } from '../components/ui';
 import { useApp, useAsync, useStrings } from '../state/AppContext';
 import { DEMO_MODE, repository } from '../data/index';
@@ -237,18 +238,23 @@ export function LearningPathScreen({ nav }: ScreenProps) {
     pronunciation: 'mic',
   };
   const xpPct = state.progress.xpGoal > 0 ? Math.round((state.progress.xp / state.progress.xpGoal) * 100) : 0;
-  const currentLesson = (lessons.data ?? []).find((l) => l.id === state.progress.inProgressLessonId);
+  const currentLesson = (lessons.data ?? []).find((l) => l.id === state.progress.inProgressLessonId)
+    ?? (lessons.data ?? []).find((l) => !state.progress.completedLessonIds.includes(l.id));
 
   /* Journey geometry — roomy canvas, scrolls: nodes breathe instead
-     of being squeezed into one viewport (Juragan's direction). */
-  const H = 836;
-  const pts: [number, number][] = [
+     of being squeezed into one viewport (Juragan's direction). The
+     canvas height follows the real number of courses: with one
+     course there is no long empty trail to nowhere. */
+  const allPts: [number, number][] = [
     [0.22, 82],    // A2 Done
     [0.59, 246],   // B1 — you are here
     [0.24, 420],   // Work & Meetings
     [0.63, 594],   // Travel
     [0.27, 748],   // B2 lock
   ];
+  const journeyCount = DEMO_MODE ? 4 : Math.min(4, (courses.data ?? []).length);
+  const pts = allPts.slice(0, journeyCount + 1);
+  const H = pts[pts.length - 1][1] + 96;
   const px = pts.map(([fx, y]) => [fx * canvasW, y] as [number, number]);
   const smoothPath = (points: [number, number][]) => {
     let d = `M ${points[0][0]} ${points[0][1]}`;
@@ -320,8 +326,8 @@ export function LearningPathScreen({ nav }: ScreenProps) {
   useEffect(() => {
     if (state.accessibility.reducedMotion) return;
     const bounceLoop = Animated.loop(Animated.sequence([
-      Animated.timing(bounce, { toValue: 1, duration: 640, useNativeDriver: true }),
-      Animated.timing(bounce, { toValue: 0, duration: 640, useNativeDriver: true }),
+      Animated.timing(bounce, { toValue: 1, duration: 640, useNativeDriver: USE_NATIVE_DRIVER }),
+      Animated.timing(bounce, { toValue: 0, duration: 640, useNativeDriver: USE_NATIVE_DRIVER }),
     ]));
     const flowLoop = Animated.loop(
       Animated.timing(flow, { toValue: 1, duration: 1100, useNativeDriver: false }),
@@ -384,14 +390,16 @@ export function LearningPathScreen({ nav }: ScreenProps) {
         <Floaty amount={4} duration={2400} delay={500} sway={-4} style={{ position: 'absolute', left: canvasW * 0.06, top: 318 }}>
           <LeafSprig x={0} y={0} scale={0.85} flip />
         </Floaty>
-        <Floaty amount={5} duration={2200} delay={300} sway={4} style={{ position: 'absolute', left: canvasW * 0.74, top: 668 }}>
-          <LeafSprig x={0} y={0} scale={0.9} />
-        </Floaty>
-        <Twinkle style={{ position: 'absolute', left: canvasW * 0.55, top: 96 }}><Sparkle x={0} y={0} size={17} /></Twinkle>
+        {H > 700 ? (
+          <Floaty amount={5} duration={2200} delay={300} sway={4} style={{ position: 'absolute', left: canvasW * 0.74, top: 668 }}>
+            <LeafSprig x={0} y={0} scale={0.9} />
+          </Floaty>
+        ) : null}
+        <Twinkle style={{ position: 'absolute', left: canvasW * 0.93, top: 18 }}><Sparkle x={0} y={0} size={15} /></Twinkle>
         <Twinkle delay={350} style={{ position: 'absolute', left: canvasW * 0.10, top: 168 }}><Sparkle x={0} y={0} size={13} color="#EC4899" /></Twinkle>
-        <Twinkle delay={650} style={{ position: 'absolute', left: canvasW * 0.88, top: 452 }}><Sparkle x={0} y={0} size={14} color="#EC4899" /></Twinkle>
-        <Twinkle delay={200} style={{ position: 'absolute', left: canvasW * 0.16, top: 540 }}><Sparkle x={0} y={0} size={15} /></Twinkle>
-        <Twinkle delay={800} style={{ position: 'absolute', left: canvasW * 0.82, top: 776 }}><Sparkle x={0} y={0} size={13} /></Twinkle>
+        {H > 500 ? <Twinkle delay={650} style={{ position: 'absolute', left: canvasW * 0.88, top: 452 }}><Sparkle x={0} y={0} size={14} color="#EC4899" /></Twinkle> : null}
+        {H > 580 ? <Twinkle delay={200} style={{ position: 'absolute', left: canvasW * 0.16, top: 540 }}><Sparkle x={0} y={0} size={15} /></Twinkle> : null}
+        {H > 800 ? <Twinkle delay={800} style={{ position: 'absolute', left: canvasW * 0.82, top: 776 }}><Sparkle x={0} y={0} size={13} /></Twinkle> : null}
 
         {journey.map((node, i) => {
           const [cx, cy] = px[i];
@@ -489,7 +497,7 @@ export function LearningPathScreen({ nav }: ScreenProps) {
         </RiseIn>
 
         {/* B2 locked, roomy lavender pill at the trail's end */}
-        <RiseIn delay={700} style={{ position: 'absolute', left: 4, top: 716 }}>
+        <RiseIn delay={700} style={{ position: 'absolute', left: 4, top: pts[pts.length - 1][1] - 32 }}>
           <Pressable
             onPress={() => setLockedInfo(DEMO_MODE
               ? 'Reach B2 by finishing your B1 path — or preview the B2 material in English for Work (Pro in this demo).'
@@ -513,7 +521,7 @@ export function LearningPathScreen({ nav }: ScreenProps) {
               </Floaty>
               <View>
                 <AppText variant="bodyMedium" style={{ fontSize: 18, fontWeight: '800' }}>{DEMO_MODE ? 'B2' : `Level ${state.user.estimatedLevel}`}</AppText>
-                <AppText variant="caption" color="secondary" style={{ fontSize: 13 }}>{DEMO_MODE ? 'Fluent Conversations' : `${state.progress.xp}/${state.progress.xpGoal} XP to your next milestone`}</AppText>
+                <AppText variant="caption" color="secondary" style={{ fontSize: 13 }}>{DEMO_MODE ? 'Fluent Conversations' : `${state.progress.xp}/${state.progress.xpGoal} XP · next milestone`}</AppText>
               </View>
             </Gradient>
           </Pressable>
@@ -781,8 +789,12 @@ export function LessonOverviewScreen({ nav, lessonId }: ScreenProps & { lessonId
       <SectionHeader title="In this lesson" />
       <Card>
         {l.blocks.map((block, i) => (
-          <ListRow key={block.id} icon={done || i < step ? 'checkmark-circle-outline' : 'ellipse-outline'}
-            title={block.title} subtitle={block.kind} />
+          <ListRow key={block.id}
+            icon={done || (i < step && block.kind !== 'question')
+              ? 'checkmark-circle-outline' : 'ellipse-outline'}
+            title={block.title}
+            subtitle={block.kind === 'question' && !done && i < step
+              ? 'question · not answered yet' : block.kind} />
         ))}
       </Card>
       <SectionHeader title="Vocabulary preview" />
@@ -798,11 +810,12 @@ export function LessonOverviewScreen({ nav, lessonId }: ScreenProps & { lessonId
 }
 
 /* ---------------- C6 Lesson content player ---------------- */
-function QuestionBlock({ block, onAnswered }: {
+function QuestionBlock({ block, onAnswered, initialSelected }: {
   block: LessonBlock;
   onAnswered: (questionId: string, value: string, correct: boolean | null) => void;
+  initialSelected?: number;
 }) {
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number | null>(initialSelected ?? null);
   const q = block.question;
   if (!q) return null;
   const hasKey = q.correctIndex !== undefined;
@@ -938,13 +951,21 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
     actions.setLessonStep(l.id, clamped);
   };
   const vocabItem = block.vocabularyId ? (vocab.data ?? []).find((v) => v.id === block.vocabularyId) : undefined;
+  const questionUnanswered = block.kind === 'question' && !!block.question && !answered[block.id];
   return (
     <Page footer={(
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button title="Previous" variant="secondary" disabled={step === 0} onPress={() => goStep(step - 1)} style={{ flex: 1 }} />
-        {isLast
-          ? <Button title="Finish lesson" loading={finishing} onPress={() => void finish()} style={{ flex: 2 }} />
-          : <Button title="Next" onPress={() => goStep(step + 1)} style={{ flex: 2 }} />}
+      <View style={{ gap: 8 }}>
+        {questionUnanswered ? (
+          <AppText variant="caption" color="secondary" style={{ textAlign: 'center' }}>
+            Answer this question to continue — skipped questions are never marked done.
+          </AppText>
+        ) : null}
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Button title="Previous" variant="secondary" disabled={step === 0} onPress={() => goStep(step - 1)} style={{ flex: 1 }} />
+          {isLast
+            ? <Button title="Finish lesson" loading={finishing} disabled={questionUnanswered} onPress={() => void finish()} style={{ flex: 2 }} />
+            : <Button title="Next" disabled={questionUnanswered} onPress={() => goStep(step + 1)} style={{ flex: 2 }} />}
+        </View>
       </View>
     )}>
       <ScreenHeader title={l.title} subtitle={`Step ${step + 1} of ${blocks.length} · ${l.objective}`} onBack={nav.goBack}
@@ -1021,6 +1042,7 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
 
       {block.kind === 'question' ? (
         <QuestionBlock key={block.id} block={block}
+          initialSelected={answered[block.id] ? Number(answered[block.id].value) : undefined}
           onAnswered={(questionId, value, correct) =>
             setAnswered((a) => ({ ...a, [block.id]: { questionId, value, correct } }))} />
       ) : block.kind === 'speaking' ? (
@@ -1151,6 +1173,7 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
       <Card>
         <AppText variant="bodyLarge">
           <AppText variant="bodyLarge" color="primary">“ </AppText>{saySentence}
+          <AppText variant="bodyLarge" color="primary"> ”</AppText>
         </AppText>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{ flex: 1 }}>
@@ -1165,7 +1188,7 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
             </Gradient>
           </Pressable>
           <View style={{ backgroundColor: theme.colors.lavenderSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 }}>
-            <AppText variant="caption" style={{ fontWeight: '800' }}>0:04</AppText>
+            <AppText variant="caption" style={{ fontWeight: '800' }}>No audio yet</AppText>
           </View>
         </View>
         <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -1354,10 +1377,9 @@ export function LessonCompleteScreen({ nav, lessonId, xpEarned, scorePercent }:
       <Card>
         <AppText variant="h4">One useful insight</AppText>
         <AppText color="secondary">
-          {l?.skill === 'grammar' ? 'Finished-time markers (yesterday, last week) are your signal for past simple.'
-            : l?.skill === 'listening' ? 'Listen first for times and numbers — they carry the action items.'
-            : l?.skill === 'writing' ? 'A clear structure (done → next → blocker) makes short writing feel professional.'
-            : 'Short, complete sentences sound confident. Add “because” to extend your ideas.'}
+          {l
+            ? `You practised: ${l.objective} Say one sentence from “${l.title}” out loud now to lock it in.`
+            : 'Say one sentence from this lesson out loud now to lock it in.'}
         </AppText>
         <AppText variant="caption" color="tertiary">
           Daily goal: {state.progress.minutesToday}/{state.learningPrefs.dailyGoalMinutes} minutes today.

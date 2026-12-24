@@ -103,17 +103,17 @@ type streamControl struct {
 func (s *Server) voiceStream(w http.ResponseWriter, r *http.Request) {
 	sessionID := r.PathValue("id")
 	if origin := r.Header.Get("Origin"); origin != "" && !s.corsOriginAllowed(origin) {
-		writeErr(w, r, http.StatusForbidden, "FORBIDDEN", "origin tidak diizinkan", nil)
+		writeErr(w, r, http.StatusForbidden, "FORBIDDEN", "Origin not allowed", nil)
 		return
 	}
 	if !s.rl.allow("voice-stream-ip:"+clientIP(r), 30, time.Minute, s.now()) {
 		w.Header().Set("Retry-After", "60")
-		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "terlalu banyak percobaan sambung", nil)
+		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many connection attempts", nil)
 		return
 	}
 	token, offered := streamTokenFromHeader(r)
 	if token == "" {
-		writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "token sesi wajib", nil)
+		writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Session token is required", nil)
 		return
 	}
 	ctx := r.Context()
@@ -131,7 +131,7 @@ func (s *Server) voiceStream(w http.ResponseWriter, r *http.Request) {
 		Scan(&userID, &reservationID, &providerKey, &model, &voice, &status,
 			&setupRaw, &tokenHash, &tokenExpires, &tokenUsedAt, &reservedSeconds)
 	if isNoRows(err) {
-		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "sesi tidak ditemukan", nil)
+		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "Session not found", nil)
 		return
 	}
 	if err != nil {
@@ -143,7 +143,7 @@ func (s *Server) voiceStream(w http.ResponseWriter, r *http.Request) {
 	if status != "reserved" || tokenUsedAt != nil || s.now().After(tokenExpires) ||
 		subtle.ConstantTimeCompare(platform.HashToken(token), tokenHash) != 1 {
 		writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED",
-			"token sesi tidak valid, kedaluwarsa, atau sudah dipakai", nil)
+			"Session token is invalid, expired, or already used", nil)
 		return
 	}
 	streamCtx, cancel := context.WithCancelCause(context.Background())
@@ -152,7 +152,7 @@ func (s *Server) voiceStream(w http.ResponseWriter, r *http.Request) {
 		cancel(nil)
 		w.Header().Set("Retry-After", "30")
 		writeErr(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE",
-			"batas sesi voice konkuren tercapai, coba lagi sebentar", nil)
+			"Concurrent voice session limit reached; try again shortly", nil)
 		return
 	}
 	defer s.live.remove(sessionID)
@@ -166,7 +166,7 @@ func (s *Server) voiceStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if tag.RowsAffected() == 0 {
-		writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "token sesi sudah dipakai", nil)
+		writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Session token already used", nil)
 		return
 	}
 	acceptOpts := &websocket.AcceptOptions{InsecureSkipVerify: true} // origin checked above
@@ -548,7 +548,7 @@ func (run *streamRun) finish(status, reason string, used int, providerFailed boo
 	}
 	if providerFailed {
 		run.sendJSON(map[string]any{"type": "error", "code": "PROVIDER_UNAVAILABLE",
-			"message": "tutor voice tidak tersedia, sesi tidak memotong quota"})
+			"message": "Voice tutor unavailable; this session does not use quota"})
 	}
 	settled, q, err := run.s.closeVoiceSession(context.Background(), run.sessionID,
 		status, reason, used, run.costPerMinute)

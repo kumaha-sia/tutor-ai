@@ -5,22 +5,27 @@
 // ring / area / radar charts. No vector mascot, no strip gradients.
 import React, { useEffect, useId, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Animated, Image, Modal, Pressable, ScrollView,
+  ActivityIndicator, Animated, Image, Modal, Platform, ScrollView,
   StyleProp, StyleSheet, Switch, Text, TextInput, TextInputProps,
   TextStyle, View, ViewStyle,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, {
   Circle, Defs, Ellipse, G, Line, Path, Polygon, RadialGradient, Rect,
   Stop, LinearGradient as SvgLinearGradient, Text as SvgText,
 } from 'react-native-svg';
+import { Pressable, webColumnStyle } from './pressable';
 import { useTheme } from '../theme/ThemeContext';
 import { typography, TypographyVariant } from '../theme/tokens';
 import { useApp } from '../state/AppContext';
 import { DEMO_MODE } from '../data/config';
+import { errorMessage } from '../data/errorCopy';
 
 export type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+/** Native driver is unsupported on web (console warning); JS driver there. */
+export const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 
 /* ---------- Fonts (loaded in App.tsx via expo-font) ---------- */
 export const FONT = {
@@ -122,8 +127,8 @@ function useLoop(duration: number, delay = 0) {
     if (state.accessibility.reducedMotion) { v.setValue(0.5); return; }
     const loop = Animated.loop(Animated.sequence([
       Animated.delay(delay),
-      Animated.timing(v, { toValue: 1, duration, useNativeDriver: true }),
-      Animated.timing(v, { toValue: 0, duration, useNativeDriver: true }),
+      Animated.timing(v, { toValue: 1, duration, useNativeDriver: USE_NATIVE_DRIVER }),
+      Animated.timing(v, { toValue: 0, duration, useNativeDriver: USE_NATIVE_DRIVER }),
     ]));
     loop.start();
     return () => loop.stop();
@@ -155,7 +160,7 @@ export function RiseIn({ children, delay = 0, style }: React.PropsWithChildren<{
   useEffect(() => {
     if (state.accessibility.reducedMotion) { v.setValue(1); return; }
     const anim = Animated.spring(v, {
-      toValue: 1, delay, friction: 7, tension: 55, useNativeDriver: true,
+      toValue: 1, delay, friction: 7, tension: 55, useNativeDriver: USE_NATIVE_DRIVER,
     });
     anim.start();
     return () => anim.stop();
@@ -488,7 +493,8 @@ export function Page({ children, footer, scroll = true, dark = false, gap = 18 }
 }>) {
   const { theme } = useTheme();
   const content = (
-    <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 36, gap }}>{children}</View>
+    <View style={[{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 36, gap },
+      scroll ? undefined : { flex: 1, paddingBottom: 12 }]}>{children}</View>
   );
   return (
     <Screen dark={dark}>
@@ -1399,8 +1405,8 @@ export function PathNode({ state, title, subtitle, level, icon, align = 'left', 
   useEffect(() => {
     if (state !== 'in-progress' || appState.accessibility.reducedMotion) return;
     const loop = Animated.loop(Animated.sequence([
-      Animated.timing(bounce, { toValue: -5, duration: 620, useNativeDriver: true }),
-      Animated.timing(bounce, { toValue: 0, duration: 620, useNativeDriver: true }),
+      Animated.timing(bounce, { toValue: -5, duration: 620, useNativeDriver: USE_NATIVE_DRIVER }),
+      Animated.timing(bounce, { toValue: 0, duration: 620, useNativeDriver: USE_NATIVE_DRIVER }),
     ]));
     loop.start();
     return () => loop.stop();
@@ -1575,8 +1581,8 @@ export function Skeleton({ height = 92 }: { height?: number }) {
   useEffect(() => {
     if (state.accessibility.reducedMotion) return;
     const loop = Animated.loop(Animated.sequence([
-      Animated.timing(opacity, { toValue: 0.95, duration: 650, useNativeDriver: true }),
-      Animated.timing(opacity, { toValue: 0.45, duration: 650, useNativeDriver: true }),
+      Animated.timing(opacity, { toValue: 0.95, duration: 650, useNativeDriver: USE_NATIVE_DRIVER }),
+      Animated.timing(opacity, { toValue: 0.45, duration: 650, useNativeDriver: USE_NATIVE_DRIVER }),
     ]));
     loop.start();
     return () => loop.stop();
@@ -1600,7 +1606,7 @@ export function Confetti({ pieces = 26 }: { pieces?: number }) {
   useEffect(() => {
     if (state.accessibility.reducedMotion) { progress.setValue(0.45); return; }
     const loop = Animated.loop(
-      Animated.timing(progress, { toValue: 1, duration: 3400, useNativeDriver: true }),
+      Animated.timing(progress, { toValue: 1, duration: 3400, useNativeDriver: USE_NATIVE_DRIVER }),
     );
     loop.start();
     return () => loop.stop();
@@ -1640,14 +1646,29 @@ export function Confetti({ pieces = 26 }: { pieces?: number }) {
 }
 
 /* ---------- Dialog & sheet ---------- */
+/** Web: Escape closes modal/sheet (RN Modal only wires Android back
+ *  via onRequestClose). Native is untouched. */
+function useEscapeToClose(visible: boolean, onClose: () => void) {
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'web' || typeof window === 'undefined') return undefined;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [visible, onClose]);
+}
+
 export function Dialog({ visible, title, body, confirmLabel, cancelLabel = 'Cancel', destructive = false, onConfirm, onCancel, children }: React.PropsWithChildren<{
   visible: boolean; title: string; body?: string; confirmLabel: string; cancelLabel?: string;
   destructive?: boolean; onConfirm: () => void; onCancel: () => void;
 }>) {
   const { theme } = useTheme();
+  useEscapeToClose(visible, onCancel);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={{ flex: 1, backgroundColor: 'rgba(23,18,59,0.55)', justifyContent: 'center', padding: 24 }}>
+      {/* Backdrop stays full-bleed; the dialog card sits in the same
+          centred 560 column as the app content on web desktop. */}
+      <View style={{ flex: 1, backgroundColor: 'rgba(23,18,59,0.55)', justifyContent: 'center' }}>
+      <View style={[{ padding: 24 }, webColumnStyle()]}>
         <View accessible accessibilityLabel={title}
           style={{ backgroundColor: theme.colors.elevated, borderRadius: 32, padding: 24, gap: 13, ...theme.shadows.floating }}>
           <View style={{ alignItems: 'center' }}>
@@ -1660,6 +1681,7 @@ export function Dialog({ visible, title, body, confirmLabel, cancelLabel = 'Canc
           <Button title={cancelLabel} onPress={onCancel} variant="tertiary" />
         </View>
       </View>
+      </View>
     </Modal>
   );
 }
@@ -1668,12 +1690,13 @@ export function BottomSheet({ visible, title, onClose, children }: React.PropsWi
   visible: boolean; title: string; onClose: () => void;
 }>) {
   const { theme } = useTheme();
+  useEscapeToClose(visible, onClose);
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(23,18,59,0.45)', justifyContent: 'flex-end' }} onPress={onClose}
+      <Pressable style={{ flex: 1, backgroundColor: 'rgba(23,18,59,0.45)', justifyContent: 'flex-end', alignItems: 'center' }} onPress={onClose}
         accessibilityLabel="Close sheet">
         <Pressable onPress={() => undefined} accessible={false}
-          style={{ backgroundColor: theme.colors.elevated, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24, gap: 13, ...theme.shadows.floating }}>
+          style={[{ width: '100%', backgroundColor: theme.colors.elevated, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24, gap: 13, ...theme.shadows.floating }, webColumnStyle()]}>
           <View style={{ width: 48, height: 5, borderRadius: 3, backgroundColor: theme.colors.lavender, alignSelf: 'center' }} />
           <AppText variant="h3">{title}</AppText>
           {children}
@@ -1732,11 +1755,11 @@ export function VoiceOrb({ size = 190, active = true, icon = null }: {
   useEffect(() => {
     if (!active || state.accessibility.reducedMotion) return;
     const pulseLoop = Animated.loop(Animated.sequence([
-      Animated.timing(pulse, { toValue: 1.055, duration: 1150, useNativeDriver: true }),
-      Animated.timing(pulse, { toValue: 1, duration: 1150, useNativeDriver: true }),
+      Animated.timing(pulse, { toValue: 1.055, duration: 1150, useNativeDriver: USE_NATIVE_DRIVER }),
+      Animated.timing(pulse, { toValue: 1, duration: 1150, useNativeDriver: USE_NATIVE_DRIVER }),
     ]));
     const orbitLoop = Animated.loop(
-      Animated.timing(orbit, { toValue: 1, duration: 16000, useNativeDriver: true }),
+      Animated.timing(orbit, { toValue: 1, duration: 16000, useNativeDriver: USE_NATIVE_DRIVER }),
     );
     pulseLoop.start();
     orbitLoop.start();
@@ -1896,18 +1919,39 @@ export function ToastHost() {
 
 export function OfflineBanner() {
   const { state, actions } = useApp();
+  const [retrying, setRetrying] = useState(false);
+  const [retryError, setRetryError] = useState<string | null>(null);
   if (!state.offline) return null;
+  const retry = () => {
+    if (retrying) return;
+    if (DEMO_MODE) { actions.setOffline(false); return; }
+    setRetrying(true);
+    setRetryError(null);
+    actions.refreshBootstrap()
+      .then(() => { setRetryError(null); })
+      .catch((e: unknown) => {
+        // Stay honest: still offline, say why the retry failed
+        // (timeout / server waking / unreachable copy differs).
+        setRetryError(errorMessage(e, 'Retry failed. The server still could not be reached.'));
+      })
+      .finally(() => setRetrying(false));
+  };
   return (
     <View style={{ paddingHorizontal: 20, paddingTop: 8 }}>
       <Banner tone="warning" icon="cloud-offline-outline"
-        title={DEMO_MODE ? 'You are offline (simulated)' : 'Connection problem'}
+        title={DEMO_MODE ? 'You are offline (simulated)'
+          : retrying ? 'Trying to reconnect…'
+          : retryError ? 'Still cannot reach the server'
+          : 'Connection problem'}
         body={DEMO_MODE
           ? 'Network features will show retry states. Drafts stay on screen.'
-          : 'The LERIVO server could not be reached. Data shown is the last loaded; drafts stay on screen.'}
-        actionLabel={DEMO_MODE ? 'Reconnect' : 'Retry'}
-        onAction={() => (DEMO_MODE
-          ? actions.setOffline(false)
-          : void actions.refreshBootstrap().catch(() => undefined))} />
+          : retrying
+            ? 'Contacting the LERIVO server — if it was asleep this can take a few seconds. Data shown is the last loaded.'
+            : retryError
+              ? `${retryError} Data shown is the last loaded; drafts stay on screen.`
+              : 'The LERIVO server could not be reached. Data shown is the last loaded; drafts stay on screen.'}
+        actionLabel={DEMO_MODE ? 'Reconnect' : retrying ? 'Trying…' : retryError ? 'Try again' : 'Retry'}
+        onAction={retry} />
     </View>
   );
 }

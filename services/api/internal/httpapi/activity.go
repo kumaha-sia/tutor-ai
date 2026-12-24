@@ -21,7 +21,7 @@ func validationErr(fields map[string]string) *apiErr {
 	for k, v := range fields {
 		f[k] = v
 	}
-	return &apiErr{http.StatusBadRequest, "VALIDATION_ERROR", "validasi gagal",
+	return &apiErr{http.StatusBadRequest, "VALIDATION_ERROR", "Validation failed",
 		map[string]any{"fields": f}}
 }
 

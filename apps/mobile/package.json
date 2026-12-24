@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test:voice": "tsc tests/voiceAudioEngine.test.ts --outDir ../../.test-out/voice --module commonjs --target es2022 --moduleResolution node --esModuleInterop --skipLibCheck --strict && node --test ../../.test-out/voice/tests/voiceAudioEngine.test.js",
     "test:startup": "tsc tests/startupGate.test.ts --outDir ../../.test-out/startup --module commonjs --target es2022 --moduleResolution node --esModuleInterop --skipLibCheck --strict && node --test ../../.test-out/startup/tests/startupGate.test.js",
-    "test:errors": "tsc tests/errorCopy.test.ts --outDir ../../.test-out/errors --module commonjs --target es2022 --moduleResolution node --esModuleInterop --skipLibCheck --strict && node --test ../../.test-out/errors/tests/errorCopy.test.js"
+    "test:errors": "tsc tests/errorCopy.test.ts --outDir ../../.test-out/errors --module commonjs --target es2022 --moduleResolution node --esModuleInterop --skipLibCheck --strict && node --test ../../.test-out/errors/tests/errorCopy.test.js",
+    "test:hash": "tsc tests/webHash.test.ts --outDir ../../.test-out/hash --module commonjs --target es2022 --moduleResolution node --esModuleInterop --skipLibCheck --strict && node --test ../../.test-out/hash/tests/webHash.test.js"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.3",

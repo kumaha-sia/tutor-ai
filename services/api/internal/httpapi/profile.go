@@ -96,40 +96,40 @@ func experienceToLevel(exp string) string {
 func validatePatch(p *profilePatch) map[string]string {
 	fields := map[string]string{}
 	if p.Name != nil && strings.TrimSpace(*p.Name) == "" {
-		fields["name"] = "nama tidak boleh kosong"
+		fields["name"] = "Name must not be empty"
 	}
 	if p.Locale != nil && !localeRe.MatchString(*p.Locale) {
-		fields["locale"] = "locale harus seperti id-ID atau en"
+		fields["locale"] = "Locale must look like id-ID or en"
 	}
 	if p.SelfLevel != nil && *p.SelfLevel != "" && !validLevels[*p.SelfLevel] {
-		fields["selfLevel"] = "selfLevel harus level CEFR valid"
+		fields["selfLevel"] = "selfLevel must be a valid CEFR level"
 	}
 	if p.Experience != nil && *p.Experience != "" && experienceToLevel(*p.Experience) == "" {
-		fields["experience"] = "experience tidak dikenal"
+		fields["experience"] = "Unknown experience level"
 	}
 	for _, v := range []*int{p.DailyTargetMinutes, p.DailyMinutes} {
 		if v != nil && (*v < 1 || *v > 600) {
-			fields["dailyMinutes"] = "target harian harus 1..600 menit"
+			fields["dailyMinutes"] = "Daily target must be 1-600 minutes"
 		}
 	}
 	if p.Timezone != nil && *p.Timezone != "" {
 		if _, err := time.LoadLocation(*p.Timezone); err != nil {
-			fields["timezone"] = "timezone harus nama IANA valid"
+			fields["timezone"] = "Timezone must be a valid IANA name"
 		}
 	}
 	if p.NotificationsChoice != nil && *p.NotificationsChoice != "" &&
 		*p.NotificationsChoice != "enabled" && *p.NotificationsChoice != "later" {
-		fields["notificationsChoice"] = "harus enabled atau later"
+		fields["notificationsChoice"] = "Must be enabled or later"
 	}
 	if p.MicrophoneChoice != nil && *p.MicrophoneChoice != "" &&
 		*p.MicrophoneChoice != "allowed" && *p.MicrophoneChoice != "text-only" {
-		fields["microphoneChoice"] = "harus allowed atau text-only"
+		fields["microphoneChoice"] = "Must be allowed or text-only"
 	}
 	if p.Goals != nil && len(*p.Goals) > 20 {
-		fields["goals"] = "terlalu banyak goals"
+		fields["goals"] = "Too many goals"
 	}
 	if p.Interests != nil && len(*p.Interests) > 50 {
-		fields["interests"] = "terlalu banyak interests"
+		fields["interests"] = "Too many interests"
 	}
 	return fields
 }
@@ -269,7 +269,7 @@ func (s *Server) applyPatch(w http.ResponseWriter, r *http.Request, onboarding b
 			p.OnboardingStatus = "selesai"
 		case patch.Completed != nil && *patch.Completed:
 			writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
-				"onboarding belum lengkap: goals, experience, dan target harian wajib valid", nil)
+				"Onboarding is incomplete: goals, experience, and daily target must be valid", nil)
 			return
 		case p.OnboardingStatus == "belum_mulai":
 			p.OnboardingStatus = "sedang"

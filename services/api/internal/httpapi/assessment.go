@@ -122,7 +122,7 @@ func (s *Server) submitAttempt(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		writeErr(w, r, http.StatusConflict, "CONFLICT", "attempt sudah dinilai", nil)
+		writeErr(w, r, http.StatusConflict, "CONFLICT", "This attempt has already been scored", nil)
 		return
 	}
 	rows, err := tx.Query(ctx, `SELECT slug,correct_index,explanation,jsonb_array_length(options)

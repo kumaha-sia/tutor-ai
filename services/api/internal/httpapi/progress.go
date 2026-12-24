@@ -146,6 +146,7 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 	minutesToday, speakingSeconds, speakingWeek, speakingPrevWeek := 0, 0, 0, 0
 	sessionsThisWeek := 0
 	weekly := make([]int, 7)
+	weeklySpeaking := make([]int, 7)
 	monthly := make([]int, 4)
 	scoreSum, scoreCount := 0, 0
 	skillScores := map[string][]int{}
@@ -177,6 +178,12 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 			speakingSeconds += e.duration
 			if !atLocal.Before(weekStart) {
 				speakingWeek += e.duration
+				// Speaking chart series: speaking minutes only, never
+				// all learning minutes relabelled as speaking.
+				dayIdx := int(atLocal.Sub(weekStart).Hours() / 24)
+				if dayIdx >= 0 && dayIdx < 7 {
+					weeklySpeaking[dayIdx] += (e.duration + 59) / 60
+				}
 			} else if !atLocal.Before(weekStart.AddDate(0, 0, -7)) {
 				speakingPrevWeek += e.duration
 			}
@@ -237,6 +244,7 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 		skills = append(skills, map[string]any{
 			"skill": skill, "score": score, "trend": trend,
 			"evidence": evidence, "nextStep": nextStep,
+			"evidenceCount": len(scores),
 		})
 	}
 	var wordsLearned, milestonesEarned int
@@ -266,6 +274,12 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 		weeklyMinutes = append(weeklyMinutes, map[string]any{
 			"day": day.Format("Mon"), "minutes": weekly[i]})
 	}
+	weeklySpeakingMinutes := []map[string]any{}
+	for i := 0; i < 7; i++ {
+		day := weekStart.AddDate(0, 0, i)
+		weeklySpeakingMinutes = append(weeklySpeakingMinutes, map[string]any{
+			"day": day.Format("Mon"), "minutes": weeklySpeaking[i]})
+	}
 	monthlyMinutes := []map[string]any{}
 	for i := 0; i < 4; i++ {
 		monthlyMinutes = append(monthlyMinutes, map[string]any{
@@ -278,7 +292,7 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 		"streakDays":            streakDays(activity, s.now(), loc),
 		"speakingMinutes":       speakingSeconds / 60,
 		"speakingGrowthPercent": growth,
-		"weeklySpeakingMinutes": weeklyMinutes,
+		"weeklySpeakingMinutes": weeklySpeakingMinutes,
 		"sessionsThisWeek":      sessionsThisWeek,
 		"wordsLearned":          wordsLearned,
 		"avgScore":              avgScore,
@@ -356,9 +370,13 @@ func (s *Server) getSkillDetail(w http.ResponseWriter, r *http.Request) {
 		evidence = fmt.Sprintf("Based on %d scored activities", len(scores))
 		nextStep = "Keep practising " + skill
 	}
+	if scores == nil {
+		scores = []int{}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"skill": skill, "score": score, "trend": scores,
 		"evidence": evidence, "nextStep": nextStep,
+		"evidenceCount": len(scores),
 	})
 }
 
@@ -544,7 +562,7 @@ func (s *Server) cancelSubscription(w http.ResponseWriter, r *http.Request) {
 	}
 	if ent.PlanSlug == "free" {
 		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
-			"tidak ada langganan berbayar untuk dibatalkan", nil)
+			"No paid subscription to cancel", nil)
 		return
 	}
 	if ent.Source == "app_store" || ent.Source == "google_play" {
@@ -592,7 +610,7 @@ func (s *Server) uncancelSubscription(w http.ResponseWriter, r *http.Request) {
 	}
 	if ent.PlanSlug == "free" || ent.CancelledAt == nil {
 		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
-			"tidak ada langganan terbatalkan yang bisa dilanjutkan", nil)
+			"No cancelled subscription to resume", nil)
 		return
 	}
 	if ent.Source == "app_store" || ent.Source == "google_play" {

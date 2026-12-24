@@ -68,7 +68,7 @@ func (s *Server) saveLessonStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Step < 0 || req.Step > 1000 {
-		s.fail(w, r, validationErr(map[string]string{"step": "step tidak valid"}))
+		s.fail(w, r, validationErr(map[string]string{"step": "Invalid step"}))
 		return
 	}
 	slug := r.PathValue("id")
@@ -119,7 +119,7 @@ func (s *Server) completeLesson(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.DurationSeconds < 0 || req.DurationSeconds > 86400 {
-		s.fail(w, r, validationErr(map[string]string{"durationSeconds": "tidak valid"}))
+		s.fail(w, r, validationErr(map[string]string{"durationSeconds": "Invalid value"}))
 		return
 	}
 	slug := r.PathValue("id")
@@ -243,7 +243,7 @@ func (s *Server) completeLesson(w http.ResponseWriter, r *http.Request) {
 		idx, err := strconv.Atoi(a.Value)
 		if err != nil || idx < 0 || idx >= k.nOpts {
 			writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
-				"nilai jawaban tidak valid", nil)
+				"Invalid answer value", nil)
 			return
 		}
 		given[a.QuestionID] = idx

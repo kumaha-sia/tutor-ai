@@ -10,8 +10,9 @@
 // labelled simulation: typed turns, local rule-based replies, demo
 // scores, no microphone and no server session.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Platform, ScrollView, View } from 'react-native';
+import { Pressable } from '../components/pressable';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   AppText, Badge, Banner, Button, Card, Chip, ChoiceRow, CircularProgress, Confetti,
   Dialog, EmptyState, ErrorState, Field, Gradient, HeroCard, IconButton,
@@ -181,7 +182,7 @@ export function ConversationSetupScreen({ nav, modeId }: ScreenProps & { modeId:
         ))}
       <SectionHeader title="Difficulty" />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {(['A2', 'B1', 'B2', 'C1'] as const).map((level) => (
+        {(['A1', 'A2', 'B1', 'B2', 'C1'] as const).map((level) => (
           <Chip key={level} label={level} selected={setup.difficulty === level}
             onPress={() => setSetup((s) => ({ ...s, difficulty: level }))} />
         ))}
@@ -236,6 +237,7 @@ export function TextConversationScreen({ nav, setup, conversationId }:
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [failedText, setFailedText] = useState<string | null>(null);
+  const [failedId, setFailedId] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [consentNeeded, setConsentNeeded] = useState(false);
   const [endConfirm, setEndConfirm] = useState(false);
@@ -279,6 +281,12 @@ export function TextConversationScreen({ nav, setup, conversationId }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scenario.data]);
 
+  // Keep the newest bubble fully above the composer footer.
+  useEffect(() => {
+    const id = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
+    return () => clearTimeout(id);
+  }, [messages.length, failedId]);
+
   const suggestions = useMemo(
     () => (scenario.data?.hints.length
       ? scenario.data.hints
@@ -290,11 +298,19 @@ export function TextConversationScreen({ nav, setup, conversationId }:
     const text = raw.trim();
     if (!text || sending || !scenario.data || ended) return;
     setDraft(''); setFailedText(null); setSendError(null); setSending(true);
+    // The learner bubble is appended before the request and is never
+    // removed on failure: it stays with a "Not sent" status + Retry.
+    let learnerId: string | null = null;
     if (!regenerate && append) {
+      learnerId = uid('m');
+      const id = learnerId;
       setMessages((m) => [...m, {
-        id: uid('m'), speaker: 'learner', text, at: new Date().toISOString(),
+        id, speaker: 'learner', text, at: new Date().toISOString(),
       }]);
+    } else if (!regenerate) {
+      learnerId = [...messages].reverse().find((m) => m.speaker === 'learner' && m.text === text)?.id ?? null;
     }
+    if (learnerId) setFailedId(null);
     try {
       if (DEMO_MODE) {
         const reply = await repository.tutorReply(text, scenario.data, setup.correction);
@@ -316,7 +332,9 @@ export function TextConversationScreen({ nav, setup, conversationId }:
           at: new Date().toISOString(),
         }]);
       }
+      setFailedId(null);
     } catch (e) {
+      setFailedId(learnerId);
       if (isConsentRequired(e)) {
         setConsentNeeded(true);
         setFailedText(text);
@@ -382,7 +400,17 @@ export function TextConversationScreen({ nav, setup, conversationId }:
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
           <View style={{ flex: 1 }}>
             <Field label="Message" value={draft} onChangeText={setDraft} placeholder="Type in English…"
-              multiline returnKeyType="send" onSubmitEditing={() => void send(draft)} />
+              multiline returnKeyType="send" onSubmitEditing={() => void send(draft)}
+              style={{ minHeight: 56 }}
+              onKeyPress={(e) => {
+                // Web multiline inputs never fire onSubmitEditing for
+                // Enter; send on Enter, keep Shift+Enter for a newline.
+                const ev = e as unknown as { nativeEvent: { key: string; shiftKey?: boolean }; preventDefault?: () => void };
+                if (Platform.OS === 'web' && ev.nativeEvent.key === 'Enter' && !ev.nativeEvent.shiftKey) {
+                  ev.preventDefault?.();
+                  void send(draft);
+                }
+              }} />
           </View>
           <IconButton icon="mic-outline" label="Switch to voice session"
             onPress={() => nav.navigate({ name: 'VoiceReady', setup })} />
@@ -397,6 +425,7 @@ export function TextConversationScreen({ nav, setup, conversationId }:
           <Button title="End" size="small" variant="secondary" loading={ending}
             onPress={() => setEndConfirm(true)} />
         )} />
+      {messages.length <= 1 && !consentNeeded && !sendError ? (
       <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="coffee" width={84} height={64} radius={18} bubble />
         <View style={{ flex: 1, gap: 2 }}>
@@ -408,6 +437,7 @@ export function TextConversationScreen({ nav, setup, conversationId }:
           </AppText>
         </View>
       </Card>
+      ) : null}
       {consentNeeded ? (
         <Banner tone="warning" icon="shield-checkmark-outline" title="AI processing consent needed"
           body="Your text is sent to the AI provider to generate tutor replies, and the transcript is stored with your account. Agree to continue — you can turn this off any time in Privacy and data."
@@ -427,12 +457,23 @@ export function TextConversationScreen({ nav, setup, conversationId }:
         : scenario.error ? <ErrorState message={scenario.error} onRetry={scenario.retry} />
         : (
           <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ gap: 10, paddingBottom: 12 }}>
+            style={{ flex: 1, minHeight: 140 }}
+            onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
+            contentContainerStyle={{ gap: 10, paddingBottom: 24 }}>
             {messages.map((msg) => (
               <View key={msg.id} style={{ alignSelf: msg.speaker === 'learner' ? 'flex-end' : 'flex-start', maxWidth: '88%', gap: 6 }}>
                 <AppText variant="caption" color="tertiary">
                   {msg.speaker === 'learner' ? state.user.name.split(' ')[0] : 'Leri (tutor)'}
                 </AppText>
+                {msg.id === failedId && failedText ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel="Retry sending this message"
+                    onPress={() => void send(failedText, false, false)}
+                    style={{ alignSelf: 'flex-end', minHeight: 36, justifyContent: 'center' }}>
+                    <AppText variant="caption" color="danger" style={{ fontWeight: '800' }}>
+                      Not sent — tap to retry
+                    </AppText>
+                  </Pressable>
+                ) : null}
                 {msg.speaker === 'learner' ? (
                   <Gradient colors={theme.gradients.primary} direction="diagonal"
                     style={{ borderRadius: 22, borderBottomRightRadius: 6, padding: 14, ...theme.shadows.soft }}>
@@ -1171,7 +1212,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
       try {
         // Microphone first: a denied permission must not reserve quota.
         await client.acquireMicrophone();
-        if (cancelled) return;
+        if (cancelled) { client.dispose(); return; }
         setStatusLine('Starting your session…');
         const created = await createVoiceSession({
           difficulty: setup.difficulty,
@@ -1181,13 +1222,14 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
           modeId: setup.modeId,
           scenarioId: setup.scenarioId,
         });
-        if (cancelled) return;
+        if (cancelled) { client.dispose(); return; }
         sessionIdRef.current = created.sessionId;
         setReservedSeconds(created.reservedSeconds);
         setStatusLine('Connecting to Leri…');
         await client.connect(created);
+        if (cancelled) { client.dispose(); return; }
       } catch (e) {
-        if (cancelled) return;
+        if (cancelled) { client.dispose(); return; }
         // A replayed session that already ran has no fresh token; the
         // next manual retry must be a genuinely new session.
         if (e instanceof RepositoryError && e.code === 'SESSION_ALREADY_ACTIVE') {
@@ -1195,6 +1237,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
         }
         setError(voiceErrorMessage(e));
         setPhase('failed');
+        setStatusLine('Session did not start — no minutes were used.');
         client.dispose();
       }
     })();
@@ -1217,8 +1260,8 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
   };
 
   const end = () => {
-    if (phase === 'ending' || phase === 'failed') return;
-    if (phase === 'starting') {
+    if (phase === 'ending') return;
+    if (phase === 'failed' || phase === 'starting') {
       nav.goBack();
       return;
     }
@@ -1400,6 +1443,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
         ) : null}
       </View>
 
+      {phase !== 'failed' ? (
       <View style={{
         borderRadius: 28, padding: 15, gap: 6,
         backgroundColor: 'rgba(255,255,255,0.09)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)',
@@ -1413,11 +1457,14 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
           Your transcript and minutes below come from the server.
         </AppText>
       </View>
+      ) : null}
 
-      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-        <Chip label={muted ? 'Unmute' : 'Mute'} selected={muted} onPress={toggleMute} />
-        <Chip label="End & see results" onPress={end} />
-      </View>
+      {phase === 'live' || phase === 'ending' ? (
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          <Chip label={muted ? 'Unmute' : 'Mute'} selected={muted} onPress={toggleMute} />
+          <Chip label="End & see results" onPress={end} />
+        </View>
+      ) : null}
       {showTranscript ? (
         <Card>
           <AppText variant="h4">Live transcript</AppText>

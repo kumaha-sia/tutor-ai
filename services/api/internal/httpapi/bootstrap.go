@@ -4,7 +4,7 @@ package httpapi
 // preferences, saved vocabulary, notifications, history, assessment
 // results, conversations and devices right after register/login.
 // Those routes did not exist, so every create-account surfaced an
-// "endpoint tidak ditemukan" toast even though sign-in succeeded.
+// "Endpoint not found" toast even though sign-in succeeded.
 // These are real handlers over real tables/derived data — empty
 // lists for a new learner are the honest answer, not a 404.
 
@@ -64,45 +64,45 @@ func validatePreferences(patch map[string]any) map[string]string {
 	for key, value := range patch {
 		if key == "themeMode" {
 			if v, ok := value.(string); !ok || (v != "light" && v != "dark" && v != "system") {
-				fields["themeMode"] = "harus light|dark|system"
+				fields["themeMode"] = "Must be light, dark, or system"
 			}
 			continue
 		}
 		allowed, ok := preferenceSections[key]
 		if !ok {
-			fields[key] = "kunci preference tidak dikenal"
+			fields[key] = "Unknown preference key"
 			continue
 		}
 		section, ok := value.(map[string]any)
 		if !ok {
-			fields[key] = "harus objek"
+			fields[key] = "Must be an object"
 			continue
 		}
 		for subKey, subVal := range section {
 			if !allowed[subKey] {
-				fields[key+"."+subKey] = "kunci tidak dikenal"
+				fields[key+"."+subKey] = "Unknown key"
 				continue
 			}
 			switch subKey {
 			case "correctionStyle":
 				if v, ok := subVal.(string); !ok || (v != "gentle" && v != "balanced" && v != "detailed") {
-					fields[key+"."+subKey] = "harus gentle|balanced|detailed"
+					fields[key+"."+subKey] = "Must be gentle, balanced, or detailed"
 				}
 			case "difficulty":
 				if v, ok := subVal.(string); !ok || !validLevels[v] {
-					fields[key+"."+subKey] = "harus level CEFR"
+					fields[key+"."+subKey] = "Must be a CEFR level"
 				}
 			case "appLanguage":
 				if v, ok := subVal.(string); !ok || (v != "en" && v != "id") {
-					fields[key+"."+subKey] = "harus en|id"
+					fields[key+"."+subKey] = "Must be en or id"
 				}
 			case "recordingRetention":
 				if v, ok := subVal.(string); !ok || (v != "session-only" && v != "30-days" && v != "until-deleted") {
-					fields[key+"."+subKey] = "nilai retensi tidak dikenal"
+					fields[key+"."+subKey] = "Unknown retention value"
 				}
 			case "dailyGoalMinutes":
 				if v, ok := subVal.(float64); !ok || v < 1 || v > 600 {
-					fields[key+"."+subKey] = "harus 1..600"
+					fields[key+"."+subKey] = "Must be between 1 and 600"
 				}
 			}
 		}
@@ -138,7 +138,7 @@ func (s *Server) patchPreferences(w http.ResponseWriter, r *http.Request) {
 	var patch map[string]any
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err := dec.Decode(&patch); err != nil || patch == nil {
-		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "body tidak valid", nil)
+		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid request body", nil)
 		return
 	}
 	if fields := validatePreferences(patch); len(fields) > 0 {
@@ -236,7 +236,7 @@ func (s *Server) getVocabulary(w http.ResponseWriter, r *http.Request) {
 		`SELECT `+vocabCols+` FROM vocabulary_items WHERE id=$1`,
 		r.PathValue("id")).Scan)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "kosakata tidak ditemukan", nil)
+		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "Vocabulary not found", nil)
 		return
 	}
 	if err != nil {
@@ -277,7 +277,7 @@ func (s *Server) putSavedVocabulary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !exists {
-		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "kosakata tidak ditemukan", nil)
+		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "Vocabulary not found", nil)
 		return
 	}
 	if _, err := s.pool.Exec(r.Context(), `
@@ -642,7 +642,7 @@ func (s *Server) revokeAuthSession(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if id == claims(r).SessionID {
 		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
-			"sesi saat ini tidak bisa dicabut dari sini; gunakan logout", nil)
+			"The current session cannot be revoked here; use sign out", nil)
 		return
 	}
 	tag, err := s.pool.Exec(r.Context(), `
@@ -653,7 +653,7 @@ func (s *Server) revokeAuthSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if tag.RowsAffected() == 0 {
-		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "sesi tidak ditemukan", nil)
+		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "Session not found", nil)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "revoked": true})
@@ -716,7 +716,7 @@ func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.TargetID == "" {
-		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "targetId wajib", nil)
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "targetId is required", nil)
 		return
 	}
 	if req.TargetType == "" {
@@ -734,7 +734,7 @@ func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 			UNION ALL SELECT 1 FROM tutor_scenarios WHERE slug=$1
 			UNION ALL SELECT 1 FROM courses WHERE slug=$1)`, req.TargetID).Scan(&exists)
 		if !exists {
-			writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "target laporan tidak ditemukan", nil)
+			writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "Report target not found", nil)
 			return
 		}
 	}

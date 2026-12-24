@@ -56,6 +56,8 @@ export interface AppState {
   writingDrafts: Record<string, string>;
   reportedContent: string[];
   toast: ToastState | null;
+  /** Persistent notice (e.g. session expired) shown on Welcome until dismissed. */
+  sessionNotice: string | null;
 }
 
 const SKILL_KEYS: SkillKey[] = ['speaking', 'listening', 'reading', 'writing', 'vocabulary', 'grammar', 'pronunciation'];
@@ -115,6 +117,7 @@ const emptyState = (): AppState => ({
   writingDrafts: {},
   reportedContent: [],
   toast: null,
+  sessionNotice: null,
 });
 
 const demoState = (): AppState => ({
@@ -177,6 +180,7 @@ const initialState = (): AppState => (DEMO_MODE ? demoState() : emptyState());
 export interface AppActions {
   showToast: (message: string, kind?: ToastState['kind']) => void;
   dismissToast: () => void;
+  clearSessionNotice: () => void;
   setOnboarding: (patch: Partial<OnboardingAnswers>) => void;
   /** Demo-only local sign-in. API mode uses completeSignIn. */
   signIn: (email: string, name?: string) => void;
@@ -234,7 +238,10 @@ const AppContext = createContext<{ state: AppState; actions: AppActions } | null
 let uidCounter = 100;
 export const uid = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(uidCounter += 1)}`;
 const today = () => new Date().toISOString().slice(0, 10);
-const isOfflineError = (e: unknown) => e instanceof RepositoryError && e.code === 'NETWORK_OFFLINE';
+// Transport failures that mean "server unreachable/slow/waking" — all
+// surface the offline banner with its retry, not just a dead network.
+const isOfflineError = (e: unknown) => e instanceof RepositoryError
+  && (e.code === 'NETWORK_OFFLINE' || e.code === 'NETWORK_TIMEOUT' || e.code === 'SERVER_WAKING');
 
 export function AppProvider({ children }: React.PropsWithChildren) {
   const [state, setState] = useState<AppState>(initialState);
@@ -261,6 +268,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       verificationRequired: data.verificationRequired,
       bootStatus: 'ready',
       bootError: null,
+      sessionNotice: null,
       offline: false,
       session: {
         signedIn: true,
@@ -389,9 +397,16 @@ export function AppProvider({ children }: React.PropsWithChildren) {
 
   const refreshBootstrap = useCallback(async () => {
     if (DEMO_MODE) return;
-    const data = await fetchBootstrap();
-    applyBootstrap(data);
-  }, [applyBootstrap]);
+    try {
+      const data = await fetchBootstrap();
+      applyBootstrap(data);
+    } catch (e) {
+      // A failed banner retry must keep the banner up (callers show
+      // the failure state); success clears offline via applyBootstrap.
+      if (isOfflineError(e)) patch((s) => ({ ...s, offline: true }));
+      throw e;
+    }
+  }, [applyBootstrap, patch]);
 
   // Startup: restore persisted session (API mode only).
   const startedRef = useRef(false);
@@ -408,8 +423,8 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       setState((s) => ({
         ...emptyState(), bootStatus: 'signed-out',
         themeMode: s.themeMode, accessibility: s.accessibility,
+        sessionNotice: 'Your session expired, so you were signed out. Sign in again to continue — your progress is saved on the server.',
       }));
-      showToast('Your session expired. Please sign in again.', 'error');
     });
     return () => setSessionExpiredHandler(null);
   }, [showToast]);
@@ -417,6 +432,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
   const actions = useMemo<AppActions>(() => ({
     showToast,
     dismissToast: () => patch((s) => ({ ...s, toast: null })),
+    clearSessionNotice: () => patch((s) => ({ ...s, sessionNotice: null })),
     setOnboarding: (p) => patch((s) => ({
       ...s, onboarding: { ...s.onboarding, ...p },
       learningPrefs: p.dailyMinutes ? { ...s.learningPrefs, dailyGoalMinutes: p.dailyMinutes } : s.learningPrefs,

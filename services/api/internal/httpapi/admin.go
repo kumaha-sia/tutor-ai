@@ -108,7 +108,7 @@ func (s *Server) putProvider(w http.ResponseWriter, r *http.Request) {
 		(patch.DailyBudgetMicroUsd != nil && *patch.DailyBudgetMicroUsd < 0) ||
 		(patch.Priority != nil && *patch.Priority < 1) ||
 		(patch.OnBudgetExceeded != nil && *patch.OnBudgetExceeded != "fallback" && *patch.OnBudgetExceeded != "reject") {
-		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "konfigurasi provider tidak valid", nil)
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "Invalid provider configuration", nil)
 		return
 	}
 	ctx := r.Context()
@@ -131,7 +131,7 @@ func (s *Server) putProvider(w http.ResponseWriter, r *http.Request) {
 			WHERE capability=$1 AND provider_key=$2 FOR UPDATE`, capability, key).
 			Scan(&prio, &enabled, &model, &voice, &cost, &budget, &onBudget)
 		if isNoRows(err) {
-			writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "provider tidak dikenal untuk kemampuan ini", nil)
+			writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "Unknown provider for this capability", nil)
 			return
 		}
 		if err != nil {
@@ -301,7 +301,7 @@ func (s *Server) putProviderKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if tag.RowsAffected() == 0 {
-		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "provider tidak dikenal", nil)
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "Unknown provider", nil)
 		return
 	}
 	// Audit records the act, never the key (not even last4 in detail).
@@ -331,7 +331,7 @@ func (s *Server) grantPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(req.Reason) == "" {
-		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "alasan grant wajib", nil)
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "A grant reason is required", nil)
 		return
 	}
 	if req.PlanID == "" {
@@ -339,7 +339,7 @@ func (s *Server) grantPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	until, err := time.Parse(time.RFC3339, req.Until)
 	if err != nil || !until.After(s.now()) {
-		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "until harus waktu RFC3339 di masa depan", nil)
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "until must be a future RFC3339 time", nil)
 		return
 	}
 	userID := r.PathValue("id")
@@ -354,7 +354,7 @@ func (s *Server) grantPlan(w http.ResponseWriter, r *http.Request) {
 	var planInterval string
 	if err := tx.QueryRow(ctx, `SELECT voice_seconds,billing_interval FROM plans WHERE slug=$1`, req.PlanID).Scan(&planSecs, &planInterval); err != nil {
 		if isNoRows(err) {
-			writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "plan tidak dikenal", nil)
+			writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "Unknown plan", nil)
 			return
 		}
 		s.fail(w, r, err)
@@ -405,7 +405,7 @@ func (s *Server) revokePlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(req.Reason) == "" {
-		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "alasan cabut wajib", nil)
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "A revoke reason is required", nil)
 		return
 	}
 	userID := r.PathValue("id")

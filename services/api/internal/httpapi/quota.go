@@ -282,7 +282,7 @@ func (s *Server) createReservation(w http.ResponseWriter, r *http.Request) {
 	switch req.Capability {
 	case "realtime_conversation", "pronunciation_assessment", "tts_material":
 	default:
-		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "capability tidak dikenal", nil)
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "Unknown capability", nil)
 		return
 	}
 	userID := claims(r).Subject
@@ -408,7 +408,7 @@ func (s *Server) createReservation(w http.ResponseWriter, r *http.Request) {
 	}
 	if chosen == nil {
 		writeErr(w, r, http.StatusServiceUnavailable, "PROVIDER_BUDGET_EXHAUSTED",
-			"pagar biaya harian provider tercapai dan tidak ada fallback di bawah batas", nil)
+			"The daily provider budget is reached and no fallback is within budget", nil)
 		return // no ledger entry written
 	}
 	res := &reservation{
@@ -481,7 +481,7 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if res.Status != "active" {
-		writeErr(w, r, http.StatusGone, "SESSION_EXPIRED", "reservasi sudah ditutup", nil)
+		writeErr(w, r, http.StatusGone, "SESSION_EXPIRED", "Reservation is already closed", nil)
 		return
 	}
 	if s.now().After(res.ExpiresAt) {
@@ -528,7 +528,7 @@ func (s *Server) settleReservation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.UsedSeconds < 0 {
-		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "usedSeconds tidak boleh negatif", nil)
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "usedSeconds must not be negative", nil)
 		return
 	}
 	ctx := r.Context()
@@ -550,7 +550,7 @@ func (s *Server) settleReservation(w http.ResponseWriter, r *http.Request) {
 		// Closing the client-claimed-duration hole (docs/bmad/08 §7.1):
 		// a live session settles only from server-measured duration.
 		writeErr(w, r, http.StatusForbidden, "FORBIDDEN",
-			"sesi live di-settle server dari durasi aktif, bukan klaim klien", nil)
+			"Live sessions are settled by the server from active duration, not client claims", nil)
 		return
 	}
 	if err := closeReservation(ctx, tx, res, "settled", req.UsedSeconds, "settle akhir sesi"); err != nil {
@@ -575,11 +575,11 @@ func (s *Server) settleReservation(w http.ResponseWriter, r *http.Request) {
 func (s *Server) voiceWebhook(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err != nil {
-		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "body tidak terbaca", nil)
+		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Request body could not be read", nil)
 		return
 	}
 	if !platform.VerifyWebhookHMAC(s.cfg.WebhookSecret, body, r.Header.Get("X-Signature")) {
-		writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "tanda tangan webhook tidak valid", nil)
+		writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Invalid webhook signature", nil)
 		return
 	}
 	var req struct {
@@ -588,7 +588,7 @@ func (s *Server) voiceWebhook(w http.ResponseWriter, r *http.Request) {
 		UsedSeconds   int    `json:"usedSeconds"`
 	}
 	if err := jsonUnmarshalStrict(body, &req); err != nil || req.EventID == "" || req.ReservationID == "" || req.UsedSeconds < 0 {
-		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "payload webhook tidak valid", nil)
+		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid webhook payload", nil)
 		return
 	}
 	ctx := r.Context()
@@ -616,7 +616,7 @@ func (s *Server) voiceWebhook(w http.ResponseWriter, r *http.Request) {
 	res, err := scanReservation(tx.QueryRow(ctx,
 		`SELECT `+reservationCols+` FROM quota_reservations WHERE id=$1 FOR UPDATE`, req.ReservationID))
 	if isNoRows(err) {
-		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "reservasi tidak ditemukan", nil)
+		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "Reservation not found", nil)
 		return
 	}
 	if err != nil {

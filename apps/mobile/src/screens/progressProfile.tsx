@@ -1,7 +1,8 @@
 // G1–G13 Progress & profile (design system §8G)
 import React, { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { View } from 'react-native';
+import { Pressable } from '../components/pressable';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   AchievementBadge, AppText, AreaChart, Avatar, Badge, Banner, BarChart, Button, Card,
   Chip, ChoiceRow, CircularProgress, Dialog, Divider, EmptyState, ErrorState,
@@ -66,8 +67,14 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
             </AppText>
           </View>
         </View>
-        <AreaChart height={116}
-          data={state.progress.weeklySpeakingMinutes.map((d) => ({ label: d.day, value: d.minutes }))} />
+        {state.progress.weeklySpeakingMinutes.some((d) => d.minutes > 0) ? (
+          <AreaChart height={116}
+            data={state.progress.weeklySpeakingMinutes.map((d) => ({ label: d.day, value: d.minutes }))} />
+        ) : (
+          <AppText variant="caption" color="tertiary" style={{ paddingVertical: 10 }}>
+            No speaking minutes this week yet — your first voice or text session will appear here.
+          </AppText>
+        )}
         <AppText variant="caption" color="tertiary">
           Level {state.user.estimatedLevel} estimate (not certification) · {state.progress.xp.toLocaleString()} XP · {state.progress.streakDays}-day streak
         </AppText>
@@ -91,11 +98,11 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
           ]} />
         </Card>
         <Card style={{ flex: 1, paddingVertical: 16, gap: 13 }}>
-          <AppText variant="label" color="coral">THIS WEEK</AppText>
+          <AppText variant="label" color="coral">AT A GLANCE</AppText>
           {([
-            ['calendar-outline', `${state.progress.sessionsThisWeek}`, 'sessions'],
-            ['text-outline', `${state.progress.wordsLearned}`, 'new words'],
-            ['mic-outline', `${state.progress.avgScore}`, 'avg. score each'],
+            ['calendar-outline', `${state.progress.sessionsThisWeek}`, 'sessions this week'],
+            ['text-outline', `${state.progress.wordsLearned}`, 'saved words'],
+            ['mic-outline', state.progress.avgScore > 0 ? `${state.progress.avgScore}` : '—', 'average score'],
           ] as const).map(([icon, value, label]) => (
             <View key={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <IconTile icon={icon} size={38} toneKey={label} />
@@ -223,22 +230,32 @@ export function SkillDetailScreen({ nav, skill }: ScreenProps & { skill: string 
         </View>
       </HeroCard>
       <Card>
-        <AppText variant="h4">Trend (recent weeks)</AppText>
-        <AreaChart height={148} data={detail.trend.map((value, i) => ({ label: `W${i + 1}`, value }))} />
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          {([[`${detail.trend[0] ?? '—'}`, '5 weeks ago'], [`${detail.score}`, 'now'], [`${detail.trend.length ? max : '—'}`, 'best week']] as const).map(([value, label]) => (
-            <View key={label} style={{ flex: 1, alignItems: 'center', gap: 1 }}>
-              <AppText variant="h3">{value}</AppText>
-              <AppText variant="caption" color="secondary">{label}</AppText>
-            </View>
-          ))}
-        </View>
+        <AppText variant="h4">Recent scored activities</AppText>
+        {detail.trend.length >= 2 ? (
+          <AreaChart height={148} data={detail.trend.map((value, i) => ({ label: `${i + 1}`, value }))} />
+        ) : (
+          <AppText variant="caption" color="tertiary" style={{ paddingVertical: 8 }}>
+            {detail.trend.length === 1
+              ? 'Only one scored activity so far — too early for a trend. The score above is an early estimate from that single activity.'
+              : 'No scored activities yet — practise this skill to start building a trend.'}
+          </AppText>
+        )}
+        {detail.trend.length > 0 ? (
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {([[`${detail.trend[0]}`, 'first score'], [`${detail.trend[detail.trend.length - 1]}`, 'latest score'], [`${max}`, 'best score']] as const).map(([value, label]) => (
+              <View key={label} style={{ flex: 1, alignItems: 'center', gap: 1 }}>
+                <AppText variant="h3">{value}</AppText>
+                <AppText variant="caption" color="secondary">{label}</AppText>
+              </View>
+            ))}
+          </View>
+        ) : null}
         <AppText variant="caption" color="secondary">
-          {detail.trend.length === 0
-            ? 'No trend yet — practise this skill to start building one.'
-            : detail.trend[detail.trend.length - 1] >= detail.trend[0]
-              ? `Up ${detail.trend[detail.trend.length - 1] - detail.trend[0]} points over ${detail.trend.length} weeks.`
-              : 'A dip is normal — short regular practice brings it back.'}
+          {detail.trend.length >= 2
+            ? (detail.trend[detail.trend.length - 1] >= detail.trend[0]
+              ? `Up ${detail.trend[detail.trend.length - 1] - detail.trend[0]} points across your last ${detail.trend.length} scored activities.`
+              : 'A dip is normal — short regular practice brings it back.')
+            : 'Scores average your scored activities; more practice makes the estimate steadier.'}
         </AppText>
       </Card>
       <Card>
@@ -533,7 +550,7 @@ export function LearningPreferencesScreen({ nav }: ScreenProps) {
       ))}
       <SectionHeader title="Difficulty" />
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        {(['A2', 'B1', 'B2', 'C1'] as const).map((level) => (
+        {(['A1', 'A2', 'B1', 'B2', 'C1'] as const).map((level) => (
           <Chip key={level} label={level} selected={prefs.difficulty === level}
             onPress={() => actions.setLearningPrefs({ difficulty: level })} />
         ))}
@@ -802,8 +819,14 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
                   const blob = new Blob([bundle], { type: 'application/json' });
                   const url = URL.createObjectURL(blob);
                   const a = document.createElement('a');
-                  a.href = url; a.download = 'lerivo-data-export.json'; a.click();
-                  URL.revokeObjectURL(url);
+                  a.href = url; a.download = 'lerivo-data-export.json';
+                  document.body.appendChild(a);
+                  a.click();
+                  a.remove();
+                  // Revoke after a delay: revoking synchronously can
+                  // cancel the download in some browsers before they
+                  // have read the blob.
+                  setTimeout(() => URL.revokeObjectURL(url), 4000);
                 } else {
                   await Share.share({ title: 'LERIVO data export', message: bundle });
                 }
@@ -954,7 +977,7 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
             <Divider />
             <ListRow icon="refresh-outline" title="Reset demo data" subtitle="Restore the original sample state"
               onPress={() => { actions.resetDemo(); actions.showToast('Demo data reset.', 'info'); }} />
-            <AppText variant="caption" color="tertiary">LERIVO mobile demo · version 2.0.0 · Expo SDK 52</AppText>
+            <AppText variant="caption" color="tertiary">LERIVO demo · version 2.0.0</AppText>
           </Card>
         </>
       ) : (
@@ -965,7 +988,7 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
               onPress={() => actions.resetDemo()} />
             <AppText variant="caption" color="tertiary">
               {state.offline ? 'You appear to be offline. Data shown is the last loaded from the server.' : 'Connected to the LERIVO API.'}
-              {' '}LERIVO mobile · version 2.0.0 · Expo SDK 52
+              {' '}LERIVO · version 2.0.0
             </AppText>
           </Card>
         </>

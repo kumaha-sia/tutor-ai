@@ -48,3 +48,20 @@ test('unknown codes and plain errors fall back honestly', () => {
   assert.equal(errorMessage(new Error('boom')), 'boom');
   assert.match(errorMessage('weird'), /Something went wrong/);
 });
+
+test('timeout vs waking vs offline copy are distinguished', () => {
+  assert.match(errorMessage(err('NETWORK_TIMEOUT', 'x')), /took too long/);
+  assert.match(errorMessage(err('NETWORK_TIMEOUT', 'x')), /waking up/);
+  assert.match(errorMessage(err('SERVER_WAKING', 'x', 503)), /waking up/);
+  assert.match(errorMessage(err('NETWORK_OFFLINE', 'x')), /Check your connection/);
+});
+
+test('Indonesian server messages never reach the English UI', () => {
+  assert.match(errorMessage(err('INVALID_CREDENTIALS', 'email atau kata sandi salah', 401)), /incorrect/);
+  assert.match(errorMessage(err('INVALID_CODE', 'kode tidak valid atau kedaluwarsa', 400)), /invalid or has expired/);
+  assert.match(errorMessage(err('SERVICE_UNAVAILABLE', 'tutor teks belum tersedia', 503)), /not available right now/);
+  assert.match(errorMessage(err('QUOTA_EXHAUSTED', 'kuota harian fitur ini habis', 403)), /today’s limit/);
+  const v = err('VALIDATION_ERROR', 'validasi gagal', 400, { fields: { password: 'kata sandi minimal 10 karakter' } });
+  assert.equal(fieldErrors(v).password, 'Password must be at least 10 characters.');
+  assert.doesNotMatch(errorMessage(err('SOMETHING', 'sesi tidak ditemukan')), /tidak/);
+});

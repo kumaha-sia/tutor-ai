@@ -114,13 +114,13 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	}
 	fields := map[string]string{}
 	if strings.TrimSpace(req.Name) == "" {
-		fields["name"] = "nama wajib diisi"
+		fields["name"] = "Name is required"
 	}
 	if !emailRe.MatchString(req.Email) {
-		fields["email"] = "email harus valid"
+		fields["email"] = "Enter a valid email address"
 	}
 	if len(req.Password) < 10 {
-		fields["password"] = "kata sandi minimal 10 karakter"
+		fields["password"] = "Password must be at least 10 characters"
 	}
 	if len(fields) > 0 {
 		s.fail(w, r, validationErr(fields))
@@ -142,7 +142,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	if _, err := tx.Exec(ctx, `INSERT INTO users(id,email,password_hash,name) VALUES($1,$2,$3,$4)`,
 		userID, req.Email, hash, strings.TrimSpace(req.Name)); err != nil {
 		if strings.Contains(err.Error(), "users_email_key") {
-			writeErr(w, r, http.StatusConflict, "CONFLICT", "email sudah terdaftar", nil)
+			writeErr(w, r, http.StatusConflict, "CONFLICT", "An account with this email already exists", nil)
 			return
 		}
 		s.fail(w, r, err)
@@ -210,11 +210,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	// Same error + dummy verify for unknown email vs wrong password.
 	if err != nil {
 		_ = platform.VerifyPassword(req.Password, dummyHash(s))
-		writeErr(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS", "email atau kata sandi salah", nil)
+		writeErr(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Email or password is incorrect", nil)
 		return
 	}
 	if !platform.VerifyPassword(req.Password, hash) {
-		writeErr(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS", "email atau kata sandi salah", nil)
+		writeErr(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Email or password is incorrect", nil)
 		return
 	}
 	tx, err := s.pool.Begin(ctx)
@@ -284,7 +284,7 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
 		platform.HashToken(req.RefreshToken)).
 		Scan(&tokenID, &sessionID, &familyID, &expiresAt, &usedAt, &revokedAt, &userID, &sessionRevoked, &role)
 	if err != nil {
-		writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "refresh token tidak valid", nil)
+		writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Refresh token is invalid", nil)
 		return
 	}
 	if usedAt != nil {
@@ -308,7 +308,7 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if revokedAt != nil || sessionRevoked != nil || s.now().After(expiresAt) {
-		writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "refresh token kedaluwarsa atau dicabut", nil)
+		writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Refresh token has expired or was revoked", nil)
 		return
 	}
 	if _, err := tx.Exec(ctx, `UPDATE refresh_tokens SET used_at=now() WHERE id=$1`, tokenID); err != nil {

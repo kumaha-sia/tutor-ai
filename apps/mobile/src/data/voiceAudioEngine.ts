@@ -30,7 +30,10 @@ export const UPLINK_FRAME_BYTES = 3200;
 export type VoiceAudioErrorCode =
   | 'mic-denied'
   | 'mic-unavailable'
-  | 'unsupported';
+  | 'unsupported'
+  // dispose() raced an in-flight acquire(); everything acquired so
+  // far has already been released again (no live mic track left).
+  | 'cancelled';
 
 export class VoiceAudioError extends Error {
   code: VoiceAudioErrorCode;
@@ -157,6 +160,9 @@ export class WebVoiceAudioEngine implements VoiceAudioEngine {
   private playing = new Set<AudioBufferSourceNode>();
 
   async acquire(): Promise<void> {
+    if (this.disposed) {
+      throw new VoiceAudioError('cancelled', 'Voice session start was cancelled.');
+    }
     const nav = (globalThis as { navigator?: Navigator }).navigator;
     if (typeof nav?.mediaDevices?.getUserMedia !== 'function') {
       throw new VoiceAudioError(
@@ -165,11 +171,15 @@ export class WebVoiceAudioEngine implements VoiceAudioEngine {
           + 'Try a current Chrome/Edge/Safari over HTTPS, or use text conversation.',
       );
     }
+    let stream: MediaStream;
     try {
-      this.stream = await nav.mediaDevices.getUserMedia({
+      stream = await nav.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
     } catch (e) {
+      if (this.disposed) {
+        throw new VoiceAudioError('cancelled', 'Voice session start was cancelled.');
+      }
       const name = (e as { name?: string })?.name ?? '';
       if (name === 'NotAllowedError' || name === 'SecurityError') {
         throw new VoiceAudioError(
@@ -183,18 +193,56 @@ export class WebVoiceAudioEngine implements VoiceAudioEngine {
         'No usable microphone was found, so the voice session did not start and no minutes were used.',
       );
     }
+    // dispose() may have run while the permission prompt was open:
+    // the stream arrived after disposal, so stop its tracks here —
+    // otherwise the mic stays live with nobody owning it.
+    if (this.disposed) {
+      stream.getTracks().forEach((track) => track.stop());
+      throw new VoiceAudioError('cancelled', 'Voice session start was cancelled.');
+    }
+    this.stream = stream;
     const Ctor = (globalThis as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext })
       .AudioContext
       ?? (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) {
+      this.releaseStream();
       throw new VoiceAudioError('unsupported', 'WebAudio is not available in this browser.');
     }
     this.ctx = new Ctor();
     await this.ctx.resume().catch(() => undefined);
+    if (this.disposed) {
+      // dispose() already closed/nulled ctx and stopped the stream;
+      // close again defensively in case resume revived it.
+      const ctx = this.ctx;
+      this.ctx = null;
+      this.releaseStream();
+      if (ctx && ctx.state !== 'closed') void ctx.close().catch(() => undefined);
+      throw new VoiceAudioError('cancelled', 'Voice session start was cancelled.');
+    }
+    if (this.ctx.state !== 'running') {
+      // Autoplay policy kept the context suspended: capture/playback
+      // would be silent while the session clock runs. Fail honestly
+      // before any quota is reserved, and release the mic.
+      const state = this.ctx.state;
+      const ctx = this.ctx;
+      this.ctx = null;
+      this.releaseStream();
+      void ctx.close().catch(() => undefined);
+      throw new VoiceAudioError(
+        'mic-unavailable',
+        `The browser kept audio blocked (AudioContext ${state}), so the voice session did not start and no minutes were used. `
+          + 'Tap Start again, or check the browser autoplay/microphone settings. Text conversation stays available.',
+      );
+    }
+  }
+
+  private releaseStream(): void {
+    this.stream?.getTracks().forEach((track) => track.stop());
+    this.stream = null;
   }
 
   startCapture(onPcm: (pcm16k: ArrayBuffer) => void): void {
-    if (!this.ctx || !this.stream || this.processor) return;
+    if (this.disposed || !this.ctx || !this.stream || this.processor) return;
     this.onPcm = onPcm;
     this.source = this.ctx.createMediaStreamSource(this.stream);
     // ScriptProcessor is deprecated but universally available and needs no
@@ -349,10 +397,19 @@ export class NativeVoiceAudioEngine implements VoiceAudioEngine {
           + 'the web for voice practice.',
       );
     }
+    if (this.disposed) {
+      throw new VoiceAudioError('cancelled', 'Voice session start was cancelled.');
+    }
     // Permission prompt happens here, before any session/quota exists.
     let permission = await this.native.getPermissionsAsync();
+    if (this.disposed) {
+      throw new VoiceAudioError('cancelled', 'Voice session start was cancelled.');
+    }
     if (!permission.granted) {
       permission = await this.native.requestPermissionsAsync();
+    }
+    if (this.disposed) {
+      throw new VoiceAudioError('cancelled', 'Voice session start was cancelled.');
     }
     if (!permission.granted) {
       throw new VoiceAudioError(
@@ -399,6 +456,12 @@ export class NativeVoiceAudioEngine implements VoiceAudioEngine {
       })
       .then((result) => {
         this.startResult = result;
+        if (this.disposed) {
+          // dispose() raced the native start: stop the device again
+          // so no capture runs ownerless.
+          void this.native.stopAsync().catch(() => undefined);
+          return;
+        }
         if (this.muted) this.native.setMuted(true);
       })
       .catch((e: unknown) => {

@@ -1,0 +1,68 @@
+// Shared Pressable + web layout helpers.
+//
+// Web (desktop) polish without touching native behaviour:
+//  - WEB_CONTENT_MAX_WIDTH: on web the app column (content, bottom nav,
+//    modal/sheet, toast) is centred at this width while the canvas
+//    background stays full-bleed. At phone widths (< 560) the column
+//    is simply 100% wide, so mobile web is unchanged. Native never
+//    applies the cap.
+//  - Pressable wrapper: react-native-web reports hovered/focused in
+//    the style callback state (native types only declare `pressed`).
+//    On web every pressable gets a pointer cursor, a subtle hover
+//    dim and a violet focus ring for keyboard users. On native the
+//    wrapper is a pass-through with the original props untouched.
+import React from 'react';
+import {
+  Platform, Pressable as RNPressable, PressableProps, View, ViewStyle,
+} from 'react-native';
+
+export const WEB_CONTENT_MAX_WIDTH = 560;
+export const IS_WEB = Platform.OS === 'web';
+
+/** Centred content column on web; undefined (no-op) on native. */
+export function webColumnStyle(): ViewStyle | undefined {
+  if (!IS_WEB) return undefined;
+  return { width: '100%', maxWidth: WEB_CONTENT_MAX_WIDTH, alignSelf: 'center' };
+}
+
+type WebPressableState = {
+  pressed: boolean;
+  hovered?: boolean;
+  focused?: boolean;
+};
+
+function webInteractionStyle(
+  state: WebPressableState,
+  disabled: boolean | null | undefined,
+): ViewStyle {
+  if (disabled) return {};
+  return {
+    cursor: 'pointer',
+    ...(state.hovered && !state.pressed ? { opacity: 0.92 } : null),
+    ...(state.focused
+      ? { boxShadow: '0 0 0 3px rgba(124,58,237,0.55)' }
+      : null),
+  };
+}
+
+export const Pressable = React.forwardRef<View, PressableProps>(
+  function Pressable(props, ref) {
+    if (!IS_WEB) {
+      return <RNPressable ref={ref} {...props} />;
+    }
+    const { style, disabled, ...rest } = props;
+    return (
+      <RNPressable
+        ref={ref}
+        disabled={disabled}
+        {...rest}
+        style={(state) => [
+          typeof style === 'function'
+            ? style(state)
+            : style,
+          webInteractionStyle(state as WebPressableState, disabled),
+        ]}
+      />
+    );
+  },
+);

@@ -176,7 +176,7 @@ func (s *Server) startAssessmentAttempt(w http.ResponseWriter, r *http.Request) 
 		FROM assessment_types WHERE slug=$1 AND status='published'`, req.TypeID).
 		Scan(&duration, &timed, &cooldown)
 	if isNoRows(err) {
-		s.fail(w, r, validationErr(map[string]string{"typeId": "tipe assessment tidak dikenal"}))
+		s.fail(w, r, validationErr(map[string]string{"typeId": "Unknown assessment type"}))
 		return
 	}
 	if err != nil {
@@ -238,7 +238,7 @@ func (s *Server) startAssessmentAttempt(w http.ResponseWriter, r *http.Request) 
 		rows.Close()
 		if len(slugs) == 0 {
 			writeErr(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE",
-				"belum ada soal untuk tipe assessment ini", nil)
+				"No questions are available for this assessment yet", nil)
 			return
 		}
 		attemptID = platform.NewUUID()
@@ -306,7 +306,7 @@ func (s *Server) saveAssessmentAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(req.Value) > 5000 {
-		s.fail(w, r, validationErr(map[string]string{"value": "terlalu panjang"}))
+		s.fail(w, r, validationErr(map[string]string{"value": "Too long"}))
 		return
 	}
 	userID, attemptID, qid := claims(r).Subject, r.PathValue("id"), r.PathValue("qid")
@@ -330,7 +330,7 @@ func (s *Server) saveAssessmentAnswer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if status != "active" {
-		writeErr(w, r, http.StatusConflict, "CONFLICT", "attempt sudah ditutup", nil)
+		writeErr(w, r, http.StatusConflict, "CONFLICT", "This attempt is already closed", nil)
 		return
 	}
 	var slugs []string
@@ -506,11 +506,11 @@ func (s *Server) submitAssessmentAttempt(w http.ResponseWriter, r *http.Request)
 			writeJSON(w, http.StatusOK, out)
 			return
 		}
-		writeErr(w, r, http.StatusConflict, "CONFLICT", "attempt sudah dinilai", nil)
+		writeErr(w, r, http.StatusConflict, "CONFLICT", "This attempt has already been scored", nil)
 		return
 	}
 	if status != "active" {
-		writeErr(w, r, http.StatusConflict, "CONFLICT", "attempt sudah ditutup", nil)
+		writeErr(w, r, http.StatusConflict, "CONFLICT", "This attempt is already closed", nil)
 		return
 	}
 	var slugs []string
@@ -709,7 +709,7 @@ func (s *Server) reviewAssessmentResult(w http.ResponseWriter, r *http.Request) 
 	}
 	if status != "submitted" {
 		writeErr(w, r, http.StatusConflict, "CONFLICT",
-			"review hanya sesudah submit", nil)
+			"Review is available after submitting", nil)
 		return
 	}
 	var slugs []string

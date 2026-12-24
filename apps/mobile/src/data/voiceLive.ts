@@ -30,6 +30,8 @@ export {
 } from './voiceAudioEngine';
 /** Server minimum reservation (quota.go minSessionSeconds). */
 export const VOICE_MIN_SESSION_SECONDS = 60;
+/** Max wait for session_active after opening the stream socket. */
+export const VOICE_CONNECT_TIMEOUT_MS = 15000;
 
 export interface RecordingConsent {
   granted: boolean;
@@ -42,12 +44,17 @@ interface ConsentsResponse {
   recordingPolicy?: { version: string; text: string };
 }
 
+const RECORDING_POLICY_EN = 'Session audio is sent directly to the AI provider for processing and is not stored. '
+  + 'The conversation transcript is stored with your account as the session result until you delete it. '
+  + 'Sessions use voice quota based on the active duration measured by the server.';
+
 function toRecordingConsent(raw: ConsentsResponse): RecordingConsent {
   const recording = (raw.consents ?? []).find((c) => c.kind === 'recording');
+  const version = raw.recordingPolicy?.version ?? recording?.policyVersion ?? '';
   return {
     granted: recording?.granted ?? false,
-    policyVersion: raw.recordingPolicy?.version ?? recording?.policyVersion ?? '',
-    policyText: raw.recordingPolicy?.text ?? '',
+    policyVersion: version,
+    policyText: version === 'recording-v1' ? RECORDING_POLICY_EN : (raw.recordingPolicy?.text ?? ''),
   };
 }
 
@@ -221,6 +228,10 @@ export function voiceErrorMessage(error: unknown): string {
         return 'Too many session attempts. Wait a minute, then try again.';
       case 'NETWORK_OFFLINE':
         return 'Cannot reach the LERIVO server. Check your connection and try again.';
+      case 'NETWORK_TIMEOUT':
+        return 'The LERIVO server took too long to respond — it may still be waking up. Wait a moment and try again.';
+      case 'SERVER_WAKING':
+        return 'The LERIVO server is waking up and is not ready yet. Wait a few seconds and try again.';
       default:
         return error.message;
     }
@@ -230,7 +241,7 @@ export function voiceErrorMessage(error: unknown): string {
 }
 
 export class VoiceLiveError extends Error {
-  code: 'mic-denied' | 'mic-unavailable' | 'unsupported' | 'connect-failed' | 'provider-unavailable';
+  code: 'mic-denied' | 'mic-unavailable' | 'unsupported' | 'cancelled' | 'connect-failed' | 'provider-unavailable';
   constructor(code: VoiceLiveError['code'], message: string) {
     super(message);
     this.code = code;
@@ -412,11 +423,28 @@ export class VoiceLiveClient {
    * (e.g. provider unavailable — settled 0 by the server).
    */
   connect(created: VoiceSessionCreated): Promise<void> {
+    if (this.disposed) {
+      return Promise.reject(new VoiceLiveError('cancelled', 'Voice session start was cancelled.'));
+    }
     return new Promise<void>((resolve, reject) => {
       let settled = false;
       const ws = new WebSocket(created.streamUrl, ['lerivo-stream', created.streamToken]);
       ws.binaryType = 'arraybuffer';
       this.ws = ws;
+      // A socket stuck in CONNECTING (paused host, dead route) must
+      // not hang the starting screen forever: fail, close it, and
+      // let the learner retry. The reservation expires server-side.
+      const connectTimer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        try { ws.close(); } catch { /* already closing */ }
+        reject(new VoiceLiveError(
+          'connect-failed',
+          'Connecting to the voice session timed out. The server may still be waking up; '
+            + 'wait a moment and try again. If a reservation was made it is released automatically.',
+        ));
+      }, VOICE_CONNECT_TIMEOUT_MS);
+      const settle = () => { clearTimeout(connectTimer); };
       ws.onmessage = (msg: MessageEvent) => {
         if (typeof msg.data === 'string') {
           const event = parseStreamEvent(msg.data);
@@ -426,10 +454,12 @@ export class VoiceLiveClient {
           this.handlers.onEvent(event);
           if (!settled && event.type === 'session_active') {
             settled = true;
+            settle();
             this.startCapture();
             resolve();
           } else if (!settled && event.type === 'error') {
             settled = true;
+            settle();
             reject(new VoiceLiveError(
               'provider-unavailable',
               'The voice tutor is unavailable right now. The session did not start and no minutes were used.',
@@ -442,6 +472,7 @@ export class VoiceLiveClient {
       ws.onerror = () => {
         if (!settled) {
           settled = true;
+          settle();
           reject(new VoiceLiveError(
             'connect-failed',
             'Could not connect to the voice session. If a reservation was made it is released automatically; '
@@ -454,6 +485,7 @@ export class VoiceLiveClient {
         this.stopCapture();
         if (!settled) {
           settled = true;
+          settle();
           reject(new VoiceLiveError(
             'connect-failed',
             'The voice connection closed before the session started. No tutor audio was received.',
@@ -480,7 +512,15 @@ export class VoiceLiveClient {
     this.disposed = true;
     this.stopCapture();
     this.engine.dispose();
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.close();
+    // Close CONNECTING sockets too: disposing while the session is
+    // still starting must not leave a socket that later opens and
+    // starts capture ownerless. onclose still rejects a pending
+    // connect() promise.
+    if (this.ws
+      && (this.ws.readyState === WebSocket.OPEN
+        || this.ws.readyState === WebSocket.CONNECTING)) {
+      try { this.ws.close(); } catch { /* already closing */ }
+    }
     this.ws = null;
   }
 

@@ -114,8 +114,6 @@ export function SignInScreen({ nav }: ScreenProps) {
         <>
           <Button title={lockSeconds > 0 ? `Try again in ${lockSeconds}s` : 'Sign in'} loading={loading}
             disabled={lockSeconds > 0} onPress={submit} />
-          <Button title="Continue with a social account" variant="secondary"
-            onPress={() => nav.navigate({ name: 'SocialSignIn' })} />
           <Button title="Create an account" variant="tertiary" onPress={() => nav.navigate({ name: 'CreateAccount' })} />
         </>
       )}>
@@ -124,9 +122,11 @@ export function SignInScreen({ nav }: ScreenProps) {
         subtitle="Speak naturally for 2 minutes — your streak is waiting." />
       {errors.form ? <Banner tone="danger" icon="alert-circle-outline" title="Sign-in problem" body={errors.form} /> : null}
       <Field label="Email address" value={email} onChangeText={setEmail} error={errors.email}
-        keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="you@example.com" />
+        keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="you@example.com"
+        returnKeyType="go" onSubmitEditing={submit} />
       <Field label="Password" value={password} onChangeText={setPassword} error={errors.password}
-        secure autoComplete="password" placeholder="Your password" />
+        secure autoComplete="password" placeholder="Your password"
+        returnKeyType="go" onSubmitEditing={submit} />
       <Button title="Forgot password?" variant="tertiary" size="small"
         onPress={() => nav.navigate({ name: 'ForgotPassword' })} />
       {DEMO_MODE ? (
@@ -201,11 +201,14 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
     <AuthShell title="Create your account" subtitle="Your plan, progress, and tutor stay in sync." onBack={nav.goBack}
       footer={<Button title="Create account" loading={loading} onPress={submit} />}>
       {errors.form ? <Banner tone="danger" icon="alert-circle-outline" title="Could not create account" body={errors.form} /> : null}
-      <Field label="Full name" value={name} onChangeText={setName} error={errors.name} autoComplete="name" placeholder="Your name" />
+      <Field label="Full name" value={name} onChangeText={setName} error={errors.name} autoComplete="name" placeholder="Your name"
+        returnKeyType="go" onSubmitEditing={submit} />
       <Field label="Email address" value={email} onChangeText={setEmail} error={errors.email}
-        keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="you@example.com" />
+        keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="you@example.com"
+        returnKeyType="go" onSubmitEditing={submit} />
       <Field label="Password" value={password} onChangeText={setPassword} error={errors.password}
-        secure autoComplete="new-password" placeholder="At least 10 characters" />
+        secure autoComplete="new-password" placeholder="At least 10 characters"
+        returnKeyType="go" onSubmitEditing={submit} />
       {password ? (
         <View style={{ gap: 6 }}>
           <ProgressBar value={strength.value} label={`Password strength ${strength.label}`} />
@@ -213,7 +216,8 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
         </View>
       ) : null}
       <Field label="Confirm password" value={confirm} onChangeText={setConfirm} error={errors.confirm}
-        secure autoComplete="new-password" placeholder="Repeat your password" />
+        secure autoComplete="new-password" placeholder="Repeat your password"
+        returnKeyType="go" onSubmitEditing={submit} />
       <SwitchRow title="Product updates by email" subtitle="Optional marketing. Off unless you turn it on."
         value={marketing} onValueChange={setMarketing} />
       <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -297,7 +301,9 @@ export function VerifyEmailScreen({ nav, email }: ScreenProps & { email: string 
         ))}
       </View>
       <Field label="Verification code" value={code} onChangeText={setCode} error={error}
-        keyboardType="number-pad" maxLength={6} placeholder="6-digit code" />
+        keyboardType="number-pad" maxLength={6} placeholder="6-digit code"
+        autoComplete="one-time-code" textContentType="oneTimeCode"
+        returnKeyType="go" onSubmitEditing={verify} />
       <Button title={seconds > 0 ? `Resend code in ${seconds}s` : 'Resend code'} variant="secondary"
         disabled={seconds > 0}
         onPress={() => {
@@ -373,7 +379,7 @@ export function ForgotPasswordScreen({ nav }: ScreenProps) {
     <AuthShell title="Forgot password" subtitle="We will help you set a new one." onBack={nav.goBack}
       footer={sent || notConfigured ? (
         <Button title="Enter reset code" onPress={() => nav.navigate({ name: 'ResetPassword', email: email.trim().toLowerCase() })} />
-      ) : <Button title="Send reset instructions" loading={loading} onPress={submit} />}>
+      ) : <Button title={DEMO_MODE ? 'Send reset instructions' : 'Request a recovery code'} loading={loading} onPress={submit} />}>
       {notConfigured ? (
         <>
           <Banner tone="warning" icon="mail-outline" title="Email delivery is not set up yet"
@@ -394,13 +400,18 @@ export function ForgotPasswordScreen({ nav }: ScreenProps) {
           <Illustration variant="cloud" width={92} height={68} radius={20} bubble="No worries" />
           <AppText color="secondary" style={{ flex: 1 }}>It happens to everyone. We will get you back to practising in a minute.</AppText>
         </Card>
+        {!DEMO_MODE ? (
+          <Banner tone="warning" icon="mail-outline" title="Email delivery is not set up yet"
+            body="We cannot email you a code right now. Enter your email, then ask the LERIVO operator for a manual recovery code and enter it on the next screen." />
+        ) : null}
         <Field label="Email address" value={email} onChangeText={setEmail} error={error}
           keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="you@example.com"
-          hint="For privacy, we do not confirm whether an account exists." />
+          hint="For privacy, we do not confirm whether an account exists."
+          returnKeyType="send" onSubmitEditing={submit} />
         <Card>
           <AppText variant="h4">How resetting works</AppText>
           {([
-            ['mail-outline', 'We send a 6-digit code to your email.'],
+            ['mail-outline', DEMO_MODE ? 'We send a 6-digit code to your email.' : 'The operator gives you a 6-digit recovery code (email is not set up yet).'],
             ['key-outline', 'You choose a new password with that code.'],
             ['flame-outline', 'Your streak, XP and saved words stay exactly as they are.'],
           ] as const).map(([icon, text], i) => (
@@ -479,9 +490,12 @@ export function ResetPasswordScreen({ nav, email }: ScreenProps & { email: strin
         <Banner tone="info" title="Enter your recovery code" body="Enter the 6-digit code from your email — or the manual code from the operator — and choose a new password. All other sessions will be signed out." />
       )}
       <Field label="Reset code" value={code} onChangeText={setCode} error={errors.code}
-        keyboardType="number-pad" maxLength={6} placeholder="6-digit code" />
+        keyboardType="number-pad" maxLength={6} placeholder="6-digit code"
+        autoComplete="one-time-code" textContentType="oneTimeCode"
+        returnKeyType="go" onSubmitEditing={submit} />
       <Field label="New password" value={password} onChangeText={setPassword} error={errors.password}
-        secure autoComplete="new-password" placeholder="At least 10 characters" />
+        secure autoComplete="new-password" placeholder="At least 10 characters"
+        returnKeyType="go" onSubmitEditing={submit} />
       {password ? (
         <View style={{ gap: 6 }}>
           <ProgressBar value={strength.value} label={`Password strength ${strength.label}`} />
@@ -489,7 +503,8 @@ export function ResetPasswordScreen({ nav, email }: ScreenProps & { email: strin
         </View>
       ) : null}
       <Field label="Confirm new password" value={confirm} onChangeText={setConfirm} error={errors.confirm}
-        secure autoComplete="new-password" placeholder="Repeat your new password" />
+        secure autoComplete="new-password" placeholder="Repeat your new password"
+        returnKeyType="go" onSubmitEditing={submit} />
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="coffee" width={104} height={92} />
         <View style={{ flex: 1, gap: 3 }}>
@@ -504,25 +519,22 @@ export function ResetPasswordScreen({ nav, email }: ScreenProps & { email: strin
 }
 
 export function SocialSignInScreen({ nav }: ScreenProps) {
-  const [notice, setNotice] = useState<string | null>(null);
-  const providers = [
-    { id: 'google', label: 'Continue with Google', icon: 'logo-google' as const },
-    { id: 'apple', label: 'Continue with Apple', icon: 'logo-apple' as const },
-  ];
+  // Google/Apple sign-in is not configured yet, so no provider buttons
+  // are shown anywhere; this screen only explains that honestly and
+  // routes back to the working email flows (never a dead end).
   return (
-    <AuthShell title="Social sign-in" subtitle="Only configured providers are shown in production." onBack={nav.goBack}
-      footer={<Button title="Use email instead" onPress={() => nav.navigate({ name: 'SignIn' })} />}>
-      <HeroCard eyebrow="ONE TAP IN" illustration="travel" gradient="violet" minHeight={172} title="Jump straight into practice"
-        subtitle="Social sign-in keeps your plan, streak and tutor in sync." />
-      {notice ? <Banner tone="warning" icon="alert-circle-outline" title="Provider unavailable" body={notice} /> : null}
-      {providers.map((p) => (
-        <Button key={p.id} title={p.label} variant="secondary" icon={p.icon}
-          onPress={() => setNotice(`${p.label.replace('Continue with ', '')} sign-in is not configured in this build, so no provider window was opened. Email sign-in works fully.`)} />
-      ))}
-      <Card>
-        <AppText variant="h4">What production must handle</AppText>
-        <AppText color="secondary">Cancellation, revoked permission, account collision with an existing email, and provider outage — each with a clear recovery path back to email sign-in.</AppText>
-      </Card>
+    <AuthShell title="Social sign-in" subtitle="Not available yet — email sign-in works fully." onBack={nav.goBack}
+      footer={(
+        <>
+          <Button title="Sign in with email" onPress={() => nav.replace({ name: 'SignIn' })} />
+          <Button title="Create an account" variant="secondary"
+            onPress={() => nav.replace({ name: 'CreateAccount' })} />
+        </>
+      )}>
+      <HeroCard eyebrow="COMING LATER" illustration="travel" gradient="violet" minHeight={172} title="One tap in, soon"
+        subtitle="Google and Apple sign-in are not set up yet, so we do not show buttons that cannot work." />
+      <Banner tone="info" icon="mail-outline" title="Use your email for now"
+        body="Your plan, streak and tutor history stay in sync with your LERIVO email account." />
     </AuthShell>
   );
 }
@@ -624,16 +636,20 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
       <Dialog visible={changing} title="Change password" confirmLabel={changeBusy ? 'Changing…' : 'Change password'}
         onConfirm={changePassword} onCancel={() => setChanging(false)}>
         <Field label="Current password" value={currentPw} onChangeText={setCurrentPw}
-          secure placeholder="Your current password" />
+          secure autoComplete="password" placeholder="Your current password"
+          returnKeyType="go" onSubmitEditing={changePassword} />
         <Field label="New password" value={newPw} onChangeText={setNewPw} error={changeError}
-          secure placeholder="At least 10 characters" />
+          secure autoComplete="new-password" placeholder="At least 10 characters"
+          returnKeyType="go" onSubmitEditing={changePassword} />
         <Field label="Confirm new password" value={confirmPw} onChangeText={setConfirmPw}
-          secure placeholder="Repeat your new password" />
+          secure autoComplete="new-password" placeholder="Repeat your new password"
+          returnKeyType="go" onSubmitEditing={changePassword} />
       </Dialog>
       <Dialog visible={reauth} title="Confirm your password" confirmLabel="Confirm"
         onConfirm={checkReauth} onCancel={() => setReauth(false)}>
         <Field label="Password" value={password} onChangeText={setPassword} error={reauthError}
-          secure placeholder="Your password" hint={DEMO_MODE ? 'Demo account password: lerivo123' : undefined} />
+          secure autoComplete="password" placeholder="Your password" hint={DEMO_MODE ? 'Demo account password: lerivo123' : undefined}
+          returnKeyType="go" onSubmitEditing={checkReauth} />
       </Dialog>
     </Page>
   );

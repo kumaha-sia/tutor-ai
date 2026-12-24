@@ -28,15 +28,26 @@ function stripLessonKey(lesson: Lesson): Lesson {
   };
 }
 
+const LEGACY_SEED_DESCRIPTION = 'Seed course proving the catalog pipeline; not the final curriculum.';
+function honestCourseCopy(course: Course): Course {
+  if (course.description !== LEGACY_SEED_DESCRIPTION) return course;
+  return {
+    ...course,
+    description: 'Start from zero: greetings, introductions, numbers, family, daily routines, and ordering food — short lessons with instant feedback.',
+    prerequisites: course.prerequisites === 'None. Starter course.'
+      ? 'None — start here if you are new to English.' : course.prerequisites,
+  };
+}
+
 export class HttpRepository implements LerivoRepository {
   /** Active text conversation per scenario for one-off replies. */
   private conversationByScenario = new Map<string, string>();
 
-  listCourses(): Promise<Course[]> {
-    return apiList<Course>('/courses');
+  async listCourses(): Promise<Course[]> {
+    return (await apiList<Course>('/courses')).map(honestCourseCopy);
   }
-  getCourse(id: string): Promise<Course> {
-    return apiRequest<Course>(`/courses/${encodeURIComponent(id)}`);
+  async getCourse(id: string): Promise<Course> {
+    return honestCourseCopy(await apiRequest<Course>(`/courses/${encodeURIComponent(id)}`));
   }
   async listLessons(courseId?: string): Promise<Lesson[]> {
     const path = courseId ? `/lessons?courseId=${encodeURIComponent(courseId)}` : '/lessons';

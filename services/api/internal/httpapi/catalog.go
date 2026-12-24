@@ -316,7 +316,7 @@ func (s *Server) checkLessonProAccess(ctx context.Context, tx pgx.Tx, userID, le
 			return err
 		}
 		if !premium {
-			return errf(http.StatusForbidden, "PRO_REQUIRED", "lesson ini khusus Premium")
+			return errf(http.StatusForbidden, "PRO_REQUIRED", "This lesson is Premium only")
 		}
 	}
 	return nil

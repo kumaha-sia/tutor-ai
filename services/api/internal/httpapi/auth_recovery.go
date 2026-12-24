@@ -127,7 +127,7 @@ func (s *Server) verifyAuthCode(ctx context.Context, tx pgx.Tx, userID, kind, co
 
 func emailNotConfigured(w http.ResponseWriter, r *http.Request) {
 	writeErr(w, r, http.StatusServiceUnavailable, "EMAIL_NOT_CONFIGURED",
-		"pengiriman email belum dikonfigurasi; hubungi operator untuk kode pemulihan manual", nil)
+		"Email delivery is not configured yet; ask the operator for a manual recovery code", nil)
 }
 
 func (s *Server) verifyEmail(w http.ResponseWriter, r *http.Request) {
@@ -140,7 +140,7 @@ func (s *Server) verifyEmail(w http.ResponseWriter, r *http.Request) {
 	userID := claims(r).Subject
 	if !s.rl.allow("verify:"+userID, 10, time.Minute, s.now()) {
 		w.Header().Set("Retry-After", "60")
-		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "terlalu banyak percobaan", nil)
+		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many attempts", nil)
 		return
 	}
 	ctx := r.Context()
@@ -167,7 +167,7 @@ func (s *Server) verifyEmail(w http.ResponseWriter, r *http.Request) {
 	}
 	if !ok {
 		_ = tx.Commit(ctx) // persist attempt counting
-		writeErr(w, r, http.StatusBadRequest, "INVALID_CODE", "kode tidak valid atau kedaluwarsa", nil)
+		writeErr(w, r, http.StatusBadRequest, "INVALID_CODE", "That code is invalid or has expired", nil)
 		return
 	}
 	if _, err := tx.Exec(ctx, `UPDATE users SET email_verified_at=now() WHERE id=$1`, userID); err != nil {
@@ -213,7 +213,7 @@ func (s *Server) resendVerification(w http.ResponseWriter, r *http.Request) {
 	if !allowed {
 		w.Header().Set("Retry-After", "60")
 		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED",
-			"tunggu sebelum meminta kode baru (maks 5 per hari)", nil)
+			"Wait before requesting a new code (max 5 per day)", nil)
 		return
 	}
 	if _, err := s.issueAuthCode(ctx, tx, userID, email, "verify"); err != nil {
@@ -294,12 +294,12 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Email == "" || code == "" {
 		s.fail(w, r, validationErr(map[string]string{
-			"email": "email wajib", "code": "kode wajib"}))
+			"email": "Email is required", "code": "Code is required"}))
 		return
 	}
 	if len(req.NewPassword) < 10 {
 		s.fail(w, r, validationErr(map[string]string{
-			"newPassword": "kata sandi minimal 10 karakter"}))
+			"newPassword": "Password must be at least 10 characters"}))
 		return
 	}
 	ctx := r.Context()
@@ -312,7 +312,7 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) {
 	var userID string
 	err = tx.QueryRow(ctx, `SELECT id FROM users WHERE email=$1 FOR UPDATE`, req.Email).Scan(&userID)
 	if isNoRows(err) {
-		writeErr(w, r, http.StatusBadRequest, "INVALID_CODE", "kode tidak valid atau kedaluwarsa", nil)
+		writeErr(w, r, http.StatusBadRequest, "INVALID_CODE", "That code is invalid or has expired", nil)
 		return
 	}
 	if err != nil {
@@ -326,7 +326,7 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	if !ok {
 		_ = tx.Commit(ctx)
-		writeErr(w, r, http.StatusBadRequest, "INVALID_CODE", "kode tidak valid atau kedaluwarsa", nil)
+		writeErr(w, r, http.StatusBadRequest, "INVALID_CODE", "That code is invalid or has expired", nil)
 		return
 	}
 	hash, err := s.cfg.HashPassword(req.NewPassword)
@@ -367,7 +367,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(req.NewPassword) < 10 {
 		s.fail(w, r, validationErr(map[string]string{
-			"newPassword": "kata sandi minimal 10 karakter"}))
+			"newPassword": "Password must be at least 10 characters"}))
 		return
 	}
 	userID := claims(r).Subject
@@ -384,7 +384,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !platform.VerifyPassword(req.CurrentPassword, hash) {
-		writeErr(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS", "kata sandi saat ini salah", nil)
+		writeErr(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Current password is incorrect", nil)
 		return
 	}
 	newHash, err := s.cfg.HashPassword(req.NewPassword)
@@ -426,7 +426,7 @@ func (s *Server) reauth(w http.ResponseWriter, r *http.Request) {
 	userID := claims(r).Subject
 	if !s.rl.allow("reauth:"+userID, 10, time.Minute, s.now()) {
 		w.Header().Set("Retry-After", "60")
-		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "terlalu banyak percobaan", nil)
+		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many attempts", nil)
 		return
 	}
 	ctx := r.Context()
@@ -436,7 +436,7 @@ func (s *Server) reauth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !platform.VerifyPassword(req.Password, hash) {
-		writeErr(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS", "kata sandi salah", nil)
+		writeErr(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Password is incorrect", nil)
 		return
 	}
 	token := platform.RandomToken("reauth_")

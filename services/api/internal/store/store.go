@@ -231,11 +231,20 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO courses(slug,version,title,level,description,
 		outcome,level_from,level_to,topics,skills,icon,pro_only,prerequisites)
 		VALUES('english-a1-foundations',1,'English A1 Foundations','A1',
-		'Seed course proving the catalog pipeline; not the final curriculum.',
+		'Start from zero: greetings, introductions, numbers, family, daily routines, and ordering food — short lessons with instant feedback.',
 		'Greet people, introduce yourself, and handle daily basics.','A1','A1',
 		'["Daily life","Introductions"]','["grammar","vocabulary","speaking"]',
-		'chatbubbles-outline',false,'None. Starter course.')
+		'chatbubbles-outline',false,'None — start here if you are new to English.')
 		ON CONFLICT DO NOTHING`); err != nil {
+		return err
+	}
+	// Existing installs seeded the old dev-facing description; replace
+	// exactly that legacy copy (never admin-edited text).
+	if _, err := tx.Exec(ctx, `UPDATE courses SET
+		description='Start from zero: greetings, introductions, numbers, family, daily routines, and ordering food — short lessons with instant feedback.',
+		prerequisites='None — start here if you are new to English.'
+		WHERE slug='english-a1-foundations'
+		AND description='Seed course proving the catalog pipeline; not the final curriculum.'`); err != nil {
 		return err
 	}
 	for i, m := range []struct{ slug, title string }{
