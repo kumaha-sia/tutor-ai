@@ -14,7 +14,7 @@ import {
 import { useApp, useAsync } from '../state/AppContext';
 import { DEMO_MODE, repository } from '../data/index';
 import { formatDate, ScreenProps } from './shared';
-import { assessmentUsageView, checkoutPlanState, compareValueLabel, usageRowView } from '../domain/format';
+import { assessmentUsageView, checkoutPlanState, compareValueLabel, formatPlanMoney, honestPlanBenefits, usageRowView } from '../domain/format';
 
 const DEMO_PRICE_NOTE = 'Preview prices — no payment is taken here.';
 const API_PRICE_NOTE = 'Checkout is not available yet — your current plan and usage below are real.';
@@ -57,7 +57,7 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
                 {plan.priceLabel}
                 <AppText color={plan.recommended ? '#EDE9FF' : 'secondary'}>{plan.interval === 'free' ? ' forever' : plan.interval === 'month' ? ' / month' : ' / year'}</AppText>
               </AppText>
-              {plan.benefits.map((b) => <AppText key={b} color={plan.recommended ? '#FFFFFF' : 'secondary'}>✓ {b}</AppText>)}
+              {honestPlanBenefits(plan.benefits, plan.id).map((b) => <AppText key={b} color={plan.recommended ? '#FFFFFF' : 'secondary'}>✓ {b}</AppText>)}
               <AppText variant="caption" color={plan.recommended ? '#EDE9FF' : 'tertiary'}>
                 {plan.interval === 'free' ? 'No card required.'
                   : DEMO_MODE
@@ -66,7 +66,7 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
               </AppText>
               {!current ? (
                 <Button variant={plan.recommended ? 'white' : 'primary'}
-                  title={plan.id === 'free' ? 'Switch to Free' : `Choose ${plan.name}`}
+                  title={plan.id === 'free' ? 'Switch to Free' : DEMO_MODE ? `Choose ${plan.name}` : `${plan.name} — checkout not available yet`}
                   onPress={() => plan.id === 'free'
                     ? nav.navigate({ name: 'Cancellation' })
                     : nav.navigate({ name: 'Checkout', planId: plan.id })} />
@@ -122,7 +122,7 @@ export function PlanComparisonScreen({ nav }: ScreenProps) {
               ))}
             </Card>
             {(plans.data ?? []).filter((p) => p.id !== 'free' && p.id !== state.subscription.planId).map((p) => (
-              <Button key={p.id} title={`Choose ${p.name} — ${p.priceLabel}/${p.interval}`}
+              <Button key={p.id} title={DEMO_MODE ? `Choose ${p.name} — ${p.priceLabel}/${p.interval}` : `${p.name} — ${p.priceLabel}/${p.interval} · checkout not available yet`}
                 variant={p.recommended ? 'primary' : 'secondary'}
                 onPress={() => nav.navigate({ name: 'Checkout', planId: p.id })} />
             ))}
@@ -162,7 +162,7 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
     );
   }
   const tax = 0; // QA32 R3: preview total = listed price, no invented tax.
-  const money = (minor: number) => `$${(minor / 100).toFixed(2)}`;
+  const money = (minor: number) => formatPlanMoney(plan.currency, minor);
   return (
     <Page footer={(
       <View style={{ gap: 8 }}>
@@ -295,7 +295,7 @@ export function PaymentProcessingScreen({ nav, planId, outcome }:
       )}>
         <Confetti />
         <HeroCard variant="compact" illustration="celebrate" bubble="Welcome to Premium!" minHeight={140}
-          title={`${plan?.name ?? 'Premium'} is active 🎉`}
+          title={`${plan?.name ?? 'Premium'} is active`}
           subtitle="Full voice sessions, Premium tutor modes, and 300 tutor minutes are unlocked. No payment was taken in this preview." />
         <Card>
           <AppText variant="h4">What just unlocked</AppText>
