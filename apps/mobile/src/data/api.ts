@@ -18,8 +18,10 @@ import {
   takeLastRefreshedSession,
 } from './httpClient';
 import { RepositoryError } from './repository';
+import { AdaptiveState, ReviewGrade, VocabularyReviewResult } from '../domain/adaptive';
 import { Platform } from 'react-native';
 import { deviceLabel, historyEntryView } from '../domain/format';
+import { t } from '../i18n/strings';
 
 export interface AuthSession {
   accessToken: string;
@@ -54,6 +56,9 @@ export interface BootstrapData {
   conversations: Conversation[];
   devices: SessionState['devices'];
   preferences: PreferencesPayload;
+  /** Adaptive engine state (doc 52); null when it failed to load —
+   *  the UI then says so honestly instead of inventing mastery. */
+  adaptive: AdaptiveState | null;
   /** Secondary endpoints that failed; core data still loaded. */
   warnings: string[];
 }
@@ -355,7 +360,7 @@ export const userApi = {
   /** One-time download of the export bundle JSON (token from POST). */
   async downloadDataExport(result: DataExportResult): Promise<string> {
     if (!result.downloadToken) {
-      throw new RepositoryError('SERVICE_UNAVAILABLE', 'The export is not ready to download yet.');
+      throw new RepositoryError('SERVICE_UNAVAILABLE', t('errExportNotReady'));
     }
     const path = (result.downloadPath ?? `/v1/me/data-export/${result.requestId}/download`)
       .replace(/^\/v1/, '');
@@ -398,7 +403,7 @@ export async function fetchBootstrap(): Promise<BootstrapData> {
   };
   const [
     preferences, saved, bookmarkedLessonIds, notifications, history,
-    results, conversations, devices,
+    results, conversations, devices, adaptive,
   ] = await Promise.all([
     secondary<PreferencesPayload>('preferences', () => userApi.preferences(), {}),
     secondary<VocabularyItem[]>('saved vocabulary', () => apiList('/me/saved-vocabulary'), []),
@@ -410,6 +415,7 @@ export async function fetchBootstrap(): Promise<BootstrapData> {
     secondary<AssessmentResult[]>('assessment results', () => apiList('/assessments/results'), []),
     secondary<Conversation[]>('conversations', () => apiList('/conversations'), []),
     secondary<SessionState['devices']>('devices', () => authApi.sessions(), []),
+    secondary<AdaptiveState | null>('adaptive', () => adaptiveApi.get(), null),
   ]);
   return {
     user: me.user,
@@ -426,6 +432,7 @@ export async function fetchBootstrap(): Promise<BootstrapData> {
     conversations,
     devices,
     preferences,
+    adaptive,
     warnings,
   };
 }
@@ -566,3 +573,22 @@ export const assessmentApi = {
 
 export { errorMessage, fieldErrors, isConsentRequired } from './errorCopy';
 
+
+/** Adaptive engine (doc 52): server-computed mastery, next-lesson
+ *  recommendations with localized reasons, and the SRS review deck. */
+export const adaptiveApi = {
+  async get(limit = 50): Promise<AdaptiveState> {
+    return apiRequest<AdaptiveState>(`/me/adaptive?limit=${limit}`);
+  },
+  /** Grade one due word. The caller owns the Idempotency-Key so a
+   *  retry of the same tap replays instead of shifting the schedule
+   *  twice (doc 52). */
+  async reviewVocabulary(
+    id: string, grade: ReviewGrade, idempotencyKey: string,
+  ): Promise<VocabularyReviewResult> {
+    return apiRequest<VocabularyReviewResult>(
+      `/me/vocabulary-reviews/${encodeURIComponent(id)}`,
+      { method: 'POST', body: { grade }, idempotencyKey },
+    );
+  },
+};

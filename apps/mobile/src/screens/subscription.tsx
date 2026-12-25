@@ -15,6 +15,7 @@ import { useApp, useAsync } from '../state/AppContext';
 import { DEMO_MODE, repository } from '../data/index';
 import { formatDate, ScreenProps } from './shared';
 import { assessmentUsageView, checkoutPlanState, compareValueLabel, formatPlanMoney, honestPlanBenefits, usageRowView } from '../domain/format';
+import { t, tPhrase } from '../i18n/strings';
 
 const DEMO_PRICE_NOTE = 'Preview prices — no payment is taken here.';
 const API_PRICE_NOTE = 'Checkout is not available yet — your current plan and usage below are real.';
@@ -24,10 +25,10 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
   const plans = useAsync(() => repository.listPlans(), []);
   return (
     <Page>
-      <ScreenHeader title="Plans" subtitle="Choose the practice level that fits you." onBack={nav.goBack} eyebrow="GO FURTHER" />
-      <HeroCard variant="compact" illustration="celebrate" gradient="sunset" minHeight={132} bubble="Go Premium!"
-        title="Speak more, grow faster"
-        subtitle="More voice minutes, Premium tutor modes, and higher daily text limits." />
+      <ScreenHeader title={t('plans')} subtitle={t('chooseThePracticeLevelThatFitsYou')} onBack={nav.goBack} eyebrow={t('gOFURTHER')} />
+      <HeroCard variant="compact" illustration="celebrate" gradient="sunset" minHeight={132} bubble={t('goPremium')}
+        title={t('speakMoreGrowFaster')}
+        subtitle={t('moreVoiceMinutesPremiumTutorModesAnd')} />
       {(plans.data ?? []).some((plan) => plan.recommended) ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           {((plans.data ?? []).find((plan) => plan.recommended)?.limits ?? [])
@@ -40,7 +41,7 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
             ))}
         </View>
       ) : null}
-      <AppText variant="caption" color="secondary">{DEMO_MODE ? DEMO_PRICE_NOTE : API_PRICE_NOTE}</AppText>
+      <AppText variant="caption" color="secondary">{tPhrase(DEMO_MODE ? DEMO_PRICE_NOTE : API_PRICE_NOTE)}</AppText>
       {plans.loading ? <LoadingList />
         : plans.error ? <ErrorState message={plans.error} onRetry={plans.retry} />
         : (plans.data ?? []).map((plan) => {
@@ -49,24 +50,24 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
             <Card key={plan.id} tone={plan.recommended ? 'hero' : 'surface'}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                 <AppText variant="h3" color={plan.recommended ? '#FFFFFF' : undefined}>{plan.name}</AppText>
-                {plan.recommended ? <Badge label="Best value" tone="white" /> : null}
-                {current ? <Badge label="✓ Your plan" tone={plan.recommended ? 'white' : 'soft'} /> : null}
+                {plan.recommended ? <Badge label={t('bestValue')} tone="white" /> : null}
+                {current ? <Badge label={t('yourPlan')} tone={plan.recommended ? 'white' : 'soft'} /> : null}
               </View>
               <AppText color={plan.recommended ? '#EDE9FF' : 'secondary'}>{plan.tagline}</AppText>
               <AppText variant="metric" color={plan.recommended ? '#FFFFFF' : undefined}>
                 {plan.priceLabel}
-                <AppText color={plan.recommended ? '#EDE9FF' : 'secondary'}>{plan.interval === 'free' ? ' forever' : plan.interval === 'month' ? ' / month' : ' / year'}</AppText>
+                <AppText color={plan.recommended ? '#EDE9FF' : 'secondary'}>{plan.interval === 'free' ? t('forever') : plan.interval === 'month' ? t('month') : t('year')}</AppText>
               </AppText>
               {honestPlanBenefits(plan.benefits, plan.id).map((b) => <AppText key={b} color={plan.recommended ? '#FFFFFF' : 'secondary'}>✓ {b}</AppText>)}
               <AppText variant="caption" color={plan.recommended ? '#EDE9FF' : 'tertiary'}>
-                {plan.interval === 'free' ? 'No card required.'
+                {plan.interval === 'free' ? t('noCardRequired')
                   : DEMO_MODE
-                    ? 'Preview only — no payment is taken.'
-                    : 'Checkout is not available yet, so there is nothing to cancel.'}
+                    ? t('previewOnlyNoPaymentIsTaken')
+                    : t('checkoutIsNotAvailableYetSoThere')}
               </AppText>
               {!current ? (
                 <Button variant={plan.recommended ? 'white' : 'primary'}
-                  title={plan.id === 'free' ? 'Switch to Free' : DEMO_MODE ? `Choose ${plan.name}` : `${plan.name} — checkout not available yet`}
+                  title={plan.id === 'free' ? t('switchToFree') : DEMO_MODE ? t('choose', { v0: plan.name }) : t('checkoutNotAvailableYetE70A', { v0: plan.name })}
                   onPress={() => plan.id === 'free'
                     ? nav.navigate({ name: 'Cancellation' })
                     : nav.navigate({ name: 'Checkout', planId: plan.id })} />
@@ -74,9 +75,9 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
             </Card>
           );
         })}
-      <Button title="Compare plans in detail" variant="secondary"
+      <Button title={t('comparePlansInDetail')} variant="secondary"
         onPress={() => nav.navigate({ name: 'PlanComparison' })} />
-      <Button title="Manage subscription" variant="tertiary" size="small"
+      <Button title={t('manageSubscription')} variant="tertiary" size="small"
         onPress={() => nav.navigate({ name: 'SubscriptionManage' })} />
     </Page>
   );
@@ -88,10 +89,10 @@ export function PlanComparisonScreen({ nav }: ScreenProps) {
   const labels = plans.data?.[0]?.limits.map((l) => l.label) ?? [];
   return (
     <Page>
-      <ScreenHeader title="Compare plans" subtitle="Meaningful limits, no vague “unlimited”." onBack={nav.goBack} eyebrow="SIDE BY SIDE" />
+      <ScreenHeader title={t('comparePlans')} subtitle={t('meaningfulLimitsNoVagueUnlimited')} onBack={nav.goBack} eyebrow={t('sIDEBYSIDE')} />
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Illustration variant="cloud" width={92} height={68} radius={20} bubble="Honest limits" />
-        <AppText color="secondary" style={{ flex: 1 }}>Every limit below is a real number — pick the practice level you will actually use.</AppText>
+        <Illustration variant="cloud" width={92} height={68} radius={20} bubble={t('honestLimits')} />
+        <AppText color="secondary" style={{ flex: 1 }}>{t('everyLimitBelowIsARealNumber')}</AppText>
       </Card>
       {plans.loading ? <LoadingList />
         : plans.error ? <ErrorState message={plans.error} onRetry={plans.retry} />
@@ -99,7 +100,7 @@ export function PlanComparisonScreen({ nav }: ScreenProps) {
           <>
             <Card style={{ padding: 16 }}>
               <View style={{ flexDirection: 'row', gap: 6 }}>
-                <View style={{ flex: 1.05 }}><AppText variant="bodyMedium">Feature</AppText></View>
+                <View style={{ flex: 1.05 }}><AppText variant="bodyMedium">{t('feature')}</AppText></View>
                 {(plans.data ?? []).map((p) => (
                   <View key={p.id} style={{ flex: 1 }}>
                     <AppText variant="bodyMedium" color={state.subscription.planId === p.id ? 'primary' : undefined}>
@@ -122,11 +123,11 @@ export function PlanComparisonScreen({ nav }: ScreenProps) {
               ))}
             </Card>
             {(plans.data ?? []).filter((p) => p.id !== 'free' && p.id !== state.subscription.planId).map((p) => (
-              <Button key={p.id} title={DEMO_MODE ? `Choose ${p.name} — ${p.priceLabel}/${p.interval}` : `${p.name} — ${p.priceLabel}/${p.interval} · checkout not available yet`}
+              <Button key={p.id} title={DEMO_MODE ? t('choose9E54', { v0: p.name, v1: p.priceLabel, v2: p.interval }) : t('checkoutNotAvailableYet22D8', { v0: p.name, v1: p.priceLabel, v2: p.interval })}
                 variant={p.recommended ? 'primary' : 'secondary'}
                 onPress={() => nav.navigate({ name: 'Checkout', planId: p.id })} />
             ))}
-            <AppText variant="caption" color="tertiary">{DEMO_MODE ? DEMO_PRICE_NOTE : API_PRICE_NOTE}</AppText>
+            <AppText variant="caption" color="tertiary">{tPhrase(DEMO_MODE ? DEMO_PRICE_NOTE : API_PRICE_NOTE)}</AppText>
           </>
         )}
     </Page>
@@ -143,21 +144,21 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
   // month" nonsense. Free is not purchasable; say so plainly.
   if (plan && plan.interval === 'free') {
     return (
-      <Page footer={<Button title="Back to plans" onPress={() => nav.replace({ name: 'PlanOverview' })} />}>
-        <ScreenHeader title="Checkout" onBack={nav.goBack} />
-        <Banner tone="info" icon="checkmark-circle-outline" title="Free needs no checkout"
-          body="The Free plan is already available without payment. Premium plans are listed on the plans screen — checkout for them is not available yet." />
+      <Page footer={<Button title={t('backToPlans')} onPress={() => nav.replace({ name: 'PlanOverview' })} />}>
+        <ScreenHeader title={t('checkout')} onBack={nav.goBack} />
+        <Banner tone="info" icon="checkmark-circle-outline" title={t('freeNeedsNoCheckout')}
+          body={t('theFreePlanIsAlreadyAvailableWithout')} />
       </Page>
     );
   }
-  if (planState.kind === 'loading') return <Page><ScreenHeader title="Checkout" onBack={nav.goBack} /><LoadingList count={2} /></Page>;
+  if (planState.kind === 'loading') return <Page><ScreenHeader title={t('checkout')} onBack={nav.goBack} /><LoadingList count={2} /></Page>;
   if (!plan) {
     // QA29 R6: retrying an unknown plan id can never succeed.
     return (
-      <Page footer={<Button title="Back to plans" onPress={() => nav.replace({ name: 'PlanOverview' })} />}>
-        <ScreenHeader title="Checkout" onBack={nav.goBack} />
-        <Banner tone="warning" icon="alert-circle-outline" title="That plan does not exist"
-          body={`No plan called “${planId}” is available. Choose a current plan instead — nothing was charged.`} />
+      <Page footer={<Button title={t('backToPlans')} onPress={() => nav.replace({ name: 'PlanOverview' })} />}>
+        <ScreenHeader title={t('checkout')} onBack={nav.goBack} />
+        <Banner tone="warning" icon="alert-circle-outline" title={t('thatPlanDoesNotExist')}
+          body={t('noPlanCalledIsAvailableChooseA', { v0: planId })} />
       </Page>
     );
   }
@@ -167,11 +168,11 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
     <Page footer={(
       <View style={{ gap: 8 }}>
         {DEMO_MODE ? (
-          <ChoiceRow title="I confirm this checkout" subtitle="No payment is taken in this preview."
+          <ChoiceRow title={t('iConfirmThisCheckout')} subtitle={t('noPaymentIsTakenInThisPreview')}
             multi selected={confirmed} onPress={() => setConfirmed((v) => !v)} />
         ) : null}
-        <Button title={!DEMO_MODE ? 'Checkout not available yet'
-            : confirmed ? `Confirm — ${money(plan.amountMinor + tax)} total` : 'Tick “I confirm” above to continue'}
+        <Button title={!DEMO_MODE ? t('checkoutNotAvailableYet')
+            : confirmed ? t('confirmTotal', { v0: money(plan.amountMinor + tax) }) : t('tickIConfirmAboveToContinue')}
           disabled={!DEMO_MODE || !confirmed}
           onPress={() => nav.replace({
             name: 'PaymentProcessing', planId,
@@ -179,57 +180,54 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
           })} />
       </View>
     )}>
-      <ScreenHeader title="Checkout confirmation" subtitle="Review everything before confirming." onBack={nav.goBack} eyebrow="ALMOST THERE" />
+      <ScreenHeader title={t('checkoutConfirmation')} subtitle={t('reviewEverythingBeforeConfirming')} onBack={nav.goBack} eyebrow={t('aLMOSTTHERE')} />
       <HeroCard variant="soft" illustration="cloud" minHeight={112}
-        title={`${plan.name} · ${plan.priceLabel} / ${plan.interval}`}
+        title={`${plan.name} · ${plan.priceLabel} / ${tPhrase(plan.interval)}`}
         subtitle={DEMO_MODE
-          ? `${plan.tagline}. Total in this preview ${money(plan.amountMinor + tax)} — no tax is added here; any store tax would be shown by the store at a real checkout.`
+          ? t('totalInThisPreviewNoTaxIs', { v0: plan.tagline, v1: money(plan.amountMinor + tax) })
           : plan.tagline} />
       {DEMO_MODE ? (
-        <Banner tone="info" icon="shield-checkmark-outline" title="Preview checkout"
-          body="No card is charged and no store purchase happens here." />
+        <Banner tone="info" icon="shield-checkmark-outline" title={t('previewCheckout')}
+          body={t('noCardIsChargedAndNoStore')} />
       ) : (
-        <Banner tone="warning" icon="shield-checkmark-outline" title="Checkout not available yet"
-          body="No payment can be taken here yet, and your plan will not change on this screen." />
+        <Banner tone="warning" icon="shield-checkmark-outline" title={t('checkoutNotAvailableYet')}
+          body={t('noPaymentCanBeTakenHereYet')} />
       )}
       <Card>
         <ListRow icon="ribbon-outline" title={plan.name} subtitle={plan.tagline} value={plan.priceLabel} />
-        <ListRow icon="calendar-outline" title="Billing interval"
-          subtitle={plan.interval === 'year' ? 'Every 12 months' : 'Every month'} value={plan.interval} />
+        <ListRow icon="calendar-outline" title={t('billingInterval')}
+          subtitle={plan.interval === 'year' ? t('every12Months') : t('everyMonth')} value={tPhrase(plan.interval)} />
         {DEMO_MODE ? (
           <>
-            <ListRow icon="cash-outline" title="Total in this preview" value={money(plan.amountMinor + tax)} />
+            <ListRow icon="cash-outline" title={t('totalInThisPreview')} value={money(plan.amountMinor + tax)} />
           </>
         ) : (
-          <ListRow icon="cash-outline" title="Price" value={plan.priceLabel} />
+          <ListRow icon="cash-outline" title={t('price')} value={plan.priceLabel} />
         )}
         <AppText variant="caption" color="tertiary">
           {DEMO_MODE
-            ? `${plan.priceLabel} is the full preview total — no invented tax. No renewal happens in this preview.`
-            : `Listed price ${plan.priceLabel}/${plan.interval}. No charge can be made until checkout exists.`}
+            ? t('isTheFullPreviewTotalNoInvented', { v0: plan.priceLabel })
+            : t('listedPriceNoChargeCanBeMade', { v0: plan.priceLabel, v1: tPhrase(plan.interval) })}
         </AppText>
       </Card>
       {DEMO_MODE ? (
         <>
-          <SectionHeader title="Payment method" />
-          <ChoiceRow title="Card" subtitle="No card details are collected here."
+          <SectionHeader title={t('paymentMethod')} />
+          <ChoiceRow title={t('card')} subtitle={t('noCardDetailsAreCollectedHere')}
             icon="card-outline" selected={method === 'card'} onPress={() => setMethod('card')} />
-          <ChoiceRow title="App store billing" subtitle="Apple/Google in-app purchase."
+          <ChoiceRow title={t('appStoreBilling')} subtitle={t('appleGoogleInAppPurchase')}
             icon="storefront-outline" selected={method === 'store'} onPress={() => setMethod('store')} />
-          <ChoiceRow title="Preview a failed payment" subtitle="See the failure and retry state."
+          <ChoiceRow title={t('previewAFailedPayment')} subtitle={t('seeTheFailureAndRetryState')}
             icon="alert-circle-outline" selected={method === 'fail'} onPress={() => setMethod('fail')} />
         </>
       ) : (
         <Card>
-          <AppText variant="h4">How Premium works today</AppText>
+          <AppText variant="h4">{t('howPremiumWorksToday')}</AppText>
           <AppText color="secondary">
-            There is no checkout yet, so nothing can be charged here. If the operator
-            grants you Premium, it appears on your account automatically and you can
-            cancel it from Subscription management.
-          </AppText>
+            {t('thereIsNoCheckoutYetSoNothing')} </AppText>
         </Card>
       )}
-      <Button title={DEMO_MODE ? 'Cancel checkout' : 'Back to plans'} variant="tertiary"
+      <Button title={DEMO_MODE ? t('cancelCheckout') : t('backToPlans')} variant="tertiary"
         onPress={() => DEMO_MODE
           ? nav.replace({ name: 'PaymentProcessing', planId, outcome: 'cancelled' })
           : nav.replace({ name: 'PlanOverview' })} />
@@ -256,31 +254,29 @@ export function PaymentProcessingScreen({ nav, planId, outcome }:
       <Page>
         <Card tone="deep" style={{ alignItems: 'center', gap: 12, paddingVertical: 24, marginTop: 20 }}>
           <VoiceOrb size={140} active icon="card" />
-          <AppText variant="h2" color="#FFFFFF" style={{ textAlign: 'center' }}>Processing…</AppText>
+          <AppText variant="h2" color="#FFFFFF" style={{ textAlign: 'center' }}>{t('processing')}</AppText>
           <AppText color="#D8CCFF" style={{ textAlign: 'center' }}>
-            Confirming your plan. Please keep the app open —
-            success is only shown after confirmation.
-          </AppText>
-          <View style={{ alignSelf: 'stretch' }}><ProgressBar value={55} label="Payment processing" onDark /></View>
+            {t('confirmingYourPlanPleaseKeepTheApp')} </AppText>
+          <View style={{ alignSelf: 'stretch' }}><ProgressBar value={55} label={t('paymentProcessing')} onDark /></View>
           <View style={{ alignSelf: 'stretch', gap: 8 }}>
-            {['Checking payment method', 'Confirming your plan', 'Unlocking Pro features'].map((step, i) => (
+            {[t('checkingPaymentMethod'), t('confirmingYourPlan'), t('unlockingProFeatures')].map((step, i) => (
               <View key={step} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                 <AppText color={i === 0 ? '#6EE7B7' : '#C9C2E8'}>{i === 0 ? '✓' : '○'}</AppText>
                 <AppText color={i === 0 ? '#FFFFFF' : '#C9C2E8'}>{step}</AppText>
               </View>
             ))}
           </View>
-          <AppText variant="caption" color="#AEA6D8" style={{ textAlign: 'center' }}>If this takes long, you can safely retry — you will not be charged twice.</AppText>
+          <AppText variant="caption" color="#AEA6D8" style={{ textAlign: 'center' }}>{t('ifThisTakesLongYouCanSafely')}</AppText>
         </Card>
       </Page>
     );
   }
   if (outcome === 'success' && !DEMO_MODE) {
     return (
-      <Page footer={<Button title="Back to plans" onPress={() => nav.replace({ name: 'PlanOverview' })} />}>
-        <ScreenHeader title="Checkout unavailable" onBack={() => nav.replace({ name: 'PlanOverview' })} eyebrow="NO CHARGE MADE" />
-        <Banner tone="warning" icon="alert-circle-outline" title="No purchase was made"
-          body="Checkout is not connected yet, so nothing was charged and your plan did not change." />
+      <Page footer={<Button title={t('backToPlans')} onPress={() => nav.replace({ name: 'PlanOverview' })} />}>
+        <ScreenHeader title={t('checkoutUnavailable')} onBack={() => nav.replace({ name: 'PlanOverview' })} eyebrow={t('nOCHARGEMADE')} />
+        <Banner tone="warning" icon="alert-circle-outline" title={t('noPurchaseWasMade')}
+          body={t('checkoutIsNotConnectedYetSoNothing')} />
       </Page>
     );
   }
@@ -288,23 +284,23 @@ export function PaymentProcessingScreen({ nav, planId, outcome }:
     return (
       <Page footer={(
         <View style={{ gap: 10 }}>
-          <Button title="Start learning with Premium" onPress={() => nav.resetToTab('learn')} />
-          <Button title="View subscription" variant="secondary"
+          <Button title={t('startLearningWithPremium')} onPress={() => nav.resetToTab('learn')} />
+          <Button title={t('viewSubscription')} variant="secondary"
             onPress={() => nav.replace({ name: 'SubscriptionManage' })} />
         </View>
       )}>
         <Confetti />
-        <HeroCard variant="compact" illustration="celebrate" bubble="Welcome to Premium!" minHeight={140}
-          title={`${plan?.name ?? 'Premium'} is active`}
-          subtitle="Full voice sessions, Premium tutor modes, and 300 tutor minutes are unlocked. No payment was taken in this preview." />
+        <HeroCard variant="compact" illustration="celebrate" bubble={t('welcomeToPremium')} minHeight={140}
+          title={t('isActive', { v0: plan?.name ?? 'Premium' })}
+          subtitle={t('fullVoiceSessionsPremiumTutorModesAnd')} />
         <Card>
-          <AppText variant="h4">What just unlocked</AppText>
-          <ListRow icon="book-outline" title="Starter A1 course" subtitle="The same 6 lessons, with Pro practice around them" />
-          <ListRow icon="mic-outline" title="Full voice sessions" subtitle="300 tutor minutes this period" />
-          <ListRow icon="stats-chart-outline" title="Deep progress insights" subtitle="Skill trends and detailed reports" />
+          <AppText variant="h4">{t('whatJustUnlocked')}</AppText>
+          <ListRow icon="book-outline" title={t('starterA1Course')} subtitle={t('theSame6LessonsWithProPractice')} />
+          <ListRow icon="mic-outline" title={t('fullVoiceSessions')} subtitle={t('copy300TutorMinutesThisPeriod')} />
+          <ListRow icon="stats-chart-outline" title={t('deepProgressInsights')} subtitle={t('skillTrendsAndDetailedReports')} />
         </Card>
-        <Banner tone="success" icon="receipt-outline" title="Receipt saved"
-          body="Find it any time under Subscription → Invoices and receipts. Cancel whenever — Premium stays until period end." />
+        <Banner tone="success" icon="receipt-outline" title={t('receiptSaved')}
+          body={t('findItAnyTimeUnderSubscriptionInvoices')} />
       </Page>
     );
   }
@@ -312,40 +308,40 @@ export function PaymentProcessingScreen({ nav, planId, outcome }:
     return (
       <Page footer={(
         <View style={{ gap: 10 }}>
-          <Button title="Retry checkout" onPress={() => nav.replace({ name: 'Checkout', planId })} />
-          <Button title="Stay on Free" variant="secondary" onPress={() => nav.replace({ name: 'PlanOverview' })} />
+          <Button title={t('retryCheckout')} onPress={() => nav.replace({ name: 'Checkout', planId })} />
+          <Button title={t('stayOnFree')} variant="secondary" onPress={() => nav.replace({ name: 'PlanOverview' })} />
         </View>
       )}>
-        <ScreenHeader title="Payment failed" onBack={() => nav.replace({ name: 'PlanOverview' })} eyebrow="NO CHARGE MADE" />
+        <ScreenHeader title={t('paymentFailed')} onBack={() => nav.replace({ name: 'PlanOverview' })} eyebrow={t('nOCHARGEMADE')} />
         <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Illustration variant="cloud" width={92} height={68} radius={20} bubble="Try again" />
-          <AppText color="secondary" style={{ flex: 1 }}>Your plan did not change and Free features stay fully available.</AppText>
+          <Illustration variant="cloud" width={92} height={68} radius={20} bubble={t('tryAgain')} />
+          <AppText color="secondary" style={{ flex: 1 }}>{t('yourPlanDidNotChangeAndFree')}</AppText>
         </Card>
-        <Banner tone="danger" icon="card-outline" title="Your card was declined"
-          body="No charge was made and your plan did not change. Check the payment method or try another one." />
+        <Banner tone="danger" icon="card-outline" title={t('yourCardWasDeclined')}
+          body={t('noChargeWasMadeAndYourPlan')} />
         <Card>
-          <AppText variant="h4">What happens next</AppText>
-          <AppText color="secondary">• Free features remain fully available.</AppText>
-          <AppText color="secondary">• Retrying will not create a duplicate payment.</AppText>
-          <AppText color="secondary">• Need help? Contact support from Profile.</AppText>
+          <AppText variant="h4">{t('whatHappensNext')}</AppText>
+          <AppText color="secondary">{t('freeFeaturesRemainFullyAvailable')}</AppText>
+          <AppText color="secondary">{t('retryingWillNotCreateADuplicatePayment')}</AppText>
+          <AppText color="secondary">{t('needHelpContactSupportFromProfile')}</AppText>
         </Card>
       </Page>
     );
   }
   return (
-    <Page footer={<Button title="Back to plans" onPress={() => nav.replace({ name: 'PlanOverview' })} />}>
-      <ScreenHeader title="Checkout cancelled" onBack={() => nav.replace({ name: 'PlanOverview' })} eyebrow="ALL GOOD" />
+    <Page footer={<Button title={t('backToPlans')} onPress={() => nav.replace({ name: 'PlanOverview' })} />}>
+      <ScreenHeader title={t('checkoutCancelled')} onBack={() => nav.replace({ name: 'PlanOverview' })} eyebrow={t('aLLGOOD')} />
       <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 26 }}>
         <Illustration variant="cloud" width={210} height={150} radius={26} bubble />
-        <AppText variant="h4" style={{ textAlign: 'center' }}>No pressure, ever</AppText>
+        <AppText variant="h4" style={{ textAlign: 'center' }}>{t('noPressureEver')}</AppText>
         <AppText color="secondary" style={{ textAlign: 'center' }}>
           {state.subscription.planId === 'free'
-            ? 'Keep practising on Free — Leri is still in your corner.'
-            : 'Your current plan is unchanged — Leri is still in your corner.'}
+            ? t('keepPractisingOnFreeLeriIsStill')
+            : t('yourCurrentPlanIsUnchangedLeriIs')}
         </AppText>
       </Card>
-      <Banner tone="info" title="Nothing was charged"
-        body="You cancelled before confirming. Your current plan is unchanged." />
+      <Banner tone="info" title={t('nothingWasCharged')}
+        body={t('youCancelledBeforeConfirmingYourCurrentPlan')} />
     </Page>
   );
 }
@@ -357,28 +353,28 @@ export function SubscriptionManageScreen({ nav }: ScreenProps) {
   const sub = state.subscription;
   return (
     <Page>
-      <ScreenHeader title="Subscription" subtitle="Plan, renewal, receipts, and controls." onBack={nav.goBack} />
+      <ScreenHeader title={t('subscription')} subtitle={t('planRenewalReceiptsAndControls')} onBack={nav.goBack} />
       <HeroCard variant="soft" illustration="celebrate" minHeight={120}
         title={plan?.name ?? sub.planId}
         subtitle={sub.status === 'active'
-          ? `Active${sub.renewalDate ? ` · access until ${formatDate(sub.renewalDate)}` : ''}`
+          ? t('active7CB2', { v0: sub.renewalDate ? t('accessUntil', { v0: formatDate(sub.renewalDate) }) : '' })
           : sub.status === 'cancelled'
-            ? `Cancelled · Premium until ${formatDate((sub.accessUntil ?? sub.renewalDate ?? '').slice(0, 10)) || 'period end'}`
-            : 'Free plan · no renewal'}>
-        <AppText variant="caption" color="secondary">Billing source: {sub.billingSource}</AppText>
+            ? t('cancelledPremiumUntil', { v0: formatDate((sub.accessUntil ?? sub.renewalDate ?? '').slice(0, 10)) || t('periodEnd') })
+            : t('freePlanNoRenewal')}>
+        <AppText variant="caption" color="secondary">{t('billingSource')} {sub.billingSource}</AppText>
       </HeroCard>
       <Card>
-        <ListRow icon="pie-chart-outline" title="Usage and quota" subtitle="Voice minutes and daily text limits"
+        <ListRow icon="pie-chart-outline" title={t('usageAndQuota')} subtitle={t('voiceMinutesAndDailyTextLimits')}
           onPress={() => nav.navigate({ name: 'UsageQuota' })} />
 {DEMO_MODE ? (
           <>
-            <ListRow icon="swap-horizontal-outline" title="Change plan" subtitle="Upgrade or downgrade"
+            <ListRow icon="swap-horizontal-outline" title={t('changePlan')} subtitle={t('upgradeOrDowngrade')}
               onPress={() => nav.navigate({ name: 'PlanOverview' })} />
-            <ListRow icon="refresh-outline" title="Restore purchase" subtitle="Check for an existing purchase"
+            <ListRow icon="refresh-outline" title={t('restorePurchase')} subtitle={t('checkForAnExistingPurchase')}
               onPress={() => {
                 const restored = actions.restorePurchase();
                 if (DEMO_MODE) {
-                  actions.showToast(restored ? 'Purchase found and restored.' : 'No previous purchase found.', restored ? 'success' : 'info');
+                  actions.showToast(restored ? t('purchaseFoundAndRestored') : t('noPreviousPurchaseFound'), restored ? 'success' : 'info');
                 }
               }} />
           </>
@@ -386,32 +382,32 @@ export function SubscriptionManageScreen({ nav }: ScreenProps) {
           // QA29 S3 + PF13: no checkout/IAP in API mode for ANY plan
           // (manual grant included) — no change/restore menus that
           // cannot do anything; one honest row to the plans list.
-          <ListRow icon="ribbon-outline" title="See all plans"
-            subtitle="Checkout is not available yet; nothing to restore"
+          <ListRow icon="ribbon-outline" title={t('seeAllPlans')}
+            subtitle={t('checkoutIsNotAvailableYetNothingTo')}
             onPress={() => nav.navigate({ name: 'PlanOverview' })} />
         )}
         {sub.planId !== 'free' && sub.status === 'active' ? (
-          <ListRow icon="close-circle-outline" title="Cancel subscription" subtitle="Keep Premium until period end" danger
+          <ListRow icon="close-circle-outline" title={t('cancelSubscription')} subtitle={t('keepPremiumUntilPeriodEnd')} danger
             onPress={() => nav.navigate({ name: 'Cancellation' })} />
         ) : null}
         {sub.status === 'cancelled' ? (
-          <ListRow icon="refresh-circle-outline" title="Keep Premium (undo cancellation)"
-            subtitle="Your access continues without interruption"
+          <ListRow icon="refresh-circle-outline" title={t('keepPremiumUndoCancellation')}
+            subtitle={t('yourAccessContinuesWithoutInterruption')}
             onPress={() => {
               void actions.uncancelSubscription()
-                .then(() => actions.showToast('Cancellation undone. Premium continues.'))
-                .catch((e) => actions.showToast(e instanceof Error ? e.message : 'Could not undo cancellation.', 'error'));
+                .then(() => actions.showToast(t('cancellationUndonePremiumContinues')))
+                .catch((e) => actions.showToast(e instanceof Error ? e.message : t('couldNotUndoCancellation'), 'error'));
             }} />
         ) : null}
-        <ListRow icon="help-circle-outline" title="Billing support" onPress={() => nav.navigate({ name: 'HelpSupport' })} />
+        <ListRow icon="help-circle-outline" title={t('billingSupport')} onPress={() => nav.navigate({ name: 'HelpSupport' })} />
       </Card>
-      <SectionHeader title="Invoices and receipts" />
+      <SectionHeader title={t('invoicesAndReceipts')} />
       {sub.invoices.length === 0 ? (
-        <Card><AppText color="secondary">No invoices yet. Receipts appear here after checkout.</AppText></Card>
+        <Card><AppText color="secondary">{t('noInvoicesYetReceiptsAppearHereAfter')}</AppText></Card>
       ) : sub.invoices.map((invoice) => (
         <Card key={invoice.id}>
           <ListRow icon="receipt-outline" title={invoice.amountLabel}
-            subtitle={`${formatDate(invoice.date)} · ${invoice.status}`} value="Preview" />
+            subtitle={`${formatDate(invoice.date)} · ${tPhrase(invoice.status.charAt(0).toUpperCase() + invoice.status.slice(1))}`} value="Preview" />
         </Card>
       ))}
     </Page>
@@ -436,68 +432,67 @@ export function CancellationScreen({ nav }: ScreenProps) {
     return (
       <Page footer={(
         <View style={{ gap: 10 }}>
-          <Button title="Keep Premium (undo cancellation)" onPress={() => {
+          <Button title={t('keepPremiumUndoCancellation')} onPress={() => {
             void actions.uncancelSubscription()
-              .then(() => { actions.showToast('Cancellation undone. Premium continues.'); nav.replace({ name: 'SubscriptionManage' }); })
-              .catch((e) => actions.showToast(e instanceof Error ? e.message : 'Could not undo cancellation.', 'error'));
+              .then(() => { actions.showToast(t('cancellationUndonePremiumContinues')); nav.replace({ name: 'SubscriptionManage' }); })
+              .catch((e) => actions.showToast(e instanceof Error ? e.message : t('couldNotUndoCancellation'), 'error'));
           }} />
-          <Button title="Back to subscription" variant="secondary"
+          <Button title={t('backToSubscription')} variant="secondary"
             onPress={() => nav.replace({ name: 'SubscriptionManage' })} />
         </View>
       )}>
-        <ScreenHeader title="Subscription cancelled" onBack={nav.goBack} />
-        <Banner tone="info" title="Cancellation already confirmed"
-          body={`Premium stays active until ${until ? formatDate(until) : 'the period end'}, then you move to Free. Your progress and saved words are kept. You can undo this any time before access ends.`} />
+        <ScreenHeader title={t('subscriptionCancelled')} onBack={nav.goBack} />
+        <Banner tone="info" title={t('cancellationAlreadyConfirmed')}
+          body={t('premiumStaysActiveUntilThenYouMove', { v0: until ? formatDate(until) : t('thePeriodEnd') })} />
       </Page>
     );
   }
   if (sub.planId === 'free') {
     return (
-      <Page footer={<Button title="Back to plans" onPress={() => nav.replace({ name: 'PlanOverview' })} />}>
-        <ScreenHeader title="Cancellation" onBack={nav.goBack} />
-        <Banner tone="info" title="You are on the Free plan" body="There is nothing to cancel." />
+      <Page footer={<Button title={t('backToPlans')} onPress={() => nav.replace({ name: 'PlanOverview' })} />}>
+        <ScreenHeader title={t('cancellation')} onBack={nav.goBack} />
+        <Banner tone="info" title={t('youAreOnTheFreePlan')} body={t('thereIsNothingToCancel')} />
       </Page>
     );
   }
   if (done) {
     return (
-      <Page footer={<Button title="Done" onPress={() => nav.replace({ name: 'SubscriptionManage' })} />}>
-        <ScreenHeader title="Subscription cancelled" onBack={() => nav.replace({ name: 'SubscriptionManage' })} />
-        <Banner tone="success" title="Cancellation confirmed"
-          body={`Premium stays active until ${accessUntil ? formatDate(accessUntil.slice(0, 10)) : sub.renewalDate ? formatDate(sub.renewalDate) : 'the period end'}, then you move to Free. Your progress and saved words are kept.${manageUrl ? ` Manage it in your store: ${manageUrl}` : ''}`} />
+      <Page footer={<Button title={t('done')} onPress={() => nav.replace({ name: 'SubscriptionManage' })} />}>
+        <ScreenHeader title={t('subscriptionCancelled')} onBack={() => nav.replace({ name: 'SubscriptionManage' })} />
+        <Banner tone="success" title={t('cancellationConfirmed')}
+          body={t('premiumStaysActiveUntilThenYouMove352B', { v0: accessUntil ? formatDate(accessUntil.slice(0, 10)) : sub.renewalDate ? formatDate(sub.renewalDate) : t('thePeriodEnd'), v1: manageUrl ? t('manageItInYourStore', { v0: manageUrl }) : '' })} />
       </Page>
     );
   }
   return (
     <Page footer={(
       <View style={{ gap: 10 }}>
-        <Button title="Keep Premium" onPress={() => nav.goBack()} />
-        <Button title="Cancel subscription" variant="destructiveGhost" size="medium" onPress={() => setConfirm(true)} />
+        <Button title={t('keepPremium')} onPress={() => nav.goBack()} />
+        <Button title={t('cancelSubscription')} variant="destructiveGhost" size="medium" onPress={() => setConfirm(true)} />
       </View>
     )}>
-      <ScreenHeader title="Cancel subscription" subtitle="Clear terms, no pressure." onBack={nav.goBack} eyebrow="BEFORE YOU GO" />
+      <ScreenHeader title={t('cancelSubscription')} subtitle={t('clearTermsNoPressure')} onBack={nav.goBack} eyebrow={t('bEFOREYOUGO')} />
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Illustration variant="cloud" width={96} height={70} radius={20} bubble="We’ll miss you" />
+        <Illustration variant="cloud" width={96} height={70} radius={20} bubble={t('weLlMissYou')} />
         <AppText color="secondary" style={{ flex: 1 }}>
-          Your streak, XP and saved words stay yours either way. Here is exactly what changes:
-        </AppText>
+          {t('yourStreakXPAndSavedWordsStay')} </AppText>
       </Card>
       <Card>
-        <AppText variant="h4">What changes</AppText>
-        <AppText color="secondary">• Premium continues until {sub.renewalDate ? formatDate(sub.renewalDate) : 'the end of this period'}.</AppText>
-        <AppText color="secondary">• After that: core courses and Free-plan limits apply.</AppText>
-        <AppText color="secondary">• Progress, streak, saved words, and history are kept.</AppText>
-        <AppText color="secondary">• You can undo this cancellation any time before access ends.</AppText>
+        <AppText variant="h4">{t('whatChanges')}</AppText>
+        <AppText color="secondary">{t('premiumContinuesUntil')} {sub.renewalDate ? formatDate(sub.renewalDate) : t('theEndOfThisPeriod')}.</AppText>
+        <AppText color="secondary">{t('afterThatCoreCoursesAndFreePlan')}</AppText>
+        <AppText color="secondary">{t('progressStreakSavedWordsAndHistoryAre')}</AppText>
+        <AppText color="secondary">{t('youCanUndoThisCancellationAnyTime')}</AppText>
         {!DEMO_MODE ? (
-          <AppText color="secondary">• This cancels your LERIVO grant. There is no store subscription to cancel while checkout does not exist.</AppText>
+          <AppText color="secondary">{t('thisCancelsYourLERIVOGrantThereIs')}</AppText>
         ) : null}
       </Card>
-      {cancelError ? <Banner tone="danger" title="Cancellation failed" body={cancelError} /> : null}
-      <Field label="Reason (optional)" value={reason} onChangeText={setReason} multiline
-        placeholder="What could we improve?" hint="Used only to improve the product." />
-      <Dialog visible={confirm} title="Confirm cancellation?"
-        body={`Premium remains until ${sub.renewalDate ? formatDate(sub.renewalDate) : 'period end'}.`}
-        confirmLabel={cancelling ? 'Cancelling…' : 'Yes, cancel'} cancelLabel="Keep Premium" destructive
+      {cancelError ? <Banner tone="danger" title={t('cancellationFailed')} body={cancelError} /> : null}
+      <Field label={t('reasonOptional')} value={reason} onChangeText={setReason} multiline
+        placeholder={t('whatCouldWeImprove')} hint={t('usedOnlyToImproveTheProduct')} />
+      <Dialog visible={confirm} title={t('confirmCancellation')}
+        body={t('premiumRemainsUntil', { v0: sub.renewalDate ? formatDate(sub.renewalDate) : t('periodEnd') })}
+        confirmLabel={cancelling ? t('cancelling') : t('yesCancel')} cancelLabel={t('keepPremium')} destructive
         onConfirm={() => {
           setCancelling(true); setCancelError(null);
           actions.cancelSubscription(reason.trim() || undefined)
@@ -508,7 +503,7 @@ export function CancellationScreen({ nav }: ScreenProps) {
             })
             .catch((e) => {
               setConfirm(false);
-              setCancelError(e instanceof Error ? e.message : 'Cancellation could not be completed.');
+              setCancelError(e instanceof Error ? e.message : t('cancellationCouldNotBeCompleted'));
             })
             .finally(() => setCancelling(false));
         }}
@@ -522,34 +517,34 @@ export function UsageQuotaScreen({ nav }: ScreenProps) {
   const usage = state.subscription.usage;
   const rows = [
     {
-      label: 'Voice minutes', used: usage.voiceMinutesUsed,
-      limit: usage.voiceMinutesLimit, unit: 'minutes of voice session this period',
+      label: t('voiceMinutes'), used: usage.voiceMinutesUsed,
+      limit: usage.voiceMinutesLimit, unit: t('minutesOfVoiceSessionThisPeriod'),
       unlimited: false,
     },
     {
-      label: 'Text messages', used: usage.textMessagesUsedToday ?? usage.tutorMinutesUsed,
+      label: t('textMessages'), used: usage.textMessagesUsedToday ?? usage.tutorMinutesUsed,
       limit: usage.textMessagesLimitPerDay ?? usage.tutorMinutesLimit,
-      unit: 'messages today', unlimited: false,
+      unit: t('messagesToday'), unlimited: false,
     },
     {
-      label: 'Writing feedback', used: usage.writingFeedbackUsedToday ?? 0,
+      label: t('writingFeedback'), used: usage.writingFeedbackUsedToday ?? 0,
       limit: usage.writingFeedbackLimitPerDay ?? 0,
-      unit: 'feedback requests today', unlimited: false,
+      unit: t('feedbackRequestsToday'), unlimited: false,
     },
     {
-      label: 'Assessments', used: usage.assessmentsUsed,
-      limit: usage.assessmentsLimit, unit: 'completed assessments',
+      label: t('assessments'), used: usage.assessmentsUsed,
+      limit: usage.assessmentsLimit, unit: t('completedAssessments'),
       unlimited: false, assessments: true,
     },
   ];
   return (
     <Page footer={state.subscription.planId === 'free'
-      ? <Button title="See Premium plans" onPress={() => nav.navigate({ name: 'PlanOverview' })} />
-      : <Button title="Manage subscription" variant="secondary" onPress={() => nav.navigate({ name: 'SubscriptionManage' })} />}>
-      <ScreenHeader title="Usage and quota" subtitle={usage.resetDate ? `Voice quota resets ${formatDate(usage.resetDate)}.` : 'Daily limits reset at midnight.'} onBack={nav.goBack} />
+      ? <Button title={t('seePremiumPlans')} onPress={() => nav.navigate({ name: 'PlanOverview' })} />
+      : <Button title={t('manageSubscription')} variant="secondary" onPress={() => nav.navigate({ name: 'SubscriptionManage' })} />}>
+      <ScreenHeader title={t('usageAndQuota')} subtitle={usage.resetDate ? t('voiceQuotaResets', { v0: formatDate(usage.resetDate) }) : t('dailyLimitsResetAtMidnight')} onBack={nav.goBack} />
       <HeroCard variant="soft" illustration="cloud" minHeight={116}
-        title={`${Math.max(0, usage.voiceMinutesLimit - usage.voiceMinutesUsed)} voice minutes left`}
-        subtitle="Voice refills on your reset date. Text limits reset daily; lessons never run out." />
+        title={t('voiceMinutesLeft', { v0: Math.max(0, usage.voiceMinutesLimit - usage.voiceMinutesUsed) })}
+        subtitle={t('voiceRefillsOnYourResetDateText')} />
       {rows.map((row) => {
         // QA29 DS6/S2: each number appears once (badge = left,
         // body = used/limit); assessments state their cooldown.
@@ -574,18 +569,17 @@ export function UsageQuotaScreen({ nav }: ScreenProps) {
               <Badge label={view.badge}
                 tone={left === 0 ? 'danger' : view.pct > 80 ? 'warning' : 'success'} />
             </View>
-            <ProgressBar value={view.pct} label={`${row.label} ${row.used} of ${row.limit}`} />
+            <ProgressBar value={view.pct} label={t('labelUsedOfLimit', { v0: tPhrase(row.label), v1: row.used, v2: row.limit })} />
             <AppText color="secondary">{view.body}</AppText>
             {left === 0 ? (
               <AppText variant="caption" color="warning">
-                Limit reached. Lessons, reviews, and saved words remain available.
-              </AppText>
+                {t('limitReachedLessonsReviewsAndSavedWords')} </AppText>
             ) : null}
           </Card>
         );
       })}
-      <Banner tone="info" title="How usage counts"
-        body="Voice minutes count live session time this period; text messages and writing feedback have daily limits." />
+      <Banner tone="info" title={t('howUsageCounts')}
+        body={t('voiceMinutesCountLiveSessionTimeThis')} />
     </Page>
   );
 }

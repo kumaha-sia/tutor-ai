@@ -64,10 +64,12 @@ func TestPF12WritingActivityAndProgressLabels(t *testing.T) {
 	for _, sk := range prog["skills"].([]any) {
 		m := sk.(map[string]any)
 		if m["skill"] == "writing" &&
-			!strings.Contains(m["evidence"].(string), "Practised 1 time") {
+			!strings.Contains(m["evidence"].(string), "Sudah berlatih 1 kali") {
 			t.Fatalf("writing evidence = %v (%s)", m["evidence"], raw)
 		}
-		if strings.Contains(m["evidence"].(string), "1 scored activities") {
+		// Singular evidence must use the singular form (default
+		// language Indonesian, docs/bmad/52).
+		if strings.Contains(m["evidence"].(string), "1 scored") {
 			t.Fatalf("plural bug: %v", m["evidence"])
 		}
 	}

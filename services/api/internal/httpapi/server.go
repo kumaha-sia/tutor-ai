@@ -95,6 +95,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/lessons/{slug}/attempts", s.auth(s.startAttempt))
 	mux.HandleFunc("POST /v1/attempts/{id}/submit", s.auth(s.submitAttempt))
 	mux.HandleFunc("GET /v1/me/progress", s.auth(s.getProgress))
+	mux.HandleFunc("GET /v1/me/adaptive", s.auth(s.getAdaptive))
+	mux.HandleFunc("POST /v1/me/vocabulary-reviews/{id}", s.auth(s.postVocabularyReview))
 	mux.HandleFunc("GET /v1/plans", s.rateLimitedIP("public", 120, s.listPlans))
 	mux.HandleFunc("GET /v1/me/subscription", s.auth(s.getSubscription))
 	mux.HandleFunc("GET /v1/me/quota/ledger", s.auth(s.quotaLedger))
@@ -356,12 +358,16 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// writeErr is the single error-envelope boundary (docs/bmad/52):
+// code/status/shape never change with language; message and
+// details.fields are localized to the request language.
 func writeErr(w http.ResponseWriter, r *http.Request, status int, code, msg string, details map[string]any) {
+	lang := requestLang(r)
 	body := map[string]any{"error": map[string]any{
-		"code": code, "message": msg, "requestId": requestID(r),
+		"code": code, "message": translate(lang, msg), "requestId": requestID(r),
 	}}
 	if details != nil {
-		body["error"].(map[string]any)["details"] = details
+		body["error"].(map[string]any)["details"] = translateDetails(lang, details)
 	}
 	writeJSON(w, status, body)
 }
@@ -390,6 +396,7 @@ const (
 	ctxClaims
 	ctxClientIP
 	ctxUserAgent
+	ctxLang
 )
 
 func requestID(r *http.Request) string {
@@ -448,17 +455,27 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 		// Session must still be active, and the role is read fresh
 		// from the database so demoting an admin takes effect
 		// immediately instead of at access-token expiry.
-		var role string
+		// Role is read fresh (demotion is immediate) and the stored
+		// language preference rides along for i18n (docs/bmad/52):
+		// appLanguage > ui_language > users.locale.
+		var role, locale, uiLanguage, appLanguage string
 		err = s.pool.QueryRow(r.Context(),
-			`SELECT u.role FROM auth_sessions s JOIN users u ON u.id=s.user_id
+			`SELECT u.role,u.locale,COALESCE(p.ui_language,''),
+			        COALESCE(up.prefs->'accessibility'->>'appLanguage','')
+			 FROM auth_sessions s JOIN users u ON u.id=s.user_id
+			 LEFT JOIN learner_profiles p ON p.user_id=u.id
+			 LEFT JOIN user_preferences up ON up.user_id=u.id
 			 WHERE s.id=$1 AND s.user_id=$2 AND s.revoked_at IS NULL`,
-			cl.SessionID, cl.Subject).Scan(&role)
+			cl.SessionID, cl.Subject).Scan(&role, &locale, &uiLanguage, &appLanguage)
 		if err != nil {
 			writeErr(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "This session was revoked", nil)
 			return
 		}
 		cl.Role = role
 		ctx := context.WithValue(r.Context(), ctxClaims, cl)
+		if lang := storedLang(appLanguage, uiLanguage, locale); lang != "" {
+			ctx = context.WithValue(ctx, ctxLang, lang)
+		}
 		next(w, r.WithContext(ctx))
 	}
 }

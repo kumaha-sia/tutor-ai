@@ -30,11 +30,11 @@ test('server message ids are kept, regenerate replaces the reply', () => {
   assert.ok(format.includes('export function replaceRegeneratedReply'));
 });
 test('ended failed bubble and bogus deep link are honest dead ends', () => {
-  assert.ok(screen.includes('Not sent — conversation ended'));
+  assert.ok(screen.includes("t('notSentConversationEnded')"));
   assert.ok(screen.includes('ended || loadFailed'));
   assert.ok(screen.includes('if (conversationId) setLoadFailed(true);'));
 });
 test('intro is one compact card, XP copy says once a day', () => {
   assert.ok(!screen.includes('Try saying…'));
-  assert.ok(screen.includes('conversation XP once a day'));
+  assert.ok(screen.includes("t('theTranscriptStaysOnYourAccountThe')"));
 });

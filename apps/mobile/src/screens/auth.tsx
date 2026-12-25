@@ -15,6 +15,7 @@ import { AuthSession, authApi, errorMessage, fieldErrors, userApi } from '../dat
 import { RepositoryError } from '../data/repository';
 import { capProfileNameInput, dateOfBirthError, formatDateOfBirthInput, parseRegisterDraft, serializeRegisterDraft } from '../domain/format';
 import { clearDraft, readDraftSync, registerDraftKey, writeDraft } from '../data/localDrafts';
+import { t } from '../i18n/strings';
 
 /** Session awaiting email verification (register/login response). */
 let pendingSession: AuthSession | null = null;
@@ -62,10 +63,10 @@ export function SignInScreen({ nav }: ScreenProps) {
   }, [lockSeconds > 0]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = () => {
-    const next = { email: emailError(email), password: password ? undefined : 'Enter your password.' };
+    const next = { email: emailError(email), password: password ? undefined : t('enterYourPassword') };
     setErrors(next);
     if (next.email || next.password) return;
-    if (DEMO_MODE && state.offline) { setErrors({ form: 'You are offline. Reconnect and try again — your entries are kept.' }); return; }
+    if (DEMO_MODE && state.offline) { setErrors({ form: t('youAreOfflineReconnectAndTryAgain') }); return; }
     setLoading(true);
     if (!DEMO_MODE) {
       void (async () => {
@@ -77,7 +78,7 @@ export function SignInScreen({ nav }: ScreenProps) {
             return;
           }
           await actions.completeSignIn(session);
-          actions.showToast(`Welcome back, ${session.user.name.split(' ')[0]}.`);
+          actions.showToast(t('welcomeBackEBCE', { v0: session.user.name.split(' ')[0] }));
           nav.enterApp();
         } catch (e) {
           if (e instanceof RepositoryError && e.code === 'EMAIL_NOT_VERIFIED') {
@@ -86,7 +87,7 @@ export function SignInScreen({ nav }: ScreenProps) {
           }
           const retryAfter = e instanceof RepositoryError ? e.details?.retryAfterSeconds : undefined;
           if (typeof retryAfter === 'number') setLockSeconds(retryAfter);
-          setErrors({ form: errorMessage(e, 'Sign-in failed. Please try again.') });
+          setErrors({ form: errorMessage(e, t('signInFailedPleaseTryAgain')) });
         } finally { setLoading(false); }
       })();
       return;
@@ -97,52 +98,52 @@ export function SignInScreen({ nav }: ScreenProps) {
       if (!account || account.password !== password) {
         const count = attempts + 1;
         setAttempts(count);
-        if (count >= 3) { setLockSeconds(30); setAttempts(0); setErrors({ form: 'Too many attempts. Wait 30 seconds before trying again.' }); }
-        else setErrors({ form: 'Email or password does not match our records. Check both and try again.' });
+        if (count >= 3) { setLockSeconds(30); setAttempts(0); setErrors({ form: t('tooManyAttemptsWait30SecondsBefore') }); }
+        else setErrors({ form: t('emailOrPasswordDoesNotMatchOur') });
         return;
       }
       if (!account.verified) { newCode(); nav.navigate({ name: 'VerifyEmail', email: email.trim().toLowerCase() }); return; }
       actions.signIn(email.trim().toLowerCase(), account.name);
-      actions.showToast(`Welcome back, ${account.name.split(' ')[0]}.`);
+      actions.showToast(t('welcomeBackEBCE', { v0: account.name.split(' ')[0] }));
       nav.enterApp();
     }, 650);
   };
 
   return (
-    <AuthShell title="Welcome back" subtitle="Sign in to continue your learning plan." onBack={nav.goBack}
+    <AuthShell title={t('welcomeBack')} subtitle={t('signInToContinueYourLearningPlan')} onBack={nav.goBack}
       footer={(
         <>
-          <Button title={lockSeconds > 0 ? `Try again in ${lockSeconds}s` : 'Sign in'} loading={loading}
+          <Button title={lockSeconds > 0 ? t('tryAgainInS', { v0: lockSeconds }) : t('signIn')} loading={loading}
             disabled={lockSeconds > 0} onPress={submit} />
-          <Button title="Create an account" variant="tertiary" onPress={() => nav.navigate({ name: 'CreateAccount' })} />
+          <Button title={t('createAnAccount')} variant="tertiary" onPress={() => nav.navigate({ name: 'CreateAccount' })} />
         </>
       )}>
       <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 }}>
         <Illustration variant="welcome" width={76} height={60} />
         <View style={{ flex: 1, gap: 2 }}>
-          <AppText variant="bodyMedium">Your streak is waiting</AppText>
-          <AppText variant="caption" color="secondary">Sign in and pick up today's mission where you left it.</AppText>
+          <AppText variant="bodyMedium">{t('yourStreakIsWaiting')}</AppText>
+          <AppText variant="caption" color="secondary">{t('signInAndPickUpTodayS')}</AppText>
         </View>
       </Card>
-      {errors.form ? <Banner tone="danger" icon="alert-circle-outline" title="Sign-in problem" body={errors.form} /> : null}
+      {errors.form ? <Banner tone="danger" icon="alert-circle-outline" title={t('signInProblem')} body={errors.form} /> : null}
       <Field label={t('emailAddress')} value={email} onChangeText={setEmail} error={errors.email}
         keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="you@example.com"
         returnKeyType="go" onSubmitEditing={submit} />
       <Field label={t('passwordLabel')} value={password} onChangeText={setPassword} error={errors.password}
-        secure autoComplete="password" placeholder="Your password"
+        secure autoComplete="password" placeholder={t('yourPassword')}
         returnKeyType="go" onSubmitEditing={submit} />
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Button title="Forgot password?" variant="tertiary" size="small" style={{ flex: 1 }}
+        <Button title={t('forgotPassword')} variant="tertiary" size="small" style={{ flex: 1 }}
           onPress={() => nav.navigate({ name: 'ForgotPassword' })} />
-        <Button title="Google / Apple sign-in" variant="tertiary" size="small" style={{ flex: 1 }}
+        <Button title={t('googleAppleSignIn')} variant="tertiary" size="small" style={{ flex: 1 }}
           onPress={() => nav.navigate({ name: 'SocialSignIn' })} />
       </View>
       {DEMO_MODE ? (
-        <Banner tone="info" title="Preview account"
-          body="Use alex@example.com with password lerivo123, or create a new account. Nothing leaves this device." />
+        <Banner tone="info" title={t('previewAccount')}
+          body={t('useAlexExampleComWithPasswordLerivo123')} />
       ) : (
-        <Banner tone="info" title="Your LERIVO account"
-          body="Sign in with the email and password you registered with. Your progress syncs from the server." />
+        <Banner tone="info" title={t('yourLERIVOAccount')}
+          body={t('signInWithTheEmailAndPassword')} />
       )}
     </AuthShell>
   );
@@ -169,17 +170,17 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
 
   const submit = () => {
     const next: Record<string, string | undefined> = {
-      name: name.trim().length < 2 ? 'Enter your name.' : undefined,
+      name: name.trim().length < 2 ? t('enterYourName') : undefined,
       email: emailError(email),
       password: passwordError(password),
-      confirm: confirm !== password ? 'Passwords do not match.' : undefined,
+      confirm: confirm !== password ? t('passwordsDoNotMatch') : undefined,
       dateOfBirth: dateOfBirthError(dateOfBirth),
-      age: ageConfirmed ? undefined : 'Confirm you are 16 or older to create an account.',
-      form: DEMO_MODE && accounts.has(email.trim().toLowerCase()) ? 'An account with this email already exists. Sign in instead.' : undefined,
+      age: ageConfirmed ? undefined : t('confirmYouAre16OrOlderTo'),
+      form: DEMO_MODE && accounts.has(email.trim().toLowerCase()) ? t('anAccountWithThisEmailAlreadyExists') : undefined,
     };
     setErrors(next);
     if (Object.values(next).some(Boolean)) return;
-    if (DEMO_MODE && state.offline) { setErrors({ form: 'You are offline. Your entries are kept — reconnect and submit again.' }); return; }
+    if (DEMO_MODE && state.offline) { setErrors({ form: t('youAreOfflineYourEntriesAreKept') }); return; }
     setLoading(true);
     if (!DEMO_MODE) {
       void (async () => {
@@ -197,7 +198,7 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
             } catch (e) {
               actions.setPrivacy({ marketingConsent: false });
               actions.showToast(
-                `Account created, but your product-updates opt-in was not saved: ${errorMessage(e)} You can turn it on in Privacy and data.`,
+                t('accountCreatedButYourProductUpdatesOpt', { v0: errorMessage(e) }),
                 'error',
               );
             }
@@ -205,14 +206,14 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
           if (!session.verificationRequired || session.emailVerified) {
             await actions.completeSignIn(session);
             actions.showToast(session.emailVerified
-              ? 'Welcome to LERIVO.'
-              : 'Welcome to LERIVO. Email verification is not set up yet, so your account is ready to use.');
+              ? t('welcomeToLERIVO')
+              : t('welcomeToLERIVOEmailVerificationIsNot'));
             nav.enterApp();
           } else {
             nav.navigate({ name: 'VerifyEmail', email: email.trim().toLowerCase() });
           }
         } catch (e) {
-          setErrors({ ...fieldErrors(e), form: errorMessage(e, 'Could not create your account.') });
+          setErrors({ ...fieldErrors(e), form: errorMessage(e, t('couldNotCreateYourAccount')) });
         } finally { setLoading(false); }
       })();
       return;
@@ -228,18 +229,18 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
   };
 
   return (
-    <AuthShell title={t('createAccount')} subtitle="Your plan, progress, and tutor stay in sync. LERIVO is for ages 16+." onBack={nav.goBack}
+    <AuthShell title={t('createAccount')} subtitle={t('yourPlanProgressAndTutorStayIn')} onBack={nav.goBack}
       footer={<Button title={t('createAccountButton')} loading={loading} onPress={submit} />}>
-      {errors.form ? <Banner tone="danger" icon="alert-circle-outline" title="Could not create account" body={errors.form} /> : null}
+      {errors.form ? <Banner tone="danger" icon="alert-circle-outline" title={t('couldNotCreateAccount')} body={errors.form} /> : null}
       {state.onboardingRestored && state.onboarding.completed ? (
-        <Banner tone="info" icon="refresh-outline" title="Your plan was restored"
-          body="Your onboarding answers survived the refresh and will be saved to your new account." />
+        <Banner tone="info" icon="refresh-outline" title={t('yourPlanWasRestored')}
+          body={t('yourOnboardingAnswersSurvivedTheRefreshAnd')} />
       ) : state.onboardingRestored ? (
-        <Banner tone="warning" icon="alert-circle-outline" title="Onboarding not finished"
-          body="Some onboarding answers were restored, but the plan is not complete yet. Go back to finish it so your level and goal are set correctly."
-          actionLabel="Finish onboarding" onAction={() => nav.navigate({ name: 'OnboardingGoal' })} />
+        <Banner tone="warning" icon="alert-circle-outline" title={t('onboardingNotFinished')}
+          body={t('someOnboardingAnswersWereRestoredButThe')}
+          actionLabel={t('finishOnboarding')} onAction={() => nav.navigate({ name: 'OnboardingGoal' })} />
       ) : null}
-      <Field label={t('fullName')} value={name} onChangeText={(v) => setName(capProfileNameInput(v))} error={errors.name} autoComplete="name" placeholder="Your name"
+      <Field label={t('fullName')} value={name} onChangeText={(v) => setName(capProfileNameInput(v))} error={errors.name} autoComplete="name" placeholder={t('yourName')}
         returnKeyType="go" onSubmitEditing={submit} />
       <Field label={t('emailAddress')} value={email} onChangeText={setEmail} error={errors.email}
         keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="you@example.com"
@@ -247,35 +248,35 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
       <Field label={t('dateOfBirth')} value={dateOfBirth}
         onChangeText={(v) => setDateOfBirth(formatDateOfBirthInput(v))} error={errors.dateOfBirth}
         keyboardType="number-pad" autoComplete="birthdate-full" placeholder="2008-05-17"
-        hint="Used only to check you are 16 or older."
+        hint={t('usedOnlyToCheckYouAre16')}
         returnKeyType="go" onSubmitEditing={submit} />
       <Field label={t('passwordLabel')} value={password} onChangeText={setPassword} error={errors.password}
-        secure autoComplete="new-password" placeholder="At least 10 characters"
+        secure autoComplete="new-password" placeholder={t('atLeast10Characters')}
         returnKeyType="go" onSubmitEditing={submit} />
       {password ? (
         <View style={{ gap: 6 }}>
-          <ProgressBar value={strength.value} label={`Password strength ${strength.label}`} />
-          <AppText variant="caption" color="secondary">Password strength: {strength.label}</AppText>
+          <ProgressBar value={strength.value} label={t('passwordStrength', { v0: strength.label })} />
+          <AppText variant="caption" color="secondary">{t('passwordStrength677C')} {strength.label}</AppText>
         </View>
       ) : null}
       <Field label={t('confirmPassword')} value={confirm} onChangeText={setConfirm} error={errors.confirm}
-        secure autoComplete="new-password" placeholder="Repeat your password"
+        secure autoComplete="new-password" placeholder={t('repeatYourPassword')}
         returnKeyType="go" onSubmitEditing={submit} />
-      <SwitchRow title={t('ageAttestation')} subtitle={errors.age ?? 'Required — accounts under 16 cannot be created.'}
+      <SwitchRow title={t('ageAttestation')} subtitle={errors.age ?? t('requiredAccountsUnder16CannotBeCreated')}
         value={ageConfirmed} onValueChange={setAgeConfirmed} />
-      <SwitchRow title="Product updates by email" subtitle="Optional marketing. Off unless you turn it on."
+      <SwitchRow title={t('productUpdatesByEmail')} subtitle={t('optionalMarketingOffUnlessYouTurnIt')}
         value={marketing} onValueChange={setMarketing} />
       <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="welcome" width={92} height={86} radius={18} />
         <View style={{ flex: 1, gap: 3 }}>
-          <AppText variant="bodyMedium">Your plan travels with you</AppText>
-          <AppText variant="caption" color="secondary">Streak, XP, saved words and tutor history stay in sync on every device.</AppText>
+          <AppText variant="bodyMedium">{t('yourPlanTravelsWithYou')}</AppText>
+          <AppText variant="caption" color="secondary">{t('streakXPSavedWordsAndTutorHistory')}</AppText>
         </View>
       </Card>
       <AppText variant="caption" color="secondary">
-        {DEMO_MODE ? 'By creating an account you agree to the terms and privacy note in Help and support.' : 'By creating an account you agree to the terms and privacy policy in Help and support.'}
+        {DEMO_MODE ? t('byCreatingAnAccountYouAgreeTo') : t('byCreatingAnAccountYouAgreeTo41AF')}
       </AppText>
-      <Button title="I already have an account" variant="tertiary" size="small"
+      <Button title={t('iAlreadyHaveAnAccount')} variant="tertiary" size="small"
         onPress={() => nav.navigate({ name: 'SignIn' })} />
     </AuthShell>
   );
@@ -307,40 +308,40 @@ export function VerifyEmailScreen({ nav, email }: ScreenProps & { email: string 
           if (!pendingSession) pendingSession = await authApi.restore().catch(() => null);
           await authApi.verifyEmail(code.trim());
           if (!pendingSession) {
-            setError('Email verified. Sign in again to continue.');
+            setError(t('emailVerifiedSignInAgainToContinue'));
             return;
           }
           await actions.completeSignIn({ ...pendingSession, emailVerified: true });
           pendingSession = null;
-          actions.showToast('Email verified. Welcome to LERIVO.');
+          actions.showToast(t('emailVerifiedWelcomeToLERIVO'));
           nav.enterApp();
         } catch (e) {
-          setError(errorMessage(e, 'That code could not be verified. Request a new one and try again.'));
+          setError(errorMessage(e, t('thatCodeCouldNotBeVerifiedRequest')));
         } finally { setVerifying(false); }
       })();
       return;
     }
-    if (code.trim() !== sentCode) { setError('That code does not match. Check the 6 digits and try again.'); return; }
+    if (code.trim() !== sentCode) { setError(t('thatCodeDoesNotMatchCheckThe')); return; }
     const account = accounts.get(email);
     if (account) { account.verified = true; actions.signIn(email, account.name); }
     else actions.signIn(email);
-    actions.showToast('Email verified. Welcome to LERIVO.');
+    actions.showToast(t('emailVerifiedWelcomeToLERIVO'));
     nav.enterApp();
   };
 
   return (
-    <AuthShell title="Verify your email" subtitle={`Enter the 6-digit code for ${maskEmail(email)}.`} onBack={nav.goBack}
-      footer={<Button title="Verify and continue" loading={verifying} disabled={code.trim().length !== 6} onPress={verify} />}>
+    <AuthShell title={t('verifyYourEmail')} subtitle={t('enterThe6DigitCodeFor', { v0: maskEmail(email) })} onBack={nav.goBack}
+      footer={<Button title={t('verifyAndContinue')} loading={verifying} disabled={code.trim().length !== 6} onPress={verify} />}>
       {DEMO_MODE ? (
         <>
-          <Banner tone="info" title="Preview only"
-            body="No email exists in this preview, so no code was sent. Use the demo code button to fill the preview code." />
-          <Button title="Fill demo code" variant="secondary" size="medium"
+          <Banner tone="info" title={t('previewOnly6CEE')}
+            body={t('noEmailExistsInThisPreviewSo')} />
+          <Button title={t('fillDemoCode')} variant="secondary" size="medium"
             onPress={() => { setCode(sentCode); setError(undefined); }} />
         </>
       ) : (
-        <Banner tone="info" title="Check your inbox"
-          body="Enter the 6-digit code we emailed you. It expires in 15 minutes; request a new one below if needed. If email delivery is not set up, the operator can give you a manual code." />
+        <Banner tone="info" title={t('checkYourInbox')}
+          body={t('enterThe6DigitCodeWeEmailed')} />
       )}
       <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }} accessibilityElementsHidden>
         {[0,1,2,3,4,5].map((i) => (
@@ -350,31 +351,31 @@ export function VerifyEmailScreen({ nav, email }: ScreenProps & { email: string 
           }} />
         ))}
       </View>
-      <Field label="Verification code" value={code} onChangeText={setCode} error={error}
-        keyboardType="number-pad" maxLength={6} placeholder="6-digit code"
+      <Field label={t('verificationCode')} value={code} onChangeText={setCode} error={error}
+        keyboardType="number-pad" maxLength={6} placeholder={t('copy6DigitCode')}
         autoComplete="one-time-code" textContentType="oneTimeCode"
         returnKeyType="go" onSubmitEditing={verify} />
-      <Button title={seconds > 0 ? `Resend code in ${seconds}s` : 'Resend code'} variant="secondary"
+      <Button title={seconds > 0 ? t('resendCodeInS', { v0: seconds }) : t('resendCode')} variant="secondary"
         disabled={seconds > 0}
         onPress={() => {
           if (!DEMO_MODE) {
             (pendingSession ? Promise.resolve() : authApi.restore().then((s) => { pendingSession = s; }).catch(() => undefined))
               .then(() => authApi.resendVerification())
-              .then(() => { setSeconds(60); setError(undefined); actions.showToast('A new code was sent.', 'info'); })
-              .catch((e) => setError(errorMessage(e, 'Could not resend the code.')));
+              .then(() => { setSeconds(60); setError(undefined); actions.showToast(t('aNewCodeWasSent'), 'info'); })
+              .catch((e) => setError(errorMessage(e, t('couldNotResendTheCode'))));
             return;
           }
-          setSentCode(newCode()); setSeconds(30); setError(undefined); actions.showToast('A new code was generated.', 'info');
+          setSentCode(newCode()); setSeconds(30); setError(undefined); actions.showToast(t('aNewCodeWasGenerated'), 'info');
         }} />
       {changing ? (
         <Card>
-          <Field label="New email address" value={newEmail} onChangeText={setNewEmail}
+          <Field label={t('newEmailAddress')} value={newEmail} onChangeText={setNewEmail}
             keyboardType="email-address" autoCapitalize="none" error={emailError(newEmail)} />
-          <Button title="Use this email" size="medium" disabled={!!emailError(newEmail)}
+          <Button title={t('useThisEmail')} size="medium" disabled={!!emailError(newEmail)}
             onPress={() => {
               if (!DEMO_MODE) {
                 // Contract 04 has no change-email endpoint yet.
-                setError('Changing email before verification is not available yet. Sign in with the original email, or create the account again with the correct address.');
+                setError(t('changingEmailBeforeVerificationIsNotAvailable'));
                 setChanging(false);
                 return;
               }
@@ -382,16 +383,15 @@ export function VerifyEmailScreen({ nav, email }: ScreenProps & { email: string 
             }} />
         </Card>
       ) : (
-        <Button title="Change email" variant="tertiary" size="small" onPress={() => setChanging(true)} />
+        <Button title={t('changeEmail')} variant="tertiary" size="small" onPress={() => setChanging(true)} />
       )}
-      <AppText variant="caption" color="tertiary">Expired or already verified? Request a new code, or sign in — verified accounts go straight to Home.</AppText>
+      <AppText variant="caption" color="tertiary">{t('expiredOrAlreadyVerifiedRequestANew')}</AppText>
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="cloud" width={104} height={96} />
         <View style={{ flex: 1, gap: 3 }}>
-          <AppText variant="bodyMedium">Almost there</AppText>
+          <AppText variant="bodyMedium">{t('almostThere')}</AppText>
           <AppText variant="caption" color="secondary">
-            Codes expire quickly for your safety. Check spam or promotions if it does not arrive in a minute.
-          </AppText>
+            {t('codesExpireQuicklyForYourSafetyCheck')} </AppText>
         </View>
       </Card>
     </AuthShell>
@@ -418,7 +418,7 @@ export function ForgotPasswordScreen({ nav }: ScreenProps) {
             // manual code; the reset screen accepts email + code.
             setNotConfigured(true);
           } else {
-            setError(errorMessage(e, 'Could not send reset instructions.'));
+            setError(errorMessage(e, t('couldNotSendResetInstructions')));
           }
         })
         .finally(() => setLoading(false));
@@ -427,20 +427,20 @@ export function ForgotPasswordScreen({ nav }: ScreenProps) {
     setTimeout(() => { setLoading(false); newCode(); setSent(true); }, 600);
   };
   return (
-    <AuthShell title="Forgot password" subtitle="We will help you set a new one." onBack={nav.goBack}
+    <AuthShell title={t('forgotPassword98F1')} subtitle={t('weWillHelpYouSetANew')} onBack={nav.goBack}
       footer={sent || notConfigured ? (
-        <Button title="Enter reset code" onPress={() => nav.navigate({ name: 'ResetPassword', email: email.trim().toLowerCase() })} />
-      ) : <Button title={DEMO_MODE ? 'Send reset instructions' : 'Request a recovery code'} loading={loading} onPress={submit} />}>
+        <Button title={t('enterResetCode')} onPress={() => nav.navigate({ name: 'ResetPassword', email: email.trim().toLowerCase() })} />
+      ) : <Button title={DEMO_MODE ? t('sendResetInstructions') : t('requestARecoveryCode')} loading={loading} onPress={submit} />}>
       {notConfigured ? (
         <>
-          <Banner tone="warning" icon="mail-outline" title="Email delivery is not set up yet"
-            body="No reset email was sent. Ask the LERIVO operator for a manual recovery code for your account, then enter it with your email on the next screen. The code expires in 30 minutes." />
+          <Banner tone="warning" icon="mail-outline" title={t('emailDeliveryIsNotSetUpYet')}
+            body={t('noResetEmailWasSentAskThe')} />
         </>
       ) : sent ? (
         <>
-          <Banner tone="success" icon="mail-outline" title="Check your inbox"
-            body={DEMO_MODE ? 'If an account exists for that email, reset instructions are on the way. Continue to enter the code on the next screen.' : 'If an account exists for that email, reset instructions are on the way.'} />
-          <Button title="Resend instructions" variant="secondary" onPress={() => {
+          <Banner tone="success" icon="mail-outline" title={t('checkYourInbox')}
+            body={DEMO_MODE ? t('ifAnAccountExistsForThatEmail') : t('ifAnAccountExistsForThatEmailFA0F')} />
+          <Button title={t('resendInstructions')} variant="secondary" onPress={() => {
             if (DEMO_MODE) { newCode(); return; }
             authApi.forgotPassword(email.trim().toLowerCase()).catch(() => undefined);
           }} />
@@ -448,19 +448,19 @@ export function ForgotPasswordScreen({ nav }: ScreenProps) {
       ) : (
         <>
         <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Illustration variant="cloud" width={92} height={68} radius={20} bubble="No worries" />
-          <AppText color="secondary" style={{ flex: 1 }}>It happens to everyone. We will get you back to practising in a minute.</AppText>
+          <Illustration variant="cloud" width={92} height={68} radius={20} bubble={t('noWorries')} />
+          <AppText color="secondary" style={{ flex: 1 }}>{t('itHappensToEveryoneWeWillGet')}</AppText>
         </Card>
-        <Field label="Email address" value={email} onChangeText={setEmail} error={error}
+        <Field label={t('emailAddress')} value={email} onChangeText={setEmail} error={error}
           keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="you@example.com"
-          hint="For privacy, we do not confirm whether an account exists."
+          hint={t('forPrivacyWeDoNotConfirmWhether')}
           returnKeyType="send" onSubmitEditing={submit} />
         <Card>
-          <AppText variant="h4">How resetting works</AppText>
+          <AppText variant="h4">{t('howResettingWorks')}</AppText>
           {([
-            ['mail-outline', 'We email a 6-digit code if delivery is configured; otherwise the operator can give you a manual code.'],
-            ['key-outline', 'You choose a new password with that code.'],
-            ['flame-outline', 'Your streak, XP and saved words stay exactly as they are.'],
+            ['mail-outline', t('weEmailA6DigitCodeIf')],
+            ['key-outline', t('youChooseANewPasswordWithThat')],
+            ['flame-outline', t('yourStreakXPAndSavedWordsStay50F9')],
           ] as const).map(([icon, text], i) => (
             <View key={text} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <IconTile icon={icon} size={44} toneKey={text} />
@@ -486,23 +486,23 @@ export function ResetPasswordScreen({ nav, email }: ScreenProps & { email: strin
   const submit = () => {
     if (!DEMO_MODE) {
       const next: Record<string, string | undefined> = {
-        code: code.trim() ? undefined : 'Enter the reset code from your email.',
+        code: code.trim() ? undefined : t('enterTheResetCodeFromYourEmail'),
         password: passwordError(password),
-        confirm: confirm !== password ? 'Passwords do not match.' : undefined,
+        confirm: confirm !== password ? t('passwordsDoNotMatch') : undefined,
       };
       setErrors(next);
       if (Object.values(next).some(Boolean)) return;
       setResetting(true);
       authApi.resetPassword(email, code.trim(), password)
-        .then(() => { setDone(true); actions.showToast('Password updated.'); })
-        .catch((e) => setErrors({ code: errorMessage(e, 'That reset code could not be used. Request a new one.') }))
+        .then(() => { setDone(true); actions.showToast(t('passwordUpdated')); })
+        .catch((e) => setErrors({ code: errorMessage(e, t('thatResetCodeCouldNotBeUsed')) }))
         .finally(() => setResetting(false));
       return;
     }
     const next: Record<string, string | undefined> = {
-      code: code.trim() !== pendingCode ? 'That reset code does not match. Request a new one from Forgot password.' : undefined,
+      code: code.trim() !== pendingCode ? t('thatResetCodeDoesNotMatchRequest') : undefined,
       password: passwordError(password),
-      confirm: confirm !== password ? 'Passwords do not match.' : undefined,
+      confirm: confirm !== password ? t('passwordsDoNotMatch') : undefined,
     };
     setErrors(next);
     if (Object.values(next).some(Boolean)) return;
@@ -510,53 +510,52 @@ export function ResetPasswordScreen({ nav, email }: ScreenProps & { email: strin
     if (account) account.password = password;
     else accounts.set(email, { name: 'Alex Morgan', password, verified: true });
     setDone(true);
-    actions.showToast('Password updated.');
+    actions.showToast(t('passwordUpdated'));
   };
   if (done) {
     return (
-      <AuthShell title="Password updated" subtitle="Use your new password to sign in." onBack={nav.goBack}
-        footer={<Button title="Return to sign in" onPress={() => nav.replace({ name: 'SignIn' })} />}>
-        <Banner tone="success" icon="checkmark-circle-outline" title="All set"
-          body={DEMO_MODE ? 'Your password was changed.' : 'Your password was changed and other sessions were signed out.'} />
+      <AuthShell title={t('passwordUpdated4327')} subtitle={t('useYourNewPasswordToSignIn')} onBack={nav.goBack}
+        footer={<Button title={t('returnToSignIn')} onPress={() => nav.replace({ name: 'SignIn' })} />}>
+        <Banner tone="success" icon="checkmark-circle-outline" title={t('allSet')}
+          body={DEMO_MODE ? t('yourPasswordWasChanged') : t('yourPasswordWasChangedAndOtherSessions')} />
       </AuthShell>
     );
   }
   return (
-    <AuthShell title="Reset password" subtitle={`Enter the code for ${maskEmail(email)} and choose a new password.`} onBack={nav.goBack}
-      footer={<Button title="Set new password" loading={resetting} onPress={submit} />}>
+    <AuthShell title={t('resetPassword')} subtitle={t('enterTheCodeForAndChooseA', { v0: maskEmail(email) })} onBack={nav.goBack}
+      footer={<Button title={t('setNewPassword')} loading={resetting} onPress={submit} />}>
       {DEMO_MODE ? (
         <>
-          <Banner tone="info" title="Preview only"
-            body="No email exists in this preview, so no code was sent. Use the demo code button to fill the preview code." />
-          <Button title="Fill demo code" variant="secondary" size="medium"
+          <Banner tone="info" title={t('previewOnly6CEE')}
+            body={t('noEmailExistsInThisPreviewSo')} />
+          <Button title={t('fillDemoCode')} variant="secondary" size="medium"
             onPress={() => { if (pendingCode) { setCode(pendingCode); setErrors({}); } }} />
         </>
       ) : (
-        <Banner tone="info" title="Enter your recovery code" body="Enter the 6-digit code from your email — or the manual code from the operator — and choose a new password. All other sessions will be signed out." />
+        <Banner tone="info" title={t('enterYourRecoveryCode')} body={t('enterThe6DigitCodeFromYour')} />
       )}
-      <Field label="Reset code" value={code} onChangeText={setCode} error={errors.code}
-        keyboardType="number-pad" maxLength={6} placeholder="6-digit code"
+      <Field label={t('resetCode')} value={code} onChangeText={setCode} error={errors.code}
+        keyboardType="number-pad" maxLength={6} placeholder={t('copy6DigitCode')}
         autoComplete="one-time-code" textContentType="oneTimeCode"
         returnKeyType="go" onSubmitEditing={submit} />
-      <Field label="New password" value={password} onChangeText={setPassword} error={errors.password}
-        secure autoComplete="new-password" placeholder="At least 10 characters"
+      <Field label={t('newPassword')} value={password} onChangeText={setPassword} error={errors.password}
+        secure autoComplete="new-password" placeholder={t('atLeast10Characters')}
         returnKeyType="go" onSubmitEditing={submit} />
       {password ? (
         <View style={{ gap: 6 }}>
-          <ProgressBar value={strength.value} label={`Password strength ${strength.label}`} />
-          <AppText variant="caption" color="secondary">Password strength: {strength.label}</AppText>
+          <ProgressBar value={strength.value} label={t('passwordStrength', { v0: strength.label })} />
+          <AppText variant="caption" color="secondary">{t('passwordStrength677C')} {strength.label}</AppText>
         </View>
       ) : null}
-      <Field label="Confirm new password" value={confirm} onChangeText={setConfirm} error={errors.confirm}
-        secure autoComplete="new-password" placeholder="Repeat your new password"
+      <Field label={t('confirmNewPassword')} value={confirm} onChangeText={setConfirm} error={errors.confirm}
+        secure autoComplete="new-password" placeholder={t('repeatYourNewPassword')}
         returnKeyType="go" onSubmitEditing={submit} />
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="cloud" width={104} height={92} />
         <View style={{ flex: 1, gap: 3 }}>
-          <AppText variant="bodyMedium">A password Leri would approve of</AppText>
+          <AppText variant="bodyMedium">{t('aPasswordLeriWouldApproveOf')}</AppText>
           <AppText variant="caption" color="secondary">
-            A short phrase you can picture beats a jumble of symbols — and never reuse your email password.
-          </AppText>
+            {t('aShortPhraseYouCanPictureBeats')} </AppText>
         </View>
       </Card>
     </AuthShell>
@@ -568,36 +567,32 @@ export function SocialSignInScreen({ nav }: ScreenProps) {
   // are shown anywhere; this screen only explains that honestly and
   // routes back to the working email flows (never a dead end).
   return (
-    <AuthShell title="Social sign-in" subtitle="Not available yet — email sign-in works fully." onBack={nav.goBack}
+    <AuthShell title={t('socialSignIn')} subtitle={t('notAvailableYetEmailSignInWorks')} onBack={nav.goBack}
       footer={(
         <>
-          <Button title="Sign in with email" onPress={() => nav.replace({ name: 'SignIn' })} />
-          <Button title="Create an account" variant="secondary"
+          <Button title={t('signInWithEmail')} onPress={() => nav.replace({ name: 'SignIn' })} />
+          <Button title={t('createAnAccount')} variant="secondary"
             onPress={() => nav.replace({ name: 'CreateAccount' })} />
         </>
       )}>
       <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 18, gap: 8 }}>
         <Illustration variant="welcome" width={210} height={168} />
-        <AppText variant="h3" style={{ textAlign: 'center' }}>Email sign-in is the way in</AppText>
+        <AppText variant="h3" style={{ textAlign: 'center' }}>{t('emailSignInIsTheWayIn')}</AppText>
         <AppText color="secondary" style={{ textAlign: 'center' }}>
-          Google and Apple sign-in are not set up yet, so we do not show
-          buttons that cannot work. Your email account does everything:
-        </AppText>
+          {t('googleAndAppleSignInAreNot')} </AppText>
       </Card>
       <Card>
-        <ListRow icon="sync-outline" title="Plan and progress in sync" subtitle="Streak, XP and saved words on every device" />
-        <ListRow icon="chatbubbles-outline" title="Tutor history kept" subtitle="Conversations and corrections stay with your account" />
-        <ListRow icon="shield-checkmark-outline" title="You stay in control" subtitle="Export or delete your data any time in Privacy" />
+        <ListRow icon="sync-outline" title={t('planAndProgressInSync')} subtitle={t('streakXPAndSavedWordsOnEvery')} />
+        <ListRow icon="chatbubbles-outline" title={t('tutorHistoryKept')} subtitle={t('conversationsAndCorrectionsStayWithYourAccount')} />
+        <ListRow icon="shield-checkmark-outline" title={t('youStayInControl')} subtitle={t('exportOrDeleteYourDataAnyTime')} />
       </Card>
       <Card tone="peach">
-        <AppText variant="h4">How email sign-in works</AppText>
-        <AppText color="secondary">1. Create your account with email and a password.</AppText>
-        <AppText color="secondary">2. Your onboarding plan is saved to that account.</AppText>
-        <AppText color="secondary">3. Sign in on any device — progress follows you.</AppText>
+        <AppText variant="h4">{t('howEmailSignInWorks')}</AppText>
+        <AppText color="secondary">{t('copy1CreateYourAccountWithEmailAnd')}</AppText>
+        <AppText color="secondary">{t('copy2YourOnboardingPlanIsSavedTo')}</AppText>
+        <AppText color="secondary">{t('copy3SignInOnAnyDeviceProgress')}</AppText>
         <AppText variant="caption" color="tertiary">
-          When Google/Apple sign-in is connected, it will appear here and
-          link to the same account. Nothing to set up today.
-        </AppText>
+          {t('whenGoogleAppleSignInIsConnected')} </AppText>
       </Card>
     </AuthShell>
   );
@@ -622,28 +617,28 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
         try {
           await authApi.reauth(password);
           setReauth(false); setConfirmed(true); setPassword(''); setReauthError(undefined);
-          actions.showToast('Password confirmed.');
+          actions.showToast(t('passwordConfirmed'));
         } catch (e) {
-          setReauthError(errorMessage(e, 'Password does not match.'));
+          setReauthError(errorMessage(e, t('passwordDoesNotMatch')));
         }
       })();
       return;
     }
-    if (account && password !== account.password) { setReauthError('Password does not match.'); return; }
+    if (account && password !== account.password) { setReauthError(t('passwordDoesNotMatch')); return; }
     setReauth(false); setConfirmed(true); setPassword('');
-    actions.showToast('Password confirmed.');
+    actions.showToast(t('passwordConfirmed'));
   };
   const changePassword = () => {
     const err = passwordError(newPw)
-      ?? (confirmPw !== newPw ? 'Passwords do not match.' : undefined)
-      ?? (!currentPw ? 'Enter your current password.' : undefined);
+      ?? (confirmPw !== newPw ? t('passwordsDoNotMatch') : undefined)
+      ?? (!currentPw ? t('enterYourCurrentPassword') : undefined);
     setChangeError(err);
     if (err) return;
     if (DEMO_MODE) {
-      if (account && currentPw !== account.password) { setChangeError('Current password does not match.'); return; }
+      if (account && currentPw !== account.password) { setChangeError(t('currentPasswordDoesNotMatch')); return; }
       if (account) account.password = newPw;
       setChanging(false); setCurrentPw(''); setNewPw(''); setConfirmPw('');
-      actions.showToast('Password changed.');
+      actions.showToast(t('passwordChanged'));
       return;
     }
     setChangeBusy(true);
@@ -653,73 +648,73 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
         // PF14: other sessions are revoked server-side; refresh so
         // the Devices list stops showing them as still signed in.
         await actions.refreshBootstrap().catch(() => undefined);
-        actions.showToast('Password changed. Other sessions were signed out.');
+        actions.showToast(t('passwordChangedOtherSessionsWereSignedOut'));
       })
-      .catch((e) => setChangeError(errorMessage(e, 'Password could not be changed.')))
+      .catch((e) => setChangeError(errorMessage(e, t('passwordCouldNotBeChanged'))))
       .finally(() => setChangeBusy(false));
   };
   return (
     <Page>
-      <ScreenHeader title="Session and security" subtitle="Devices, expiry, and sensitive actions." onBack={nav.goBack} />
+      <ScreenHeader title={t('sessionAndSecurity')} subtitle={t('devicesExpiryAndSensitiveActions')} onBack={nav.goBack} />
       <HeroCard variant="soft" illustration="cloud" minHeight={116}
-        title={state.session.signedIn ? 'You are signed in securely' : 'No active session'}
-        subtitle="Sensitive actions always ask for your password again." />
+        title={state.session.signedIn ? t('youAreSignedInSecurely') : t('noActiveSession')}
+        subtitle={t('sensitiveActionsAlwaysAskForYourPassword')} />
       <Card>
-        <AppText variant="h4">This session</AppText>
-        <AppText color="secondary">{state.session.signedIn ? `Signed in as ${state.session.email}` : 'Not signed in'}</AppText>
-        <AppText variant="caption" color="tertiary">{state.session.expiresAt ? (DEMO_MODE ? state.session.expiresAt : `Access token expires ${formatWhen(state.session.expiresAt)}; it refreshes automatically.`) : (DEMO_MODE ? 'Sessions end when the app restarts.' : 'No active session.')}</AppText>
+        <AppText variant="h4">{t('thisSession')}</AppText>
+        <AppText color="secondary">{state.session.signedIn ? t('signedInAs', { v0: state.session.email }) : t('notSignedIn')}</AppText>
+        <AppText variant="caption" color="tertiary">{state.session.expiresAt ? (DEMO_MODE ? state.session.expiresAt : t('accessTokenExpiresItRefreshesAutomatically', { v0: formatWhen(state.session.expiresAt) })) : (DEMO_MODE ? t('sessionsEndWhenTheAppRestarts') : t('noActiveSession5731'))}</AppText>
       </Card>
       <Card>
-        <AppText variant="h4">Devices</AppText>
+        <AppText variant="h4">{t('devices')}</AppText>
         {state.session.devices.map((device) => (
           <ListRow key={device.id} icon="phone-portrait-outline" title={device.name}
-            subtitle={`Last active: ${DEMO_MODE ? device.lastActive : formatWhen(device.lastActive)}`}
+            subtitle={t('lastActive', { v0: DEMO_MODE ? device.lastActive : formatWhen(device.lastActive) })}
             right={device.current ? <IconTile icon="checkmark" size={30} toneKey="this-device" /> : (
-              <Button title="Revoke" size="small" variant="secondary"
-                onPress={() => { void actions.revokeDevice(device.id).then((ok) => { if (ok) actions.showToast('Device session revoked.', 'info'); }); }} />
+              <Button title={t('revoke')} size="small" variant="secondary"
+                onPress={() => { void actions.revokeDevice(device.id).then((ok) => { if (ok) actions.showToast(t('deviceSessionRevoked'), 'info'); }); }} />
             )} />
         ))}
-        {state.session.devices.length === 0 ? <AppText variant="caption" color="tertiary">No devices listed.</AppText>
-        : state.session.devices.length === 1 ? <AppText variant="caption" color="tertiary">No other devices.</AppText> : (
-          <Button title="Sign out all other devices" variant="secondary" size="medium"
+        {state.session.devices.length === 0 ? <AppText variant="caption" color="tertiary">{t('noDevicesListed')}</AppText>
+        : state.session.devices.length === 1 ? <AppText variant="caption" color="tertiary">{t('noOtherDevices')}</AppText> : (
+          <Button title={t('signOutAllOtherDevices')} variant="secondary" size="medium"
             onPress={() => { void actions.revokeAllDevices(); }} />
         )}
       </Card>
       <Card>
-        <AppText variant="h4">Sensitive actions</AppText>
-        <AppText color="secondary">Deleting the account or exporting data asks for your password again at that moment. Confirming here only checks your password — it does not unlock anything.</AppText>
-        {confirmed ? <Banner tone="success" title="Password confirmed" body="Your password is correct. Sensitive actions will still ask again when you use them." />
-          : <Button title="Check my password" variant="secondary" onPress={() => setReauth(true)} />}
+        <AppText variant="h4">{t('sensitiveActions')}</AppText>
+        <AppText color="secondary">{t('deletingTheAccountOrExportingDataAsks')}</AppText>
+        {confirmed ? <Banner tone="success" title={t('passwordConfirmedE066')} body={t('yourPasswordIsCorrectSensitiveActionsWill')} />
+          : <Button title={t('checkMyPassword')} variant="secondary" onPress={() => setReauth(true)} />}
       </Card>
       <Card>
-        <AppText variant="h4">Password</AppText>
+        <AppText variant="h4">{t('password')}</AppText>
         <AppText color="secondary">
           {state.emailVerified
-            ? 'Your email is verified.'
+            ? t('yourEmailIsVerified')
             : state.verificationRequired
-              ? 'Your email still needs verification.'
-              : 'Email verification is not set up yet, so your account is not gated on it.'}
+              ? t('yourEmailStillNeedsVerification')
+              : t('emailVerificationIsNotSetUpYet')}
         </AppText>
-        <Button title="Change password" variant="secondary" onPress={() => setChanging(true)} />
+        <Button title={t('changePassword')} variant="secondary" onPress={() => setChanging(true)} />
       </Card>
-      <Button title="Sign out" variant="destructive"
+      <Button title={t('signOut')} variant="destructive"
         onPress={() => { void actions.signOut(); nav.exitToWelcome(); }} />
-      <Dialog visible={changing} title="Change password" confirmLabel={changeBusy ? 'Changing…' : 'Change password'}
+      <Dialog visible={changing} title={t('changePassword')} confirmLabel={changeBusy ? t('changing') : t('changePassword')}
         onConfirm={changePassword} onCancel={() => setChanging(false)}>
-        <Field label="Current password" value={currentPw} onChangeText={setCurrentPw}
-          secure autoComplete="password" placeholder="Your current password"
+        <Field label={t('currentPassword')} value={currentPw} onChangeText={setCurrentPw}
+          secure autoComplete="password" placeholder={t('yourCurrentPassword')}
           returnKeyType="go" onSubmitEditing={changePassword} />
-        <Field label="New password" value={newPw} onChangeText={setNewPw} error={changeError}
-          secure autoComplete="new-password" placeholder="At least 10 characters"
+        <Field label={t('newPassword')} value={newPw} onChangeText={setNewPw} error={changeError}
+          secure autoComplete="new-password" placeholder={t('atLeast10Characters')}
           returnKeyType="go" onSubmitEditing={changePassword} />
-        <Field label="Confirm new password" value={confirmPw} onChangeText={setConfirmPw}
-          secure autoComplete="new-password" placeholder="Repeat your new password"
+        <Field label={t('confirmNewPassword')} value={confirmPw} onChangeText={setConfirmPw}
+          secure autoComplete="new-password" placeholder={t('repeatYourNewPassword')}
           returnKeyType="go" onSubmitEditing={changePassword} />
       </Dialog>
-      <Dialog visible={reauth} title="Confirm your password" confirmLabel="Confirm"
+      <Dialog visible={reauth} title={t('confirmYourPassword')} confirmLabel={t('confirm')}
         onConfirm={checkReauth} onCancel={() => setReauth(false)}>
-        <Field label="Password" value={password} onChangeText={setPassword} error={reauthError}
-          secure autoComplete="password" placeholder="Your password" hint={DEMO_MODE ? 'Preview account password: lerivo123' : undefined}
+        <Field label={t('password')} value={password} onChangeText={setPassword} error={reauthError}
+          secure autoComplete="password" placeholder={t('yourPassword')} hint={DEMO_MODE ? t('previewAccountPasswordLerivo123') : undefined}
           returnKeyType="go" onSubmitEditing={checkReauth} />
       </Dialog>
     </Page>

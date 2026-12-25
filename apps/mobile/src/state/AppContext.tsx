@@ -20,15 +20,19 @@ import {
 import { seedConversations, seedHistory, seedUser } from '../data/seed';
 import { DEMO_MODE, repository } from '../data/index';
 import {
-  AuthSession, BootstrapData, DataExportResult, PreferencesPayload, authApi,
+  AuthSession, BootstrapData, DataExportResult, PreferencesPayload, adaptiveApi, authApi,
   emptyProgress, errorMessage, fetchBootstrap, lessonApi, userApi,
 } from '../data/api';
+import {
+  AdaptiveState, ReviewGrade, VocabularyReviewResult, applyReviewResult,
+} from '../domain/adaptive';
+import { newIdempotencyKey } from '../data/httpClient';
 import { setAppLanguage, setConnectivityHandler, setSessionExpiredHandler } from '../data/httpClient';
 import { appLanguageKey, bootstrapSnapshotKey, clearDraft, onboardingDraftKey, readDraft, readDraftSync, writeDraft } from '../data/localDrafts';
 import { avatarInitials, consentToggleAfterFailure, parseBootstrapSnapshot, parseOnboardingDraft, serializeBootstrapSnapshot } from '../domain/format';
 import { RepositoryError } from '../data/repository';
-import { StringKey, strings } from '../i18n/strings';
 import { DEFAULT_THEME_MODE } from '../theme/tokens';
+import { setCurrentLanguage, t } from '../i18n/strings';
 
 export interface ToastState { id: number; message: string; kind: 'success' | 'info' | 'error' }
 
@@ -69,18 +73,22 @@ export interface AppState {
   /** QA32 S3: when the shown data was last loaded from the server
    *  (offline snapshot restore); null when live. */
   snapshotSavedAt: number | null;
+  /** Adaptive engine state from the server (doc 52/54); null in demo
+   *  mode or when it has not loaded — never invented locally. */
+  adaptive: AdaptiveState | null;
+  adaptiveError: string | null;
 }
 
 const SKILL_KEYS: SkillKey[] = ['speaking', 'listening', 'reading', 'writing', 'vocabulary', 'grammar', 'pronunciation'];
 
 const demoSkills = (): ProgressState['skills'] => [
-  { skill: 'speaking', score: 62, trend: [48, 52, 55, 58, 62], evidence: '6 tutor conversations, last feedback 21 Dec.', nextStep: 'Free Talk for 5 minutes today.' },
-  { skill: 'listening', score: 58, trend: [44, 49, 51, 55, 58], evidence: 'Airport and voicemail lessons completed.', nextStep: 'Listening Lab: catch action items.' },
-  { skill: 'reading', score: 71, trend: [60, 63, 66, 69, 71], evidence: 'Main-idea questions mostly correct.', nextStep: 'Read one B1 article this week.' },
-  { skill: 'writing', score: 54, trend: [40, 45, 47, 51, 54], evidence: 'Two guided drafts with revisions.', nextStep: 'Write a polite request email.' },
-  { skill: 'vocabulary', score: 66, trend: [52, 57, 60, 63, 66], evidence: 'Saved words reviewed in quizzes.', nextStep: 'Save and review 5 new words.' },
-  { skill: 'grammar', score: 60, trend: [46, 50, 54, 57, 60], evidence: 'Skill check 80/100 on 20 Dec.', nextStep: 'Present perfect vs past simple.' },
-  { skill: 'pronunciation', score: 57, trend: [42, 47, 50, 54, 57], evidence: 'Phrase practice clarity improving.', nextStep: 'Practise polite-request intonation.' },
+  { skill: 'speaking', score: 62, trend: [48, 52, 55, 58, 62], evidence: t('copy6TutorConversationsLastFeedback21Dec'), nextStep: t('freeTalkFor5MinutesToday') },
+  { skill: 'listening', score: 58, trend: [44, 49, 51, 55, 58], evidence: t('airportAndVoicemailLessonsCompleted'), nextStep: t('listeningLabCatchActionItems') },
+  { skill: 'reading', score: 71, trend: [60, 63, 66, 69, 71], evidence: t('mainIdeaQuestionsMostlyCorrect'), nextStep: t('readOneB1ArticleThisWeek') },
+  { skill: 'writing', score: 54, trend: [40, 45, 47, 51, 54], evidence: t('twoGuidedDraftsWithRevisions'), nextStep: t('writeAPoliteRequestEmail') },
+  { skill: 'vocabulary', score: 66, trend: [52, 57, 60, 63, 66], evidence: t('savedWordsReviewedInQuizzes'), nextStep: t('saveAndReview5NewWords') },
+  { skill: 'grammar', score: 60, trend: [46, 50, 54, 57, 60], evidence: t('skillCheck80100On20Dec'), nextStep: t('presentPerfectVsPastSimple') },
+  { skill: 'pronunciation', score: 57, trend: [42, 47, 50, 54, 57], evidence: t('phrasePracticeClarityImproving'), nextStep: t('practisePoliteRequestIntonation') },
 ];
 
 const defaultPrefs = () => ({
@@ -132,6 +140,8 @@ const emptyState = (): AppState => ({
   sessionNotice: null,
   onboardingRestored: false,
   snapshotSavedAt: null,
+  adaptive: null,
+  adaptiveError: null,
 });
 
 const demoState = (): AppState => ({
@@ -140,8 +150,8 @@ const demoState = (): AppState => ({
   session: {
     signedIn: false, email: null, expiresAt: null,
     devices: [
-      { id: 'dev-1', name: 'This device', lastActive: 'Now', current: true },
-      { id: 'dev-2', name: 'Android phone', lastActive: '2 days ago', current: false },
+      { id: 'dev-1', name: 'This device', lastActive: t('now'), current: true },
+      { id: 'dev-2', name: 'Android phone', lastActive: t('copy2DaysAgo'), current: false },
     ],
   },
   emailVerified: true,
@@ -182,15 +192,26 @@ const demoState = (): AppState => ({
   conversations: [...seedConversations],
   history: [...seedHistory],
   notifications: [
-    { id: 'n1', title: 'Your daily goal is close', body: 'One short lesson finishes today\'s goal.', at: 'Today, 08:00', read: false, kind: 'reminder' },
-    { id: 'n2', title: 'New recommendation', body: 'Grammar Essentials matches your recent skill check.', at: 'Yesterday', read: false, kind: 'recommendation' },
+    { id: 'n1', title: t('yourDailyGoalIsClose'), body: t('oneShortLessonFinishesTodaySGoal'), at: t('today0800'), read: false, kind: 'reminder' },
+    { id: 'n2', title: t('newRecommendation'), body: t('grammarEssentialsMatchesYourRecentSkillCheck'), at: t('yesterday'), read: false, kind: 'recommendation' },
   ],
   learningPrefs: { dailyGoalMinutes: 10, topics: ['Daily life', 'Career'], targetAccent: 'American', correctionStyle: 'balanced', difficulty: 'B1' },
   privacy: { analyticsConsent: false, recordingRetention: 'session-only', aiProcessingConsent: true, marketingConsent: false },
 });
 
 const initialState = (): AppState => {
-  if (DEMO_MODE) return demoState();
+  if (DEMO_MODE) {
+    // Doc 54: the saved language applies before first render in demo
+    // too, so Accept-Language/UI never start in the wrong language.
+    const demo = demoState();
+    const saved = readDraftSync(appLanguageKey);
+    if (saved === 'id' || saved === 'en') {
+      demo.accessibility = { ...demo.accessibility, appLanguage: saved };
+      setAppLanguage(saved);
+      setCurrentLanguage(saved);
+    }
+    return demo;
+  }
   const base = emptyState();
   // Refresh mid-onboarding must not silently lose answers (audit T2):
   // restore the local draft before first render on web.
@@ -198,6 +219,7 @@ const initialState = (): AppState => {
   if (savedLang === 'id' || savedLang === 'en') {
     base.accessibility = { ...base.accessibility, appLanguage: savedLang };
     setAppLanguage(savedLang);
+    setCurrentLanguage(savedLang);
   }
   const draft = parseOnboardingDraft(readDraftSync(onboardingDraftKey));
   if (draft) {
@@ -243,6 +265,10 @@ export interface AppActions {
   setLessonStep: (lessonId: string, step: number) => void;
   /** PF11: resolves to the saved state after the server confirms. */
   toggleSavedVocabulary: (id: string) => Promise<boolean>;
+  /** Doc 54: refetch GET /v1/me/adaptive (mastery/recommendations/deck). */
+  refreshAdaptive: () => Promise<boolean>;
+  /** Doc 54: grade one due word; resolves with the server schedule. */
+  reviewVocabulary: (id: string, grade: ReviewGrade) => Promise<VocabularyReviewResult>;
   toggleBookmark: (lessonId: string) => Promise<boolean>;
   bumpSkill: (skill: SkillKey, delta: number) => void;
   addConversation: (conversation: Conversation) => void;
@@ -305,12 +331,15 @@ export function AppProvider({ children }: React.PropsWithChildren) {
   // reach the server in tap order.
   const vocabToggleChain = useRef<Record<string, Promise<unknown>>>({});
   const vocabToggleSeq = useRef<Record<string, number>>({});
+  // Doc 54: one Idempotency-Key per review intent (word+dueAt+grade);
+  // a retry after a network failure replays, never double-shifts SRS.
+  const reviewIntentKeys = useRef<Record<string, string>>({});
 
   const clearPendingWork = useCallback(() => {
     if (prefsTimer.current) { clearTimeout(prefsTimer.current); prefsTimer.current = null; }
     pendingPrefs.current = {};
     pendingPrefsOwner.current = null;
-    for (const t of Object.values(draftTimers.current)) clearTimeout(t);
+    for (const timer of Object.values(draftTimers.current)) clearTimeout(timer);
     draftTimers.current = {};
   }, []);
 
@@ -333,7 +362,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       } catch { /* storage full: offline restore just unavailable */ }
     }
     const bootLang = data.preferences.accessibility?.appLanguage;
-    if (bootLang === 'id' || bootLang === 'en') { setAppLanguage(bootLang); writeDraft(appLanguageKey, bootLang); }
+    if (bootLang === 'id' || bootLang === 'en') { setAppLanguage(bootLang); setCurrentLanguage(bootLang); writeDraft(appLanguageKey, bootLang); }
     patch((s) => ({
       ...s,
       user: data.user,
@@ -365,9 +394,14 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       accessibility: { ...s.accessibility, ...(data.preferences.accessibility ?? {}) },
       privacy: { ...s.privacy, ...(data.preferences.privacy ?? {}) },
       themeMode: data.preferences.themeMode ?? s.themeMode,
+      // Snapshot restore keeps the last-loaded adaptive state (the
+      // offline banner already says it is not live); a live bootstrap
+      // replaces it, including with null when the endpoint failed.
+      adaptive: data.adaptive ?? (snapshotSavedAt !== null ? s.adaptive : null),
+      adaptiveError: data.adaptive ? null : s.adaptiveError,
     }));
     if (data.warnings.length && session) {
-      showToast(`Some data could not load (${data.warnings[0]}).`, 'info');
+      showToast(t('someDataCouldNotLoad', { v0: data.warnings[0] }), 'info');
     }
   }, [patch, showToast]);
 
@@ -385,9 +419,16 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     if (owner && currentId && owner !== currentId) return;
     try {
       await userApi.patchPreferences(pending);
+      // Doc 54: a language change syncs the server preference
+      // (accessibility.appLanguage — server mirrors uiLanguage/locale,
+      // doc 52); refetch adaptive so its localized reasons follow.
+      if (pending.accessibility?.appLanguage) {
+        const adaptive = await adaptiveApi.get().catch(() => null);
+        if (adaptive) patch((s) => ({ ...s, adaptive, adaptiveError: null }));
+      }
     } catch (e) {
       if (isOfflineError(e)) patch((s) => ({ ...s, offline: true }));
-      showToast(`Preferences not saved: ${errorMessage(e)}`, 'error');
+      showToast(t('preferencesNotSaved', { v0: errorMessage(e) }), 'error');
     }
   }, [patch, showToast]);
 
@@ -536,7 +577,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       setState((s) => ({
         ...emptyState(), bootStatus: 'signed-out',
         themeMode: s.themeMode, accessibility: s.accessibility,
-        sessionNotice: 'Your session expired, so you were signed out. Sign in again to continue — your progress is saved on the server.',
+        sessionNotice: t('yourSessionExpiredSoYouWereSigned'),
       }));
     });
     // Any transport failure/success updates the offline banner (S8),
@@ -613,6 +654,21 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     return chained;
   }, [patch]);
 
+  const refreshAdaptive = useCallback(async (): Promise<boolean> => {
+    if (DEMO_MODE || !stateRef.current.session.signedIn) return false;
+    try {
+      const adaptive = await adaptiveApi.get();
+      patch((s) => ({ ...s, adaptive, adaptiveError: null }));
+      return true;
+    } catch (e) {
+      patch((s) => ({
+        ...s, adaptiveError: errorMessage(e),
+        offline: isOfflineError(e) ? true : s.offline,
+      }));
+      return false;
+    }
+  }, [patch]);
+
   const actions = useMemo<AppActions>(() => ({
     showToast,
     dismissToast: () => patch((s) => ({ ...s, toast: null })),
@@ -637,7 +693,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       patch((s) => ({
         ...s,
         user: { ...s.user, email, name: name ?? s.user.name, avatarInitials: avatarInitials(name ?? s.user.name) },
-        session: { ...s.session, signedIn: true, email, expiresAt: 'Session valid until you sign out' },
+        session: { ...s.session, signedIn: true, email, expiresAt: t('sessionValidUntilYouSignOut') },
       }));
     },
     completeSignIn,
@@ -660,7 +716,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     revokeDevice: async (id) => {
       if (!DEMO_MODE) {
         try { await authApi.revokeSession(id); } catch (e) {
-          showToast(errorMessage(e, 'Could not revoke that device.'), 'error');
+          showToast(errorMessage(e, t('couldNotRevokeThatDevice')), 'error');
           return false;
         }
       }
@@ -670,7 +726,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     revokeAllDevices: async () => {
       if (!DEMO_MODE) {
         try { await authApi.revokeAllSessions(); } catch (e) {
-          showToast(errorMessage(e, 'Could not revoke other devices.'), 'error');
+          showToast(errorMessage(e, t('couldNotRevokeOtherDevices')), 'error');
           return;
         }
       }
@@ -678,7 +734,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         ...s,
         session: { ...s.session, devices: s.session.devices.filter((d) => d.current) },
       }));
-      showToast('Other devices signed out.', 'info');
+      showToast(t('otherDevicesSignedOut'), 'info');
     },
     updateUser: async (p) => {
       if (DEMO_MODE) { patch((s) => ({ ...s, user: { ...s.user, ...p } })); return false; }
@@ -712,7 +768,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
             completedLessonIds: firstTime ? [...s.progress.completedLessonIds, lessonId] : s.progress.completedLessonIds,
             inProgressLessonId: s.progress.inProgressLessonId === lessonId ? null : s.progress.inProgressLessonId,
           },
-          history: [{ id: uid('h'), date: today(), title, type: 'lesson' as const, durationMinutes: minutes, scoreLabel: 'Completed', xpEarned, lessonId }, ...s.history],
+          history: [{ id: uid('h'), date: today(), title, type: 'lesson' as const, durationMinutes: minutes, scoreLabel: t('completed'), xpEarned, lessonId }, ...s.history],
         }));
         return { firstTime, xpEarned, passed: true };
       }
@@ -760,7 +816,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         })
         .catch((e) => {
           if (isOfflineError(e)) patch((s) => ({ ...s, offline: true }));
-          showToast(`Lesson progress could not be saved: ${errorMessage(e)}`, 'error');
+          showToast(t('lessonProgressCouldNotBeSaved', { v0: errorMessage(e) }), 'error');
         });
     },
     setLessonStep: (lessonId, step) => {
@@ -770,7 +826,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       if (!DEMO_MODE) {
         lessonApi.saveStep(lessonId, step).catch((e) => {
           if (isOfflineError(e)) patch((s) => ({ ...s, offline: true }));
-          showToast(`Step could not be saved: ${errorMessage(e)}`, 'error');
+          showToast(t('stepCouldNotBeSaved', { v0: errorMessage(e) }), 'error');
         });
       }
     },
@@ -786,6 +842,9 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       const run = async (): Promise<boolean> => {
         try {
           await lessonApi.setSavedVocabulary(id, next);
+          // Saving registers the word in the SRS deck (due now);
+          // unsaving removes its schedule (doc 52).
+          void refreshAdaptive();
           return next;
         } catch (e) {
           // Roll back only when no newer tap has superseded this one.
@@ -798,13 +857,29 @@ export function AppProvider({ children }: React.PropsWithChildren) {
               offline: isOfflineError(e) ? true : s.offline,
             }));
           }
-          showToast(`Saved words not updated: ${errorMessage(e)}`, 'error');
+          showToast(t('savedWordsNotUpdated', { v0: errorMessage(e) }), 'error');
           throw e;
         }
       };
       const chained = (vocabToggleChain.current[id] ?? Promise.resolve()).then(run, run);
       vocabToggleChain.current[id] = chained.catch(() => undefined);
       return chained;
+    },
+    refreshAdaptive,
+    reviewVocabulary: async (id, grade) => {
+      if (DEMO_MODE) throw new RepositoryError('SERVICE_UNAVAILABLE', t('adaptiveUnavailableDemo'));
+      const due = stateRef.current.adaptive?.dueReviews.find((d) => d.id === id);
+      const intent = `${id}|${due?.dueAt ?? ''}|${grade}`;
+      const key = reviewIntentKeys.current[intent]
+        ?? (reviewIntentKeys.current[intent] = newIdempotencyKey());
+      const result = await adaptiveApi.reviewVocabulary(id, grade, key);
+      delete reviewIntentKeys.current[intent];
+      // Apply the server result immediately, then refetch the whole
+      // adaptive state (mastery vocabulary evidence changed too).
+      patch((s) => (s.adaptive
+        ? { ...s, adaptive: applyReviewResult(s.adaptive, result) } : s));
+      void refreshAdaptive();
+      return result;
     },
     toggleBookmark: async (lessonId) => {
       const bookmarked = stateRef.current.bookmarkedLessonIds.includes(lessonId);
@@ -821,7 +896,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
           bookmarkedLessonIds: bookmarked ? [...s.bookmarkedLessonIds, lessonId] : s.bookmarkedLessonIds.filter((v) => v !== lessonId),
           offline: isOfflineError(e) ? true : s.offline,
         }));
-        showToast(`Bookmark not updated: ${errorMessage(e)}`, 'error');
+        showToast(t('bookmarkNotUpdated', { v0: errorMessage(e) }), 'error');
         throw e;
       }
     },
@@ -853,7 +928,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       if (!DEMO_MODE) {
         // Entitlement only changes via store purchase + server
         // verification (contract §8); never fake it locally.
-        showToast('Checkout is not available in this build yet. Your plan was not changed.', 'error');
+        showToast(t('checkoutIsNotAvailableInThisBuild'), 'error');
         return;
       }
       patch((s) => {
@@ -863,7 +938,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
           subscription: {
             planId, status: pro ? 'active' : 'free',
             renewalDate: pro ? (planId === 'pro-annual' ? '2027-12-24' : '2027-01-24') : null,
-            billingSource: pro ? 'Demo checkout (no payment processed)' : 'None (Free plan)',
+            billingSource: pro ? t('demoCheckoutNoPaymentProcessed') : 'None (Free plan)',
             usage: {
               ...s.subscription.usage,
               tutorMinutesLimit: pro ? 300 : 30, voiceMinutesLimit: pro ? 300 : 10,
@@ -872,7 +947,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
             },
             invoices: pro ? [{ id: 'preview-receipt', date: today(), amountLabel: planId === 'pro-annual' ? 'Rp399.000' : 'Rp49.000', status: 'Preview receipt' }, ...s.subscription.invoices] : s.subscription.invoices,
           },
-          notifications: [{ id: uid('n'), title: pro ? 'Pro is active' : 'You are on Free', body: pro ? 'Full voice sessions and Pro tutor modes are unlocked.' : 'The starter course remains available.', at: 'Just now', read: false, kind: 'subscription' as const }, ...s.notifications],
+          notifications: [{ id: uid('n'), title: pro ? t('proIsActive') : t('youAreOnFree'), body: pro ? t('fullVoiceSessionsAndProTutorModes') : t('theStarterCourseRemainsAvailable'), at: t('justNow'), read: false, kind: 'subscription' as const }, ...s.notifications],
         };
       });
     },
@@ -911,7 +986,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         await userApi.sendSupportMessage(message);
         return true;
       } catch (e) {
-        showToast(errorMessage(e, 'Support message could not be sent.'), 'error');
+        showToast(errorMessage(e, t('supportMessageCouldNotBeSent')), 'error');
         return false;
       }
     },
@@ -928,7 +1003,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
           privacy: { ...s.privacy, aiProcessingConsent: consentToggleAfterFailure(previous) },
           offline: isOfflineError(e) ? true : s.offline,
         }));
-        showToast(`AI consent not saved: ${errorMessage(e)}`, 'error');
+        showToast(t('aIConsentNotSaved', { v0: errorMessage(e) }), 'error');
         throw e;
       }
     },
@@ -955,12 +1030,12 @@ export function AppProvider({ children }: React.PropsWithChildren) {
             : s.notificationPrefs,
           offline: isOfflineError(e) ? true : s.offline,
         }));
-        showToast(`${kind === 'analytics' ? 'Analytics' : 'Marketing'} consent not saved: ${errorMessage(e)}`, 'error');
+        showToast(t('consentNotSaved', { v0: kind === 'analytics' ? t('analytics') : t('marketing'), v1: errorMessage(e) }), 'error');
       }
     },
     restorePurchase: () => {
       if (!DEMO_MODE) {
-        showToast('Restore needs a store purchase receipt, which this build cannot read yet.', 'info');
+        showToast(t('restoreNeedsAStorePurchaseReceiptWhich'), 'info');
         return false;
       }
       return stateRef.current.subscription.invoices.length > 0;
@@ -984,7 +1059,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       patch((s) => ({ ...s, notifications: s.notifications.map((n) => n.id === id ? { ...n, read: true } : n) }));
       if (!DEMO_MODE) {
         lessonApi.markNotificationRead(id).catch((e) => {
-          showToast(`Notification not updated: ${errorMessage(e)}`, 'error');
+          showToast(t('notificationNotUpdated', { v0: errorMessage(e) }), 'error');
         });
       }
     },
@@ -992,7 +1067,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       patch((s) => ({ ...s, notifications: s.notifications.map((n) => ({ ...n, read: true })) }));
       if (!DEMO_MODE) {
         lessonApi.markAllNotificationsRead().catch((e) => {
-          showToast(`Notifications not updated: ${errorMessage(e)}`, 'error');
+          showToast(t('notificationsNotUpdated', { v0: errorMessage(e) }), 'error');
         });
       }
     },
@@ -1014,6 +1089,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     setAccessibility: (p) => {
       if (p.appLanguage === 'id' || p.appLanguage === 'en') {
         setAppLanguage(p.appLanguage);
+        setCurrentLanguage(p.appLanguage);
         writeDraft(appLanguageKey, p.appLanguage);
       }
       patch((s) => ({ ...s, accessibility: { ...s.accessibility, ...p } }));
@@ -1069,7 +1145,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         patch((s) => ({ ...s, reportedContent: [...s.reportedContent, id] }));
         return true;
       } catch (e) {
-        showToast(`Report not sent: ${errorMessage(e)}`, 'error');
+        showToast(t('reportNotSent', { v0: errorMessage(e) }), 'error');
         return false;
       }
     },
@@ -1086,7 +1162,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         return { ok: true };
       }
       if (!password) {
-        return { ok: false, error: 'Enter your password to delete your account.' };
+        return { ok: false, error: t('enterYourPasswordToDeleteYourAccount') };
       }
       try {
         await userApi.deleteAccount(password);
@@ -1096,28 +1172,28 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         setState((s) => ({
           ...emptyState(), bootStatus: 'signed-out',
           themeMode: s.themeMode, accessibility: s.accessibility,
-          sessionNotice: 'Your account and learning data were deleted. You can create a new account any time.',
+          sessionNotice: t('yourAccountAndLearningDataWereDeleted'),
         }));
         return { ok: true };
       } catch (e) {
         // Q34-R3: return the failure so the screen shows it inline
         // next to the form — a toast alone can sit outside the fold,
         // and toast+inline would duplicate the same error.
-        const error = errorMessage(e, 'Account deletion failed.');
+        const error = errorMessage(e, t('accountDeletionFailed'));
         return { ok: false, error };
       }
     },
     resetDemo: () => {
       if (!DEMO_MODE) {
         refreshBootstrap()
-          .then(() => showToast('Data refreshed from the server.', 'info'))
-          .catch((e) => showToast(errorMessage(e, 'Refresh failed.'), 'error'));
+          .then(() => showToast(t('dataRefreshedFromTheServer'), 'info'))
+          .catch((e) => showToast(errorMessage(e, t('refreshFailed')), 'error'));
         return;
       }
       repository.setOffline(false);
       setState(demoState());
     },
-  }), [applyBootstrap, clearPendingWork, completeSignIn, enqueueDraftSave, patch, queuePrefs, refreshBootstrap, retryBootstrap, showToast]);
+  }), [applyBootstrap, clearPendingWork, completeSignIn, enqueueDraftSave, patch, queuePrefs, refreshAdaptive, refreshBootstrap, retryBootstrap, showToast]);
 
   const value = useMemo(() => ({ state, actions }), [state, actions]);
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
@@ -1130,9 +1206,10 @@ export function useApp() {
 }
 
 export function useStrings() {
-  const { state } = useApp();
-  const dict = strings[state.accessibility.appLanguage];
-  return (key: StringKey) => dict[key];
+  // Subscribe to app state so a language change re-renders callers;
+  // t() itself reads the current language set by the provider actions.
+  useApp();
+  return t;
 }
 
 /** Async data hook with loading/error/retry for repository calls. */

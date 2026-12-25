@@ -33,15 +33,15 @@ func TestQA36SupportEmptyVsTooLongWording(t *testing.T) {
 
 	code, body, raw := do(t, ts, "POST", "/v1/support/messages", access,
 		map[string]any{"message": "   "}, nil)
-	if code != 400 || !strings.Contains(fieldMsg(t, body, "message"), "required") {
+	if code != 400 || !strings.Contains(fieldMsg(t, body, "message"), "wajib diisi") {
 		t.Fatalf("empty support = %d %s", code, raw)
 	}
 
 	code, body, raw = do(t, ts, "POST", "/v1/support/messages", access,
 		map[string]any{"message": strings.Repeat("x", 4001)}, nil)
 	msg := fieldMsg(t, body, "message")
-	if code != 400 || !strings.Contains(msg, "too long") ||
-		!strings.Contains(msg, "4000") || strings.Contains(msg, "required") {
+	if code != 400 || !strings.Contains(msg, "terlalu panjang") ||
+		!strings.Contains(msg, "4000") || strings.Contains(msg, "wajib") {
 		t.Fatalf("huge support = %d %q %s", code, msg, raw)
 	}
 
@@ -72,7 +72,7 @@ func TestQA36NameEmojiRunesNotUTF16(t *testing.T) {
 	// 101 runes is too long regardless of emoji width.
 	code, body, raw := do(t, ts, "PATCH", "/v1/me", access,
 		map[string]any{"name": "A" + strings.Repeat("😀", 100)}, nil)
-	if code != 400 || !strings.Contains(fieldMsg(t, body, "name"), "too long") {
+	if code != 400 || !strings.Contains(fieldMsg(t, body, "name"), "terlalu panjang") {
 		t.Fatalf("101-rune name = %d %s", code, raw)
 	}
 }

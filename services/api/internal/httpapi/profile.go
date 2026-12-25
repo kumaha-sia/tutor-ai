@@ -124,6 +124,10 @@ func validatePatch(p *profilePatch) map[string]string {
 	if p.Locale != nil && !validLocale(*p.Locale) {
 		fields["locale"] = "Locale must look like id-ID or en"
 	}
+	if p.UILanguage != nil && *p.UILanguage != "" &&
+		normalizeLang(*p.UILanguage) == "" {
+		fields["uiLanguage"] = "Must be en or id"
+	}
 	if p.SelfLevel != nil && *p.SelfLevel != "" && !validLevels[*p.SelfLevel] {
 		fields["selfLevel"] = "selfLevel must be a valid CEFR level"
 	}
@@ -349,6 +353,36 @@ func (s *Server) applyPatch(w http.ResponseWriter, r *http.Request, onboarding b
 		if _, err := tx.Exec(ctx, `UPDATE users SET locale=$2 WHERE id=$1`, userID, *patch.Locale); err != nil {
 			s.fail(w, r, err)
 			return
+		}
+		// One stored UI-language preference, three surfaces
+		// (docs/bmad/52): locale drives ui_language + appLanguage.
+		if lang := normalizeLang(*patch.Locale); lang != "" {
+			if _, err := tx.Exec(ctx, `UPDATE learner_profiles
+				SET ui_language=$2 WHERE user_id=$1`, userID, lang); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			if err := syncAppLanguage(ctx, tx, userID, lang); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+		}
+	}
+	if patch.UILanguage != nil {
+		if lang := normalizeLang(*patch.UILanguage); lang != "" {
+			locale := "en-US"
+			if lang == "id" {
+				locale = "id-ID"
+			}
+			if _, err := tx.Exec(ctx, `UPDATE users SET locale=$2 WHERE id=$1`,
+				userID, locale); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			if err := syncAppLanguage(ctx, tx, userID, lang); err != nil {
+				s.fail(w, r, err)
+				return
+			}
 		}
 	}
 	if onboarding && xpAwarded > 0 {

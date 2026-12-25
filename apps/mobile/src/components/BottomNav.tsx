@@ -10,6 +10,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { useApp, useStrings } from '../state/AppContext';
 import type { TabId } from '../navigation/routes';
 import { AppText, Gradient, USE_NATIVE_DRIVER } from './ui';
+import { t } from '../i18n/strings';
 
 type TabDef = {
   id: TabId; icon: string; activeIcon: string;
@@ -327,8 +328,8 @@ export function BottomNav({ activeTab, onSwitch }: {
                 tab={tab}
                 active={activeTab === tab.id}
                 badge={badgeFor(tab.id)}
-                badgeLabel={tab.id === 'progress' && streak > 0 ? `${streak}-day streak`
-                  : tab.id === 'profile' && unread > 0 ? `${unread} unread notifications` : undefined}
+                badgeLabel={tab.id === 'progress' && streak > 0 ? t('dayStreak040B', { v0: streak })
+                  : tab.id === 'profile' && unread > 0 ? t('unreadNotifications', { v0: unread }) : undefined}
                 onPress={() => onSwitch(tab.id)}
               />
             )))}

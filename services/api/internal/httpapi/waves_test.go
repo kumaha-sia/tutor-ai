@@ -256,7 +256,7 @@ func TestWave1CatalogStaticAndMilestones(t *testing.T) {
 	_, notifs, _ := do(t, ts, "GET", "/v1/me/notifications", access, nil, nil)
 	count := 0
 	for _, item := range notifs["items"].([]any) {
-		if strings.Contains(item.(map[string]any)["title"].(string), "Milestone") {
+		if strings.Contains(item.(map[string]any)["title"].(string), "Pencapaian") {
 			count++
 		}
 	}
@@ -265,7 +265,7 @@ func TestWave1CatalogStaticAndMilestones(t *testing.T) {
 	_, notifs, _ = do(t, ts, "GET", "/v1/me/notifications", access, nil, nil)
 	count2 := 0
 	for _, item := range notifs["items"].([]any) {
-		if strings.Contains(item.(map[string]any)["title"].(string), "Milestone") {
+		if strings.Contains(item.(map[string]any)["title"].(string), "Pencapaian") {
 			count2++
 		}
 	}

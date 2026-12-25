@@ -68,7 +68,7 @@ func TestPF09RegenerateReplacesReplyAndSummaryGrammar(t *testing.T) {
 		t.Fatalf("end = %d %s", code, raw)
 	}
 	summary := body["summary"].(string)
-	if !strings.Contains(summary, "1 learner turn") || !strings.Contains(summary, "1 correction.") {
+	if !strings.Contains(summary, "1 giliran") || !strings.Contains(summary, "1 koreksi.") {
 		t.Fatalf("summary grammar/count wrong: %q", summary)
 	}
 	if body["corrections"].(float64) != 1 {
@@ -111,7 +111,7 @@ func TestPF09ConversationXPOncePerDay(t *testing.T) {
 	if xp := second["xpEarned"].(float64); xp != 0 {
 		t.Fatalf("second same-day conversation xp = %v, want 0 (daily cap)", xp)
 	}
-	if !strings.Contains(second["summary"].(string), "already awarded") {
+	if !strings.Contains(second["summary"].(string), "sudah diberikan") {
 		t.Fatalf("second summary must explain zero XP: %q", second["summary"])
 	}
 }

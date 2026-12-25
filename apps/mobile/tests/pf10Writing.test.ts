@@ -33,7 +33,7 @@ test('submit flushes the draft and editor locks until draft loads', () => {
   const screen = readFileSync(path.join(MOBILE, 'src/screens/homeLearn.tsx'), 'utf8');
   assert.ok(screen.includes('await actions.saveWritingDraftNow(l.id)'));
   assert.ok(screen.includes('editable={draftLoaded}'));
-  assert.ok(screen.includes('I agree — turn on AI processing'));
+  assert.ok(screen.includes("t('iAgreeTurnOnAIProcessing')"));
   const ctx = readFileSync(path.join(MOBILE, 'src/state/AppContext.tsx'), 'utf8');
   assert.ok(ctx.includes('draftSaveChain'));
   assert.ok(ctx.includes("writingDraftStatus: { ...s.writingDraftStatus, [lessonId]: 'error'"));

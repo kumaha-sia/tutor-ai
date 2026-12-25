@@ -27,6 +27,6 @@ test('locked taps toast as well as banner (visible at page bottom)', () => {
 });
 test('path XP copy does not claim next level / B2', () => {
   assert.ok(!src.includes('Progress to B2'));
-  assert.ok(src.includes('of your XP goal'));
+  assert.ok(src.includes("t('ofYourXPGoal')"));
   assert.ok(!src.includes('Courses matched to your goal'));
 });

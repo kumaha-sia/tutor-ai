@@ -60,7 +60,7 @@ func TestPF13AnnualQuotaWindowAndPrices(t *testing.T) {
 	found := false
 	for _, n := range notifs["items"].([]any) {
 		m := n.(map[string]any)
-		if m["title"] == "Premium activated" {
+		if m["title"] == "Premium aktif" {
 			found = true
 			if !strings.Contains(m["body"].(string), "Premium Annual") ||
 				strings.Contains(m["body"].(string), "premium-annual") ||

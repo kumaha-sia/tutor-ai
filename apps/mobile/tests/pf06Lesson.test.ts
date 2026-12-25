@@ -38,5 +38,5 @@ test('player starts lesson only when openable', () => {
 });
 test('grammar banner does not promise absent pattern/examples', () => {
   assert.ok(!src.includes('Pattern first, then examples'));
-  assert.ok(src.includes('explanations for every answer arrive when you finish'));
+  assert.ok(src.includes("t('answerEachQuestionExplanationsForEveryAnswer')"));
 });

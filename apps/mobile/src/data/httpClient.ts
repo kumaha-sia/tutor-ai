@@ -16,6 +16,7 @@
 import { API_BASE_URL } from './config';
 import { RepositoryError } from './repository';
 import { loadRefreshToken, saveRefreshToken } from './tokenStore';
+import { t } from '../i18n/strings';
 
 export interface SessionTokens {
   accessToken: string;
@@ -68,7 +69,7 @@ export function newIdempotencyKey(): string {
   return `idem-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
-const OFFLINE_MESSAGE = 'Cannot reach the LERIVO server. Check your connection and try again.';
+const offlineMessage = () => t('errNetworkOffline');
 const TIMEOUT_MESSAGE =
   'The LERIVO server took too long to respond. It may still be waking up — wait a moment and try again.';
 const WAKING_MESSAGE =
@@ -133,7 +134,7 @@ async function rawRequest<T>(path: string, opts: RequestOptions): Promise<T> {
     // a server that simply did not answer in time.
     throw timedOut
       ? new RepositoryError('NETWORK_TIMEOUT', TIMEOUT_MESSAGE)
-      : new RepositoryError('NETWORK_OFFLINE', OFFLINE_MESSAGE);
+      : new RepositoryError('NETWORK_OFFLINE', offlineMessage());
   } finally {
     clearTimeout(timer);
   }
@@ -313,6 +314,9 @@ export async function apiDownloadText(path: string): Promise<string> {
       return await fetch(`${API_BASE_URL}${path}`, {
         headers: {
           Accept: 'application/json',
+          // Doc 54: every request, downloads included, carries the
+          // active UI language (pre-login included via rawRequest).
+          'Accept-Language': appLanguage,
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         },
         signal: controller.signal,
@@ -321,7 +325,7 @@ export async function apiDownloadText(path: string): Promise<string> {
       connectivityHandler?.(false);
       throw timedOut
         ? new RepositoryError('NETWORK_TIMEOUT', TIMEOUT_MESSAGE)
-        : new RepositoryError('NETWORK_OFFLINE', OFFLINE_MESSAGE);
+        : new RepositoryError('NETWORK_OFFLINE', offlineMessage());
     } finally {
       clearTimeout(timer);
     }

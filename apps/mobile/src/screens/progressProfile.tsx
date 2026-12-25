@@ -15,10 +15,13 @@ import { DEMO_MODE, repository } from '../data/index';
 import { apiRequest } from '../data/httpClient';
 import { DataExportResult, errorMessage, fieldErrors, userApi } from '../data/api';
 import { Platform, Share } from 'react-native';
+import { formatNumber, t, tPhrase } from '../i18n/strings';
 
 const formatWhen = (value: string) => formatDateTime(value) || value;
 import { useTheme } from '../theme/ThemeContext';
 import { emailError, formatDate, formatDateTime, formatDurationMinutes, formatTime, lessonRoute, ScreenProps, skillLabel } from './shared';
+import { DueReviewsCard, MasteryList } from './adaptive';
+import { masteryFor } from '../domain/adaptive';
 import { appearancePreview, avatarInitials, capProfileNameInput, deleteAccountErrorCopy, exportContentsLabel, formatBytes, goalCountLabel, inboxLabel, levelDisplayLabel, plural, PROFILE_NAME_MAX, profileFieldErrors, profileNameError, REMINDER_TIMES, SUPPORT_MESSAGE_MAX, SUPPORT_SENT_BODY_API, SUPPORT_SENT_BODY_DEMO, supportMessageError } from '../domain/format';
 
 /* ---------------- G1 Progress overview ---------------- */
@@ -34,24 +37,27 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
       ? state.progress.monthlyMinutes.map((w) => ({ label: w.week, minutes: w.minutes }))
       : DEMO_MODE
         ? [
-            { label: 'Sep', minutes: 210 }, { label: 'Oct', minutes: 260 },
-            { label: 'Nov', minutes: 320 }, { label: 'Dec', minutes: 279 },
+            { label: t('sep'), minutes: 210 }, { label: t('oct'), minutes: 260 },
+            { label: t('nov'), minutes: 320 }, { label: t('dec'), minutes: 279 },
           ]
         // API mode has no all-time series; the segment is hidden there
         // instead of relabelling monthly data as all-time.
         : state.progress.monthlyMinutes.map((w) => ({ label: w.week, minutes: w.minutes }));
   const totalMinutes = bars.reduce((sum, b) => sum + b.minutes, 0);
   const skill = (key: string) => state.progress.skills.find((x) => x.skill === key)?.score ?? 0;
+  // Doc 54: mastery (null = no evidence) from the adaptive engine.
+  const adaptive = DEMO_MODE ? null : state.adaptive;
+  const masteryValue = (key: string) => adaptive ? masteryFor(adaptive.mastery, key)?.mastery ?? null : null;
   const speaking = state.progress.speakingMinutes;
   return (
     <Page gap={14}>
-      <ScreenHeader title="Your Progress" subtitle="Visible growth, honestly labelled."
-        right={<IconButton icon="calendar-outline" label="Learning history" onPress={() => nav.navigate({ name: 'LearningHistory' })} />} />
+      <ScreenHeader title={t('yourProgress')} subtitle={t('visibleGrowthHonestlyLabelled')}
+        right={<IconButton icon="calendar-outline" label={t('learningHistory')} onPress={() => nav.navigate({ name: 'LearningHistory' })} />} />
 
       <Card style={{ gap: 6 }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
           <View style={{ flex: 1, gap: 2 }}>
-            <AppText variant="caption" color="secondary">Speaking Time</AppText>
+            <AppText variant="caption" color="secondary">{t('speakingTime')}</AppText>
             <AppText variant="metric">{Math.floor(speaking / 60)}h {speaking % 60}m</AppText>
           </View>
           <View style={{
@@ -60,10 +66,10 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
           }}>
             <AppText variant="caption" color="success" style={{ fontWeight: '800' }}>
               {state.progress.speakingGrowthPercent > 0
-                ? `+${state.progress.speakingGrowthPercent}% vs last week`
+                ? t('vsLastWeek', { v0: state.progress.speakingGrowthPercent })
                 : state.progress.speakingGrowthPercent < 0
-                  ? `${state.progress.speakingGrowthPercent}% vs last week`
-                  : 'No growth measured yet'}
+                  ? t('vsLastWeek23B9', { v0: state.progress.speakingGrowthPercent })
+                  : t('noGrowthMeasuredYet')}
             </AppText>
           </View>
         </View>
@@ -72,38 +78,38 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
             data={state.progress.weeklySpeakingMinutes.map((d) => ({ label: d.day, value: d.minutes }))} />
         ) : (
           <AppText variant="caption" color="tertiary" style={{ paddingVertical: 10 }}>
-            No speaking minutes this week yet — your first voice or text session will appear here.
-          </AppText>
+            {t('noSpeakingMinutesThisWeekYetYour')} </AppText>
         )}
         <AppText variant="caption" color="tertiary">
-          Level {levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource)} (not certification) · {state.progress.xp.toLocaleString()} XP · {state.progress.streakDays}-day streak · {state.progress.completedLessonIds.length} lessons done
-        </AppText>
+          Level {levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource)} {t('notCertification')} {formatNumber(state.progress.xp)} {t('xPB91F')} {state.progress.streakDays}{t('dayStreak')} {state.progress.completedLessonIds.length} {t('lessonsDone')} </AppText>
       </Card>
 
       <Card style={{ alignItems: 'center', paddingVertical: 14, gap: 4 }}>
-        <AppText variant="h4" style={{ alignSelf: 'flex-start' }}>Skill radar</AppText>
+        <AppText variant="h4" style={{ alignSelf: 'flex-start' }}>{t('skillRadar')}</AppText>
         <RadarChart size={228} data={[
-          { label: 'Speaking', value: skill('speaking') },
-          { label: 'Listening', value: skill('listening') },
-          { label: 'Reading', value: skill('reading') },
-          { label: 'Writing', value: skill('writing') },
-          { label: 'Vocabulary', value: skill('vocabulary') },
-          { label: 'Grammar', value: skill('grammar') },
-          { label: 'Pronunciation', value: skill('pronunciation') },
+          { label: t('speaking'), value: skill('speaking') },
+          { label: t('listening'), value: skill('listening') },
+          { label: t('reading'), value: skill('reading') },
+          { label: t('writing'), value: skill('writing') },
+          { label: t('vocabulary'), value: skill('vocabulary') },
+          { label: t('grammar'), value: skill('grammar') },
+          { label: t('pronunciation'), value: skill('pronunciation') },
         ]} />
         {['speaking', 'listening', 'reading', 'writing', 'vocabulary', 'grammar', 'pronunciation'].every((k) => skill(k) === 0) ? (
           <AppText variant="caption" color="tertiary" style={{ textAlign: 'center' }}>
-            No scored practice yet — the radar fills in as you practise. It is not a level judgement.
-          </AppText>
+            {t('noScoredPracticeYetTheRadarFills')} </AppText>
         ) : (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, justifyContent: 'center' }}>
             {(['speaking', 'listening', 'reading', 'writing', 'vocabulary', 'grammar', 'pronunciation'] as const).map((k) => (
-              <Badge key={k} label={`${skillLabel(k)} ${skill(k)}`} tone="info" />
+              <Badge key={k} tone="info"
+                label={adaptive
+                  ? `${skillLabel(k)} ${masteryValue(k) === null ? '—' : masteryValue(k)}`
+                  : `${skillLabel(k)} ${skill(k)}`} />
             ))}
           </View>
         )}
       </Card>
-      <SectionHeader title="Achievements" actionLabel="View all"
+      <SectionHeader title={t('achievements')} actionLabel={t('viewAll')}
         onAction={() => nav.navigate({ name: 'Milestones' })} />
       <Card>
         {milestones.loading ? <LoadingList count={1} />
@@ -129,7 +135,7 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
 
       <View style={{ flexDirection: 'row', gap: 10 }}>
         {([
-          ['calendar-outline', `${state.progress.sessionsThisWeek}`, 'sessions this week'],
+          ['calendar-outline', `${state.progress.sessionsThisWeek}`, t('sessionsThisWeek')],
           ['text-outline', `${state.progress.wordsLearned}`, 'saved words'],
           ['mic-outline', state.progress.avgScore > 0 ? `${state.progress.avgScore}` : '—', 'average score'],
         ] as const).map(([icon, value, label]) => (
@@ -141,8 +147,8 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
         ))}
       </View>
       <Card>
-        <ListRow icon="clipboard-outline" title="Assessments"
-          subtitle="Placement, skill checks, and past results"
+        <ListRow icon="clipboard-outline" title={t('assessments')}
+          subtitle={t('placementSkillChecksAndPastResults')}
           onPress={() => nav.navigate({ name: 'AssessmentCenter' })} />
       </Card>
       <Gradient colors={['#4F46E5', '#7C3AED', '#C026D3', '#FF4D3D']} direction="diagonal" decor
@@ -151,47 +157,60 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
           <Ionicons name="sparkles" size={19} color="#FFB59E" />
           <AppText variant="h3" color="#FFFFFF" style={{ flex: 1 }}>
             {state.progress.speakingGrowthPercent > 0
-              ? `You’re speaking ${state.progress.speakingGrowthPercent}% more than last week!`
+              ? t('youReSpeakingMoreThanLastWeek', { v0: state.progress.speakingGrowthPercent })
               : state.progress.speakingGrowthPercent < 0
-                ? 'Speaking time dipped this week — a short session today helps.'
-                : 'Every speaking minute builds confidence!'}
+                ? t('speakingTimeDippedThisWeekAShort')
+                : t('everySpeakingMinuteBuildsConfidence')}
           </AppText>
         </View>
-        <Button title="Keep Going" variant="white" size="medium"
+        <Button title={t('keepGoing6BBC')} variant="white" size="medium"
           onPress={() => nav.switchTab('tutor')} />
       </Gradient>
 
       <SegmentedControl value={period} onChange={setPeriod} options={DEMO_MODE
         ? [
-          { value: 'week', label: 'Weekly' }, { value: 'month', label: 'Monthly' },
-          { value: 'all', label: 'All time' },
+          { value: 'week', label: t('weekly') }, { value: 'month', label: t('monthly') },
+          { value: 'all', label: t('allTime') },
         ]
-        : [{ value: 'week', label: 'Weekly' }, { value: 'month', label: 'Monthly' }]} />
+        : [{ value: 'week', label: t('weekly') }, { value: 'month', label: t('monthly') }]} />
       <Card>
-        <AppText variant="h4">Learning time — {totalMinutes} minutes</AppText>
+        <AppText variant="h4">{t('learningTime')} {totalMinutes} {t('minutes')}</AppText>
         <AppText variant="caption" color="secondary">
-          {period === 'week' ? 'This week, minutes per day.' : period === 'month' ? 'This month, by day of month (last bar: day 22 to month end).' : 'Minutes per month since joining.'}
+          {period === 'week' ? t('thisWeekMinutesPerDay') : period === 'month' ? t('thisMonthByDayOfMonthLast') : t('minutesPerMonthSinceJoining')}
         </AppText>
         <BarChart height={132} data={bars.map((b) => ({ label: b.label, value: b.minutes }))} />
       </Card>
-      <SectionHeader title="Skills" />
+      {!DEMO_MODE ? <DueReviewsCard nav={nav} /> : null}
+      <SectionHeader title={adaptive ? t('adaptiveMastery') : t('skills')} />
+      {adaptive ? (
+        <Card style={{ gap: 10 }}>
+          <AppText variant="caption" color="secondary">{t('adaptiveMasteryNote')}</AppText>
+          <MasteryList adaptive={adaptive}
+            onSkill={(skillKey) => nav.navigate({ name: 'SkillDetail', skill: skillKey })} />
+          <AppText variant="caption" color="tertiary">
+            {t('adaptiveLessonsDone', { v0: adaptive.lessonsCompleted, v1: adaptive.lessonsTotal })}
+          </AppText>
+        </Card>
+      ) : null}
+      {adaptive ? null : (
       <Card>
         {state.progress.skills.map((sk) => (
           <Pressable key={sk.skill} accessibilityRole="button"
-            accessibilityLabel={`${skillLabel(sk.skill)} detail, ${sk.score} of 100`}
+            accessibilityLabel={t('detailOf100', { v0: skillLabel(sk.skill), v1: sk.score })}
             onPress={() => nav.navigate({ name: 'SkillDetail', skill: sk.skill })}
             style={{ minHeight: 48, justifyContent: 'center' }}>
             <SkillBar label={skillLabel(sk.skill)} score={sk.score} />
           </Pressable>
         ))}
       </Card>
+      )}
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button title="History" variant="secondary" icon="time-outline" style={{ flex: 1 }}
+        <Button title={t('history')} variant="secondary" icon="time-outline" style={{ flex: 1 }}
           onPress={() => nav.navigate({ name: 'LearningHistory' })} />
-        <Button title="Milestones" variant="secondary" icon="trophy-outline" style={{ flex: 1 }}
+        <Button title={t('milestones4AB6')} variant="secondary" icon="trophy-outline" style={{ flex: 1 }}
           onPress={() => nav.navigate({ name: 'Milestones' })} />
       </View>
-      <AppText variant="caption" color="tertiary">{t('yourProgress')} · measured practice, not a certificate.</AppText>
+      <AppText variant="caption" color="tertiary">{t('yourProgress')} {t('measuredPracticeNotACertificate')}</AppText>
     </Page>
   );
 }
@@ -210,36 +229,36 @@ export function SkillDetailScreen({ nav, skill }: ScreenProps & { skill: string 
       ?? state.progress.skills.find((s) => s.skill === skill);
   if (!detail) {
     return (
-      <Page><ScreenHeader title="Skill" onBack={nav.goBack} />
-        <EmptyState icon="stats-chart-outline" title="Skill not found" body="Choose a skill from Progress." />
+      <Page><ScreenHeader title={t('skill')} onBack={nav.goBack} />
+        <EmptyState icon="stats-chart-outline" title={t('skillNotFound')} body={t('chooseASkillFromProgress')} />
       </Page>
     );
   }
   const max = Math.max(...detail.trend, 1);
   return (
     <Page footer={(
-      <Button title={skill === 'pronunciation' ? 'Practise pronunciation' : skill === 'speaking' ? 'Start Free Talk' : 'Browse lessons'}
+      <Button title={skill === 'pronunciation' ? t('practisePronunciation') : skill === 'speaking' ? t('startFreeTalk') : t('browseLessons')}
         onPress={() => skill === 'pronunciation'
           ? nav.navigate({ name: 'Pronunciation' })
           : skill === 'speaking' ? nav.switchTab('tutor') : nav.switchTab('learn')} />
     )}>
-      <ScreenHeader title={skillLabel(skill)} subtitle={`Estimated ${levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource)} overall`} onBack={nav.goBack} />
+      <ScreenHeader title={skillLabel(skill)} subtitle={t('estimatedOverall', { v0: levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource) })} onBack={nav.goBack} />
       <HeroCard variant="compact" illustration="welcome" gradient="violet" minHeight={132}
         title={skillLabel(skill)}
         subtitle={remote.error
-          ? 'Showing your last loaded progress — refresh failed.'
+          ? t('showingYourLastLoadedProgressRefreshFailed')
           : detail.trend.length
-            ? `Score ${detail.score} of 100 from ${plural(detail.trend.length, 'scored activity', 'scored activities')}`
-            : 'No scored practice yet — your first activity starts the trend'} />
+            ? (detail.trend.length === 1 ? t('scoreOf100FromOne', { v0: detail.score }) : t('scoreOf100FromCount', { v0: detail.score, v1: detail.trend.length }))
+            : t('noScoredPracticeYetYourFirstActivity')} />
       <Card>
-        <AppText variant="h4">Recent scored activities</AppText>
+        <AppText variant="h4">{t('recentScoredActivities')}</AppText>
         {detail.trend.length >= 2 ? (
           <AreaChart height={148} data={detail.trend.map((value, i) => ({ label: `${i + 1}`, value }))} />
         ) : (
           <AppText variant="caption" color="tertiary" style={{ paddingVertical: 8 }}>
             {detail.trend.length === 1
-              ? 'Only one scored activity so far — too early for a trend. The score above is an early estimate from that single activity.'
-              : 'No scored activities yet — practise this skill to start building a trend.'}
+              ? t('onlyOneScoredActivitySoFarToo')
+              : t('noScoredActivitiesYetPractiseThisSkill')}
           </AppText>
         )}
         {detail.trend.length > 0 ? (
@@ -255,18 +274,18 @@ export function SkillDetailScreen({ nav, skill }: ScreenProps & { skill: string 
         <AppText variant="caption" color="secondary">
           {detail.trend.length >= 2
             ? (detail.trend[detail.trend.length - 1] > detail.trend[0]
-              ? `Up ${detail.trend[detail.trend.length - 1] - detail.trend[0]} points across your last ${detail.trend.length} scored activities.`
+              ? t('upPointsAcrossYourLastScoredActivities', { v0: detail.trend[detail.trend.length - 1] - detail.trend[0], v1: detail.trend.length })
               : detail.trend[detail.trend.length - 1] === detail.trend[0]
-                ? `Steady across your last ${detail.trend.length} scored activities.`
-                : 'A dip is normal — short regular practice brings it back.')
-            : 'Scores average your scored activities; more practice makes the estimate steadier.'}
+                ? t('steadyAcrossYourLastScoredActivities', { v0: detail.trend.length })
+                : t('aDipIsNormalShortRegularPractice'))
+            : t('scoresAverageYourScoredActivitiesMorePractice')}
         </AppText>
       </Card>
       <Card>
-        <AppText variant="h4">Evidence</AppText>
-        <AppText color="secondary">{detail.evidence || 'No evidence yet for this skill.'}</AppText>
-        <AppText variant="h4">Recommended next step</AppText>
-        <AppText color="secondary">{detail.nextStep || 'Start with a short lesson in this skill.'}</AppText>
+        <AppText variant="h4">{t('evidence')}</AppText>
+        <AppText color="secondary">{detail.evidence || t('noEvidenceYetForThisSkill')}</AppText>
+        <AppText variant="h4">{t('recommendedNextStep')}</AppText>
+        <AppText color="secondary">{detail.nextStep || t('startWithAShortLessonInThis')}</AppText>
       </Card>
     </Page>
   );
@@ -281,25 +300,25 @@ export function LearningHistoryScreen({ nav }: ScreenProps) {
   const icons = { lesson: 'book-outline', voice: 'mic-outline', assessment: 'clipboard-outline', conversation: 'chatbubbles-outline', writing: 'create-outline', onboarding: 'sparkles-outline' } as const;
   return (
     <Page>
-      <ScreenHeader title="Learning history" subtitle="Every session, newest first." onBack={nav.goBack} />
+      <ScreenHeader title={t('learningHistory')} subtitle={t('everySessionNewestFirst')} onBack={nav.goBack} />
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="cloud" width={78} height={58} radius={18} />
         <AppText color="secondary" style={{ flex: 1 }}>
           {state.history.length === 0
-            ? 'Nothing logged yet — your first session will appear here.'
-            : `${plural(state.history.length, 'entry', 'entries')} logged — look how far you have come.`}
+            ? t('nothingLoggedYetYourFirstSessionWill')
+            : (state.history.length === 1 ? t('historyLoggedOne') : t('historyLoggedCount', { v0: state.history.length }))}
         </AppText>
         <Badge label={`${state.progress.xp} XP`} tone="coral" />
       </Card>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {(['all', 'lesson', 'voice', 'conversation', 'assessment', 'writing'] as const).map((f) => (
-          <Chip key={f} label={f === 'all' ? 'All' : skillLabel(f)} selected={filter === f} onPress={() => setFilter(f)} />
+          <Chip key={f} label={f === 'all' ? t('all') : skillLabel(f)} selected={filter === f} onPress={() => setFilter(f)} />
         ))}
       </View>
       {rows.length === 0 ? (
-        <EmptyState icon="time-outline" title="Nothing here yet"
-          body="Your practice sessions will appear here."
-          actionLabel="Start a lesson" onAction={() => nav.switchTab('learn')} />
+        <EmptyState icon="time-outline" title={t('nothingHereYet')}
+          body={t('yourPracticeSessionsWillAppearHere')}
+          actionLabel={t('startALesson')} onAction={() => nav.switchTab('learn')} />
       ) : rows.map((entry) => {
         const lesson = entry.lessonId ? (lessons.data ?? []).find((l) => l.id === entry.lessonId) : undefined;
         return (
@@ -309,7 +328,7 @@ export function LearningHistoryScreen({ nav }: ScreenProps) {
             <ListRow icon={icons[entry.type]} title={entry.title}
               subtitle={`${formatDate(entry.date)} · ${formatDurationMinutes(entry.durationMinutes)}${entry.scoreLabel ? ` · ${entry.scoreLabel}` : ''}`}
               value={`+${entry.xpEarned} XP`} />
-            {lesson ? <AppText variant="caption" color="primary">Tap to review this lesson</AppText> : null}
+            {lesson ? <AppText variant="caption" color="primary">{t('tapToReviewThisLesson')}</AppText> : null}
           </Card>
         );
       })}
@@ -336,7 +355,7 @@ export function MilestonesScreen({ nav }: ScreenProps) {
     .sort((a, b) => (b.value / b.target) - (a.value / a.target))[0];
   return (
     <Page>
-      <ScreenHeader title="Milestones" subtitle="Encouragement, never pressure." onBack={nav.goBack} />
+      <ScreenHeader title={t('milestones4AB6')} subtitle={t('encouragementNeverPressure')} onBack={nav.goBack} />
       {milestones.loading ? <LoadingList />
         : milestones.error ? <ErrorState message={milestones.error} onRetry={milestones.retry} />
         : (
@@ -344,12 +363,12 @@ export function MilestonesScreen({ nav }: ScreenProps) {
             {next ? (
               <HeroCard variant="compact" illustration="celebrate" gradient="sunset" minHeight={132} bubble={`${next.value}/${next.target}`}
                 title={next.title}
-                subtitle={`${next.description} You are at ${next.value}/${next.target}.`}>
-                <ProgressBar value={(next.value / next.target) * 100} label={`${next.title} progress`} onDark />
+                subtitle={t('youAreAt', { v0: next.description, v1: next.value, v2: next.target })}>
+                <ProgressBar value={(next.value / next.target) * 100} label={t('progress7363', { v0: next.title })} onDark />
               </HeroCard>
             ) : null}
-            <SectionHeader title={`Earned (${earned.length})`} />
-            {earned.length === 0 ? <AppText color="secondary">Your first milestone is close — keep practising.</AppText>
+            <SectionHeader title={t('earned6C10', { v0: earned.length })} />
+            {earned.length === 0 ? <AppText color="secondary">{t('yourFirstMilestoneIsCloseKeepPractising')}</AppText>
               : (
                 <Card>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 18 }}>
@@ -360,20 +379,19 @@ export function MilestonesScreen({ nav }: ScreenProps) {
                     ))}
                   </View>
                   <AppText variant="caption" color="secondary" style={{ textAlign: 'center' }}>
-                    {earned.length} badge{earned.length === 1 ? '' : 's'} earned — see Coming up below for what is next.
-                  </AppText>
+                    {earned.length} {t('badge')}{earned.length === 1 ? '' : 's'} {t('earnedSeeComingUpBelowForWhat')} </AppText>
                 </Card>
               )}
-            <SectionHeader title="Coming up" />
+            <SectionHeader title={t('comingUp')} />
             {rows.filter((m) => !m.achieved && m.id !== next?.id).map((m) => (
               <Card key={m.id}>
                 <ListRow icon={m.icon as never} title={m.title} subtitle={m.description}
                   value={`${m.value}/${m.target}`} />
-                <ProgressBar value={(m.value / m.target) * 100} label={`${m.title} progress`} />
+                <ProgressBar value={(m.value / m.target) * 100} label={t('progress7363', { v0: m.title })} />
               </Card>
             ))}
-            <Banner tone="info" title="Gamification is optional"
-              body="Streaks and XP encourage practice; missing a day never removes progress or shames you." />
+            <Banner tone="info" title={t('gamificationIsOptional')}
+              body={t('streaksAndXPEncouragePracticeMissingA')} />
           </>
         )}
     </Page>
@@ -386,58 +404,57 @@ export function ProfileOverviewScreen({ nav }: ScreenProps) {
   const unread = state.notifications.filter((n) => !n.read).length;
   return (
     <Page>
-      <ScreenHeader title="Profile" subtitle="Account, preferences, and plan."
-        right={<IconButton icon="notifications-outline" label="Notifications" badge={unread || undefined}
+      <ScreenHeader title={t('profile')} subtitle={t('accountPreferencesAndPlan')}
+        right={<IconButton icon="notifications-outline" label={t('notifications')} badge={unread || undefined}
           onPress={() => nav.navigate({ name: 'Notifications' })} />} />
       <HeroCard variant="compact" illustration="welcome" minHeight={140}
         title={state.user.name} subtitle={state.user.email}>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          <Badge label={state.user.levelSource === 'none' ? 'Level not placed yet' : `Est. ${levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource)}`} tone="white" />
-          <Badge label={state.subscription.planId === 'free' ? 'Free plan' : 'Premium'} tone="white" />
+          <Badge label={state.user.levelSource === 'none' ? t('levelNotPlacedYet') : t('est', { v0: levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource) })} tone="white" />
+          <Badge label={state.subscription.planId === 'free' ? t('freePlan') : 'Premium'} tone="white" />
         </View>
         <AppText variant="caption" color="#EDE9FF">
-          Goal: {state.onboarding.goals.length ? state.onboarding.goals.join(', ') : 'not set yet'} ·
-          {' '}{state.learningPrefs.dailyGoalMinutes} min/day
-        </AppText>
+          {t('goal')} {state.onboarding.goals.length ? state.onboarding.goals.join(', ') : t('notSetYet')} ·
+          {' '}{state.learningPrefs.dailyGoalMinutes} {t('minDay')} </AppText>
       </HeroCard>
       <Card>
-        <ListRow icon="person-outline" title="Edit profile" subtitle="Name, email, locale, goals"
+        <ListRow icon="person-outline" title={t('editProfile')} subtitle={t('nameEmailLocaleGoals')}
           onPress={() => nav.navigate({ name: 'EditProfile' })} />
         <Divider />
-        <ListRow icon="options-outline" title="Learning preferences" subtitle="Daily goal, topics, accent, corrections"
+        <ListRow icon="options-outline" title={t('learningPreferences')} subtitle={t('dailyGoalTopicsAccentCorrections')}
           onPress={() => nav.navigate({ name: 'LearningPreferences' })} />
         <Divider />
-        <ListRow icon="contrast-outline" title="Appearance" subtitle={`Theme: ${state.themeMode}`}
+        <ListRow icon="contrast-outline" title={t('appearance')} subtitle={t('theme', { v0: state.themeMode })}
           onPress={() => nav.navigate({ name: 'Appearance' })} />
         <Divider />
-        <ListRow icon="accessibility-outline" title="Language and accessibility"
-          subtitle={`${state.accessibility.appLanguage === 'id' ? 'Bahasa Indonesia' : 'English'} · text ${Math.round(state.accessibility.textScale * 100)}%`}
+        <ListRow icon="accessibility-outline" title={t('languageAndAccessibility')}
+          subtitle={t('textD8B3', { v0: state.accessibility.appLanguage === 'id' ? 'Bahasa Indonesia' : 'English', v1: Math.round(state.accessibility.textScale * 100) })}
           onPress={() => nav.navigate({ name: 'LanguageAccessibility' })} />
         <Divider />
-        <ListRow icon="notifications-outline" title="Notifications"
-          subtitle={state.notificationPrefs.reminders ? `Reminders at ${state.notificationPrefs.reminderTime}` : 'Reminders off'}
+        <ListRow icon="notifications-outline" title={t('notifications')}
+          subtitle={state.notificationPrefs.reminders ? t('remindersAt', { v0: state.notificationPrefs.reminderTime }) : t('remindersOff')}
           onPress={() => nav.navigate({ name: 'Notifications' })} />
       </Card>
       <Card>
-        <ListRow icon="ribbon-outline" title="Subscription"
-          subtitle={state.subscription.planId === 'free' ? 'Free plan'
-            : `${state.subscription.planName ?? 'Premium'} · ${state.subscription.status === 'cancelled' ? 'cancelled, access until period end' : 'active'}`}
+        <ListRow icon="ribbon-outline" title={t('subscription')}
+          subtitle={state.subscription.planId === 'free' ? t('freePlan')
+            : `${state.subscription.planName ?? 'Premium'} · ${state.subscription.status === 'cancelled' ? t('cancelledAccessUntilPeriodEnd') : t('active')}`}
           onPress={() => nav.navigate({ name: 'SubscriptionManage' })} />
         <Divider />
-        <ListRow icon="pie-chart-outline" title="Usage and quota"
-          subtitle={`${state.subscription.usage.voiceMinutesUsed}/${state.subscription.usage.voiceMinutesLimit} voice minutes · ${state.subscription.usage.textMessagesUsedToday ?? 0}/${state.subscription.usage.textMessagesLimitPerDay ?? 0} texts today`}
+        <ListRow icon="pie-chart-outline" title={t('usageAndQuota')}
+          subtitle={t('voiceMinutesTextsToday', { v0: state.subscription.usage.voiceMinutesUsed, v1: state.subscription.usage.voiceMinutesLimit, v2: state.subscription.usage.textMessagesUsedToday ?? 0, v3: state.subscription.usage.textMessagesLimitPerDay ?? 0 })}
           onPress={() => nav.navigate({ name: 'UsageQuota' })} />
         <Divider />
-        <ListRow icon="shield-checkmark-outline" title="Privacy and data" subtitle="Consent, export, deletion"
+        <ListRow icon="shield-checkmark-outline" title={t('privacyAndData')} subtitle={t('consentExportDeletion')}
           onPress={() => nav.navigate({ name: 'PrivacyData' })} />
         <Divider />
-        <ListRow icon="lock-closed-outline" title="Session and security" subtitle="Devices and sign-out"
+        <ListRow icon="lock-closed-outline" title={t('sessionAndSecurity')} subtitle={t('devicesAndSignOut')}
           onPress={() => nav.navigate({ name: 'SessionSecurity' })} />
         <Divider />
-        <ListRow icon="help-circle-outline" title="Help and support" subtitle="FAQ, contact, legal"
+        <ListRow icon="help-circle-outline" title={t('helpAndSupport')} subtitle={t('fAQContactLegal')}
           onPress={() => nav.navigate({ name: 'HelpSupport' })} />
       </Card>
-      <Button title="Sign out or delete account" variant="secondary"
+      <Button title={t('signOutOrDeleteAccount')} variant="secondary"
         onPress={() => nav.navigate({ name: 'SignOutDelete' })} />
     </Page>
   );
@@ -467,7 +484,7 @@ export function EditProfileScreen({ nav }: ScreenProps) {
       setTimeout(() => {
         setSaving(false);
         void actions.updateUser(patch);
-        actions.showToast('Profile saved.');
+        actions.showToast(t('profileSaved'));
         nav.goBack();
       }, 550);
       return;
@@ -475,8 +492,8 @@ export function EditProfileScreen({ nav }: ScreenProps) {
     actions.updateUser(patch)
       .then((emailChanged) => {
         actions.showToast(emailChanged
-          ? 'Profile saved. Email change is not available yet — your sign-in email stays the same.'
-          : 'Profile saved.', emailChanged ? 'info' : 'success');
+          ? t('profileSavedEmailChangeIsNotAvailable')
+          : t('profileSaved'), emailChanged ? 'info' : 'success');
         nav.goBack();
       })
       .catch((e) => {
@@ -485,41 +502,41 @@ export function EditProfileScreen({ nav }: ScreenProps) {
         const mapped = profileFieldErrors(fields);
         setErrors(mapped.name || mapped.email || mapped.locale
           ? mapped
-          : { name: errorMessage(e, 'Profile could not be saved.') });
+          : { name: errorMessage(e, t('profileCouldNotBeSaved')) });
       })
       .finally(() => setSaving(false));
   };
   return (
-    <Page footer={<Button title="Save changes" loading={saving} onPress={save} />}>
-      <ScreenHeader title="Edit profile" subtitle="Changes apply across the app immediately." onBack={nav.goBack} />
+    <Page footer={<Button title={t('saveChanges')} loading={saving} onPress={save} />}>
+      <ScreenHeader title={t('editProfile')} subtitle={t('changesApplyAcrossTheAppImmediately')} onBack={nav.goBack} />
       <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 16 }}>
         <Avatar initials={avatarInitials(name) || '—'} size={68} />
         <View style={{ flex: 1, gap: 2 }}>
           <AppText variant="h4" numberOfLines={1}>{name.trim() || 'Your name'}</AppText>
-          <AppText variant="caption" color="secondary">Avatar uses your initials.</AppText>
+          <AppText variant="caption" color="secondary">{t('avatarUsesYourInitials')}</AppText>
         </View>
         <Illustration variant="cloud" width={84} height={62} />
       </Card>
       {/* Q36-R1: no native maxLength (UTF-16 units split emoji);
           cap by code point to match the server's rune limit. */}
-      <Field label="Full name" value={name}
+      <Field label={t('fullName')} value={name}
         onChangeText={(v) => { const capped = capProfileNameInput(v); setName(capped); setErrors((er) => ({ ...er, name: profileNameError(capped) })); }}
         error={errors.name} autoComplete="name" hint={`${[...name].length}/${PROFILE_NAME_MAX}`} />
-      <Field label="Email address" value={email} onChangeText={setEmail} error={errors.email}
+      <Field label={t('emailAddress')} value={email} onChangeText={setEmail} error={errors.email}
         keyboardType="email-address" autoCapitalize="none" autoComplete="email"
-        hint="Email change is not available yet; name and locale save right away." />
-      <SectionHeader title="Locale" />
+        hint={t('emailChangeIsNotAvailableYetName')} />
+      <SectionHeader title={t('locale')} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {['en-US', 'en-GB', 'id-ID'].map((l) => (
           <Chip key={l} label={l} selected={locale === l} onPress={() => setLocale(l)} />
         ))}
       </View>
-      <SectionHeader title="Learning goals" />
+      <SectionHeader title={t('learningGoals')} />
       <Card>
         <AppText color="secondary">
           {goalCountLabel(state.onboarding.goals.length)}
         </AppText>
-        <Button title="Review goals" variant="secondary" size="medium"
+        <Button title={t('reviewGoals')} variant="secondary" size="medium"
           onPress={() => nav.navigate({ name: 'LearningPreferences' })} />
       </Card>
     </Page>
@@ -533,52 +550,52 @@ export function LearningPreferencesScreen({ nav }: ScreenProps) {
   const topics = ['Daily life', 'Career', 'Technology', 'Travel', 'Culture', 'Study', 'Hobbies', 'Business', 'Entertainment'];
   return (
     <Page>
-      <ScreenHeader title="Learning preferences" subtitle="Topics rank catalog recommendations; accent, corrections and difficulty set your tutor defaults." onBack={nav.goBack} />
+      <ScreenHeader title={t('learningPreferences')} subtitle={t('topicsRankCatalogRecommendationsAccentCorrectionsAnd')} onBack={nav.goBack} />
       <HeroCard variant="soft" illustration="reading" minHeight={112}
-        title={`${prefs.dailyGoalMinutes} minutes a day`}
-        subtitle={`${prefs.topics.length} topic${prefs.topics.length === 1 ? '' : 's'} · ${prefs.targetAccent} accent · ${prefs.correctionStyle} corrections`} />
-      <SectionHeader title="Daily goal" />
+        title={t('minutesADay', { v0: prefs.dailyGoalMinutes })}
+        subtitle={t('topicAccentCorrections', { v0: prefs.topics.length, v1: prefs.topics.length === 1 ? '' : 's', v2: tPhrase(prefs.targetAccent), v3: tPhrase(prefs.correctionStyle[0].toUpperCase() + prefs.correctionStyle.slice(1)).toLowerCase() })} />
+      <SectionHeader title={t('dailyGoal650B')} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {[5, 10, 15, 20, 30].map((minutes) => (
-          <Chip key={minutes} label={`${minutes} min`} selected={prefs.dailyGoalMinutes === minutes}
-            onPress={() => { actions.setLearningPrefs({ dailyGoalMinutes: minutes }); actions.showToast(`Daily goal set to ${minutes} minutes.`); }} />
+          <Chip key={minutes} label={t('durationMin', { v0: minutes })} selected={prefs.dailyGoalMinutes === minutes}
+            onPress={() => { actions.setLearningPrefs({ dailyGoalMinutes: minutes }); actions.showToast(t('dailyGoalSetToMinutes', { v0: minutes })); }} />
         ))}
       </View>
-      <SectionHeader title="Preferred topics" />
-      <AppText variant="caption" color="secondary">Matching courses rank higher under Recommended in the catalog.</AppText>
+      <SectionHeader title={t('preferredTopics')} />
+      <AppText variant="caption" color="secondary">{t('matchingCoursesRankHigherUnderRecommendedIn')}</AppText>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {topics.map((topic) => (
-          <Chip key={topic} label={topic} selected={prefs.topics.includes(topic)}
+          <Chip key={topic} label={tPhrase(topic)} selected={prefs.topics.includes(topic)}
             onPress={() => actions.setLearningPrefs({
               topics: prefs.topics.includes(topic) ? prefs.topics.filter((t) => t !== topic) : [...prefs.topics, topic],
             })} />
         ))}
       </View>
-      <SectionHeader title="Target accent" />
+      <SectionHeader title={t('targetAccent')} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {['American', 'British', 'Australian'].map((accent) => (
-          <Chip key={accent} label={accent} selected={prefs.targetAccent === accent}
+          <Chip key={accent} label={tPhrase(accent)} selected={prefs.targetAccent === accent}
             onPress={() => actions.setLearningPrefs({ targetAccent: accent })} />
         ))}
       </View>
-      <SectionHeader title="Correction style" />
+      <SectionHeader title={t('correctionStyle')} />
       {(['gentle', 'balanced', 'detailed'] as const).map((style) => (
-        <ChoiceRow key={style} title={style[0].toUpperCase() + style.slice(1)}
-          subtitle={style === 'gentle' ? 'One key fix at a time.' : style === 'balanced' ? 'Fix plus explanation.' : 'Fix, explanation, alternatives.'}
+        <ChoiceRow key={style} title={tPhrase(style[0].toUpperCase() + style.slice(1))}
+          subtitle={style === 'gentle' ? t('oneKeyFixAtATime') : style === 'balanced' ? t('fixPlusExplanation') : t('fixExplanationAlternatives')}
           selected={prefs.correctionStyle === style}
           onPress={() => actions.setLearningPrefs({ correctionStyle: style })} />
       ))}
-      <SectionHeader title="Difficulty" />
+      <SectionHeader title={t('difficulty')} />
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {(['A1', 'A2', 'B1', 'B2', 'C1'] as const).map((level) => (
           <Chip key={level} label={level} selected={prefs.difficulty === level}
             onPress={() => actions.setLearningPrefs({ difficulty: level, difficultyChosen: true })} />
         ))}
       </View>
-      <SectionHeader title="Reminder schedule" />
+      <SectionHeader title={t('reminderSchedule')} />
       <Card>
-        <ListRow icon="notifications-outline" title="Daily reminder"
-          subtitle={state.notificationPrefs.reminders ? `At ${state.notificationPrefs.reminderTime}` : 'Off'}
+        <ListRow icon="notifications-outline" title={t('dailyReminder')}
+          subtitle={state.notificationPrefs.reminders ? t('at', { v0: state.notificationPrefs.reminderTime }) : t('off')}
           onPress={() => nav.navigate({ name: 'Notifications' })} />
       </Card>
     </Page>
@@ -592,20 +609,20 @@ export function AppearanceScreen({ nav }: ScreenProps) {
   const choose = (mode: 'system' | 'light' | 'dark') => {
     setMode(mode);
     actions.setThemeMode(mode);
-    actions.showToast(`Theme: ${mode}. Applied immediately.`, 'info');
+    actions.showToast(t('themeAppliedImmediately', { v0: mode }), 'info');
   };
   return (
     <Page>
-      <ScreenHeader title="Appearance" subtitle="Applies immediately to every screen." onBack={nav.goBack} />
+      <ScreenHeader title={t('appearance')} subtitle={t('appliesImmediatelyToEveryScreen')} onBack={nav.goBack} />
       {([
-        { mode: 'system' as const, title: 'System', subtitle: 'Follow your device setting.', icon: 'phone-portrait-outline' as const },
-        { mode: 'light' as const, title: 'Light', subtitle: 'Warm ivory, violet and coral.', icon: 'sunny-outline' as const },
-        { mode: 'dark' as const, title: 'Dark', subtitle: 'Navy ink with glowing violet-coral.', icon: 'moon-outline' as const },
+        { mode: 'system' as const, title: t('system'), subtitle: t('followYourDeviceSetting'), icon: 'phone-portrait-outline' as const },
+        { mode: 'light' as const, title: t('light'), subtitle: t('warmIvoryVioletAndCoral'), icon: 'sunny-outline' as const },
+        { mode: 'dark' as const, title: t('dark'), subtitle: t('navyInkWithGlowingVioletCoral'), icon: 'moon-outline' as const },
       ]).map((opt) => (
         <ChoiceRow key={opt.mode} title={opt.title} subtitle={opt.subtitle} icon={opt.icon}
           selected={state.themeMode === opt.mode} onPress={() => choose(opt.mode)} />
       ))}
-      <SectionHeader title="Preview" />
+      <SectionHeader title={t('preview')} />
       {(() => {
         const preview = appearancePreview({
           levelLabel: levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource),
@@ -616,19 +633,19 @@ export function AppearanceScreen({ nav }: ScreenProps) {
         return (
           <HeroCard variant="compact" illustration="welcome" minHeight={136}
             title={preview.title} subtitle={preview.subtitle}>
-            <ProgressBar value={preview.progress} label="Today's goal progress" onDark />
+            <ProgressBar value={preview.progress} label={t('todaySGoalProgress')} onDark />
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
               {preview.badges.map((b) => <Badge key={b} label={b} tone="white" />)}
             </View>
-            <Button title="Primary action" variant="white" size="medium" onPress={() => actions.showToast('Preview only.', 'info')} />
+            <Button title={t('primaryAction')} variant="white" size="medium" onPress={() => actions.showToast(t('previewOnly'), 'info')} />
           </HeroCard>
         );
       })()}
       <Card>
-        <AppText variant="h4">Palette</AppText>
+        <AppText variant="h4">{t('palette')}</AppText>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {['#3B3BD6', '#7C3AED', '#FF4D3D', '#FFB59E', '#DDD6FE', '#FFF3E4'].map((c) => (
-            <View key={c} accessible accessibilityLabel={`Colour ${c}`}
+            <View key={c} accessible accessibilityLabel={t('colour', { v0: c })}
               style={{ flex: 1, height: 44, borderRadius: 14, backgroundColor: c, borderWidth: 1, borderColor: theme.colors.border }} />
           ))}
         </View>
@@ -636,7 +653,7 @@ export function AppearanceScreen({ nav }: ScreenProps) {
           style={{ height: 18, borderRadius: 999 }} />
       </Card>
       <AppText variant="caption" color="tertiary">
-        {'Applies immediately on this device and saves to your account for other devices.'}
+        {t('appliesImmediatelyOnThisDeviceAndSaves')}
       </AppText>
     </Page>
   );
@@ -649,21 +666,21 @@ export function LanguageAccessibilityScreen({ nav }: ScreenProps) {
   const a11y = state.accessibility;
   return (
     <Page>
-      <ScreenHeader title="Language and accessibility" subtitle="Make LERIVO comfortable to use." onBack={nav.goBack} />
+      <ScreenHeader title={t('languageAndAccessibility')} subtitle={t('makeLERIVOComfortableToUse')} onBack={nav.goBack} />
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Illustration variant="cloud" width={78} height={58} radius={18} bubble="Your way" />
-        <AppText color="secondary" style={{ flex: 1 }}>Big text, captions, calm motion — learning should fit you, not the other way round.</AppText>
+        <Illustration variant="cloud" width={78} height={58} radius={18} bubble={t('yourWay')} />
+        <AppText color="secondary" style={{ flex: 1 }}>{t('bigTextCaptionsCalmMotionLearningShould')}</AppText>
       </Card>
       <SectionHeader title={t('appLanguage')} />
-      <ChoiceRow title="English" subtitle="Main screens and settings in English." selected={a11y.appLanguage === 'en'}
+      <ChoiceRow title="English" subtitle={t('mainScreensAndSettingsInEnglish')} selected={a11y.appLanguage === 'en'}
         onPress={() => actions.setAccessibility({ appLanguage: 'en' })} />
       <ChoiceRow title="Bahasa Indonesia" subtitle={t('languageCoverage')}
         selected={a11y.appLanguage === 'id'}
         onPress={() => actions.setAccessibility({ appLanguage: 'id' })} />
-      <SectionHeader title="Learning language" />
-      <ChoiceRow title="English" subtitle="The language you are learning." selected
-        onPress={() => actions.showToast('English is the learning language in this build.', 'info')} />
-      <SectionHeader title="Text size" />
+      <SectionHeader title={t('learningLanguage')} />
+      <ChoiceRow title="English" subtitle={t('theLanguageYouAreLearning')} selected
+        onPress={() => actions.showToast(t('englishIsTheLearningLanguageInThis'), 'info')} />
+      <SectionHeader title={t('textSize')} />
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {[{ label: '90%', value: 0.9 }, { label: '100%', value: 1 }, { label: '115%', value: 1.15 }, { label: '130%', value: 1.3 }].map((opt) => (
           <Chip key={opt.value} label={opt.label} selected={a11y.textScale === opt.value}
@@ -671,19 +688,19 @@ export function LanguageAccessibilityScreen({ nav }: ScreenProps) {
         ))}
       </View>
       <Card>
-        <AppText variant="h4">Text preview</AppText>
-        <AppText color="secondary">This paragraph scales with your setting across the app.</AppText>
+        <AppText variant="h4">{t('textPreview')}</AppText>
+        <AppText color="secondary">{t('thisParagraphScalesWithYourSettingAcross')}</AppText>
       </Card>
       <Card>
-        <SwitchRow title="Captions, subtitles and transcripts" subtitle="Show transcripts by default in listening and voice."
+        <SwitchRow title={t('captionsSubtitlesAndTranscripts')} subtitle={t('showTranscriptsByDefaultInListeningAnd')}
           value={a11y.captions}
           onValueChange={(v) => actions.setAccessibility({ captions: v, subtitles: v })} />
         <Divider />
-        <SwitchRow title="Reduced motion" subtitle="Calm waveform and loading animations."
+        <SwitchRow title={t('reducedMotion')} subtitle={t('calmWaveformAndLoadingAnimations')}
           value={a11y.reducedMotion} onValueChange={(v) => actions.setAccessibility({ reducedMotion: v })} />
       </Card>
-      <Banner tone="info" title="Accessibility baseline"
-        body="44dp minimum touch targets, labelled controls, status never by colour alone, and dynamic text scaling." />
+      <Banner tone="info" title={t('accessibilityBaseline')}
+        body={t('copy44dpMinimumTouchTargetsLabelledControlsStatus')} />
     </Page>
   );
 }
@@ -696,44 +713,42 @@ export function NotificationsScreen({ nav }: ScreenProps) {
   const icons = { reminder: 'alarm-outline', recommendation: 'sparkles-outline', subscription: 'ribbon-outline', product: 'megaphone-outline' } as const;
   return (
     <Page>
-      <ScreenHeader title="Notifications" subtitle="Gentle nudges, under your control." onBack={nav.goBack} />
+      <ScreenHeader title={t('notifications')} subtitle={t('gentleNudgesUnderYourControl')} onBack={nav.goBack} />
       {tab === 'inbox' && state.notifications.some((n) => !n.read) ? (
-        <Button title="Mark all read" size="medium" variant="secondary" onPress={actions.markAllNotificationsRead} />
+        <Button title={t('markAllRead')} size="medium" variant="secondary" onPress={actions.markAllNotificationsRead} />
       ) : null}
       <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="cloud" width={76} height={56} radius={18} />
         <AppText color="secondary" style={{ flex: 1 }}>
-          {state.notifications.filter((n) => !n.read).length} unread — gentle nudges only, never spam.
-        </AppText>
+          {state.notifications.filter((n) => !n.read).length} {t('unreadGentleNudgesOnlyNeverSpam')} </AppText>
       </Card>
       <SegmentedControl value={tab} onChange={setTab} options={[
         { value: 'inbox', label: inboxLabel(state.notifications.filter((n) => !n.read).length) },
-        { value: 'settings', label: 'Settings' },
+        { value: 'settings', label: t('settings') },
       ]} />
       {tab === 'inbox' ? (
         state.notifications.length === 0 ? (
-          <EmptyState icon="notifications-off-outline" title="No notifications"
-            body="Reminders and recommendations will appear here." />
+          <EmptyState icon="notifications-off-outline" title={t('noNotifications')}
+            body={t('remindersAndRecommendationsWillAppearHere')} />
         ) : state.notifications.map((n) => (
           <Card key={n.id} onPress={() => actions.markNotificationRead(n.id)}
-            accessibilityLabel={`${n.title}${n.read ? '' : ', unread'}`}>
+            accessibilityLabel={`${n.title}${n.read ? '' : t('unread')}`}>
             <ListRow icon={icons[n.kind]} title={n.title} subtitle={`${n.body}\n${DEMO_MODE ? n.at : formatWhen(n.at)}`}
-              right={n.read ? undefined : <Badge label="New" />} />
+              right={n.read ? undefined : <Badge label={t('new')} />} />
           </Card>
         ))
       ) : (
         <Card>
-          <SwitchRow title="Learning reminders" subtitle="Daily goal nudges."
+          <SwitchRow title={t('learningReminders')} subtitle={t('dailyGoalNudges')}
             value={prefs.reminders} onValueChange={(v) => actions.setNotificationPrefs({ reminders: v })} />
           <Divider />
           <AppText variant="caption" color="secondary">
-            Recommendation and subscription notices are not sent yet, so there is no toggle for them here.
-          </AppText>
+            {t('recommendationAndSubscriptionNoticesAreNotSent')} </AppText>
           <Divider />
-          <SwitchRow title="Product updates (marketing)" subtitle="Separate opt-in. Off by default."
+          <SwitchRow title={t('productUpdatesMarketing')} subtitle={t('separateOptInOffByDefault')}
             value={prefs.productUpdates} onValueChange={(v) => void actions.setConsent('marketing', v)} />
           <Divider />
-          <AppText variant="bodyMedium">Reminder time</AppText>
+          <AppText variant="bodyMedium">{t('reminderTime')}</AppText>
           <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
             {REMINDER_TIMES.map((time) => (
               <Chip key={time} label={time} selected={prefs.reminderTime === time}
@@ -742,8 +757,8 @@ export function NotificationsScreen({ nav }: ScreenProps) {
           </View>
           <AppText variant="caption" color="tertiary">
             {DEMO_MODE
-              ? 'Preferences save here; push delivery is not connected yet.'
-              : 'Preferences save to your account. Push delivery is not connected yet.'}
+              ? t('preferencesSaveHerePushDeliveryIsNot')
+              : t('preferencesSaveToYourAccountPushDelivery')}
           </AppText>
         </Card>
       )}
@@ -775,51 +790,51 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
     }
     const summary = [
       `Name: ${state.user.name}`, `Email: ${state.user.email}`,
-      `Estimated level: ${levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource)}`, `XP: ${state.progress.xp}`,
-      `Lessons completed: ${state.progress.completedLessonIds.length}`,
-      `Saved words: ${state.savedVocabularyIds.length}`,
-      `Conversations: ${state.conversations.length}`, `History entries: ${state.history.length}`,
+      t('estimatedLevelABC2', { v0: levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource) }), `XP: ${state.progress.xp}`,
+      t('lessonsCompleted', { v0: state.progress.completedLessonIds.length }),
+      t('savedWords', { v0: state.savedVocabularyIds.length }),
+      `Conversations: ${state.conversations.length}`, t('historyEntries', { v0: state.history.length }),
       `Plan: ${state.subscription.planId}`,
     ].join('\n');
     setExported(summary);
-    actions.showToast('Export prepared below.');
+    actions.showToast(t('exportPreparedBelow'));
   };
   return (
     <Page>
-      <ScreenHeader title="Privacy and data" subtitle="Your data, your controls." onBack={nav.goBack} />
+      <ScreenHeader title={t('privacyAndData')} subtitle={t('yourDataYourControls')} onBack={nav.goBack} />
       <HeroCard variant="soft" illustration="cloud" minHeight={112}
-        title="Private by default"
-        subtitle="Consent is granular, export needs your password, and deletion is real." />
+        title={t('privateByDefault')}
+        subtitle={t('consentIsGranularExportNeedsYourPassword')} />
       <Card>
-        <SwitchRow title="AI processing consent" subtitle="Allow AI feedback on your practice (required for tutor text and writing feedback)."
+        <SwitchRow title={t('aIProcessingConsent')} subtitle={t('allowAIFeedbackOnYourPracticeRequired')}
           value={privacy.aiProcessingConsent}
           onValueChange={(v) => { void actions.setAiProcessingConsent(v).catch(() => undefined); }} />
         <Divider />
-        <SwitchRow title="Analytics consent" subtitle="Anonymous usage analytics. Off by default."
+        <SwitchRow title={t('analyticsConsent')} subtitle={t('anonymousUsageAnalyticsOffByDefault')}
           value={privacy.analyticsConsent}
           onValueChange={(v) => void actions.setConsent('analytics', v)} />
         <Divider />
-        <SwitchRow title="Marketing consent" subtitle="Product update emails. Separate opt-in."
+        <SwitchRow title={t('marketingConsent')} subtitle={t('productUpdateEmailsSeparateOptIn')}
           value={privacy.marketingConsent}
           onValueChange={(v) => void actions.setConsent('marketing', v)} />
       </Card>
-      <SectionHeader title="Audio retention" />
-      <Banner tone="info" icon="mic-outline" title="Audio is not stored"
+      <SectionHeader title={t('audioRetention')} />
+      <Banner tone="info" icon="mic-outline" title={t('audioIsNotStored')}
         body={DEMO_MODE
-          ? 'No audio is captured or stored.'
-          : 'Voice sessions stream to the provider for the reply; LERIVO keeps the transcript and summary with your account, not the recording. There is no replay, so there is nothing to retain.'} />
-      <ChoiceRow title="Session only" subtitle="The only mode today: audio is processed live and not kept."
+          ? t('noAudioIsCapturedOrStored')
+          : t('voiceSessionsStreamToTheProviderFor')} />
+      <ChoiceRow title={t('sessionOnly')} subtitle={t('theOnlyModeTodayAudioIsProcessed')}
         selected onPress={() => undefined} />
       <Card>
-        <ListRow icon="document-text-outline" title="Privacy policy" onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'privacy' })} />
+        <ListRow icon="document-text-outline" title={t('privacyPolicy')} onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'privacy' })} />
         <Divider />
-        <ListRow icon="download-outline" title="Export my data" subtitle={DEMO_MODE ? 'Prepare a summary of your data' : 'Password required; one-time download'} onPress={exportData} />
+        <ListRow icon="download-outline" title={t('exportMyData')} subtitle={DEMO_MODE ? t('prepareASummaryOfYourData') : t('passwordRequiredOneTimeDownload')} onPress={exportData} />
         <AppText variant="caption" color="tertiary">{exportContentsLabel()}</AppText>
       </Card>
       {exportReady && !exportDone ? (
-        <Banner tone="success" title="Export ready"
-          body={`One-time download${exportReady.sizeBytes ? ` (${formatBytes(exportReady.sizeBytes)})` : ''}${exportReady.expiresAt ? `, expires ${formatDate(exportReady.expiresAt.slice(0, 10))} ${formatTime(exportReady.expiresAt)}` : ''}. ${exportContentsLabel()}`}
-          actionLabel={exporting ? 'Downloading…' : 'Download now'}
+        <Banner tone="success" title={t('exportReady')}
+          body={t('oneTimeDownload', { v0: exportReady.sizeBytes ? ` (${formatBytes(exportReady.sizeBytes)})` : '', v1: exportReady.expiresAt ? t('expires', { v0: formatDate(exportReady.expiresAt.slice(0, 10)), v1: formatTime(exportReady.expiresAt) }) : '', v2: exportContentsLabel() })}
+          actionLabel={exporting ? t('downloading') : t('downloadNow')}
           onAction={() => {
             void (async () => {
               setExporting(true);
@@ -838,12 +853,12 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
                   // have read the blob.
                   setTimeout(() => URL.revokeObjectURL(url), 4000);
                 } else {
-                  await Share.share({ title: 'LERIVO data export', message: bundle });
+                  await Share.share({ title: t('lERIVODataExport'), message: bundle });
                 }
                 setExportDone(true);
-                actions.showToast('Data export downloaded.');
+                actions.showToast(t('dataExportDownloaded'));
               } catch (e) {
-                const msg = errorMessage(e, 'Download failed. Your export link is kept — try downloading again.');
+                const msg = errorMessage(e, t('downloadFailedYourExportLinkIsKept'));
                 actions.showToast(msg, 'error');
                 setExportError(msg);
                 // Keep the banner for transient failures; only a gone/
@@ -857,25 +872,25 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
           }} />
       ) : null}
       {exportError ? (
-        <Banner tone="danger" icon="alert-circle-outline" title="Export request failed" body={exportError} />
+        <Banner tone="danger" icon="alert-circle-outline" title={t('exportRequestFailed')} body={exportError} />
       ) : null}
       {exportDone ? (
-        <Banner tone="success" title="Export downloaded"
-          body="Keep the file somewhere safe — it contains your learning data." />
+        <Banner tone="success" title={t('exportDownloaded')}
+          body={t('keepTheFileSomewhereSafeItContains')} />
       ) : null}
       {exported ? (
         <Card>
-          <AppText variant="h4">Your data export</AppText>
+          <AppText variant="h4">{t('yourDataExport')}</AppText>
           <AppText color="secondary">{exported}</AppText>
         </Card>
       ) : null}
-      <Button title="Delete my data" variant="destructive" onPress={() => setDeleteConfirm(true)} />
-      <Dialog visible={exportConfirm} title="Download your data?"
-        body={`Enter your password. The server prepares a one-time download. ${exportContentsLabel()}`}
-        confirmLabel={exporting ? 'Preparing…' : 'Prepare export'} cancelLabel="Cancel"
+      <Button title={t('deleteMyData')} variant="destructive" onPress={() => setDeleteConfirm(true)} />
+      <Dialog visible={exportConfirm} title={t('downloadYourData')}
+        body={t('enterYourPasswordTheServerPreparesA', { v0: exportContentsLabel() })}
+        confirmLabel={exporting ? t('preparing') : t('prepareExport')} cancelLabel={t('cancel')}
         onConfirm={() => {
           if (!exportPassword) {
-            actions.showToast('Enter your password to continue.', 'error');
+            actions.showToast(t('enterYourPasswordToContinue'), 'error');
             return;
           }
           setExporting(true);
@@ -889,23 +904,23 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
             .catch((e) => {
               // 429 / wrong password: show the error visibly, keep any
               // ready download banner, keep the dialog open to retry.
-              const msg = errorMessage(e, 'Export request failed. Please try again.');
+              const msg = errorMessage(e, t('exportRequestFailedPleaseTryAgain'));
               setExportError(exportReady && !exportDone
-                ? `${msg} Your previous export download above is still available.`
+                ? t('yourPreviousExportDownloadAboveIsStill', { v0: msg })
                 : msg);
             })
             .finally(() => setExporting(false));
         }}
         onCancel={() => setExportConfirm(false)}>
-        <Field label="Password" value={exportPassword} onChangeText={setExportPassword}
-          placeholder="Your account password" secure autoComplete="password"
+        <Field label={t('password')} value={exportPassword} onChangeText={setExportPassword}
+          placeholder={t('yourAccountPassword')} secure autoComplete="password"
           error={exportError ?? undefined} />
       </Dialog>
-      <Dialog visible={deleteConfirm} title="Delete your account?"
+      <Dialog visible={deleteConfirm} title={t('deleteYourAccount')}
         body={DEMO_MODE
-          ? 'Progress, history, saved words, and preferences will be reset. This cannot be undone.'
-          : 'Your account and learning data will be deleted on the server. This cannot be undone. Enter your password to confirm.'}
-        confirmLabel={deleting ? 'Deleting…' : 'Delete data'} cancelLabel="Keep data" destructive
+          ? t('progressHistorySavedWordsAndPreferencesWill')
+          : t('yourAccountAndLearningDataWillBe')}
+        confirmLabel={deleting ? t('deleting') : t('deleteData')} cancelLabel={t('keepData')} destructive
         onConfirm={() => {
           setDeleting(true); setDeleteError(null);
           void actions.deleteAccountData(DEMO_MODE ? undefined : deletePassword)
@@ -918,11 +933,11 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
         }}
         onCancel={() => { setDeleteConfirm(false); setDeleteError(null); }}>
         {!DEMO_MODE ? (
-          <Field label="Password" value={deletePassword}
+          <Field label={t('password')} value={deletePassword}
             onChangeText={(v) => { setDeletePassword(v); setDeleteError(null); }}
-            secure placeholder="Your password" error={deleteError ?? undefined} />
+            secure placeholder={t('yourPassword')} error={deleteError ?? undefined} />
         ) : deleteError ? (
-          <Banner tone="danger" icon="alert-circle-outline" title="Not deleted" body={deleteError} />
+          <Banner tone="danger" icon="alert-circle-outline" title={t('notDeleted')} body={deleteError} />
         ) : null}
       </Dialog>
     </Page>
@@ -946,16 +961,16 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
     !query || `${f.question} ${f.answer} ${f.category}`.toLowerCase().includes(query.toLowerCase()));
   return (
     <Page>
-      <ScreenHeader title="Help and support" subtitle="Answers first, humans when needed." onBack={nav.goBack}  />
+      <ScreenHeader title={t('helpAndSupport')} subtitle={t('answersFirstHumansWhenNeeded')} onBack={nav.goBack}  />
       <HeroCard variant="soft" illustration="reading" minHeight={112}
-        title="How can Leri help?"
-        subtitle="Search answers below or message the team." />
-      <Field label="Search help" value={query} onChangeText={setQuery} placeholder="e.g. cancel, microphone, level" />
+        title={t('howCanLeriHelp')}
+        subtitle={t('searchAnswersBelowOrMessageTheTeam')} />
+      <Field label={t('searchHelp')} value={query} onChangeText={setQuery} placeholder={t('eGCancelMicrophoneLevel')} />
       {faqs.loading ? <LoadingList count={2} />
         : faqs.error ? <ErrorState message={faqs.error} onRetry={faqs.retry} />
         : filtered.length === 0 ? (
-          <EmptyState icon="help-circle-outline" title="No matching answers"
-            body="Try different words, or send us a message below." />
+          <EmptyState icon="help-circle-outline" title={t('noMatchingAnswers')}
+            body={t('tryDifferentWordsOrSendUsA')} />
         ) : filtered.map((faq) => (
           <Card key={faq.id} onPress={() => setOpenId(openId === faq.id ? null : faq.id)}
             accessibilityLabel={faq.question}>
@@ -969,22 +984,22 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
             {openId === faq.id ? <AppText color="secondary">{faq.answer}</AppText> : null}
           </Card>
         ))}
-      <SectionHeader title="Contact support" />
+      <SectionHeader title={t('contactSupport')} />
       {sent ? (
         <View style={{ gap: 10 }}>
-          <Banner tone="success" title="Message received"
-            body={DEMO_MODE ? SUPPORT_SENT_BODY_DEMO : SUPPORT_SENT_BODY_API} />
-          <Button title="Send another message" variant="secondary" size="medium"
+          <Banner tone="success" title={t('messageReceived')}
+            body={tPhrase(DEMO_MODE ? SUPPORT_SENT_BODY_DEMO : SUPPORT_SENT_BODY_API)} />
+          <Button title={t('sendAnotherMessage')} variant="secondary" size="medium"
             onPress={() => setSent(false)} />
         </View>
       ) : (
         <Card>
-          <Field label="Your message" value={message} multiline
+          <Field label={t('yourMessage')} value={message} multiline
             onChangeText={(v) => { setMessage(v); setMessageError(supportMessageError(v)); }}
             error={messageError}
             hint={`${[...message.trim()].length}/${SUPPORT_MESSAGE_MAX}`}
-            placeholder="Describe the issue…" />
-          <Button title="Send message" loading={sending}
+            placeholder={t('describeTheIssue')} />
+          <Button title={t('sendMessage')} loading={sending}
             disabled={message.trim().length < 5 || Boolean(messageError)}
             onPress={() => {
               const err = supportMessageError(message);
@@ -997,66 +1012,65 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
         </Card>
       )}
       <Card>
-        <ListRow icon="flag-outline" title="Report a content issue" subtitle="Lessons, words, examples"
-          onPress={() => { setReportDetail(''); setReport({ kind: 'content', title: 'Report a content issue', prefix: 'Report a content issue' }); }} />
+        <ListRow icon="flag-outline" title={t('reportAContentIssue')} subtitle={t('lessonsWordsExamples')}
+          onPress={() => { setReportDetail(''); setReport({ kind: 'content', title: t('reportAContentIssue'), prefix: 'Report a content issue' }); }} />
         <Divider />
-        <ListRow icon="chatbubble-ellipses-outline" title="Report AI feedback" subtitle="Incorrect or unhelpful correction"
-          onPress={() => { setReportDetail(''); setReport({ kind: 'ai', title: 'Report AI feedback', prefix: 'Report AI feedback' }); }} />
+        <ListRow icon="chatbubble-ellipses-outline" title={t('reportAIFeedback')} subtitle={t('incorrectOrUnhelpfulCorrection')}
+          onPress={() => { setReportDetail(''); setReport({ kind: 'ai', title: t('reportAIFeedback'), prefix: 'Report AI feedback' }); }} />
         <Divider />
-        <ListRow icon="document-text-outline" title="Terms" onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'terms' })} />
+        <ListRow icon="document-text-outline" title={t('terms')} onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'terms' })} />
         <Divider />
-        <ListRow icon="shield-checkmark-outline" title="Privacy" onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'privacy' })} />
+        <ListRow icon="shield-checkmark-outline" title={t('privacy')} onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'privacy' })} />
       </Card>
       {DEMO_MODE ? (
         <>
-          <SectionHeader title="Preview controls" />
+          <SectionHeader title={t('previewControls')} />
           <Card>
-            <SwitchRow title="Simulate offline" subtitle="See loading, error, and retry states across the app."
+            <SwitchRow title={t('simulateOffline')} subtitle={t('seeLoadingErrorAndRetryStatesAcross')}
               value={state.offline} onValueChange={(v) => actions.setOffline(v)} />
             <Divider />
-            <ListRow icon="refresh-outline" title="Reset sample data" subtitle="Restore the original sample state"
-              onPress={() => { actions.resetDemo(); actions.showToast('Sample data reset.', 'info'); }} />
-            <AppText variant="caption" color="tertiary">LERIVO · version 2.0.0</AppText>
+            <ListRow icon="refresh-outline" title={t('resetSampleData')} subtitle={t('restoreTheOriginalSampleState')}
+              onPress={() => { actions.resetDemo(); actions.showToast(t('sampleDataReset'), 'info'); }} />
+            <AppText variant="caption" color="tertiary">{t('lERIVOVersion200')}</AppText>
           </Card>
         </>
       ) : (
         <>
-          <SectionHeader title="Connection" />
+          <SectionHeader title={t('connectionC2CC')} />
           <Card>
-            <ListRow icon="refresh-outline" title="Refresh my data" subtitle="Reload profile, progress, and plan from the server"
+            <ListRow icon="refresh-outline" title={t('refreshMyData')} subtitle={t('reloadProfileProgressAndPlanFromThe')}
               onPress={() => actions.resetDemo()} />
             <AppText variant="caption" color="tertiary">
-              {state.offline ? 'You appear to be offline. Data shown is the last loaded from the server.' : 'Connected to the LERIVO API.'}
-              {' '}LERIVO · version 2.0.0
-            </AppText>
+              {state.offline ? t('youAppearToBeOfflineDataShown') : t('connectedToTheLERIVOAPI')}
+              {' '}{t('lERIVOVersion200')} </AppText>
           </Card>
         </>
       )}
-      <Dialog visible={report !== null} title={report?.title ?? 'Report'}
-        body="Tell us what happened so the team can find it. The report goes to the same support inbox."
-        confirmLabel={reportSending ? 'Sending…' : 'Send report'} cancelLabel="Cancel"
+      <Dialog visible={report !== null} title={report?.title ?? t('report')}
+        body={t('tellUsWhatHappenedSoTheTeam')}
+        confirmLabel={reportSending ? t('sending') : t('sendReport')} cancelLabel={t('cancel')}
         onConfirm={() => {
           if (!report) return;
           const detail = reportDetail.trim();
-          const text = detail ? `${report.prefix}: ${detail}` : `${report.prefix} (no detail given).`;
+          const text = detail ? `${report.prefix}: ${detail}` : t('noDetailGiven', { v0: report.prefix });
           if (DEMO_MODE) {
             setReport(null);
-            actions.showToast('Report noted in this preview.', 'info');
+            actions.showToast(t('reportNotedInThisPreview'), 'info');
             return;
           }
           setReportSending(true);
           void actions.sendSupportMessage(text)
             .then((ok) => {
-              if (ok) { setReport(null); actions.showToast('Report sent to the support team.'); }
+              if (ok) { setReport(null); actions.showToast(t('reportSentToTheSupportTeam')); }
             })
             .finally(() => setReportSending(false));
         }}
         onCancel={() => setReport(null)}>
-        <Field label="What happened?" value={reportDetail} multiline
+        <Field label={t('whatHappened')} value={reportDetail} multiline
           onChangeText={setReportDetail}
           placeholder={report?.kind === 'ai'
-            ? 'e.g. The tutor corrected a correct sentence in my last conversation…'
-            : 'e.g. Lesson “At the café”, example 3 has a wrong translation…'} />
+            ? t('eGTheTutorCorrectedACorrect')
+            : t('eGLessonAtTheCafExample')} />
       </Dialog>
     </Page>
   );
@@ -1073,46 +1087,45 @@ export function SignOutDeleteScreen({ nav }: ScreenProps) {
   const [deleting, setDeleting] = useState(false);
   return (
     <Page>
-      <ScreenHeader title="Sign out / delete account" subtitle="Deliberate, reversible where possible." onBack={nav.goBack} eyebrow="ACCOUNT" />
+      <ScreenHeader title={t('signOutDeleteAccount')} subtitle={t('deliberateReversibleWherePossible')} onBack={nav.goBack} eyebrow={t('aCCOUNT')} />
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="cloud" width={84} height={62} radius={18}  />
         <AppText color="secondary" style={{ flex: 1 }}>
           {DEMO_MODE
-            ? 'Signing out keeps your progress. Deletion is permanent — take your time.'
-            : 'Signing out keeps your progress on the server. Deletion is permanent — take your time.'}
+            ? t('signingOutKeepsYourProgressDeletionIs')
+            : t('signingOutKeepsYourProgressOnThe')}
         </AppText>
       </Card>
       <Card>
-        <AppText variant="h4">Sign out</AppText>
+        <AppText variant="h4">{t('signOut')}</AppText>
         <AppText color="secondary">
-          Signed in as {state.session.email ?? state.user.email}. {DEMO_MODE
-            ? 'Progress stays saved; signing back in restores it.'
-            : 'Progress stays on the server; signing back in restores it.'}
+          {t('signedInAs4B3B')} {state.session.email ?? state.user.email}. {DEMO_MODE
+            ? t('progressStaysSavedSigningBackInRestores')
+            : t('progressStaysOnTheServerSigningBack')}
         </AppText>
-        <Button title="Sign out" variant="secondary" onPress={() => setSignOutConfirm(true)} />
+        <Button title={t('signOut')} variant="secondary" onPress={() => setSignOutConfirm(true)} />
       </Card>
       <Card>
-        <AppText variant="h4" color="danger">Delete account</AppText>
+        <AppText variant="h4" color="danger">{t('deleteAccount')}</AppText>
         <AppText color="secondary">
-          Permanently deletes your profile, progress, history, saved words, and subscription.
-          This cannot be undone. {DEMO_MODE ? 'Reauthentication is required.' : 'Your password is required.'}
+          {t('permanentlyDeletesYourProfileProgressHistorySaved')} {DEMO_MODE ? t('reauthenticationIsRequired') : t('yourPasswordIsRequired')}
         </AppText>
         {deleteStep === 0 ? (
-          <Button title="Start account deletion" variant="destructive" onPress={() => setDeleteStep(1)} />
+          <Button title={t('startAccountDeletion')} variant="destructive" onPress={() => setDeleteStep(1)} />
         ) : (
           <View style={{ gap: 12 }}>
-            <Field label="Type DELETE to confirm" value={typed} onChangeText={setTyped}
-              autoCapitalize="characters" placeholder="DELETE" />
+            <Field label={t('typeDELETEToConfirm')} value={typed} onChangeText={setTyped}
+              autoCapitalize="characters" placeholder={t('dELETE')} />
             {!DEMO_MODE ? (
-              <Field label="Password" value={deletePassword}
+              <Field label={t('password')} value={deletePassword}
                 onChangeText={(v) => { setDeletePassword(v); setDeleteError(null); }}
-                secure placeholder="Your password" error={deleteError ?? undefined} />
+                secure placeholder={t('yourPassword')} error={deleteError ?? undefined} />
             ) : null}
             {deleteError && DEMO_MODE ? (
-              <Banner tone="danger" icon="alert-circle-outline" title="Account not deleted"
+              <Banner tone="danger" icon="alert-circle-outline" title={t('accountNotDeleted')}
                 body={deleteError} />
             ) : null}
-            <Button title="Permanently delete" variant="destructive" loading={deleting}
+            <Button title={t('permanentlyDelete')} variant="destructive" loading={deleting}
               disabled={typed !== 'DELETE' || (!DEMO_MODE && !deletePassword)}
               onPress={() => {
                 setDeleting(true); setDeleteError(null);
@@ -1124,14 +1137,14 @@ export function SignOutDeleteScreen({ nav }: ScreenProps) {
                   })
                   .finally(() => setDeleting(false));
               }} />
-            <Button title="Cancel deletion" variant="tertiary"
+            <Button title={t('cancelDeletion')} variant="tertiary"
               onPress={() => { setDeleteStep(0); setTyped(''); setDeletePassword(''); setDeleteError(null); }} />
           </View>
         )}
       </Card>
-      <Dialog visible={signOutConfirm} title="Sign out?"
-        body="You can sign back in any time; your progress stays saved."
-        confirmLabel="Sign out" cancelLabel="Stay signed in"
+      <Dialog visible={signOutConfirm} title={t('signOut70D4')}
+        body={t('youCanSignBackInAnyTime')}
+        confirmLabel={t('signOut')} cancelLabel={t('staySignedIn')}
         onConfirm={() => { void actions.signOut(); setSignOutConfirm(false); nav.exitToWelcome(); }}
         onCancel={() => setSignOutConfirm(false)} />
     </Page>
@@ -1141,8 +1154,8 @@ export function SignOutDeleteScreen({ nav }: ScreenProps) {
 /* ---------------- Legal doc (extra) ---------------- */
 export function LegalDocScreen({ nav, doc }: ScreenProps & { doc: 'terms' | 'privacy' }) {
   const docs = useMemo(() => ({
-    terms: 'LERIVO preview terms. In this preview no payment is processed and sample prices are not an offer. Final terms will be published before release.',
-    privacy: 'LERIVO preview privacy note. In this preview, everything you enter stays on this device. The final privacy policy, audio retention, and AI processing disclosures will be published before release.',
+    terms: t('lERIVOPreviewTermsInThisPreviewNo'),
+    privacy: t('lERIVOPreviewPrivacyNoteInThisPreview'),
   }), []);
   const remote = useAsync(
     () => (DEMO_MODE
@@ -1152,11 +1165,11 @@ export function LegalDocScreen({ nav, doc }: ScreenProps & { doc: 'terms' | 'pri
   );
   return (
     <Page>
-      <ScreenHeader title={DEMO_MODE ? (doc === 'terms' ? 'Terms' : 'Privacy') : (remote.data?.title ?? (doc === 'terms' ? 'Terms' : 'Privacy'))}
-        onBack={nav.goBack} eyebrow="PLAIN LANGUAGE" />
+      <ScreenHeader title={DEMO_MODE ? (doc === 'terms' ? t('terms') : t('privacy')) : (remote.data?.title ?? (doc === 'terms' ? t('terms') : t('privacy')))}
+        onBack={nav.goBack} eyebrow={t('pLAINLANGUAGE')} />
       <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="cloud" width={76} height={56} radius={18} />
-        <AppText color="secondary" style={{ flex: 1 }}>Short, honest, and readable — no fine-print games.</AppText>
+        <AppText color="secondary" style={{ flex: 1 }}>{t('shortHonestAndReadableNoFinePrint')}</AppText>
       </Card>
       {DEMO_MODE ? (
         <Card><AppText variant="bodyLarge">{docs[doc]}</AppText></Card>
@@ -1165,14 +1178,14 @@ export function LegalDocScreen({ nav, doc }: ScreenProps & { doc: 'terms' | 'pri
         : (
           <Card>
             {remote.data?.version?.includes('draft') ? (
-              <Banner tone="warning" icon="document-text-outline" title="Draft document"
-                body="This text is a working draft and not the final published version." />
+              <Banner tone="warning" icon="document-text-outline" title={t('draftDocument')}
+                body={t('thisTextIsAWorkingDraftAnd')} />
             ) : null}
             <AppText variant="bodyLarge">{remote.data?.body}</AppText>
             {remote.data?.version || remote.data?.updatedAt ? (
               <AppText variant="caption" color="tertiary">
-                {remote.data.version ? `Version ${remote.data.version}` : ''}
-                {remote.data.updatedAt ? ` · Updated ${formatWhen(remote.data.updatedAt)}` : ''}
+                {remote.data.version ? t('version', { v0: remote.data.version }) : ''}
+                {remote.data.updatedAt ? t('updated', { v0: formatWhen(remote.data.updatedAt) }) : ''}
               </AppText>
             ) : null}
           </Card>

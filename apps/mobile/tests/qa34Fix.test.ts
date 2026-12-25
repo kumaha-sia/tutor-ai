@@ -58,11 +58,12 @@ test('Q34-S1: resume opens at first incomplete, all-done at last', () => {
 test('Q34-S1: center/instructions surface the running attempt + Resume', () => {
   const assessment = src('src/screens/assessment.tsx');
   assert.match(assessment, /activeAttempt/);
-  assert.match(assessment, /Resume · \$\{type\.activeAttempt\.answeredCount\}/);
-  assert.match(assessment, /Assessment in progress/);
+  // i18n (doc 53): copy lives in the catalog; the screen wires the keys.
+  assert.match(assessment, /t\('resumeAnswered'/);
+  assert.match(assessment, /t\('assessmentInProgress'\)/);
   assert.match(assessment, /mergeServerAnswers\(\s*attempt\.answers/);
   // Deadline stays honest next to Resume.
-  assert.match(assessment, /pausing does not stop it/);
+  assert.match(src('src/i18n/catalog.ts'), /pausing does not stop it/);
 });
 
 test('Q34-S1 lesson: server draft maps to blocks, local overlays', () => {
@@ -128,5 +129,5 @@ test('Q34-R3: delete failure is inline copy stating nothing deleted', () => {
   // Both delete entry points attach the error to the form/dialog.
   assert.equal((profile.match(/deleteAccountErrorCopy\(result\.error\)/g) ?? []).length, 2);
   assert.match(profile, /error=\{deleteError \?\? undefined\}/);
-  assert.match(profile, /title="Account not deleted"/);
+  assert.match(profile, /title=\{t\('accountNotDeleted'\)\}/);
 });

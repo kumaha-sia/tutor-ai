@@ -16,16 +16,16 @@ test('achievements preview sorts earned first', () => {
 
 test('speaking decline is shown, not hidden as no growth', () => {
   assert.ok(screen.includes("state.progress.speakingGrowthPercent < 0"));
-  assert.ok(screen.includes('Speaking time dipped this week'));
+  assert.ok(screen.includes("t('speakingTimeDippedThisWeekAShort')"));
 });
 
 test('radar covers reading and writing too', () => {
-  assert.ok(screen.includes("{ label: 'Reading', value: skill('reading') }"));
-  assert.ok(screen.includes("{ label: 'Writing', value: skill('writing') }"));
+  assert.ok(screen.includes("{ label: t('reading'), value: skill('reading') }"));
+  assert.ok(screen.includes("{ label: t('writing'), value: skill('writing') }"));
 });
 
 test('milestone hero not duplicated in coming up; steady copy', () => {
   assert.ok(screen.includes('m.id !== next?.id'));
-  assert.ok(screen.includes('Steady across your last'));
+  assert.ok(screen.includes("t('steadyAcrossYourLastScoredActivities'"));
   assert.ok(!screen.includes('Up ${detail.trend[detail.trend.length - 1] - detail.trend[0]} points across your last ${detail.trend.length} scored activities.`\n              : \'A dip'));
 });

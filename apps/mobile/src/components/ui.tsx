@@ -21,7 +21,8 @@ import { typography, TypographyVariant } from '../theme/tokens';
 import { useApp } from '../state/AppContext';
 import { DEMO_MODE } from '../data/config';
 import { errorMessage } from '../data/errorCopy';
-import { pageBottomPadding, scrollAffordanceVisible, scrollHintPlacement } from '../domain/format';
+import { formatDateTime, pageBottomPadding, scrollAffordanceVisible, scrollHintPlacement } from '../domain/format';
+import { t, tPhrase } from '../i18n/strings';
 
 export type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -89,7 +90,7 @@ export function Illustration({ variant = 'cloud', size = 96, width, height, radi
   const cutout = mascotCutouts[variant];
   if (!cutout) {
     return (
-      <View accessible accessibilityLabel={illustrationLabel[variant]}
+      <View accessible accessibilityLabel={tPhrase(illustrationLabel[variant])}
         style={[{ width: w, height: h, borderRadius: radius, ...theme.shadows.floating }, style]}>
         <Image source={illustrations[variant]} resizeMode="cover"
           style={{ width: '100%', height: '100%', borderRadius: radius }} />
@@ -97,7 +98,7 @@ export function Illustration({ variant = 'cloud', size = 96, width, height, radi
     );
   }
   return (
-    <View accessible accessibilityLabel={illustrationLabel[variant]}
+    <View accessible accessibilityLabel={tPhrase(illustrationLabel[variant])}
       style={[{ width: w, height: h }, style]}>
       {h >= 150 ? (
         <View pointerEvents="none" style={{
@@ -389,7 +390,7 @@ export function BrandSymbol({ size = 56 }: { size?: number }) {
     <Image
       source={brandIcon}
       accessibilityRole="image"
-      accessibilityLabel="LERIVO logo"
+      accessibilityLabel={t('lERIVOLogo')}
       resizeMode="contain"
       style={{ width: size, height: size }}
     />
@@ -428,10 +429,10 @@ export function Wordmark({ size = 30, onDark = false }: { size?: number; onDark?
  *  dark, like the reference On Dark panel). */
 export function Tagline({ size = 15, onDark = false }: { size?: number; onDark?: boolean }) {
   return (
-    <Text accessibilityLabel="Your voice. Your growth." style={{
+    <Text accessibilityLabel={t('yourVoiceYourGrowth')} style={{
       fontFamily: FONT.displaySemi, fontSize: size, lineHeight: size * 1.3,
       color: onDark ? '#EDE9FE' : '#8B5CF6',
-    }}>Your voice. Your growth.</Text>
+    }}>{t('yourVoiceYourGrowth')}</Text>
   );
 }
 
@@ -525,7 +526,7 @@ export function Page({ children, footer, scroll = true, dark = false, gap = 15 }
       {showScrollHint ? (
         // Q34-R2: right-edge chevron disc, never a centred pill —
         // it must not cover a CTA label sitting in the fold.
-        <View pointerEvents="none" accessible accessibilityLabel="Scroll for more content"
+        <View pointerEvents="none" accessible accessibilityLabel={t('scrollForMoreContent')}
           style={{
             position: 'absolute', zIndex: 15,
             right: scrollHintPlacement(Boolean(footer)).right,
@@ -564,7 +565,7 @@ export function ScreenHeader({ title, subtitle, onBack, right, dark = false }: {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 }}>
       {onBack ? (
-        <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Go back"
+        <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel={t('goBack')}
           style={({ pressed }) => ({
             width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center',
             backgroundColor: dark ? 'rgba(255,255,255,0.14)' : theme.colors.surface,
@@ -816,7 +817,7 @@ export function HeroCard({ eyebrow, title, subtitle, illustration, bubble, gradi
     <View style={[{ borderRadius: 32, overflow: 'hidden', ...theme.shadows.floating }, style]}>
       {fullBleed ? (
         <Image source={illustrations.cafe} resizeMode="cover" accessible
-          accessibilityLabel={illustrationLabel.cafe}
+          accessibilityLabel={tPhrase(illustrationLabel.cafe)}
           style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' }} />
       ) : null}
       <Gradient
@@ -832,7 +833,7 @@ export function HeroCard({ eyebrow, title, subtitle, illustration, bubble, gradi
         <Floaty amount={6} duration={1700} sway={1.2}
           style={{ position: 'absolute', bottom: -4, right: -4, width: compact ? '38%' : '46%', height: '102%' }}>
           <Image source={mascotCutouts[illustration]} resizeMode="contain" accessible
-            accessibilityLabel={illustrationLabel[illustration]}
+            accessibilityLabel={tPhrase(illustrationLabel[illustration])}
             style={{ width: '100%', height: '100%' }} />
         </Floaty>
       ) : null}
@@ -957,7 +958,7 @@ export function Field({ label, error, hint, secure, dark = false, ...props }: Te
           secureTextEntry={secure && !show}
           placeholderTextColor={theme.colors.textTertiary}
           accessibilityLabel={label}
-          accessibilityHint={error ? `Error: ${error}` : hint}
+          accessibilityHint={error ? t('error', { v0: error }) : hint}
           aria-invalid={Boolean(error)}
           onFocus={(e) => { setFocused(true); props.onFocus?.(e); }}
           onBlur={(e) => { setFocused(false); props.onBlur?.(e); }}
@@ -965,7 +966,7 @@ export function Field({ label, error, hint, secure, dark = false, ...props }: Te
         />
         {secure ? (
           <Pressable onPress={() => setShow((v) => !v)} accessibilityRole="button"
-            accessibilityLabel={show ? 'Hide password' : 'Show password'}
+            accessibilityLabel={show ? t('hidePassword') : t('showPassword')}
             style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name={show ? 'eye-off-outline' : 'eye-outline'} size={21} color={theme.colors.violet} />
           </Pressable>
@@ -992,7 +993,7 @@ export function SearchField({ value, onChangeText, placeholder }: { value: strin
         returnKeyType="search"
         style={{ flex: 1, minHeight: 56, color: theme.colors.textPrimary, fontSize: 15 * state.accessibility.textScale, fontFamily: FONT.bodySemi }} />
       {value ? (
-        <Pressable onPress={() => onChangeText('')} accessibilityRole="button" accessibilityLabel="Clear search"
+        <Pressable onPress={() => onChangeText('')} accessibilityRole="button" accessibilityLabel={t('clearSearch')}
           hitSlop={8} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="close-circle" size={19} color={theme.colors.textTertiary} />
         </Pressable>
@@ -1126,7 +1127,7 @@ export function ProgressBar({ value, label, color, onDark = false, height = 12 }
   const { theme } = useTheme();
   const pct = Math.max(0, Math.min(100, value));
   return (
-    <View accessible accessibilityRole="progressbar" accessibilityLabel={label ?? 'Progress'}
+    <View accessible accessibilityRole="progressbar" accessibilityLabel={label ?? t('progress')}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(pct) }}
       style={{
         height, borderRadius: 999, overflow: 'hidden',
@@ -1196,7 +1197,7 @@ export function SkillBar({ label, score, dark = false }: { label: string; score:
           <Text style={{ color: dark ? '#FFFFFF' : pair.fg, fontFamily: FONT.display, fontSize: 12 }}>{score}/100</Text>
         </View>
       </View>
-      <ProgressBar value={score} label={`${label} ${score} of 100`} onDark={dark} />
+      <ProgressBar value={score} label={t('of100', { v0: label, v1: score })} onDark={dark} />
     </View>
   );
 }
@@ -1238,7 +1239,7 @@ export function Avatar({ initials, size = 48 }: { initials: string; size?: numbe
         position: 'absolute', top: size * 0.08, left: size * 0.16, width: size * 0.36, height: size * 0.16,
         borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.5)', transform: [{ rotate: '-20deg' }],
       }} />
-      <Text accessible accessibilityLabel={`Avatar ${initials}`}
+      <Text accessible accessibilityLabel={t('avatar', { v0: initials })}
         style={{ color: '#FFFFFF', fontFamily: FONT.display, fontSize: size * 0.34 }}>{initials}</Text>
     </Gradient>
   );
@@ -1253,7 +1254,7 @@ export function TutorAvatar({ size = 72, status }: { size?: number; status?: str
         borderWidth: 3, borderColor: '#FFFFFF', ...theme.shadows.floating,
       }}>
         <Image source={illustrations.coffee} resizeMode="cover"
-          accessible accessibilityLabel="Leri, your AI tutor"
+          accessible accessibilityLabel={t('leriYourAITutor')}
           style={{ width: '100%', height: '100%' }} />
       </View>
       {status ? <Badge label={status} tone="success" /> : null}
@@ -1268,7 +1269,7 @@ export function AchievementBadge({ icon, label, sublabel, earned = true, toneKey
   const { theme } = useTheme();
   const pair = pastelPair(toneKey ?? label);
   return (
-    <View accessible accessibilityLabel={`${label}${earned ? ', earned' : ', not earned yet'}`}
+    <View accessible accessibilityLabel={`${label}${earned ? t('earned') : t('notEarnedYet')}`}
       style={{ flex: 1, alignItems: 'center', gap: 6 }}>
       <View style={{ width: 66, height: 74, alignItems: 'center' }}>
         {earned ? (
@@ -1351,7 +1352,7 @@ export function AreaChart({ data, height = 150, unit = '' }: {
     // on pts[0] / inventing points.
     return (
       <View style={{ height, alignItems: 'center', justifyContent: 'center' }}>
-        <AppText variant="caption" color="tertiary">No data yet — your first sessions will appear here.</AppText>
+        <AppText variant="caption" color="tertiary">{t('noDataYetYourFirstSessionsWill')}</AppText>
       </View>
     );
   }
@@ -1426,7 +1427,7 @@ export function RadarChart({ data, size = 190 }: {
   const polygon = (f: (i: number) => number) =>
     data.map((_, i) => { const p = point(i, f(i)); return `${p.x},${p.y}`; }).join(' ');
   return (
-    <Svg width={size} height={size} accessible accessibilityLabel={`Skill radar: ${data.map((d) => `${d.label} ${d.value}`).join(', ')}`}>
+    <Svg width={size} height={size} accessible accessibilityLabel={t('skillRadar0505', { v0: data.map((d) => `${d.label} ${d.value}`).join(', ') })}>
       <Defs>
         <SvgLinearGradient id={`radar${uid}`} x1="0" y1="0" x2="1" y2="1">
           <Stop offset="0" stopColor="#7C3AED" stopOpacity="0.5" />
@@ -1617,7 +1618,7 @@ export function Banner({ title, body, tone = 'info', icon = 'information-circle-
         ) : null}
       </View>
       {onDismiss ? (
-        <Pressable onPress={onDismiss} accessibilityRole="button" accessibilityLabel={`Dismiss: ${title}`}
+        <Pressable onPress={onDismiss} accessibilityRole="button" accessibilityLabel={t('dismiss', { v0: title })}
           hitSlop={8} style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="close" size={18} color={theme.colors.textSecondary} />
         </Pressable>
@@ -1643,7 +1644,7 @@ export function EmptyState({ icon, title, body, actionLabel, onAction, illustrat
       <AppText color="secondary" style={{ textAlign: 'center' }}>{body}</AppText>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <Ionicons name="sparkles" size={14} color="#8B5CF6" />
-        <AppText variant="caption" color="secondary">Leri is cheering you on</AppText>
+        <AppText variant="caption" color="secondary">{t('leriIsCheeringYouOn')}</AppText>
       </View>
       {actionLabel && onAction ? <Button title={actionLabel} onPress={onAction} size="medium" /> : null}
     </Card>
@@ -1652,8 +1653,8 @@ export function EmptyState({ icon, title, body, actionLabel, onAction, illustrat
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <EmptyState icon="cloud-offline-outline" title="Something went wrong" body={message}
-      actionLabel="Try again" onAction={onRetry} />
+    <EmptyState icon="cloud-offline-outline" title={t('somethingWentWrong')} body={message}
+      actionLabel={t('tryAgain')} onAction={onRetry} />
   );
 }
 
@@ -1671,7 +1672,7 @@ export function Skeleton({ height = 92 }: { height?: number }) {
     return () => loop.stop();
   }, [opacity, state.accessibility.reducedMotion]);
   return (
-    <Animated.View accessible accessibilityLabel="Loading" style={{ opacity }}>
+    <Animated.View accessible accessibilityLabel={t('loading')} style={{ opacity }}>
       <Gradient colors={[theme.colors.lavenderSoft, theme.colors.peachSoft]} direction="diagonal"
         style={{ height, borderRadius: 28 }} />
     </Animated.View>
@@ -1777,13 +1778,13 @@ export function BottomSheet({ visible, title, onClose, children }: React.PropsWi
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={{ flex: 1, backgroundColor: 'rgba(23,18,59,0.45)', justifyContent: 'flex-end', alignItems: 'center' }} onPress={onClose}
-        accessibilityLabel="Close sheet">
+        accessibilityLabel={t('closeSheet')}>
         <Pressable onPress={() => undefined} accessible={false}
           style={[{ width: '100%', backgroundColor: theme.colors.elevated, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24, gap: 13, ...theme.shadows.floating }, webColumnStyle()]}>
           <View style={{ width: 48, height: 5, borderRadius: 3, backgroundColor: theme.colors.lavender, alignSelf: 'center' }} />
           <AppText variant="h3">{title}</AppText>
           {children}
-          <Button title="Close" onPress={onClose} variant="secondary" />
+          <Button title={t('close')} onPress={onClose} variant="secondary" />
         </Pressable>
       </Pressable>
     </Modal>
@@ -1803,7 +1804,7 @@ export function Waveform({ active, bars = 28, dark = false, height = 58 }: {
     return () => clearInterval(id);
   }, [active, state.accessibility.reducedMotion]);
   return (
-    <View accessible accessibilityLabel={active ? 'Voice activity indicator, active' : 'Voice activity indicator, idle'}
+    <View accessible accessibilityLabel={active ? t('voiceActivityIndicatorActive') : t('voiceActivityIndicatorIdle')}
       style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3.5, height }}>
       {Array.from({ length: bars }).map((_, i) => {
         const envelope = 0.35 + Math.sin((i / Math.max(1, bars - 1)) * Math.PI) * 0.65;
@@ -1835,7 +1836,7 @@ export function LeriVoiceHero({ size = 190, active = true, variant = 'coffee' }:
 }) {
   const { theme } = useTheme();
   return (
-    <View accessible accessibilityLabel={active ? 'Leri, listening' : 'Leri, ready'}
+    <View accessible accessibilityLabel={active ? t('leriListening') : t('leriReady')}
       style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <View style={{
         position: 'absolute', width: size, height: size, borderRadius: size / 2,
@@ -1889,7 +1890,7 @@ export function VoiceOrb({ size = 190, active = true, icon = null }: {
   const sphereR = size * 0.29;
   const rotate = orbit.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
   return (
-    <View accessible accessibilityLabel={active ? 'Voice orb, listening' : 'Voice orb, idle'}
+    <View accessible accessibilityLabel={active ? t('voiceOrbListening') : t('voiceOrbIdle')}
       style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={size} height={size} style={{ position: 'absolute' }}>
         <Defs>
@@ -1982,13 +1983,13 @@ export function SamplePlayer({ title, transcript, showTranscript }: {
         <View style={{ flex: 1, gap: 5 }}>
           <AppText variant="bodyMedium">{title}</AppText>
           <AppText variant="caption" color="secondary">
-            {'Read along — lesson audio is not available yet, so nothing plays here.'}
+            {t('readAlongLessonAudioIsNotAvailable')}
           </AppText>
         </View>
       </View>
       {transcript ? (
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          <Chip label={revealed ? 'Hide transcript' : 'Show transcript'} selected={revealed}
+          <Chip label={revealed ? t('hideTranscript') : t('showTranscript')} selected={revealed}
             onPress={() => setRevealed((v) => !v)} />
         </View>
       ) : null}
@@ -2005,7 +2006,7 @@ export function SamplePlayer({ title, transcript, showTranscript }: {
 export function StepDots({ total, current }: { total: number; current: number }) {
   const { theme } = useTheme();
   return (
-    <View accessible accessibilityLabel={`Step ${current + 1} of ${total}`}
+    <View accessible accessibilityLabel={t('stepOf93E1', { v0: current + 1, v1: total })}
       style={{ flexDirection: 'row', gap: 7, justifyContent: 'center', alignItems: 'center' }}>
       {Array.from({ length: total }).map((_, i) => (i === current ? (
         <Gradient key={i} colors={theme.gradients.primary} style={{ width: 32, height: 9, borderRadius: 5 }} />
@@ -2026,7 +2027,7 @@ export function ToastHost() {
   const colors = state.toast.kind === 'error' ? theme.gradients.coral
     : state.toast.kind === 'info' ? ['#3B3BD6', '#7C3AED'] : ['#0E9F6E', '#3ED6A4'];
   return (
-    <Pressable onPress={actions.dismissToast} accessibilityRole="button" accessibilityLiveRegion="polite" accessibilityLabel={`Notification: ${state.toast.message}`}
+    <Pressable onPress={actions.dismissToast} accessibilityRole="button" accessibilityLiveRegion="polite" accessibilityLabel={t('notification', { v0: state.toast.message })}
       style={{ position: 'absolute', left: 28, right: 28, top: 14, zIndex: 20 }}>
       <Gradient colors={colors} direction="diagonal"
         style={{
@@ -2058,29 +2059,29 @@ export function OfflineBanner() {
       .catch((e: unknown) => {
         // Stay honest: still offline, say why the retry failed
         // (timeout / server waking / unreachable copy differs).
-        setRetryError(errorMessage(e, 'Retry failed. The server still could not be reached.'));
+        setRetryError(errorMessage(e, t('retryFailedTheServerStillCouldNot')));
       })
       .finally(() => setRetrying(false));
   };
   return (
     <View style={{ paddingHorizontal: 20, paddingTop: 8 }}>
       <Banner tone="warning" icon="cloud-offline-outline"
-        title={DEMO_MODE ? 'You are offline'
-          : retrying ? 'Trying to reconnect…'
-          : retryError ? 'Still cannot reach the server'
-          : 'Connection problem'}
+        title={DEMO_MODE ? t('youAreOffline')
+          : retrying ? t('tryingToReconnect')
+          : retryError ? t('stillCannotReachTheServerE0DE')
+          : t('connectionProblem')}
         body={DEMO_MODE
-          ? 'Network features will show retry states. Drafts stay on screen.'
+          ? t('networkFeaturesWillShowRetryStatesDrafts')
           : !state.session.signedIn
-            ? 'The LERIVO server could not be reached, so your session could not be checked yet. You are not signed out — reconnect and retry.'
+            ? t('theLERIVOServerCouldNotBeReached')
             : state.snapshotSavedAt
-              ? `You are still signed in. Showing your last loaded data from ${new Date(state.snapshotSavedAt).toLocaleString()}; drafts stay on screen. Reconnect to refresh.`
+              ? t('youAreStillSignedInShowingYour', { v0: formatDateTime(new Date(state.snapshotSavedAt).toISOString()) })
               : retrying
-                ? 'Contacting the LERIVO server — if it was asleep this can take a few seconds. Data shown is the last loaded.'
+                ? t('contactingTheLERIVOServerIfItWas')
                 : retryError
-                  ? `${retryError} Data shown is the last loaded; drafts stay on screen.`
-                  : 'The LERIVO server could not be reached. Data shown is the last loaded; drafts stay on screen.'}
-        actionLabel={DEMO_MODE ? 'Reconnect' : retrying ? 'Trying…' : retryError ? 'Try again' : 'Retry'}
+                  ? t('dataShownIsTheLastLoadedDrafts', { v0: retryError })
+                  : t('theLERIVOServerCouldNotBeReached11E0')}
+        actionLabel={DEMO_MODE ? t('reconnect') : retrying ? t('trying') : retryError ? t('tryAgain') : t('retry')}
         onAction={retry} />
     </View>
   );

@@ -19,7 +19,7 @@ test('assessment center icons differ per type', () => {
   assert.ok(!screen.includes('<IconTile icon="clipboard"'));
 });
 test('result explains zero XP honestly', () => {
-  assert.ok(screen.includes('assessment XP is once per type per day'));
+  assert.ok(screen.includes("t('noXPThisTimeAssessmentXPIs')"));
 });
 test('seed skills include spoken/writing placement, vocabulary periodic', () => {
   assert.ok(seed.includes("skills: ['grammar', 'vocabulary', 'listening', 'reading', 'speaking', 'writing']"));

@@ -897,7 +897,7 @@ func (s *Server) submitAssessmentAttempt(w http.ResponseWriter, r *http.Request)
 		"skillScores": skillScores, "answers": answerList,
 		"strengths": strengths, "priorities": priorities,
 		"xpEarned": xp, "submittedLate": late,
-		"scoringNote": "Open answers are rubric-scored (length + linking words), not AI-judged.",
+		"scoringNote": translate(requestLang(r), "Open answers are rubric-scored (length + linking words), not AI-judged."),
 	}
 	resultJSON, _ := json.Marshal(out)
 	skillJSON, _ := json.Marshal(skillScores)

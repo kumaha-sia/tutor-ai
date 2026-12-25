@@ -23,6 +23,7 @@ import {
   WebVoiceAudioEngine,
 } from './voiceAudioEngine';
 import * as LerivoVoiceAudio from '../../modules/lerivo-voice-audio/src/LerivoVoiceAudio';
+import { t } from '../i18n/strings';
 
 export {
   VOICE_INPUT_SAMPLE_RATE,
@@ -143,7 +144,7 @@ export async function createVoiceSession(params: {
     // is no fresh token to stream with. Surface it instead of hanging.
     throw new RepositoryError(
       'SESSION_ALREADY_ACTIVE',
-      'This session was already started. Wait a moment, then start a new one.',
+      t('thisSessionWasAlreadyStartedWaitA'),
     );
   }
   return {
@@ -214,18 +215,18 @@ export function isTerminalVoiceStatus(status: string): boolean {
 /** Honest, learner-readable explanation for a server end reason. */
 export function voiceEndReasonLabel(reason: string): string {
   switch (reason) {
-    case 'completed': return 'You ended the session.';
-    case 'quota_exhausted': return 'Session ended by the server: the reserved voice minutes ran out.';
-    case 'kill_switch': return 'Session ended by the server: voice was switched off by the operator.';
-    case 'idle': return 'Session ended by the server after a period of silence.';
-    case 'disconnected': return 'The connection dropped, so the server closed the session.';
+    case 'completed': return t('youEndedTheSession');
+    case 'quota_exhausted': return t('sessionEndedByTheServerTheReserved');
+    case 'kill_switch': return t('sessionEndedByTheServerVoiceWas');
+    case 'idle': return t('sessionEndedByTheServerAfterA');
+    case 'disconnected': return t('theConnectionDroppedSoTheServerClosed');
     case 'provider_error':
     case 'provider_unavailable':
-      return 'The voice tutor became unavailable. Any unused minutes were returned.';
-    case 'expired': return 'The session expired before it started. No minutes were used.';
-    case 'connect_failed': return 'The session could not connect. No minutes were used.';
-    case 'heartbeat_expired': return 'The session was closed after the connection was lost.';
-    default: return reason ? `Session ended (${reason}).` : 'Session ended.';
+      return t('theVoiceTutorBecameUnavailableAnyUnused');
+    case 'expired': return t('theSessionExpiredBeforeItStartedNo');
+    case 'connect_failed': return t('theSessionCouldNotConnectNoMinutes');
+    case 'heartbeat_expired': return t('theSessionWasClosedAfterTheConnection');
+    default: return reason ? t('sessionEnded4AAF', { v0: reason }) : t('sessionEnded98A8');
   }
 }
 
@@ -236,31 +237,31 @@ export function voiceErrorMessage(error: unknown): string {
     const resetDate = error.details?.resetDate;
     switch (error.code) {
       case 'CONSENT_REQUIRED':
-        return 'Recording consent is required before your first voice session.';
+        return t('recordingConsentIsRequiredBeforeYourFirst');
       case 'QUOTA_EXHAUSTED':
-        return `Not enough voice minutes left${typeof available === 'number' ? ` (${available} seconds available)` : ''}.`
-          + `${typeof resetDate === 'string' && resetDate ? ` Minutes reset on ${resetDate}.` : ''}`
-          + ' Text conversation stays available.';
+        return t('notEnoughVoiceMinutesLeft', { v0: typeof available === 'number' ? t('secondsAvailable', { v0: available }) : '' })
+          + `${typeof resetDate === 'string' && resetDate ? t('minutesResetOn', { v0: resetDate }) : ''}`
+          + t('textConversationStaysAvailable');
       case 'SESSION_ALREADY_ACTIVE':
-        return 'Another voice session is still active on your account. End it or wait for it to close, then try again.';
+        return t('anotherVoiceSessionIsStillActiveOn');
       case 'PROVIDER_BUDGET_EXHAUSTED':
-        return 'Voice practice is paused for today (daily provider budget reached). Text conversation stays available.';
+        return t('voicePracticeIsPausedForTodayDaily');
       case 'SERVICE_UNAVAILABLE':
-        return 'The voice tutor is not available right now (not configured or switched off). Text conversation stays available.';
+        return t('theVoiceTutorIsNotAvailableRight');
       case 'RATE_LIMITED':
-        return 'Too many session attempts. Wait a minute, then try again.';
+        return t('tooManySessionAttemptsWaitAMinute');
       case 'NETWORK_OFFLINE':
-        return 'Cannot reach the LERIVO server. Check your connection and try again.';
+        return t('cannotReachTheLERIVOServerCheckYour');
       case 'NETWORK_TIMEOUT':
-        return 'The LERIVO server took too long to respond — it may still be waking up. Wait a moment and try again.';
+        return t('theLERIVOServerTookTooLongTo');
       case 'SERVER_WAKING':
-        return 'The LERIVO server is waking up and is not ready yet. Wait a few seconds and try again.';
+        return t('theLERIVOServerIsWakingUpAnd');
       default:
         return error.message;
     }
   }
   if (error instanceof VoiceLiveError) return error.message;
-  return 'Something went wrong starting the voice session. Please try again.';
+  return t('somethingWentWrongStartingTheVoiceSession');
 }
 
 export class VoiceLiveError extends Error {
@@ -340,17 +341,13 @@ export function voiceLiveSupport(): VoiceLiveSupport {
     }
     return {
       supported: false,
-      reason: 'Live voice needs the LERIVO Android app build with the native audio '
-        + 'module; it is not available in Expo Go or this build. '
-        + 'Use text conversation here, or open LERIVO on the web for voice practice.',
+      reason: t('voiceReasonWeb'),
     };
   }
   if (Platform.OS !== 'web') {
     return {
       supported: false,
-      reason: 'Live voice is not supported on this device yet: the native audio '
-        + 'module exists for Android only so far. '
-        + 'Use text conversation here, or open LERIVO on the web for voice practice.',
+      reason: t('voiceReasonDevice'),
     };
   }
   const nav = (globalThis as { navigator?: Navigator }).navigator;
@@ -361,8 +358,7 @@ export function voiceLiveSupport(): VoiceLiveSupport {
   if (!hasMic || !hasAudio || !hasWs) {
     return {
       supported: false,
-      reason: 'This browser cannot capture microphone audio for live voice. '
-        + 'Try a current Chrome/Edge/Safari over HTTPS, or use text conversation.',
+      reason: t('voiceReasonBrowser'),
     };
   }
   return { supported: true, reason: null };
@@ -430,7 +426,7 @@ export class VoiceLiveClient {
   async acquireMicrophone(): Promise<void> {
     const support = voiceLiveSupport();
     if (!support.supported) {
-      throw new VoiceLiveError('unsupported', support.reason ?? 'Live voice is not supported here.');
+      throw new VoiceLiveError('unsupported', support.reason ?? t('liveVoiceIsNotSupportedHere'));
     }
     try {
       await this.engine.acquire();
@@ -447,7 +443,7 @@ export class VoiceLiveClient {
    */
   connect(created: VoiceSessionCreated): Promise<void> {
     if (this.disposed) {
-      return Promise.reject(new VoiceLiveError('cancelled', 'Voice session start was cancelled.'));
+      return Promise.reject(new VoiceLiveError('cancelled', t('voiceSessionStartWasCancelled')));
     }
     return new Promise<void>((resolve, reject) => {
       let settled = false;
@@ -485,7 +481,7 @@ export class VoiceLiveClient {
             settle();
             reject(new VoiceLiveError(
               'provider-unavailable',
-              'The voice tutor is unavailable right now. The session did not start and no minutes were used.',
+              t('theVoiceTutorIsUnavailableRightNow'),
             ));
           }
         } else if (msg.data instanceof ArrayBuffer) {
@@ -511,7 +507,7 @@ export class VoiceLiveClient {
           settle();
           reject(new VoiceLiveError(
             'connect-failed',
-            'The voice connection closed before the session started. No tutor audio was received.',
+            t('theVoiceConnectionClosedBeforeTheSession'),
           ));
         }
         if (!this.disposed) this.handlers.onClose({ ended });

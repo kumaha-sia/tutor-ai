@@ -13,7 +13,7 @@ func TestPF03WhitespacePasswordAndLongEmailRejected(t *testing.T) {
 
 	code, body, raw := do(t, ts, "POST", "/v1/auth/register", "",
 		map[string]any{"name": "Spasi", "email": "pf03-spasi@example.com", "password": "          "}, nil)
-	if code != 400 || !strings.Contains(fieldMsg(t, body, "password"), "only spaces") {
+	if code != 400 || !strings.Contains(fieldMsg(t, body, "password"), "hanya spasi") {
 		t.Fatalf("whitespace password = %d %s", code, raw)
 	}
 

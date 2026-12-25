@@ -12,7 +12,7 @@ const MOBILE = [path.join(__dirname,'../..'),path.join(__dirname,'../../apps/mob
 const shared = fs.readFileSync(path.join(MOBILE,'src/screens/shared.tsx'),'utf8');
 
 test('passwordError rejects all-whitespace, accepts passphrase', () => {
-  assert.ok(shared.includes("password.trim() === '' ? 'Password cannot be only spaces.'"));
+  assert.ok(shared.includes("password.trim() === '' ? t('passwordCannotBeOnlySpaces')"));
   assert.ok(!shared.includes("password.trim() === '' ? 'Use at least"));
 });
 test('strength meter does not count spaces as symbols', () => {

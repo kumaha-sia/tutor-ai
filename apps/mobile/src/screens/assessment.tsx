@@ -29,6 +29,7 @@ import {
   mergeServerAnswers, nextLessonCourseAware, parseAssessmentDraft, restoredBannerVisible,
 } from '../domain/format';
 import { useTheme } from '../theme/ThemeContext';
+import { t, tPhrase } from '../i18n/strings';
 
 interface Session {
   /** Server attempt id (API mode); undefined in demo mode. */
@@ -170,8 +171,8 @@ export function scoreSession(s: Session): AssessmentResult {
   return {
     id: uid('result'), typeId: s.typeId, completedAt: new Date().toISOString().slice(0, 10),
     scorePercent: pct, estimatedLevel: levelFor(pct), skillScores, answers,
-    strengths: sorted.slice(0, 2).map(([skill, score]) => `${skillLabel(skill)} is a strength (${score}/100).`),
-    priorities: sorted.slice(-2).map(([skill, score]) => `Prioritise ${skillLabel(skill).toLowerCase()} practice (${score}/100).`),
+    strengths: sorted.slice(0, 2).map(([skill, score]) => t('strengthIs', { v0: skillLabel(skill), v1: score })),
+    priorities: sorted.slice(-2).map(([skill, score]) => t('prioritisePractice', { v0: skillLabel(skill).toLowerCase(), v1: score })),
   };
 }
 
@@ -181,10 +182,10 @@ export function AssessmentCenterScreen({ nav }: ScreenProps) {
   const types = useAsync(() => repository.listAssessmentTypes(), []);
   return (
     <Page>
-      <ScreenHeader title="Assessment center" subtitle="Know where you stand, kindly and clearly." onBack={nav.goBack} eyebrow="SKILL CHECK" />
-      <HeroCard variant="soft" illustration="reading" minHeight={118} bubble="You can do it"
-        title={`Currently estimated ${levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource)}`}
-        subtitle="Results estimate your learning level to guide your path. They are not official CEFR certification." />
+      <ScreenHeader title={t('assessmentCenter')} subtitle={t('knowWhereYouStandKindlyAndClearly')} onBack={nav.goBack} eyebrow={t('sKILLCHECK')} />
+      <HeroCard variant="soft" illustration="reading" minHeight={118} bubble={t('youCanDoIt')}
+        title={t('currentlyEstimated', { v0: levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource) })}
+        subtitle={t('resultsEstimateYourLearningLevelToGuide')} />
       {types.loading ? <LoadingList />
         : types.error ? <ErrorState message={types.error} onRetry={types.retry} />
         : (types.data ?? []).map((type, typeIdx) => (
@@ -197,29 +198,29 @@ export function AssessmentCenterScreen({ nav }: ScreenProps) {
             </View>
             <AppText color="secondary">{assessmentDescriptionCopy(type)}</AppText>
             {type.activeAttempt ? (
-              <Banner tone="warning" icon="refresh-outline" title="Assessment in progress"
-                body={`${type.activeAttempt.answeredCount} of ${type.activeAttempt.questionCount} answered on the server. Tap to resume — your answers are kept.${type.activeAttempt.deadlineAt ? ` Deadline ${formatDateTime(type.activeAttempt.deadlineAt)}; pausing does not stop it.` : ''}`} />
+              <Banner tone="warning" icon="refresh-outline" title={t('assessmentInProgress')}
+                body={t('ofAnsweredOnTheServerTapTo', { v0: type.activeAttempt.answeredCount, v1: type.activeAttempt.questionCount, v2: type.activeAttempt.deadlineAt ? t('deadlinePausingDoesNotStopIt', { v0: formatDateTime(type.activeAttempt.deadlineAt) }) : '' })} />
             ) : null}
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
               {type.activeAttempt ? (
-                <Badge label={`Resume · ${type.activeAttempt.answeredCount}/${type.activeAttempt.questionCount} answered`} tone="warning" />
+                <Badge label={t('resumeAnswered', { v0: type.activeAttempt.answeredCount, v1: type.activeAttempt.questionCount })} tone="warning" />
               ) : null}
-              <Badge label={`${type.durationMinutes} min`} tone="info" />
-              <Badge label={type.timed ? 'Timed' : 'Untimed'} tone={type.timed ? 'warning' : 'success'} />
-              <Badge label={type.affectsPath ? 'Updates your path' : 'Practice only'} />
+              <Badge label={t('durationMin', { v0: type.durationMinutes })} tone="info" />
+              <Badge label={type.timed ? t('timed') : t('untimed')} tone={type.timed ? 'warning' : 'success'} />
+              <Badge label={type.affectsPath ? t('updatesYourPath') : t('practiceOnly')} />
               {type.availableAt && new Date(type.availableAt).getTime() > Date.now() ? (
-                <Badge label={`Retake from ${formatDate(type.availableAt.slice(0, 10))}`} tone="warning" />
+                <Badge label={t('retakeFrom', { v0: formatDate(type.availableAt.slice(0, 10)) })} tone="warning" />
               ) : null}
             </View>
           </Card>
         ))}
-      <SectionHeader title="Past results" />
+      <SectionHeader title={t('pastResults')} />
       {state.assessmentResults.length === 0 ? (
-        <EmptyState icon="clipboard-outline" title="No results yet"
-          body="Finish an assessment and your score, skill breakdown, and review will appear here." />
+        <EmptyState icon="clipboard-outline" title={t('noResultsYet')}
+          body={t('finishAnAssessmentAndYourScoreSkill')} />
       ) : state.assessmentResults.map((result) => (
         <Card key={result.id} onPress={() => nav.navigate({ name: 'AssessmentResult', resultId: result.id })}
-          accessibilityLabel={`Result ${result.scorePercent} percent`}>
+          accessibilityLabel={t('resultPercent', { v0: result.scorePercent })}>
           <AppText variant="bodyMedium">{assessmentTypeLabel(result.typeId)} · {result.scorePercent}/100</AppText>
           <AppText variant="caption" color="secondary">{formatDate(result.completedAt)} · {assessmentResultView(result).pastLabel}</AppText>
         </Card>
@@ -317,47 +318,47 @@ export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { ty
       persistSession(DEMO_MODE ? 'demo' : state.user.id);
       nav.replace({ name: 'AssessmentQuestion', typeId });
     } catch (e) {
-      setError(errorMessage(e, 'Could not start the assessment.'));
+      setError(errorMessage(e, t('couldNotStartTheAssessment')));
     } finally { setStarting(false); }
   };
   const cooldownUntil = type?.availableAt && new Date(type.availableAt).getTime() > Date.now()
     ? type.availableAt : null;
   return (
     <Page footer={(
-      <Button title={cooldownUntil ? `Retake from ${formatDate(cooldownUntil)}` : hasResumable ? `Resume assessment (${resumableCount} answered)` : 'I understand — start'}
+      <Button title={cooldownUntil ? t('retakeFrom', { v0: formatDate(cooldownUntil) }) : hasResumable ? t('resumeAssessmentAnswered', { v0: resumableCount }) : t('iUnderstandStart')}
         loading={starting} disabled={!type || Boolean(cooldownUntil)} onPress={start} />
     )}>
-      <ScreenHeader title={type?.title ?? 'Assessment'} subtitle={type?.timed ? 'Read this before the timer starts.' : 'Read this before you start — this one is untimed.'} onBack={nav.goBack} eyebrow="BEFORE YOU BEGIN" />
+      <ScreenHeader title={type?.title ?? t('assessment')} subtitle={type?.timed ? t('readThisBeforeTheTimerStarts') : t('readThisBeforeYouStartThisOne')} onBack={nav.goBack} eyebrow={t('bEFOREYOUBEGIN')} />
       {type ? (
         <HeroCard variant="soft" illustration="cloud" minHeight={112}
-          title="Breathe. You’ve prepared for this."
+          title={t('breatheYouVePreparedForThis')}
           subtitle={type.skills.map(skillLabel).join(' · ')} />
       ) : null}
       {types.loading ? <LoadingList count={2} /> : type ? (
         <>
           <Card>
-            <AppText variant="h4">Format</AppText>
+            <AppText variant="h4">{t('format')}</AppText>
             <AppText color="secondary">{assessmentDescriptionCopy(type)}</AppText>
-            <AppText color="secondary">Skills: {type.skills.map(skillLabel).join(', ')}. About {type.durationMinutes} minutes.</AppText>
+            <AppText color="secondary">{t('skills54F1')} {type.skills.map(skillLabel).join(', ')}{t('about')} {type.durationMinutes} {t('minutes0C7B')}</AppText>
           </Card>
           <Card>
-            <AppText variant="h4">Rules</AppText>
-            <AppText color="secondary">• {DEMO_MODE ? 'Answers are kept on this device in this preview; in the real app they autosave to the server.' : 'Answers autosave to the server as you go, so you can resume on another device.'}</AppText>
+            <AppText variant="h4">{t('rules')}</AppText>
+            <AppText color="secondary">• {DEMO_MODE ? t('answersAreKeptOnThisDeviceIn') : t('answersAutosaveToTheServerAsYouF776')}</AppText>
             {assessmentRuleLines(type).map((line) => (
               <AppText key={line} color="secondary">• {line}</AppText>
             ))}
           </Card>
-          {state.offline ? <Banner tone="warning" icon="cloud-offline-outline" title="You are offline"
-            body="Questions cannot load until you reconnect. Nothing is lost." /> : null}
+          {state.offline ? <Banner tone="warning" icon="cloud-offline-outline" title={t('youAreOffline')}
+            body={t('questionsCannotLoadUntilYouReconnectNothing')} /> : null}
           {cooldownUntil ? (
-            <Banner tone="warning" icon="time-outline" title="Retake cooldown"
-              body={`You submitted this recently, so the retake cooldown for this assessment applies. It opens again on ${formatDateTime(cooldownUntil)} so the result stays meaningful. (Abandoning an attempt before submitting never starts this cooldown.)`} />
+            <Banner tone="warning" icon="time-outline" title={t('retakeCooldown')}
+              body={t('youSubmittedThisRecentlySoTheRetake', { v0: formatDateTime(cooldownUntil) })} />
           ) : null}
-          {hasResumable ? <Banner tone="info" icon="refresh-outline" title="Assessment in progress"
-            body={`You have ${resumableCount} saved answer${resumableCount === 1 ? '' : 's'} from before${activeAttempt ? ` (${activeAttempt.answeredCount} of ${activeAttempt.questionCount} on the server)` : ''}. Resuming keeps them${activeAttempt?.deadlineAt ? ` and the original deadline (${formatDateTime(activeAttempt.deadlineAt)}), which keeps running while paused` : ' and the original deadline'}.`} /> : null}
-          {error ? <Banner tone="danger" title="Could not start" body={error} /> : null}
+          {hasResumable ? <Banner tone="info" icon="refresh-outline" title={t('assessmentInProgress')}
+            body={t('youHaveSavedAnswerFromBeforeResuming', { v0: resumableCount, v1: resumableCount === 1 ? '' : 's', v2: activeAttempt ? t('ofOnTheServer', { v0: activeAttempt.answeredCount, v1: activeAttempt.questionCount }) : '', v3: activeAttempt?.deadlineAt ? t('andTheOriginalDeadlineWhichKeepsRunning', { v0: formatDateTime(activeAttempt.deadlineAt) }) : t('andTheOriginalDeadline') })} /> : null}
+          {error ? <Banner tone="danger" title={t('couldNotStart')} body={error} /> : null}
         </>
-      ) : <ErrorState message="Assessment type not found." onRetry={types.retry} />}
+      ) : <ErrorState message={t('assessmentTypeNotFound')} onRetry={types.retry} />}
     </Page>
   );
 }
@@ -400,11 +401,9 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
         if (session?.typeId === typeId) session = null;
         if (alive) {
           setExpiredNotice(
-            `Your previous ${assessmentTypeLabel(typeId)} attempt ran out of time `
-            + `(${Object.values(draft.answers).filter((v) => v.trim()).length} answered). `
-            + 'It was closed without a score, so your level did not change, '
-            + 'and no retake cooldown applies — you can start again right away '
-            + 'from the assessment center.',
+            t('yourPreviousAttemptRanOutOfTime', { v0: assessmentTypeLabel(typeId) })
+            + t('expiredAttemptAnswered', { v0: Object.values(draft.answers).filter((v) => v.trim()).length })
+            + t('expiredAttemptBody'),
           );
           setRestoring(false);
         }
@@ -424,7 +423,7 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
       })
       .catch((e) => {
         if (!alive) return;
-        setSaveError(`Could not restore your assessment: ${errorMessage(e)} Your saved answers are kept on this device — try again.`);
+        setSaveError(t('couldNotRestoreYourAssessmentYourSaved', { v0: errorMessage(e) }));
         setRestoring(false);
       });
     return () => { alive = false; };
@@ -450,38 +449,38 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
   if (!s && restoring) {
     return (
       <Page>
-        <ScreenHeader title="Assessment" onBack={nav.goBack} />
-        <Banner tone="info" icon="refresh-outline" title="Restoring your assessment"
-          body="Bringing back your saved answers and the remaining time…" />
+        <ScreenHeader title={t('assessment')} onBack={nav.goBack} />
+        <Banner tone="info" icon="refresh-outline" title={t('restoringYourAssessment')}
+          body={t('bringingBackYourSavedAnswersAndThe')} />
         <LoadingList count={2} />
       </Page>
     );
   }
   if (!s) {
     return (
-      <Page footer={<Button title="Go to assessment center" onPress={() => nav.replace({ name: 'AssessmentCenter' })} />}>
-        <ScreenHeader title="Assessment" onBack={nav.goBack} />
+      <Page footer={<Button title={t('goToAssessmentCenter')} onPress={() => nav.replace({ name: 'AssessmentCenter' })} />}>
+        <ScreenHeader title={t('assessment')} onBack={nav.goBack} />
         {expiredNotice ? (
-          <Banner tone="warning" icon="timer-outline" title="Attempt expired" body={expiredNotice} />
+          <Banner tone="warning" icon="timer-outline" title={t('attemptExpired')} body={expiredNotice} />
         ) : null}
         <EmptyState icon="clipboard-outline" illustration="reading"
-          title={expiredNotice ? 'That attempt has ended' : 'No assessment in progress'}
+          title={expiredNotice ? t('thatAttemptHasEnded') : t('noAssessmentInProgress')}
           body={expiredNotice
-            ? 'Start again from the assessment center whenever you are ready — an expired attempt has no cooldown.'
-            : 'Start from the assessment center so instructions and timing are clear. Pick one below to begin.'} />
+            ? t('startAgainFromTheAssessmentCenterWhenever')
+            : t('startFromTheAssessmentCenterSoInstructions')} />
         <Card onPress={() => nav.replace({ name: 'AssessmentInstructions', typeId: 'placement' })}
-          accessibilityLabel="Placement test, 12 minutes, timed">
-          <ListRow icon="clipboard-outline" title="Placement test"
-            subtitle="12 min · Timed · Updates your path" />
+          accessibilityLabel={t('placementTest12MinutesTimed')}>
+          <ListRow icon="clipboard-outline" title={t('placementTest')}
+            subtitle={t('copy12MinTimedUpdatesYourPath')} />
         </Card>
         <Card tone="soft">
-          <AppText variant="h4">Before you start</AppText>
-          <AppText color="secondary">Find a quiet minute, answer honestly, and remember: this estimates your level to guide practice — it is not a pass/fail exam.</AppText>
+          <AppText variant="h4">{t('beforeYouStart')}</AppText>
+          <AppText color="secondary">{t('findAQuietMinuteAnswerHonestlyAnd')}</AppText>
         </Card>
         <Card onPress={() => nav.replace({ name: 'AssessmentInstructions', typeId: 'skill-check' })}
-          accessibilityLabel="Skill check, 6 minutes, untimed">
-          <ListRow icon="checkmark-circle-outline" title="Skill check"
-            subtitle="6 min · Untimed · Practice only" />
+          accessibilityLabel={t('skillCheck6MinutesUntimed')}>
+          <ListRow icon="checkmark-circle-outline" title={t('skillCheck')}
+            subtitle={t('copy6MinUntimedPracticeOnly')} />
         </Card>
       </Page>
     );
@@ -496,7 +495,7 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
     if (!DEMO_MODE && s.attemptId) {
       assessmentApi.saveAnswer(s.attemptId, question.id, value)
         .then(() => setSaveError(null))
-        .catch((e) => setSaveError(`Answer not saved yet: ${errorMessage(e)} It will be sent again when you submit.`));
+        .catch((e) => setSaveError(t('answerNotSavedYetItWillBe', { v0: errorMessage(e) })));
     }
   };
   const submit = async () => {
@@ -504,7 +503,7 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
       const result = scoreSession(s);
       actions.addAssessmentResult(result);
       actions.addHistory({
-        title: `${typeId.replace('-', ' ')} assessment`, type: 'assessment',
+        title: t('assessmentB6FA', { v0: typeId.replace('-', ' ') }), type: 'assessment',
         durationMinutes: Math.max(1, Math.round((Date.now() - s.startedAt) / 60000)),
         scoreLabel: `${result.scorePercent}/100`, xpEarned: 30,
       });
@@ -534,20 +533,18 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
         clearPersistedSession(state.user.id, typeId);
         session = null;
         setExpiredNotice(
-          'Time ran out before this attempt could be submitted. It was closed '
-          + 'without a score, so your level did not change, and no retake '
-          + 'cooldown applies — you can start again right away.',
+          t('timeRanOutBody'),
         );
         force((n) => n + 1);
       } else {
-        setSaveError(`Could not submit: ${msg} Your answers are kept — try again.`);
+        setSaveError(t('couldNotSubmitYourAnswersAreKept', { v0: msg }));
       }
     } finally { setSubmitting(false); }
   };
   submitRef.current = submit;
   const completeness = answerCompleteness(question, answer);
   const timeLabel = s.secondsLeft === null ? 'Untimed'
-    : `${Math.floor(s.secondsLeft / 60)}:${String(s.secondsLeft % 60).padStart(2, '0')} left`;
+    : t('left', { v0: Math.floor(s.secondsLeft / 60), v1: String(s.secondsLeft % 60).padStart(2, '0') });
   return (
     <Page footer={(
       <View style={{ gap: 8 }}>
@@ -555,44 +552,44 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
           <AppText variant="caption" color="secondary" style={{ textAlign: 'center' }}
             accessibilityLiveRegion="polite">
             {question.kind === 'matching'
-              ? `Match all ${completeness.total} pairs to continue (${completeness.matched}/${completeness.total} matched).`
-              : 'Answer this question to continue.'}
+              ? t('matchAllPairsToContinueMatched', { v0: completeness.total, v1: completeness.matched, v2: completeness.total })
+              : t('answerThisQuestionToContinue')}
           </AppText>
         ) : null}
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Button title="Previous" variant="secondary" disabled={s.index === 0} style={{ flex: 1 }}
+          <Button title={t('previous')} variant="secondary" disabled={s.index === 0} style={{ flex: 1 }}
             onPress={() => { s.index -= 1; persistSession(DEMO_MODE ? 'demo' : state.user.id); force((n) => n + 1); }} />
           {s.index === s.questions.length - 1
-            ? <Button title="Submit assessment" loading={submitting} style={{ flex: 2 }} onPress={() => setSubmitConfirm(true)} />
-            : <Button title="Next question" style={{ flex: 2 }} disabled={!completeness.complete}
+            ? <Button title={t('submitAssessment8094')} loading={submitting} style={{ flex: 2 }} onPress={() => setSubmitConfirm(true)} />
+            : <Button title={t('nextQuestion')} style={{ flex: 2 }} disabled={!completeness.complete}
                 onPress={() => { s.index += 1; persistSession(DEMO_MODE ? 'demo' : state.user.id); force((n) => n + 1); }} />}
         </View>
       </View>
     )}>
-      <ScreenHeader title={`Question ${s.index + 1} of ${s.questions.length}`}
-        subtitle={`${skillLabel(question.skill)} · ${question.kind.replace('-', ' ')} · ${timeLabel}`}
+      <ScreenHeader title={t('questionOf', { v0: s.index + 1, v1: s.questions.length })}
+        subtitle={`${skillLabel(question.skill)} · ${skillLabel(question.kind.replace('-', ' '))} · ${timeLabel}`}
         onBack={() => nav.navigate({ name: 'AssessmentPause', typeId })}
-        right={<Button title="Pause" size="small" variant="secondary"
+        right={<Button title={t('pause')} size="small" variant="secondary"
           onPress={() => nav.navigate({ name: 'AssessmentPause', typeId })} />} />
-      <ProgressBar value={(answeredCount / s.questions.length) * 100} label="Questions answered" />
+      <ProgressBar value={(answeredCount / s.questions.length) * 100} label={t('questionsAnswered')} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <Illustration variant="reading" width={76} height={58} radius={18} />
         <AppText color="secondary" style={{ flex: 1 }}>
-          {answeredCount === 0 ? 'First question — trust your instinct.' : `${answeredCount} answered. Steady and confident!`}
+          {answeredCount === 0 ? t('firstQuestionTrustYourInstinct') : t('answeredSteadyAndConfident', { v0: answeredCount })}
         </AppText>
         <Badge label={timeLabel} tone="coral" />
       </View>
       {restored && restoredAt && restoredBannerVisible({
         shownStep: restoredAt.step, currentStep: s.index, shownAt: restoredAt.at, now: Date.now(),
       }) ? (
-        <Banner tone="info" icon="refresh-outline" title="Assessment restored"
-          body={DEMO_MODE ? 'Your saved answers and remaining time were restored on this device.' : 'Your saved answers and remaining time were restored from the server.'}
+        <Banner tone="info" icon="refresh-outline" title={t('assessmentRestored')}
+          body={DEMO_MODE ? t('yourSavedAnswersAndRemainingTimeWere') : t('yourSavedAnswersAndRemainingTimeWere788C')}
           onDismiss={() => setRestored(false)} />
       ) : null}
-      {saveError ? <Banner tone="warning" icon="cloud-offline-outline" title="Saving problem" body={saveError} /> : null}
+      {saveError ? <Banner tone="warning" icon="cloud-offline-outline" title={t('savingProblem')} body={saveError} /> : null}
       {s.secondsLeft !== null && s.secondsLeft <= 60 ? (
-        <Banner tone="warning" icon="timer-outline" title="One minute left"
-          body="When the timer reaches zero your answers are submitted automatically. Unanswered questions score zero." />
+        <Banner tone="warning" icon="timer-outline" title={t('oneMinuteLeft')}
+          body={t('whenTheTimerReachesZeroYourAnswers')} />
       ) : null}
       <Card>
         <AppText variant="h4">{question.prompt}</AppText>
@@ -602,7 +599,7 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
           </View>
         ) : null}
         {question.kind === 'listening' && question.transcript ? (
-          <SamplePlayer title="Listening question" durationSeconds={20}
+          <SamplePlayer title={t('listeningQuestion')} durationSeconds={20}
             transcript={question.transcript} showTranscript={state.accessibility.captions} />
         ) : null}
         {(question.kind === 'multiple-choice' || question.kind === 'listening' || question.kind === 'reading')
@@ -611,13 +608,12 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
               onPress={() => setAnswer(String(i))} />
           ))
           : question.kind === 'fill-in' ? (
-            <Field label="Your answer" value={answer} onChangeText={setAnswer}
-              autoCapitalize="none" placeholder="Type one word" />
+            <Field label={t('yourAnswer')} value={answer} onChangeText={setAnswer}
+              autoCapitalize="none" placeholder={t('typeOneWord')} />
           ) : question.kind === 'matching' ? (
             <View style={{ gap: 12 }}>
               <AppText variant="caption" color="secondary">
-                Match every word on the left with one meaning ({completeness.matched}/{completeness.total} matched).
-              </AppText>
+                {t('matchEveryWordOnTheLeftWith')}{completeness.matched}/{completeness.total} {t('matched')} </AppText>
               {(question.matchingLeft ?? (question.pairs ?? []).map((pair) => pair.left)).map((left, i) => {
                 const chosen = answer.split('|');
                 const rights = question.matchingRight ?? (question.pairs ?? []).map((pair) => pair.right);
@@ -647,22 +643,22 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
           ) : (
             <>
               {question.kind === 'spoken' ? (
-                <Banner tone="info" title="Spoken response (typed)"
-                  body="Type what you would say. Open answers are rubric-scored (length + linking words), not AI-judged." />
+                <Banner tone="info" title={t('spokenResponseTyped')}
+                  body={t('typeWhatYouWouldSayOpenAnswers')} />
               ) : null}
-              <Field label={question.kind === 'spoken' ? 'Your spoken answer (typed)' : 'Your written answer'}
+              <Field label={question.kind === 'spoken' ? t('yourSpokenAnswerTyped') : t('yourWrittenAnswer')}
                 value={answer} onChangeText={setAnswer} multiline
-                placeholder="Write 2–3 sentences…"
-                hint={`${answer.trim() ? answer.trim().split(/\s+/).length : 0} words`} />
+                placeholder={t('write23Sentences')}
+                hint={t('words', { v0: answer.trim() ? answer.trim().split(/\s+/).length : 0 })} />
             </>
           )}
       </Card>
       <AppText variant="caption" color="tertiary">
-        {answeredCount} of {s.questions.length} answered.{DEMO_MODE ? ' Answers are kept if you pause or lose connection.' : ' Answers autosave to the server as you go.'}
+        {answeredCount} of {s.questions.length} {t('answered')}{DEMO_MODE ? t('answersAreKeptIfYouPauseOr') : t('answersAutosaveToTheServerAsYou')}
       </AppText>
-      <Dialog visible={submitConfirm} title="Submit assessment?"
-        body={`${answeredCount} of ${s.questions.length} questions answered. You can review explanations after submitting.`}
-        confirmLabel="Submit" cancelLabel="Keep answering"
+      <Dialog visible={submitConfirm} title={t('submitAssessment')}
+        body={t('ofQuestionsAnsweredYouCanReviewExplanations', { v0: answeredCount, v1: s.questions.length })}
+        confirmLabel={t('submit')} cancelLabel={t('keepAnswering')}
         onConfirm={() => { setSubmitConfirm(false); void submit(); }}
         onCancel={() => setSubmitConfirm(false)} />
     </Page>
@@ -696,7 +692,7 @@ export function AssessmentPauseScreen({ nav, typeId }: ScreenProps & { typeId: A
     <Page footer={(
       <View style={{ gap: 10 }}>
         {s && expired ? (
-          <Button title="Go to assessment center"
+          <Button title={t('goToAssessmentCenter')}
             onPress={() => {
               clearPersistedSession(DEMO_MODE ? 'demo' : state.user.id, typeId);
               session = null;
@@ -704,50 +700,50 @@ export function AssessmentPauseScreen({ nav, typeId }: ScreenProps & { typeId: A
             }} />
         ) : s ? (
           <>
-            <Button title="Resume assessment"
+            <Button title={t('resumeAssessment')}
               onPress={() => nav.replace({ name: 'AssessmentQuestion', typeId })} />
-            <Button title="Abandon assessment" variant="secondary" onPress={() => setAbandon(true)} />
+            <Button title={t('abandonAssessment')} variant="secondary" onPress={() => setAbandon(true)} />
           </>
         ) : (
-          <Button title="Go to assessment center"
+          <Button title={t('goToAssessmentCenter')}
             onPress={() => nav.replace({ name: 'AssessmentCenter' })} />
         )}
       </View>
     )}>
-      <ScreenHeader title={expired ? 'Attempt expired' : 'Assessment paused'}
-        subtitle={expired ? 'The deadline passed while you were away.' : 'Take a breath — your answers are saved.'}
+      <ScreenHeader title={expired ? t('attemptExpired') : t('assessmentPaused')}
+        subtitle={expired ? t('theDeadlinePassedWhileYouWereAway') : t('takeABreathYourAnswersAreSaved')}
         onBack={() => (expired
           ? nav.replace({ name: 'AssessmentCenter' })
           : nav.replace({ name: 'AssessmentQuestion', typeId }))} />
       {expired ? (
-        <Banner tone="warning" icon="timer-outline" title="Attempt expired"
-          body="This attempt ran out of time and was closed without a score, so your level did not change. No retake cooldown applies — you can start again right away from the assessment center." />
+        <Banner tone="warning" icon="timer-outline" title={t('attemptExpired')}
+          body={t('thisAttemptRanOutOfTimeAnd')} />
       ) : null}
       <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 16 }}>
-        <Illustration variant="cloud" width={176} height={132} radius={24} bubble="Take a breath" />
+        <Illustration variant="cloud" width={176} height={132} radius={24} bubble={t('takeABreath')} />
         <CircularProgress value={s ? (Object.keys(s.answers).length / s.questions.length) * 100 : 0}
           label={s ? `${Object.keys(s.answers).filter((k) => s.answers[k]?.trim()).length}/${s.questions.length}` : '0'}
-          sublabel="answered" />
+          sublabel={t('answeredBEF4')} />
         <AppText color="secondary" style={{ textAlign: 'center' }}>
           {!s
-            ? 'No assessment in progress.'
+            ? t('noAssessmentInProgress924D')
             : s.secondsLeft !== null
-              ? `${Math.floor((s.secondsLeft ?? 0) / 60)}:${String((s.secondsLeft ?? 0) % 60).padStart(2, '0')} left — pausing does not stop the deadline.`
-              : 'This assessment is untimed.'}
+              ? t('leftPausingDoesNotStopTheDeadline', { v0: Math.floor((s.secondsLeft ?? 0) / 60), v1: String((s.secondsLeft ?? 0) % 60).padStart(2, '0') })
+              : t('thisAssessmentIsUntimed')}
         </AppText>
       </Card>
-      <Banner tone="info" title="Interruptions"
-        body={DEMO_MODE ? ASSESSMENT_PAUSE_BODY_DEMO : ASSESSMENT_PAUSE_BODY_API} />
-      <Dialog visible={abandon} title="Abandon this assessment?"
-        body={ABANDON_DIALOG_BODY}
-        confirmLabel="Abandon" cancelLabel="Keep my answers" destructive
+      <Banner tone="info" title={t('interruptions')}
+        body={tPhrase(DEMO_MODE ? ASSESSMENT_PAUSE_BODY_DEMO : ASSESSMENT_PAUSE_BODY_API)} />
+      <Dialog visible={abandon} title={t('abandonThisAssessment')}
+        body={tPhrase(ABANDON_DIALOG_BODY)}
+        confirmLabel={t('abandon')} cancelLabel={t('keepMyAnswers')} destructive
         onConfirm={() => {
           const attemptId = s?.attemptId;
           clearPersistedSession(DEMO_MODE ? 'demo' : state.user.id, typeId);
           session = null; setAbandon(false);
           if (!DEMO_MODE && attemptId) {
             assessmentApi.abandonAttempt(attemptId)
-              .catch((e) => actions.showToast(`Abandon not recorded: ${errorMessage(e)}`, 'error'));
+              .catch((e) => actions.showToast(t('abandonNotRecorded', { v0: errorMessage(e) }), 'error'));
           }
           nav.replace({ name: 'AssessmentCenter' });
         }}
@@ -773,13 +769,13 @@ export function AssessmentResultScreen({ nav, resultId }: ScreenProps & { result
   const courses = useAsync(() => repository.listCourses(), []);
   if (!result) {
     return (
-      <Page footer={<Button title="Assessment center" onPress={() => nav.replace({ name: 'AssessmentCenter' })} />}>
-        <ScreenHeader title="Result" onBack={nav.goBack} />
+      <Page footer={<Button title={t('assessmentCenter')} onPress={() => nav.replace({ name: 'AssessmentCenter' })} />}>
+        <ScreenHeader title={t('result')} onBack={nav.goBack} />
         {fetched.loading ? <LoadingList count={2} />
           : fetched.error ? <ErrorState message={fetched.error} onRetry={fetched.retry} />
           : (
-            <EmptyState icon="clipboard-outline" title="Result not found"
-              body={DEMO_MODE ? 'This result could not be loaded.' : 'This result could not be loaded from the server.'} />
+            <EmptyState icon="clipboard-outline" title={t('resultNotFound')}
+              body={DEMO_MODE ? t('thisResultCouldNotBeLoaded') : t('thisResultCouldNotBeLoadedFrom')} />
           )}
       </Page>
     );
@@ -795,49 +791,48 @@ export function AssessmentResultScreen({ nav, resultId }: ScreenProps & { result
   return (
     <Page footer={(
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button title="Continue learning" variant="secondary" style={{ flex: 1 }}
+        <Button title={t('continueLearning')} variant="secondary" style={{ flex: 1 }}
           onPress={() => (nextLessonId
             ? nav.resetToTab('learn', { name: 'LessonOverview', lessonId: nextLessonId })
             : nav.resetToTab('learn'))} />
-        <Button title="Review answers" style={{ flex: 1.2 }} onPress={() => nav.navigate({ name: 'AnswerReview', resultId })} />
+        <Button title={t('reviewAnswers')} style={{ flex: 1.2 }} onPress={() => nav.navigate({ name: 'AnswerReview', resultId })} />
       </View>
     )}>
-      <ScreenHeader title="Your result" subtitle={`${assessmentTypeLabel(result.typeId)} · ${formatDate(result.completedAt)}`} onBack={nav.goBack} />
+      <ScreenHeader title={t('yourResult')} subtitle={`${assessmentTypeLabel(result.typeId)} · ${formatDate(result.completedAt)}`} onBack={nav.goBack} />
       {view.celebrate ? <Confetti /> : null}
       <HeroCard variant="compact" illustration="celebrate" gradient="sunset"
-        bubble={view.celebrate ? 'Well done!' : 'Keep going'} minHeight={132}
+        bubble={view.celebrate ? t('wellDone') : t('keepGoing')} minHeight={132}
         title={view.headline}
-        subtitle={`${view.subline} (${result.answers.length} questions.)`} />
+        subtitle={t('questions', { v0: view.subline, v1: result.answers.length })} />
       {result.submittedLate ? (
-        <Banner tone="warning" icon="timer-outline" title="Submitted after the deadline"
-          body="Your answers were scored as they were when time ran out." />
+        <Banner tone="warning" icon="timer-outline" title={t('submittedAfterTheDeadline')}
+          body={t('yourAnswersWereScoredAsTheyWere')} />
       ) : null}
-      <SectionHeader title="Skill breakdown" />
+      <SectionHeader title={t('skillBreakdown')} />
       <Card>
         {Object.entries(result.skillScores).map(([skill, score]) => (
           <SkillBar key={skill} label={skillLabel(skill)} score={score ?? 0} />
         ))}
       </Card>
       <Card>
-        <AppText variant="h4">Strengths</AppText>
+        <AppText variant="h4">{t('strengths')}</AppText>
         {result.strengths.length
           ? labelize(result.strengths).map((s) => <AppText key={s} color="secondary">• {s}</AppText>)
-          : <AppText color="secondary">No clear strength yet — every skill is still building.</AppText>}
-        <AppText variant="h4">Improvement priorities</AppText>
+          : <AppText color="secondary">{t('noClearStrengthYetEverySkillIs')}</AppText>}
+        <AppText variant="h4">{t('improvementPriorities')}</AppText>
         {labelize(result.priorities).map((p) => <AppText key={p} color="secondary">• {p}</AppText>)}
       </Card>
       <Card>
-        <AppText variant="h4">Recommended plan</AppText>
+        <AppText variant="h4">{t('recommendedPlan')}</AppText>
         <AppText color="secondary">
-          {state.learningPrefs.dailyGoalMinutes} minutes a day: one lesson, one short tutor conversation,
-          and a weekly skill check.{result.typeId === 'placement' || result.typeId === 'periodic-review'
-            ? ` Your estimated level is now ${result.estimatedLevel}.`
-            : ' This practice check does not change your estimated level.'}
+          {state.learningPrefs.dailyGoalMinutes} {t('minutesADayOneLessonOneShort')}{result.typeId === 'placement' || result.typeId === 'periodic-review'
+            ? t('yourEstimatedLevelIsNow', { v0: result.estimatedLevel })
+            : t('thisPracticeCheckDoesNotChangeYour')}
         </AppText>
         <AppText variant="caption" color="tertiary">
           {DEMO_MODE
-            ? (questions.data ? `${questions.data.length} questions scored locally ` : '')
-            : `${result.answers.length} questions scored by the server.${result.xpEarned ? ` +${result.xpEarned} XP.` : ' No XP this time — assessment XP is once per type per day, and unanswered attempts earn none.'}${view.scoringNote ? ` ${view.scoringNote}` : ''}`}
+            ? (questions.data ? t('questionsScoredLocally', { v0: questions.data.length }) : '')
+            : t('questionsScoredByTheServer', { v0: result.answers.length, v1: result.xpEarned ? t('xP', { v0: result.xpEarned }) : t('noXPThisTimeAssessmentXPIs'), v2: view.scoringNote ? ` ${view.scoringNote}` : '' })}
         </AppText>
       </Card>
     </Page>
@@ -864,8 +859,8 @@ export function AnswerReviewScreen({ nav, resultId }: ScreenProps & { resultId: 
   const effectiveResult = result ?? fetched.data ?? undefined;
   if (!effectiveResult) {
     return (
-      <Page><ScreenHeader title="Answer review" onBack={nav.goBack} />
-        <EmptyState icon="clipboard-outline" title="Result not found" body="Take an assessment to review answers here." />
+      <Page><ScreenHeader title={t('answerReview')} onBack={nav.goBack} />
+        <EmptyState icon="clipboard-outline" title={t('resultNotFound')} body={t('takeAnAssessmentToReviewAnswersHere')} />
       </Page>
     );
   }
@@ -900,40 +895,39 @@ export function AnswerReviewScreen({ nav, resultId }: ScreenProps & { resultId: 
   };
   return (
     <Page footer={(
-      <Button title="Retry this assessment"
+      <Button title={t('retryThisAssessment')}
         onPress={() => nav.replace({ name: 'AssessmentInstructions', typeId: effectiveResult.typeId })} />
     )}>
-      <ScreenHeader title="Answer review" subtitle={`${effectiveResult.scorePercent}/100 · ${assessmentResultView(effectiveResult).pastLabel}`} onBack={nav.goBack} eyebrow="LEARN FROM EACH ONE" />
+      <ScreenHeader title={t('answerReview')} subtitle={`${effectiveResult.scorePercent}/100 · ${assessmentResultView(effectiveResult).pastLabel}`} onBack={nav.goBack} eyebrow={t('lEARNFROMEACHONE')} />
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="cloud" width={92} height={68} radius={20} />
         <AppText color="secondary" style={{ flex: 1 }}>
-          Every mistake below comes with the why — that is where the learning happens.
-        </AppText>
+          {t('everyMistakeBelowComesWithTheWhy')} </AppText>
         <CircularProgress value={effectiveResult.scorePercent} size={76} label={`${effectiveResult.scorePercent}%`} />
       </Card>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Chip label="All questions" selected={filter === 'all'} onPress={() => setFilter('all')} />
-        <Chip label="Mistakes only" selected={filter === 'mistakes'} onPress={() => setFilter('mistakes')} />
+        <Chip label={t('allQuestions')} selected={filter === 'all'} onPress={() => setFilter('all')} />
+        <Chip label={t('mistakesOnly')} selected={filter === 'mistakes'} onPress={() => setFilter('mistakes')} />
       </View>
       {(DEMO_MODE ? questions.loading : review.loading) ? <LoadingList />
         : (DEMO_MODE ? questions.error : review.error)
           ? <ErrorState message={(DEMO_MODE ? questions.error : review.error) ?? ''} onRetry={DEMO_MODE ? questions.retry : review.retry} />
         : rows.length === 0 ? (
-          <EmptyState icon="checkmark-circle-outline" title="No mistakes"
-            body="Every scored answer was correct. Open answers were rubric-scored." />
+          <EmptyState icon="checkmark-circle-outline" title={t('noMistakes')}
+            body={t('everyScoredAnswerWasCorrectOpenAnswers')} />
         ) : rows.map(({ q, answer }) => (
           <Card key={q.id}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}>
-              <Badge label={`${skillLabel(q.skill)} · ${q.kind.replace('-', ' ')}`} tone="info" />
+              <Badge label={`${skillLabel(q.skill)} · ${skillLabel(q.kind.replace('-', ' '))}`} tone="info" />
               <Badge
-                label={answer?.correct === null ? `Rubric ${answer?.pointsEarned}/${q.points}`
-                  : answer?.correct ? `Correct · ${answer.pointsEarned}/${q.points}` : `Review · ${answer?.pointsEarned ?? 0}/${q.points}`}
+                label={answer?.correct === null ? t('rubric', { v0: answer?.pointsEarned, v1: q.points })
+                  : answer?.correct ? t('correct', { v0: answer.pointsEarned, v1: q.points }) : t('review', { v0: answer?.pointsEarned ?? 0, v1: q.points })}
                 tone={answer?.correct ? 'success' : answer?.correct === null ? 'info' : 'warning'} />
             </View>
             <AppText variant="bodyMedium">{q.prompt}</AppText>
-            <AppText color="secondary">Your answer: {displayAnswer(q, answer?.value ?? '')}</AppText>
-            <AppText color="secondary">Expected: {expected(q)}</AppText>
-            {q.explanation ? <Banner tone="info" icon="bulb-outline" title="Why" body={q.explanation} /> : null}
+            <AppText color="secondary">{t('yourAnswer6339')} {displayAnswer(q, answer?.value ?? '')}</AppText>
+            <AppText color="secondary">{t('expected')} {expected(q)}</AppText>
+            {q.explanation ? <Banner tone="info" icon="bulb-outline" title={t('why')} body={q.explanation} /> : null}
           </Card>
         ))}
     </Page>

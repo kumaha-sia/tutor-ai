@@ -32,6 +32,7 @@ export type Route =
   | { name: 'LessonOverview'; lessonId: string }
   | { name: 'LessonContent'; lessonId: string }
   | { name: 'VocabularyDetail'; vocabularyId: string }
+  | { name: 'VocabularyReview' }
   | { name: 'GrammarLesson'; lessonId: string }
   | { name: 'ListeningLesson'; lessonId: string }
   | { name: 'ReadingLesson'; lessonId: string }

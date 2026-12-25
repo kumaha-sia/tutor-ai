@@ -297,6 +297,29 @@ func (s *Server) patchPreferences(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// UI language is one stored preference with three surfaces
+	// (docs/bmad/52): keep users.locale and ui_language in sync
+	// with accessibility.appLanguage so every reader agrees.
+	if acc, ok := patch["accessibility"].(map[string]any); ok {
+		if appLang, ok := acc["appLanguage"].(string); ok &&
+			(appLang == "id" || appLang == "en") {
+			locale := "en-US"
+			if appLang == "id" {
+				locale = "id-ID"
+			}
+			if _, err := tx.Exec(ctx, `UPDATE users SET locale=$2 WHERE id=$1`,
+				userID, locale); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			if _, err := tx.Exec(ctx, `UPDATE learner_profiles
+				SET ui_language=$2,updated_at=now() WHERE user_id=$1`,
+				userID, appLang); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		s.fail(w, r, err)
 		return
@@ -449,6 +472,15 @@ func (s *Server) putSavedVocabulary(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	// Saving a word enrolls it in the SRS deck, due immediately
+	// (docs/bmad/52); re-saving keeps the existing schedule.
+	if _, err := s.pool.Exec(r.Context(), `
+		INSERT INTO vocabulary_reviews(user_id, vocabulary_id)
+		VALUES($1,$2) ON CONFLICT DO NOTHING`,
+		claims(r).Subject, r.PathValue("id")); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	// Word-collector milestone may be reached by saving.
 	tx, err := s.pool.Begin(r.Context())
 	if err == nil {
@@ -469,6 +501,14 @@ func (s *Server) deleteSavedVocabulary(w http.ResponseWriter, r *http.Request) {
 	}
 	if !exists {
 		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "Vocabulary not found", nil)
+		return
+	}
+	// Unsaving removes the word from the SRS deck and its schedule;
+	// review history events stay as mastery evidence.
+	if _, err := s.pool.Exec(r.Context(),
+		`DELETE FROM vocabulary_reviews WHERE user_id=$1 AND vocabulary_id=$2`,
+		claims(r).Subject, r.PathValue("id")); err != nil {
+		s.fail(w, r, err)
 		return
 	}
 	if _, err := s.pool.Exec(r.Context(),

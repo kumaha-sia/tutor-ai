@@ -49,6 +49,10 @@ paths:
     post: { summary: Submit idempoten (Idempotency-Key), skor server, XP, streak, responses: { '200': { description: hasil + rincian per soal }, '409': { description: sudah dinilai }, '422': { description: jawaban di luar attempt } } }
   /v1/me/progress:
     get: { summary: XP, streak (timezone learner), progress per lesson, responses: { '200': { description: progress } } }
+  /v1/me/adaptive:
+    get: { summary: "Adaptive engine: mastery per skill dari bukti nyata, rekomendasi lesson, review kosakata jatuh tempo (docs/bmad/52)", responses: { '200': { description: adaptive } } }
+  /v1/me/vocabulary-reviews/{id}:
+    post: { summary: "Catat grade review SRS 0-3 untuk kata tersimpan, jadwal berikutnya SM-2 variant; Idempotency-Key opsional", responses: { '200': { description: state review + dueReviewCount }, '400': { description: grade tidak valid }, '404': { description: kata tidak ada / tidak di dek tersimpan }, '409': { description: Idempotency-Key dipakai review lain } } }
   /v1/plans:
     get: { summary: Plan sebagai data, security: [], responses: { '200': { description: items } } }
   /v1/me/subscription:

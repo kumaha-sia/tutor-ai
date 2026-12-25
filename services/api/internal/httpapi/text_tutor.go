@@ -1113,9 +1113,14 @@ func (s *Server) endConversation(w http.ResponseWriter, r *http.Request) {
 	if status != "ended" {
 		now := s.now()
 		ended = &now
-		summary = fmt.Sprintf("You exchanged %d learner %s and received %d %s. Keep practising!",
-			learnerTurns, plural(learnerTurns, "turn", "turns"),
-			corrections, plural(corrections, "correction", "corrections"))
+		if requestLang(r) == langID {
+			summary = fmt.Sprintf("Kamu bertukar %d giliran dan menerima %d koreksi. Terus berlatih!",
+				learnerTurns, corrections)
+		} else {
+			summary = fmt.Sprintf("You exchanged %d learner %s and received %d %s. Keep practising!",
+				learnerTurns, plural(learnerTurns, "turn", "turns"),
+				corrections, plural(corrections, "correction", "corrections"))
+		}
 		xp := 0
 		if learnerTurns >= 3 {
 			// PF09: +20 per conversation let 3-turn chats farm XP up
@@ -1129,7 +1134,9 @@ func (s *Server) endConversation(w http.ResponseWriter, r *http.Request) {
 			}
 			xp = awarded
 			if xp == 0 {
-				summary += " Today's conversation XP was already awarded."
+				summary += pick(requestLang(r),
+					" XP percakapan hari ini sudah diberikan.",
+					" Today's conversation XP was already awarded.")
 			}
 		}
 		xpAwarded = xp

@@ -23,8 +23,9 @@ test('no screen change yet / clock skew never blocks', () => {
 test('welcome feature chips are not presented as selected choices', () => {
   const src = fs.readFileSync(path.join(MOBILE,'src/screens/onboarding.tsx'), 'utf8');
   const welcome = src.slice(src.indexOf('WelcomeScreen'), src.indexOf('OnboardingShell'));
-  assert.ok(!/Chip label="CEFR path" selected/.test(welcome), 'CEFR chip must not look selected');
-  assert.ok(!/onPress/.test(welcome.split('CEFR path')[1].split('/>')[0]), 'decorative chip has no fake action');
+  // i18n (doc 53): the chip label is a catalog key now.
+  assert.ok(!/Chip label=\{t\('cEFRPath'\)\} selected/.test(welcome), 'CEFR chip must not look selected');
+  assert.ok(!/onPress/.test(welcome.split("t('cEFRPath')")[1].split('/>')[0]), 'decorative chip has no fake action');
 });
 test('press guard is wired: App notes screen changes, Pressable enforces', () => {
   const app = fs.readFileSync(path.join(MOBILE,'App.tsx'), 'utf8');

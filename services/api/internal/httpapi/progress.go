@@ -304,6 +304,7 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 		score, trend := 0, []int{}
 		evidence, nextStep := "", ""
 		evidenceTotal := len(scores)
+		lang := requestLang(r)
 		if len(scores) > 0 {
 			sum := 0
 			for _, v := range scores {
@@ -316,25 +317,40 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 			}
 			trend = append(trend, scores[start:]...)
 			if evidenceTotal == 1 {
-				evidence = "Based on 1 scored activity"
+				evidence = pick(lang, "Berdasarkan 1 aktivitas bernilai",
+					"Based on 1 scored activity")
 			} else {
-				evidence = fmt.Sprintf("Based on %d scored activities", evidenceTotal)
+				evidence = fmt.Sprintf(pick(lang,
+					"Berdasarkan %d aktivitas bernilai",
+					"Based on %d scored activities"), evidenceTotal)
 			}
 			if score < 55 {
-				nextStep = "Practise " + skill + " with a lesson or skill check"
+				nextStep = pick(lang,
+					"Latih "+skillLabel(lang, skill)+" lewat pelajaran atau cek keterampilan",
+					"Practise "+skill+" with a lesson or skill check")
 			} else {
-				nextStep = "Keep building " + skill + " with harder material"
+				nextStep = pick(lang,
+					"Terus tingkatkan "+skillLabel(lang, skill)+" dengan materi yang lebih sulit",
+					"Keep building "+skill+" with harder material")
 			}
 		} else if n := skillActivity[skill]; n > 0 {
 			if n == 1 {
-				evidence = "Practised 1 time — no scored evidence yet"
+				evidence = pick(lang,
+					"Sudah berlatih 1 kali — belum ada bukti bernilai",
+					"Practised 1 time — no scored evidence yet")
 			} else {
-				evidence = fmt.Sprintf("Practised %d times — no scored evidence yet", n)
+				evidence = fmt.Sprintf(pick(lang,
+					"Sudah berlatih %d kali — belum ada bukti bernilai",
+					"Practised %d times — no scored evidence yet"), n)
 			}
-			nextStep = "Complete a lesson or assessment to measure " + skill
+			nextStep = pick(lang,
+				"Selesaikan pelajaran atau asesmen untuk mengukur "+skillLabel(lang, skill),
+				"Complete a lesson or assessment to measure "+skill)
 		} else {
-			evidence = "No scored evidence yet"
-			nextStep = "Complete a lesson or assessment to measure " + skill
+			evidence = pick(lang, "Belum ada bukti bernilai", "No scored evidence yet")
+			nextStep = pick(lang,
+				"Selesaikan pelajaran atau asesmen untuk mengukur "+skillLabel(lang, skill),
+				"Complete a lesson or assessment to measure "+skill)
 		}
 		skills = append(skills, map[string]any{
 			"skill": skill, "score": score, "trend": trend,
@@ -477,18 +493,28 @@ func (s *Server) getSkillDetail(w http.ResponseWriter, r *http.Request) {
 	var activityCount int
 	_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM learning_activity_events
 		WHERE user_id=$1 AND skill=$2`, userID, skill).Scan(&activityCount)
-	evidence := "No scored evidence yet"
-	nextStep := "Complete a lesson or assessment to measure " + skill
+	lang := requestLang(r)
+	evidence := pick(lang, "Belum ada bukti bernilai", "No scored evidence yet")
+	nextStep := pick(lang,
+		"Selesaikan pelajaran atau asesmen untuk mengukur "+skillLabel(lang, skill),
+		"Complete a lesson or assessment to measure "+skill)
 	if len(scores) == 1 {
-		evidence = "Based on 1 scored activity"
-		nextStep = "Keep practising " + skill
+		evidence = pick(lang, "Berdasarkan 1 aktivitas bernilai",
+			"Based on 1 scored activity")
+		nextStep = pick(lang, "Terus latih "+skillLabel(lang, skill),
+			"Keep practising "+skill)
 	} else if len(scores) > 1 {
-		evidence = fmt.Sprintf("Based on %d scored activities", len(scores))
-		nextStep = "Keep practising " + skill
+		evidence = fmt.Sprintf(pick(lang, "Berdasarkan %d aktivitas bernilai",
+			"Based on %d scored activities"), len(scores))
+		nextStep = pick(lang, "Terus latih "+skillLabel(lang, skill),
+			"Keep practising "+skill)
 	} else if activityCount == 1 {
-		evidence = "Practised 1 time — no scored evidence yet"
+		evidence = pick(lang, "Sudah berlatih 1 kali — belum ada bukti bernilai",
+			"Practised 1 time — no scored evidence yet")
 	} else if activityCount > 1 {
-		evidence = fmt.Sprintf("Practised %d times — no scored evidence yet", activityCount)
+		evidence = fmt.Sprintf(pick(lang,
+			"Sudah berlatih %d kali — belum ada bukti bernilai",
+			"Practised %d times — no scored evidence yet"), activityCount)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"skill": skill, "score": score, "trend": scores,
@@ -560,6 +586,10 @@ func billingSourceLabel(source, planSlug string) string {
 }
 
 func (s *Server) subscriptionJSON(ctx context.Context, tx pgx.Tx, userID string, ent *entitlement) (map[string]any, error) {
+	lang, _ := ctx.Value(ctxLang).(string)
+	if lang == "" {
+		lang = langID
+	}
 	q, err := quotaOf(ctx, tx, ent.ID)
 	if err != nil {
 		return nil, err
@@ -635,13 +665,13 @@ func (s *Server) subscriptionJSON(ctx context.Context, tx pgx.Tx, userID string,
 			"tutorMessagesUsed": textToday, "tutorMessagesLimit": msgLimit,
 			"voiceMinutesUsed": voiceUsedMin, "voiceMinutesLimit": ent.PlanSecs / 60,
 			"assessmentsUsed": assessmentsPeriod, "assessmentsLimit": 0,
-			"assessmentsUnlimited": false, "assessmentsNote": "Placement: retake 14 days after submitting (abandoning never locks you out); skill checks any time.",
+			"assessmentsUnlimited": false, "assessmentsNote": translate(lang, "Placement: retake 14 days after submitting (abandoning never locks you out); skill checks any time."),
 			"textMessagesUsedToday": textToday, "textMessagesLimitPerDay": msgLimit,
 			"writingFeedbackUsedToday": writingToday, "writingFeedbackLimitPerDay": writingLimit,
 			"resetDate": voiceResetDate(ent, s.now()),
 		},
 		"invoices":     []any{},
-		"invoicesNote": "No invoices yet: premium is currently granted manually and there is no automatic billing.",
+		"invoicesNote": translate(lang, "No invoices yet: premium is currently granted manually and there is no automatic billing."),
 		"quota": map[string]any{
 			"limitSeconds": ent.PlanSecs, "grantedSeconds": q.Granted,
 			"settledSeconds": q.Settled, "reservedSeconds": q.ReservedActive,
@@ -717,7 +747,7 @@ func (s *Server) cancelSubscription(w http.ResponseWriter, r *http.Request) {
 		_ = tx.Commit(ctx)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"status": "pending_store", "manageUrl": nil, "planId": ent.PlanSlug,
-			"note": "Batalkan lewat halaman langganan store; status final dari webhook store.",
+			"note": translate(requestLang(r), "Cancel in the store subscription page; the final status comes from the store webhook."),
 		})
 		return
 	}
@@ -763,7 +793,7 @@ func (s *Server) uncancelSubscription(w http.ResponseWriter, r *http.Request) {
 	}
 	if ent.Source == "app_store" || ent.Source == "google_play" {
 		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
-			"langganan store dilanjutkan lewat store", nil)
+			"Store subscriptions are resumed in the store", nil)
 		return
 	}
 	if _, err := tx.Exec(ctx, `UPDATE entitlements SET cancelled_at=NULL,cancel_reason=''

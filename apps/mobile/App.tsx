@@ -50,6 +50,7 @@ import {
   LessonOverviewScreen, ListeningLessonScreen, ReadingLessonScreen,
   VocabularyDetailScreen, WritingLessonScreen,
 } from './src/screens/homeLearn';
+import { VocabularyReviewScreen } from './src/screens/adaptive';
 import {
   ConversationSetupScreen, PronunciationScreen, RoleplayScreen,
   TextConversationScreen, TutorErrorScreen, TutorHomeScreen, VoiceActiveScreen,
@@ -70,6 +71,7 @@ import {
   MilestonesScreen, NotificationsScreen, PrivacyDataScreen, ProfileOverviewScreen,
   ProgressOverviewScreen, SignOutDeleteScreen, SkillDetailScreen,
 } from './src/screens/progressProfile';
+import { t, tPhrase } from './src/i18n/strings';
 
 
 /** Web-only preview routes for design review screenshots. */
@@ -121,6 +123,7 @@ function previewRoute(): { route: Route; tab: TabId; main: boolean; theme?: 'lig
     LessonOverview: { name: 'LessonOverview', lessonId: 'l-daily-2' },
     LessonContent: { name: 'LessonContent', lessonId: 'l-daily-1' },
     VocabularyDetail: { name: 'VocabularyDetail', vocabularyId: 'v-confident' },
+    VocabularyReview: { name: 'VocabularyReview' },
     GrammarLesson: { name: 'GrammarLesson', lessonId: 'l-grammar-1' },
     ListeningLesson: { name: 'ListeningLesson', lessonId: 'l-listen-1' },
     ReadingLesson: { name: 'ReadingLesson', lessonId: 'l-read-1' },
@@ -188,6 +191,7 @@ function renderRoute(route: Route, nav: Navigation): React.ReactNode {
     case 'LessonOverview': return <LessonOverviewScreen nav={nav} lessonId={route.lessonId} />;
     case 'LessonContent': return <LessonContentScreen nav={nav} lessonId={route.lessonId} />;
     case 'VocabularyDetail': return <VocabularyDetailScreen nav={nav} vocabularyId={route.vocabularyId} />;
+    case 'VocabularyReview': return <VocabularyReviewScreen nav={nav} />;
     case 'GrammarLesson': return <GrammarLessonScreen nav={nav} lessonId={route.lessonId} />;
     case 'ListeningLesson': return <ListeningLessonScreen nav={nav} lessonId={route.lessonId} />;
     case 'ReadingLesson': return <ReadingLessonScreen nav={nav} lessonId={route.lessonId} />;
@@ -308,8 +312,8 @@ function AppShell() {
           { questionId: 'aq4', value: 'quiet', correct: false, pointsEarned: 0 },
           { questionId: 'aq8', value: 'had', correct: true, pointsEarned: 10 },
         ],
-        strengths: ['Present simple and conditionals are solid.', 'Reading for main ideas is a strength.'],
-        priorities: ['Vocabulary precision: polite vs quiet.', 'Listening detail under time pressure.'],
+        strengths: [t('presentSimpleAndConditionalsAreSolid'), t('readingForMainIdeasIsAStrength')],
+        priorities: [t('vocabularyPrecisionPoliteVsQuiet'), t('listeningDetailUnderTimePressure')],
       });
       if (preview.route.name === 'SubscriptionManage' || preview.route.name === 'Cancellation') {
         actions.setPlan('pro-annual');
@@ -537,8 +541,7 @@ function AppShell() {
               <Illustration variant="cloud" width={150} height={118} />
               <AppText variant="caption"
                 color={theme.mode === 'dark' ? '#C9C2E8' : 'secondary'}>
-                Short daily lessons, real conversation practice with Leri.
-              </AppText>
+                {t('shortDailyLessonsRealConversationPracticeWith')} </AppText>
             </View>
             ) : null}
             <View style={{ flex: 1, alignItems: 'center', paddingVertical: 18, paddingRight: 22, paddingLeft: showTabs ? 0 : 22 }}>
@@ -567,16 +570,13 @@ function AppShell() {
             <LogoMark size={54} wordmark onDark={theme.mode === 'dark'} />
             <Illustration variant="welcome" width={300} height={252} />
             <AppText variant="h1" color={theme.mode === 'dark' ? '#FFFFFF' : undefined}>
-              Speak English with confidence.
-            </AppText>
+              {t('speakEnglishWithConfidence')} </AppText>
             <AppText variant="bodyLarge" color={theme.mode === 'dark' ? '#D8CCFF' : 'secondary'}>
-              Short daily lessons, real conversation practice with Leri,
-              and feedback that explains what to improve.
-            </AppText>
+              {t('shortDailyLessonsRealConversationPracticeWithEC99')} </AppText>
             <View style={{ gap: 10 }}>
               {([
-                ['mic', 'Voice practice with gentle corrections'],
-                ['flame', 'Streaks and XP that encourage, never punish'],
+                ['mic', t('voicePracticeWithGentleCorrections')],
+                ['flame', t('streaksAndXPThatEncourageNeverPunish')],
                 ['stats-chart', 'Visible CEFR-aligned progress'],
               ] as const).map(([icon, label]) => (
                 <View key={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -587,7 +587,7 @@ function AppShell() {
                     <Ionicons name={icon} size={19} color={theme.colors.coral} />
                   </View>
                   <AppText variant="bodyMedium" color={theme.mode === 'dark' ? '#EDE9FF' : undefined}
-                    style={{ flex: 1 }}>{label}</AppText>
+                    style={{ flex: 1 }}>{tPhrase(label)}</AppText>
                 </View>
               ))}
             </View>
@@ -669,8 +669,7 @@ class StartupErrorBoundary extends React.Component<
       }}>
         <Text style={{ color: '#FFFFFF', fontSize: 28, fontWeight: '800' }}>LERIVO</Text>
         <Text style={{ color: '#FFB59E', fontSize: 16, textAlign: 'center' }}>
-          Something went wrong on this screen. No data was changed — try again, or go back.
-        </Text>
+          {t('somethingWentWrongOnThisScreenNo')} </Text>
         <Pressable
           accessibilityRole="button"
           onPress={() => this.setState((s) => ({ error: null, attempt: s.attempt + 1 }))}
@@ -679,7 +678,7 @@ class StartupErrorBoundary extends React.Component<
             paddingHorizontal: 28, paddingVertical: 14,
           }}
         >
-          <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>Try again</Text>
+          <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>{t('tryAgain')}</Text>
         </Pressable>
       </View>
     );
@@ -721,7 +720,7 @@ export default function App() {
         <Text style={{ color: '#FFFFFF', fontSize: 40, fontWeight: '800', letterSpacing: 2 }}>
           LERIVO
         </Text>
-        <ActivityIndicator color="#FFB59E" accessibilityLabel="Loading LERIVO" />
+        <ActivityIndicator color="#FFB59E" accessibilityLabel={t('loadingLERIVO')} />
       </View>
     );
   }

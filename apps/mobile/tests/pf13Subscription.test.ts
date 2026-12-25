@@ -13,19 +13,19 @@ const screen = readFileSync(path.join(MOBILE, 'src/screens/subscription.tsx'), '
 
 test('checkout free deeplink is honest, not $0.00/free', () => {
   assert.ok(screen.includes("plan.interval === 'free'"));
-  assert.ok(screen.includes('Free needs no checkout'));
+  assert.ok(screen.includes("t('freeNeedsNoCheckout')"));
 });
 
 test('already-cancelled cancellation screen shows state + undo', () => {
   assert.ok(screen.includes("sub.status === 'cancelled' && !done"));
-  assert.ok(screen.includes('Cancellation already confirmed'));
+  assert.ok(screen.includes("t('cancellationAlreadyConfirmed')"));
   assert.ok(screen.includes('sub.accessUntil'));
 });
 
 test('API mode: no restore/change menus, no fake cancel-checkout', () => {
   assert.ok(screen.includes('{DEMO_MODE ? ('));
-  assert.ok(screen.includes("title={DEMO_MODE ? 'Cancel checkout' : 'Back to plans'}"));
-  assert.ok(screen.includes('See all plans'));
+  assert.ok(screen.includes("title={DEMO_MODE ? t('cancelCheckout') : t('backToPlans')}"));
+  assert.ok(screen.includes("t('seeAllPlans')"));
 });
 
 test('cancelled-checkout copy is plan-aware; Premium naming', () => {

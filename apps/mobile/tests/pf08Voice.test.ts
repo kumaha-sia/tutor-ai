@@ -18,18 +18,18 @@ test('setup style/persona/accent are sent on create', () => {
 });
 test('ready screen checks provider availability', () => {
   assert.ok(client.includes("'/voice/availability'"));
-  assert.ok(screen.includes('Voice tutor unavailable right now'));
+  assert.ok(screen.includes("t('voiceTutorUnavailableRightNow')"));
   assert.ok(screen.includes('providerReady'));
 });
 test('disabled start labels the blocker', () => {
-  assert.ok(screen.includes("'Agree below to start'"));
-  assert.ok(screen.includes("'Not enough voice minutes'"));
+  assert.ok(screen.includes("t('agreeBelowToStart')"));
+  assert.ok(screen.includes("t('notEnoughVoiceMinutes')"));
 });
 test('no hidden end behind ellipsis, no duplicate mute/end chips', () => {
   assert.ok(!screen.includes('ellipsis-horizontal'));
   assert.ok(!screen.includes('End & see results'));
 });
 test('results show XP truth', () => {
-  assert.ok(screen.includes('XP earned'));
+  assert.ok(screen.includes("t('xPEarned')"));
   assert.ok(client.includes('xpEarned'));
 });

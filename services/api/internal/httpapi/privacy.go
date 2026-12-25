@@ -66,6 +66,8 @@ func (s *Server) buildExportBundle(ctx context.Context, tx pgx.Tx, userID string
 		{"lessonAttempts", `SELECT id,lesson_slug,status,score_percent,answers,xp_awarded,started_at,submitted_at FROM attempts WHERE user_id=$1 ORDER BY started_at`},
 		{"assessmentAttempts", `SELECT id,type_slug,status,score_percent,estimated_level,skill_scores,result,started_at,submitted_at FROM assessment_attempts WHERE user_id=$1 ORDER BY started_at`},
 		{"savedVocabulary", `SELECT vocabulary_id,saved_at FROM saved_vocabulary WHERE user_id=$1`},
+		{"vocabularyReviews", `SELECT vocabulary_id,repetitions,lapses,ease_factor,interval_days,due_at,last_grade,last_reviewed_at FROM vocabulary_reviews WHERE user_id=$1`},
+		{"vocabularyReviewEvents", `SELECT vocabulary_id,grade,interval_days_after,due_at_after,created_at FROM vocabulary_review_events WHERE user_id=$1 ORDER BY created_at`},
 		{"bookmarks", `SELECT lesson_slug,saved_at FROM lesson_bookmarks WHERE user_id=$1`},
 		{"writingDrafts", `SELECT lesson_slug,body,updated_at FROM writing_drafts WHERE user_id=$1`},
 		{"notifications", `SELECT title,body,kind,read_at,created_at FROM notifications WHERE user_id=$1 ORDER BY created_at`},

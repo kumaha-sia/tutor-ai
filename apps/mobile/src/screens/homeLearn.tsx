@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, ScrollView, View } from 'react-native';
 import { Pressable } from '../components/pressable';
 import Svg, { Ellipse, Path as SvgPath } from 'react-native-svg';
+import { formatNumber, t } from '../i18n/strings';
 
 const AnimatedSvgPath = Animated.createAnimatedComponent(SvgPath);
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -32,6 +33,8 @@ import {
 import { clearDraft, lessonDraftKey, readDraft, readDraftSync, writeDraft } from '../data/localDrafts';
 import { parseLessonAnswers } from '../domain/format';
 import { useTheme } from '../theme/ThemeContext';
+import { DueReviewsCard, MasteryList } from './adaptive';
+import { weakestMastery } from '../domain/adaptive';
 
 /* ---------------- C1 Home ---------------- */
 export function HomeScreen({ nav }: ScreenProps) {
@@ -49,6 +52,11 @@ export function HomeScreen({ nav }: ScreenProps) {
     state.progress.completedLessonIds,
     { inProgressLessonId: state.progress.inProgressLessonId, estimatedLevel: state.user.estimatedLevel });
   const skills = [...state.progress.skills].sort((a, b) => a.score - b.score).slice(0, 3);
+  // Doc 54: the server's adaptive recommendation (with its localized
+  // reason) drives Today's mission when loaded; the local course-aware
+  // pick is only the fallback while adaptive has not loaded.
+  const adaptive = DEMO_MODE ? null : state.adaptive;
+  const recommended = adaptive?.recommendedLesson ?? null;
   const xpPct = state.progress.xpGoal > 0 ? Math.round((state.progress.xp / state.progress.xpGoal) * 100) : 0;
   const wordOfDay = wordOfDayFor(vocab.data ?? [], state.user.estimatedLevel, state.savedVocabularyIds);
   const offlineView = homeOfflineView({
@@ -77,7 +85,7 @@ export function HomeScreen({ nav }: ScreenProps) {
           <AppText color="secondary">{t(greetingKeyForHour(new Date().getHours()))},</AppText>
           <AppText variant="h2" numberOfLines={1}>{state.user.name.split(' ')[0]}</AppText>
         </View>
-        <IconButton icon="notifications-outline" label={`Notifications, ${unread} unread`} badge={unread || undefined}
+        <IconButton icon="notifications-outline" label={t('notificationsUnread', { v0: unread })} badge={unread || undefined}
           onPress={() => nav.navigate({ name: 'Notifications' })} />
         <Gradient colors={['#FFF1E6', theme.colors.peachSoft]} direction="diagonal"
           style={{
@@ -94,16 +102,16 @@ export function HomeScreen({ nav }: ScreenProps) {
           <AppText variant="label" color="primary" style={{ textAlign: 'center' }}>{levelCard.eyebrow}</AppText>
           <CircularProgress value={xpPct} size={76}
             label={`${xpPct}%`}
-            sublabel={`${state.progress.xp.toLocaleString()} XP`} />
+            sublabel={`${formatNumber(state.progress.xp)} XP`} />
           {levelCard.sub ? (
             <AppText variant="caption" color="secondary" style={{ textAlign: 'center' }}>{levelCard.sub}</AppText>
           ) : null}
           <AppText variant="caption" color="secondary" style={{ textAlign: 'center' }}>
             {DEMO_MODE
-              ? `${Math.max(0, state.progress.xpGoal - state.progress.xp)} XP to B2`
+              ? t('xPToB2', { v0: Math.max(0, state.progress.xpGoal - state.progress.xp) })
               : state.progress.xpGoal > 0
-                ? `${Math.max(0, state.progress.xpGoal - state.progress.xp)} XP to your next goal`
-                : 'XP goal set by your plan'}
+                ? t('xPToYourNextGoal', { v0: Math.max(0, state.progress.xpGoal - state.progress.xp) })
+                : t('xPGoalSetByYourPlan')}
           </AppText>
         </Card>
         <Card style={{ flex: 1, paddingVertical: 12, gap: 4 }}>
@@ -124,24 +132,28 @@ export function HomeScreen({ nav }: ScreenProps) {
       {offlineView.showSingleOfflineCard ? (
         <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 18, gap: 8 }}>
           <Illustration variant="cloud" width={190} height={140} />
-          <AppText variant="h4" style={{ textAlign: 'center' }}>You are offline</AppText>
+          <AppText variant="h4" style={{ textAlign: 'center' }}>{t('youAreOffline')}</AppText>
           <AppText color="secondary" style={{ textAlign: 'center' }}>
-            Lessons could not load, so there is no mission to show yet.
-            Your saved progress above is the last loaded — reconnect and retry.
-          </AppText>
-          <Button title="Retry" size="medium" onPress={() => { lessons.retry(); vocab.retry(); }} />
+            {t('lessonsCouldNotLoadSoThereIs')} </AppText>
+          <Button title={t('retry')} size="medium" onPress={() => { lessons.retry(); vocab.retry(); }} />
         </Card>
       ) : null}
       {offlineView.showMission ? (
       <HeroCard eyebrow={t('todaysMission').toUpperCase()} illustration="welcome" minHeight={148}
-        title={DEMO_MODE ? 'Order your favorite coffee' : (nextLesson?.title ?? 'Start learning')}
-        subtitle={DEMO_MODE ? 'Speak naturally for 2 minutes' : (nextLesson
-          ? `${nextLesson.level} · ${nextLesson.durationMinutes} minutes · ${nextLesson.objective}${!DEMO_MODE && nextLesson.level !== state.user.estimatedLevel && state.user.levelSource === 'self-estimate' ? ' — foundations first; placement confirms your level' : ''}`
-          : 'Pick a course to begin')}>
+        title={DEMO_MODE ? t('orderYourFavoriteCoffee') : (recommended?.title ?? nextLesson?.title ?? t('startLearning'))}
+        subtitle={DEMO_MODE ? t('speakNaturallyFor2Minutes')
+          : adaptive?.pathComplete ? t('adaptivePathComplete')
+          : recommended
+            ? `${recommended.level} · ${recommended.durationMinutes} ${t('minutes')} · ${recommended.reason}`
+            : (nextLesson
+              ? t('minutes979B', { v0: nextLesson.level, v1: nextLesson.durationMinutes, v2: nextLesson.objective, v3: !DEMO_MODE && nextLesson.level !== state.user.estimatedLevel && state.user.levelSource === 'self-estimate' ? t('foundationsFirstPlacementConfirmsYourLevel') : '' })
+              : t('pickACourseToBegin'))}>
         <Button title={t('startMission')} variant="white" size="medium"
-          onPress={() => nextLesson
-            ? nav.navigate({ name: 'LessonOverview', lessonId: nextLesson.id })
-            : nav.switchTab('learn')} />
+          onPress={() => recommended
+            ? nav.navigate({ name: 'LessonOverview', lessonId: recommended.lessonId })
+            : nextLesson
+              ? nav.navigate({ name: 'LessonOverview', lessonId: nextLesson.id })
+              : nav.switchTab('learn')} />
       </HeroCard>
       ) : null}
 
@@ -170,13 +182,13 @@ export function HomeScreen({ nav }: ScreenProps) {
 
       <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-          <CircularProgress value={goalPct} label={`${state.progress.minutesToday}/${goal}`} sublabel="minutes" />
+          <CircularProgress value={goalPct} label={`${state.progress.minutesToday}/${goal}`} sublabel={t('minutes')} />
           <View style={{ flex: 1, gap: 6 }}>
             <AppText variant="h4">{t('dailyGoal')}</AppText>
             <AppText color="secondary">
               {state.progress.minutesToday >= goal
-                ? 'Goal reached — great work. Extra practice still counts.'
-                : `${goal - state.progress.minutesToday} more minutes to reach today's goal.`}
+                ? t('goalReachedGreatWorkExtraPracticeStill')
+                : t('moreMinutesToReachTodaySGoal', { v0: goal - state.progress.minutesToday })}
             </AppText>
             <Button title={homeDailyGoalButtonLabel(nextLesson?.id, state.progress.inProgressLessonId)} size="medium"
               onPress={() => nextLesson
@@ -188,25 +200,42 @@ export function HomeScreen({ nav }: ScreenProps) {
 
       <SectionHeader title={t('recommended')} actionLabel={t('learningPath')}
         onAction={() => nav.navigate({ name: 'LearningPath' })} />
+      {!DEMO_MODE && adaptive && adaptive.dueReviewCount > 0 ? <DueReviewsCard nav={nav} /> : null}
+      {!DEMO_MODE && adaptive && adaptive.recommendations.length > 1 ? (
+        <Card>
+          <AppText variant="h4">{t('adaptiveAlsoRecommended')}</AppText>
+          {adaptive.recommendations.slice(1, 4).map((r) => (
+            <ListRow key={r.lessonId} icon="sparkles-outline" title={r.title}
+              subtitle={`${r.level} · ${r.durationMinutes} ${t('minutes')} · ${r.reason}`}
+              onPress={() => nav.navigate({ name: 'LessonOverview', lessonId: r.lessonId })} />
+          ))}
+          <AppText variant="caption" color="tertiary">
+            {t('adaptiveLessonsDone', { v0: adaptive.lessonsCompleted, v1: adaptive.lessonsTotal })}
+          </AppText>
+        </Card>
+      ) : null}
       {/* M12: recommendation is a different activity from the mission
           lesson above — a level check or saved-word review. */}
       <Card onPress={() => nav.navigate({ name: 'AssessmentCenter' })}
-        accessibilityLabel="Recommended: check your level">
-        <Badge label={`${state.user.estimatedLevel} · Assessment`} />
-        <AppText variant="h4">Check where you stand</AppText>
+        accessibilityLabel={t('recommendedCheckYourLevel')}>
+        <Badge label={t('assessmentEEB1', { v0: state.user.estimatedLevel })} />
+        <AppText variant="h4">{t('checkWhereYouStand')}</AppText>
         <AppText color="secondary">
           {state.savedVocabularyIds.length
-            ? `Take a short assessment, or review your ${state.savedVocabularyIds.length} saved words from the catalog.`
-            : 'Take a short assessment so your path matches your real level.'}
+            ? t('takeAShortAssessmentOrReviewYour', { v0: state.savedVocabularyIds.length })
+            : t('takeAShortAssessmentSoYourPath')}
         </AppText>
       </Card>
 
       <SectionHeader title={t('skillsToGrow')} actionLabel={t('yourProgress')} onAction={() => nav.switchTab('progress')} />
       <Card>
-        {skills.every((s) => s.score === 0) ? (
+        {adaptive ? (
+          weakestMastery(adaptive.mastery).length
+            ? <MasteryList adaptive={{ ...adaptive, mastery: weakestMastery(adaptive.mastery) }} />
+            : <AppText color="secondary">{t('adaptiveNoEvidenceBody')}</AppText>
+        ) : skills.every((s) => s.score === 0) ? (
           <AppText color="secondary">
-            No skill data yet — finish a lesson or assessment and your real skill scores will appear here.
-          </AppText>
+            {DEMO_MODE ? t('noSkillDataYetFinishALesson') : t('adaptiveLoadFailed')} </AppText>
         ) : skills.map((s) => <SkillBar key={s.skill} label={skillLabel(s.skill)} score={s.score} />)}
       </Card>
 
@@ -222,11 +251,10 @@ export function HomeScreen({ nav }: ScreenProps) {
                 return (
                   <View style={{ gap: 6 }}>
                     <AppText color="secondary">
-                      No badges earned yet — your first one is close.
-                    </AppText>
+                      {t('noBadgesEarnedYetYourFirstOne')} </AppText>
                     {view.next ? (
                       <AppText variant="caption" color="tertiary">
-                        Next: {view.next.title} · {view.next.value ?? 0}/{view.next.target}
+                        {t('next')} {view.next.title} · {view.next.value ?? 0}/{view.next.target}
                       </AppText>
                     ) : null}
                   </View>
@@ -241,7 +269,7 @@ export function HomeScreen({ nav }: ScreenProps) {
                   </View>
                   {view.next ? (
                     <AppText variant="caption" color="tertiary">
-                      Next: {view.next.title} · {view.next.value ?? 0}/{view.next.target}
+                      {t('next')} {view.next.title} · {view.next.value ?? 0}/{view.next.target}
                     </AppText>
                   ) : null}
                 </View>
@@ -295,9 +323,15 @@ export function LearningPathScreen({ nav }: ScreenProps) {
     pronunciation: 'mic',
   };
   const xpPct = state.progress.xpGoal > 0 ? Math.round((state.progress.xp / state.progress.xpGoal) * 100) : 0;
-  const currentLesson = nextLessonCourseAware(lessons.data ?? [], courses.data ?? [],
+  const localCurrentLesson = nextLessonCourseAware(lessons.data ?? [], courses.data ?? [],
     state.progress.completedLessonIds,
     { inProgressLessonId: state.progress.inProgressLessonId, estimatedLevel: state.user.estimatedLevel });
+  // Doc 54: server recommendation wins for "you are here" / Up Next.
+  const adaptive = DEMO_MODE ? null : state.adaptive;
+  const recommended = adaptive?.recommendedLesson ?? null;
+  const currentLesson = recommended
+    ? (lessons.data ?? []).find((l) => l.id === recommended.lessonId) ?? localCurrentLesson
+    : localCurrentLesson;
 
   /* Journey geometry — roomy canvas, scrolls: nodes breathe instead
      of being squeezed into one viewport (Juragan's direction). The
@@ -336,9 +370,10 @@ export function LearningPathScreen({ nav }: ScreenProps) {
       const isCurrent = lesson.id === currentLesson?.id;
       return {
         title: lesson.title,
-        subtitle: done ? 'Done — tap to review'
-          : lock.locked ? 'Locked — finish the previous lesson'
-          : `${lesson.level} · ${lesson.durationMinutes} min · ${lesson.xpReward} XP`,
+        subtitle: done ? t('doneTapToReview')
+          : lock.locked ? t('lockedFinishThePreviousLesson')
+          : recommended && lesson.id === recommended.lessonId ? recommended.reason
+          : t('minXP', { v0: lesson.level, v1: lesson.durationMinutes, v2: lesson.xpReward }),
         icon: (done ? 'checkmark' : lock.locked ? 'lock-closed'
           : (skillIcons[lesson.skill] ?? 'sparkles')) as never,
         colors: [['#3B3BD6', '#7C3AED', '#9333EA'], ['#FF8A5C', '#FF4D3D', '#E93D30'],
@@ -349,7 +384,7 @@ export function LearningPathScreen({ nav }: ScreenProps) {
         labelSide: (i % 2 === 0 ? 'right' : 'left') as 'right' | 'left',
         onPress: () => {
           if (lock.locked) {
-            showLocked(`Finish the previous lesson to unlock “${lesson.title}”.`);
+            showLocked(t('finishThePreviousLessonToUnlock', { v0: lesson.title }));
             return;
           }
           nav.navigate({ name: 'LessonOverview', lessonId: lesson.id });
@@ -358,13 +393,13 @@ export function LearningPathScreen({ nav }: ScreenProps) {
     });
   const demoJourney = [
     {
-      title: 'A2 Done', subtitle: 'Foundations', icon: 'checkmark' as const,
+      title: t('a2Done'), subtitle: t('foundations'), icon: 'checkmark' as const,
       colors: ['#3B3BD6', '#7C3AED', '#9333EA'], fg: '#FFFFFF', size: 76,
       labelSide: 'right' as const,
       onPress: () => nav.navigate({ name: 'CourseDetail', courseId: 'c-everyday' }),
     },
     {
-      title: 'B1', subtitle: 'Everyday Talk', icon: 'chatbubble-ellipses' as const,
+      title: 'B1', subtitle: t('everydayTalk'), icon: 'chatbubble-ellipses' as const,
       colors: ['#FF8A5C', '#FF4D3D', '#E93D30'], fg: '#FFFFFF', size: 94, current: true,
       labelSide: 'left' as const,
       onPress: () => currentLesson
@@ -372,13 +407,13 @@ export function LearningPathScreen({ nav }: ScreenProps) {
         : nav.navigate({ name: 'CourseDetail', courseId: 'c-everyday' }),
     },
     {
-      title: 'Work & Meetings', subtitle: 'Polite, clear, professional', icon: 'briefcase' as const,
+      title: t('workMeetings'), subtitle: t('politeClearProfessional'), icon: 'briefcase' as const,
       colors: ['#FFF3EA', '#FFE0D1'], fg: '#FF4D3D', size: 76,
       labelSide: 'right' as const,
       onPress: () => nav.navigate({ name: 'CourseDetail', courseId: 'c-work' }),
     },
     {
-      title: 'Travel', subtitle: 'Airports, hotels, cities', icon: 'airplane' as const,
+      title: t('travel'), subtitle: t('airportsHotelsCities'), icon: 'airplane' as const,
       colors: ['#FFF7E0', '#FFEFC4'], fg: '#E8930C', size: 76,
       labelSide: 'left' as const,
       onPress: () => nav.navigate({ name: 'CourseDetail', courseId: 'c-travel' }),
@@ -411,7 +446,7 @@ export function LearningPathScreen({ nav }: ScreenProps) {
 
   return (
     <Page gap={16}>
-      <ScreenHeader title={t('yourPath')} subtitle={DEMO_MODE ? 'B1 → B2 · Intermediate' : `${apiCourse ? `${apiCourse.title} · ` : ''}Estimated level ${levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource)}`}
+      <ScreenHeader title={t('yourPath')} subtitle={DEMO_MODE ? t('b1B2Intermediate') : t('estimatedLevel', { v0: apiCourse ? `${apiCourse.title} · ` : '', v1: levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource) })}
         right={(
           <Gradient colors={[theme.colors.lavenderSoft, theme.colors.pinkSoft]} direction="diagonal"
             style={{
@@ -419,25 +454,25 @@ export function LearningPathScreen({ nav }: ScreenProps) {
               borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9, ...theme.shadows.soft,
             }}>
             <Ionicons name="trophy" size={16} color={theme.colors.violet} />
-            <AppText variant="bodyMedium" color="primary" style={{ fontWeight: '800' }}>{state.progress.milestonesEarned} milestones</AppText>
+            <AppText variant="bodyMedium" color="primary" style={{ fontWeight: '800' }}>{state.progress.milestonesEarned} {t('milestones')}</AppText>
           </Gradient>
         )} />
       <RiseIn>
         <Card style={{ gap: 8, paddingVertical: 17, paddingHorizontal: 20 }}>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-            <AppText variant="h4">{DEMO_MODE ? 'Almost B2!' : 'Keep going!'}</AppText>
-            <AppText variant="caption" color="secondary">{xpPct}% of your XP goal</AppText>
+            <AppText variant="h4">{DEMO_MODE ? t('almostB2') : t('keepGoing8E4F')}</AppText>
+            <AppText variant="caption" color="secondary">{xpPct}{t('ofYourXPGoal')}</AppText>
           </View>
-          <ProgressBar value={xpPct} label="XP goal progress" height={12} />
+          <ProgressBar value={xpPct} label={t('xPGoalProgress')} height={12} />
         </Card>
       </RiseIn>
-      {lockedInfo ? <Banner tone="warning" icon="lock-closed-outline" title="Why is this locked?" body={lockedInfo} /> : null}
+      {lockedInfo ? <Banner tone="warning" icon="lock-closed-outline" title={t('whyIsThisLocked')} body={lockedInfo} /> : null}
 
       {!DEMO_MODE && courses.loading ? <LoadingList count={2} />
         : !DEMO_MODE && courses.error ? <ErrorState message={courses.error} onRetry={courses.retry} />
         : !DEMO_MODE && journey.length === 0 ? (
-          <EmptyState icon="map-outline" title="No courses yet"
-            body="Your learning path will appear here when courses are published." />
+          <EmptyState icon="map-outline" title={t('noCoursesYet')}
+            body={t('yourLearningPathWillAppearHereWhen')} />
         ) : (
       <>
       {/* Roomy animated CEFR journey — scrolls, nodes breathe */}
@@ -490,7 +525,7 @@ export function LearningPathScreen({ nav }: ScreenProps) {
             <View key={node.title}>
               <RiseIn delay={i * 160} style={{ position: 'absolute', left: cx - r, top: cy - r }}>
                 <Pressable onPress={node.onPress} accessibilityRole="button"
-                  accessibilityLabel={`${node.title}${node.current ? ', you are here' : ''}`}
+                  accessibilityLabel={`${node.title}${node.current ? t('youAreHere') : ''}`}
                   hitSlop={10}
                   style={({ pressed }) => ({ opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.95 : 1 }] })}>
                   <View style={{ width: node.size, height: node.size }}>
@@ -543,7 +578,7 @@ export function LearningPathScreen({ nav }: ScreenProps) {
               paddingHorizontal: 12, paddingVertical: 6,
               borderWidth: 1, borderColor: theme.colors.border, ...theme.shadows.soft,
             }}>
-              <AppText variant="caption" style={{ fontWeight: '800' }}>Let’s keep going!</AppText>
+              <AppText variant="caption" style={{ fontWeight: '800' }}>{t('letSKeepGoing')}</AppText>
             </View>
             <Illustration variant="cloud" width={122} height={114} />
             <Svg width={150} height={40} viewBox="0 0 162 48" style={{ marginTop: -20 }}>
@@ -560,11 +595,11 @@ export function LearningPathScreen({ nav }: ScreenProps) {
         <RiseIn delay={700} style={{ position: 'absolute', left: 4, top: pts[pts.length - 1][1] - 32 }}>
           <Pressable
             onPress={() => showLocked(DEMO_MODE
-              ? 'Reach B2 by finishing your B1 path — or preview the B2 material in English for Work (part of Pro).'
+              ? t('reachB2ByFinishingYourB1Path')
               : apiCourse && nextLevelLabel(apiCourse.levelFrom)
-                ? `Finish ${apiCourse.title} to move on to ${nextLevelLabel(apiCourse.levelFrom)}.`
-                : 'This is the highest course level — finish it and keep practising with assessments and voice.')}
-            accessibilityRole="button" accessibilityLabel={DEMO_MODE ? 'B2 Fluent Conversations, locked' : 'Next level after this course'}
+                ? t('finishToMoveOnTo', { v0: apiCourse.title, v1: nextLevelLabel(apiCourse.levelFrom) })
+                : t('thisIsTheHighestCourseLevelFinish'))}
+            accessibilityRole="button" accessibilityLabel={DEMO_MODE ? t('b2FluentConversationsLocked') : t('nextLevelAfterThisCourse')}
             style={({ pressed }) => ({ opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
             <Gradient colors={[theme.colors.lavenderSoft, theme.colors.pinkSoft]} direction="diagonal"
               style={{
@@ -582,8 +617,8 @@ export function LearningPathScreen({ nav }: ScreenProps) {
                 </View>
               </Floaty>
               <View>
-                <AppText variant="bodyMedium" style={{ fontSize: 18, fontWeight: '800' }}>{DEMO_MODE ? 'B2' : (apiCourse && nextLevelLabel(apiCourse.levelFrom) ? `Next: ${nextLevelLabel(apiCourse.levelFrom)}` : 'Finish line')}</AppText>
-                <AppText variant="caption" color="secondary" style={{ fontSize: 13 }}>{DEMO_MODE ? 'Fluent Conversations' : apiCourse ? `Complete all ${journeyLessons.length} lessons in ${apiCourse.title}` : 'Complete every lesson in this course'}</AppText>
+                <AppText variant="bodyMedium" style={{ fontSize: 18, fontWeight: '800' }}>{DEMO_MODE ? 'B2' : (apiCourse && nextLevelLabel(apiCourse.levelFrom) ? t('next7562', { v0: nextLevelLabel(apiCourse.levelFrom) }) : t('finishLine'))}</AppText>
+                <AppText variant="caption" color="secondary" style={{ fontSize: 13 }}>{DEMO_MODE ? t('fluentConversations') : apiCourse ? t('completeAllLessonsIn', { v0: journeyLessons.length, v1: apiCourse.title }) : t('completeEveryLessonInThisCourse')}</AppText>
               </View>
             </Gradient>
           </Pressable>
@@ -600,13 +635,13 @@ export function LearningPathScreen({ nav }: ScreenProps) {
             : currentLesson
               ? nav.navigate({ name: 'LessonOverview', lessonId: currentLesson.id })
               : nav.navigate({ name: 'CourseCatalog' }))}
-          accessibilityLabel={DEMO_MODE ? 'Up next: At the café roleplay' : `Up next: ${currentLesson?.title ?? 'Browse courses'}`} style={{ padding: 12 }}>
+          accessibilityLabel={DEMO_MODE ? t('upNextAtTheCafRoleplay') : t('upNext', { v0: currentLesson?.title ?? t('browseCourses') })} style={{ padding: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 13 }}>
             <Illustration variant="cafe" width={78} height={68} radius={18} />
             <View style={{ flex: 1, gap: 2 }}>
-              <AppText variant="h4">{DEMO_MODE ? 'At the café' : (currentLesson?.title ?? 'Browse courses')}</AppText>
-              <AppText variant="caption" color="secondary">{DEMO_MODE ? '8 min · Speaking + Vocabulary' : currentLesson ? `${currentLesson.durationMinutes} min · ${skillLabel(currentLesson.skill)}` : 'Pick your next lesson'}</AppText>
-              <AppText variant="caption" color="tertiary">{DEMO_MODE ? 'Order and pay like a local.' : (currentLesson?.objective ?? 'Your path continues in the catalog.')}</AppText>
+              <AppText variant="h4">{DEMO_MODE ? t('atTheCaf') : (recommended?.title ?? currentLesson?.title ?? t('browseCourses'))}</AppText>
+              <AppText variant="caption" color="secondary">{DEMO_MODE ? t('copy8MinSpeakingVocabulary') : recommended ? `${recommended.level} · ${recommended.durationMinutes} ${t('minutes')} · ${skillLabel(recommended.skill)}` : currentLesson ? t('min', { v0: currentLesson.durationMinutes, v1: skillLabel(currentLesson.skill) }) : t('pickYourNextLesson')}</AppText>
+              <AppText variant="caption" color="tertiary">{DEMO_MODE ? t('orderAndPayLikeALocal') : adaptive?.pathComplete ? t('adaptivePathComplete') : (recommended?.reason ?? currentLesson?.objective ?? t('yourPathContinuesInTheCatalog'))}</AppText>
             </View>
             <Gradient colors={theme.gradients.primary} direction="diagonal"
               style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', ...theme.shadows.button }}>
@@ -617,7 +652,7 @@ export function LearningPathScreen({ nav }: ScreenProps) {
       </View>
       </RiseIn>
 
-      <SectionHeader title={t('allLessons')} actionLabel="Catalog"
+      <SectionHeader title={t('allLessons')} actionLabel={t('catalog')}
         onAction={() => nav.navigate({ name: 'CourseCatalog' })} />
       {courses.loading || lessons.loading ? <LoadingList />
         : courses.error ? <ErrorState message={courses.error} onRetry={courses.retry} />
@@ -631,7 +666,7 @@ export function LearningPathScreen({ nav }: ScreenProps) {
           return (
           <View key={course.id} style={{ gap: 2 }}>
             <SectionHeader title={`${course.title} · ${doneCount}/${courseLessons.length}`}
-              actionLabel={expanded ? 'Hide' : 'Show'}
+              actionLabel={expanded ? t('hide') : t('show')}
               onAction={() => setExpandedCourseId(expanded ? '' : course.id)} />
             {expanded ? courseLessons.map((lesson, index) => {
               const st = nodeState(lesson, course, index);
@@ -643,15 +678,15 @@ export function LearningPathScreen({ nav }: ScreenProps) {
                     state={st} align={align} level={lesson.level}
                     icon={(skillIcons[lesson.skill] ?? 'sparkles') as never}
                     title={lesson.title}
-                    subtitle={`${st === 'completed' ? 'Done — tap to review' : st === 'in-progress' ? 'Resume where you left off'
-                      : st === 'locked' ? 'Locked — tap to see how to unlock' : 'Available now'} · ${lesson.durationMinutes} min · ${lesson.xpReward} XP`}
+                    subtitle={t('minXP', { v0: st === 'completed' ? t('doneTapToReview') : st === 'in-progress' ? t('resumeWhereYouLeftOff')
+                      : st === 'locked' ? t('lockedTapToSeeHowToUnlock') : t('availableNow'), v1: lesson.durationMinutes, v2: lesson.xpReward })}
                     onPress={() => {
                       if (st === 'locked') {
                         showLocked(course.proOnly && !isPro
                           ? (DEMO_MODE
-                            ? `${course.title} is part of Pro. Open Plans to unlock it, or continue with free courses.`
-                            : `${course.title} is part of Pro. Open Plans to unlock it, or continue with free courses.`)
-                          : `Finish the previous lesson in ${course.title} to unlock “${lesson.title}”.`);
+                            ? t('isPartOfProOpenPlansTo', { v0: course.title })
+                            : t('isPartOfProOpenPlansTo', { v0: course.title }))
+                          : t('finishThePreviousLessonInToUnlock', { v0: course.title, v1: lesson.title }));
                         return;
                       }
                       nav.navigate({ name: 'LessonOverview', lessonId: lesson.id });
@@ -704,22 +739,22 @@ export function CourseCatalogScreen({ nav }: ScreenProps) {
   const isPro = state.subscription.planId !== 'free';
   return (
     <Page>
-      <ScreenHeader title={t('tabLearn')} subtitle={t('catalogSubtitle')} eyebrow="EXPLORE"
-        right={<IconButton icon="map-outline" label="Open learning path" onPress={() => nav.navigate({ name: 'LearningPath' })} />} />
+      <ScreenHeader title={t('tabLearn')} subtitle={t('catalogSubtitle')} eyebrow={t('eXPLORE')}
+        right={<IconButton icon="map-outline" label={t('openLearningPath')} onPress={() => nav.navigate({ name: 'LearningPath' })} />} />
       {!query.trim() ? (
         <HeroCard variant="soft" illustration="reading" minHeight={96}
-          title="Small lessons, big confidence"
-          subtitle="Pick a course and Leri will guide you step by step." />
+          title={t('smallLessonsBigConfidence')}
+          subtitle={t('pickACourseAndLeriWillGuide')} />
       ) : null}
       <SearchField value={query} onChangeText={setQuery} placeholder={t('searchCourses')} />
       {courses.data && filtered.length === 0 ? (
         <EmptyState compact icon="search-outline" title={t('noCoursesMatch')}
-          body={`Nothing matches “${query.trim() || 'these filters'}”. Try a different search, or reset the filters to see the full catalog.`}
+          body={t('nothingMatchesTryADifferentSearchOr', { v0: query.trim() || t('theseFilters') })}
           actionLabel={t('resetFilters')} onAction={reset} />
       ) : null}
       {filterVis.showSkills ? (
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <Chip label="All skills" selected={skill === 'all'} onPress={() => setSkill('all')} />
+        <Chip label={t('allSkills')} selected={skill === 'all'} onPress={() => setSkill('all')} />
         {skillOptions.map((s) => (
           <Chip key={s} label={skillLabel(s)} selected={skill === s} onPress={() => setSkill(s)} />
         ))}
@@ -736,8 +771,8 @@ export function CourseCatalogScreen({ nav }: ScreenProps) {
         { value: 'recommended', label: t('sortRecommended') }, { value: 'shortest', label: t('sortShortest') }, { value: 'title', label: 'A–Z' },
       ]} />
       {lessons.error ? (
-        <Banner tone="warning" icon="cloud-offline-outline" title="Lesson times unavailable"
-          body={`Course durations could not load: ${lessons.error}`}
+        <Banner tone="warning" icon="cloud-offline-outline" title={t('lessonTimesUnavailable')}
+          body={t('courseDurationsCouldNotLoad', { v0: lessons.error })}
           actionLabel={t('retry')} onAction={lessons.retry} />
       ) : null}
       {courses.loading ? <LoadingList />
@@ -748,23 +783,23 @@ export function CourseCatalogScreen({ nav }: ScreenProps) {
           return (
             <Card key={course.id} tone={courseIdx % 3 === 1 ? 'peach' : courseIdx % 3 === 2 ? 'soft' : 'surface'}
               onPress={() => nav.navigate({ name: 'CourseDetail', courseId: course.id })}
-              accessibilityLabel={`Course ${course.title}`}>
+              accessibilityLabel={t('course8C39', { v0: course.title })}>
               <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
                 <IconTile icon={courseIconForLevel(course.levelFrom, course.icon) as never} size={54} toneKey={course.title} />
                 <View style={{ flex: 1, gap: 2 }}>
                   <AppText variant="h4">{course.title}</AppText>
                   {course.outcome ? <AppText variant="caption" color="secondary">{course.outcome}</AppText> : null}
                 </View>
-                {course.proOnly && !isPro ? <Badge label="PRO" tone="warning" /> : null}
+                {course.proOnly && !isPro ? <Badge label={t('pRO')} tone="warning" /> : null}
               </View>
               <AppText color="secondary">{course.description}</AppText>
               <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                 <Badge label={courseLevelRangeLabel(course.levelFrom, course.levelTo)} />
                 <Badge label={`${course.lessonIds.length} ${t('lessonsLabel')}`} tone="info" />
-                {lessons.error ? null : <Badge label={`${duration(course)} min`} tone="info" />}
-                {done ? <Badge label={`${done}/${course.lessonIds.length} done`} tone="success" /> : null}
+                {lessons.error ? null : <Badge label={t('durationMin', { v0: duration(course) })} tone="info" />}
+                {done ? <Badge label={t('done01AD', { v0: done, v1: course.lessonIds.length })} tone="success" /> : null}
               </View>
-              <ProgressBar value={(done / Math.max(1, course.lessonIds.length)) * 100} label={`${course.title} completion`} />
+              <ProgressBar value={(done / Math.max(1, course.lessonIds.length)) * 100} label={t('completion', { v0: course.title })} />
             </Card>
           );
         })}
@@ -772,9 +807,9 @@ export function CourseCatalogScreen({ nav }: ScreenProps) {
           ? `${t('reviewSavedWords')} (${state.savedVocabularyIds.length})` : t('reviewSavedWords')}
         variant="secondary" icon="bookmark-outline"
         onPress={() => {
-          const first = state.savedVocabularyIds[0];
-          if (first) nav.navigate({ name: 'VocabularyDetail', vocabularyId: first });
-          else actions.showToast('No saved words yet. Save words during lessons.', 'info');
+          // Doc 54: saved words are an SRS deck — review the due ones.
+          if (state.savedVocabularyIds.length) nav.navigate({ name: 'VocabularyReview' });
+          else actions.showToast(t('noSavedWordsYetSaveWordsDuring'), 'info');
         }} />
     </Page>
   );
@@ -793,8 +828,8 @@ export function CourseDetailScreen({ nav, courseId }: ScreenProps & { courseId: 
   const vocab = useAsync(() => repository.listVocabulary(), []);
   const assessmentTypes = useAsync(() => repository.listAssessmentTypes(), []);
   const isPro = state.subscription.planId !== 'free';
-  if (course.loading || lessons.loading) return <Page><ScreenHeader title="Course" onBack={nav.goBack} /><LoadingList /></Page>;
-  if (course.error || !course.data) return <Page><ScreenHeader title="Course" onBack={nav.goBack} /><ErrorState message={course.error ?? 'Course not found.'} onRetry={course.retry} /></Page>;
+  if (course.loading || lessons.loading) return <Page><ScreenHeader title={t('course')} onBack={nav.goBack} /><LoadingList /></Page>;
+  if (course.error || !course.data) return <Page><ScreenHeader title={t('course')} onBack={nav.goBack} /><ErrorState message={course.error ?? t('courseNotFound')} onRetry={course.retry} /></Page>;
   const c = course.data;
   const locked = c.proOnly && !isPro;
   const levelWords = (vocab.data ?? []).filter((v) => v.level === c.levelFrom);
@@ -804,32 +839,32 @@ export function CourseDetailScreen({ nav, courseId }: ScreenProps & { courseId: 
   const next = (lessons.data ?? []).find((l) => !state.progress.completedLessonIds.includes(l.id)) ?? lessons.data?.[0];
   return (
     <Page footer={locked ? (
-      <Button title="See Pro plans" onPress={() => nav.navigate({ name: 'PlanOverview' })} />
+      <Button title={t('seeProPlans')} onPress={() => nav.navigate({ name: 'PlanOverview' })} />
     ) : next ? (
-      <Button title={state.progress.completedLessonIds.includes(next.id) ? 'Review first lesson' : 'Start next lesson'}
+      <Button title={state.progress.completedLessonIds.includes(next.id) ? t('reviewFirstLesson') : t('startNextLesson')}
         onPress={() => nav.navigate({ name: 'LessonOverview', lessonId: next.id })} />
     ) : undefined}>
       <ScreenHeader title={c.title} subtitle={c.outcome || courseLevelRangeLabel(c.levelFrom, c.levelTo)} onBack={nav.goBack} />
-      <HeroCard variant="compact" eyebrow={`${courseLevelRangeLabel(c.levelFrom, c.levelTo)} · ${c.lessonIds.length} LESSONS`} minHeight={136}
+      <HeroCard variant="compact" eyebrow={t('lESSONS', { v0: courseLevelRangeLabel(c.levelFrom, c.levelTo), v1: c.lessonIds.length })} minHeight={136}
         illustration={c.id === 'c-travel' ? 'travel' : 'reading'}
         title={c.title} subtitle={c.description} />
-      {locked ? <Banner tone="warning" icon="lock-closed-outline" title="Part of Pro"
-        body="This course is included with Pro. Free courses stay fully available." /> : null}
+      {locked ? <Banner tone="warning" icon="lock-closed-outline" title={t('partOfPro')}
+        body={t('thisCourseIsIncludedWithProFree')} /> : null}
       <View style={{ gap: 8 }}>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           {c.skills.map((s) => <Badge key={s} label={skillLabel(s)} />)}
           {c.topics.map((tp) => <Badge key={tp} label={tp} tone="info" />)}
         </View>
-        <AppText variant="caption" color="secondary">Before you start: {c.prerequisites}</AppText>
+        <AppText variant="caption" color="secondary">{t('beforeYouStartE481')} {c.prerequisites}</AppText>
       </View>
       {levelAssessment ? (
-        <Button title={`${c.levelFrom} assessment — ${levelAssessment.title}`} variant="secondary"
+        <Button title={t('assessmentF84E', { v0: c.levelFrom, v1: levelAssessment.title })} variant="secondary"
           icon="clipboard-outline"
           onPress={() => nav.navigate({ name: 'AssessmentInstructions', typeId: levelAssessment.id })} />
       ) : null}
-      <Button title={`${c.levelFrom} pronunciation practice (typed)`} variant="secondary" icon="mic-outline"
+      <Button title={t('pronunciationPracticeTyped', { v0: c.levelFrom })} variant="secondary" icon="mic-outline"
         onPress={() => nav.navigate({ name: 'Pronunciation', level: c.levelFrom })} />
-      <SectionHeader title="Lessons" />
+      <SectionHeader title={t('lessons')} />
       {lessonModuleGroups(lessons.data ?? []).map((group) => (
         <View key={group.label ?? 'all'} style={{ gap: 10 }}>
           {group.label ? <AppText variant="h4">{group.label}</AppText> : null}
@@ -841,7 +876,7 @@ export function CourseDetailScreen({ nav, courseId }: ScreenProps & { courseId: 
         return (
           <Card key={lesson.id}
             onPress={() => locked ? nav.navigate({ name: 'PlanOverview' }) : nav.navigate({ name: 'LessonOverview', lessonId: lesson.id })}
-            accessibilityLabel={`Lesson ${lesson.title}${lock.locked ? ', locked' : ''}`}>
+            accessibilityLabel={t('lesson9B1E', { v0: lesson.title, v1: lock.locked ? t('locked') : '' })}>
             <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
               <IconTile icon={done ? 'checkmark' : locked || lock.locked ? 'lock-closed' : 'play'} size={46} toneKey={lesson.title} />
               <View style={{ flex: 1 }}>
@@ -849,11 +884,11 @@ export function CourseDetailScreen({ nav, courseId }: ScreenProps & { courseId: 
                 <AppText variant="caption" color="secondary">{lesson.objective}</AppText>
                 <AppText variant="caption" color="tertiary">
                   {lock.locked
-                    ? `Locked — finish “${prereq?.title ?? 'the previous lesson'}” first`
-                    : `${lesson.durationMinutes} min · ${lesson.xpReward} XP · ${skillLabel(lesson.skill)}`}
+                    ? t('lockedFinishFirst', { v0: prereq?.title ?? t('thePreviousLesson') })
+                    : t('minXPCFA1', { v0: lesson.durationMinutes, v1: lesson.xpReward, v2: skillLabel(lesson.skill) })}
                 </AppText>
               </View>
-              {lock.locked ? <Badge label="Locked" tone="warning" /> : null}
+              {lock.locked ? <Badge label={t('lockedD0F2')} tone="warning" /> : null}
             </View>
           </Card>
         );
@@ -862,8 +897,8 @@ export function CourseDetailScreen({ nav, courseId }: ScreenProps & { courseId: 
       ))}
       {levelWords.length ? (
         <>
-          <SectionHeader title={`Words at this level (${levelWords.length})`} />
-          <SearchField value={wordQuery} onChangeText={setWordQuery} placeholder={`Search ${c.levelFrom} words`} />
+          <SectionHeader title={t('wordsAtThisLevel', { v0: levelWords.length })} />
+          <SearchField value={wordQuery} onChangeText={setWordQuery} placeholder={t('searchWords', { v0: c.levelFrom })} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {levelWords
               .filter((v) => !wordQuery.trim() || v.word.toLowerCase().includes(wordQuery.trim().toLowerCase()))
@@ -874,7 +909,7 @@ export function CourseDetailScreen({ nav, courseId }: ScreenProps & { courseId: 
             ))}
           </View>
           {!wordQuery.trim() && levelWords.length > 24 ? (
-            <Button title={showAllWords ? 'Show fewer words' : `Show all ${levelWords.length} words`}
+            <Button title={showAllWords ? t('showFewerWords') : t('showAllWords', { v0: levelWords.length })}
               variant="tertiary" size="small" onPress={() => setShowAllWords((v) => !v)} />
           ) : null}
         </>
@@ -896,8 +931,8 @@ export function LessonOverviewScreen({ nav, lessonId }: ScreenProps & { lessonId
       setSavedAnswers(parseLessonAnswers(raw, userId, lessonId));
     });
   }, [lessonId, state.user.id]);
-  if (lesson.loading) return <Page><ScreenHeader title="Lesson" onBack={nav.goBack} /><LoadingList /></Page>;
-  if (lesson.error || !lesson.data) return <Page><ScreenHeader title="Lesson" onBack={nav.goBack} /><ErrorState message={lesson.error ?? 'Lesson not found.'} onRetry={lesson.retry} /></Page>;
+  if (lesson.loading) return <Page><ScreenHeader title={t('lesson')} onBack={nav.goBack} /><LoadingList /></Page>;
+  if (lesson.error || !lesson.data) return <Page><ScreenHeader title={t('lesson')} onBack={nav.goBack} /><ErrorState message={lesson.error ?? t('lessonNotFound')} onRetry={lesson.retry} /></Page>;
   const l = lesson.data;
   const done = state.progress.completedLessonIds.includes(l.id);
   const step = state.progress.lessonStep[l.id] ?? 0;
@@ -911,23 +946,23 @@ export function LessonOverviewScreen({ nav, lessonId }: ScreenProps & { lessonId
   const lock = lessonLockView(l, state.progress.completedLessonIds);
   return (
     <Page footer={proLocked ? (
-      <Button title="See Pro plans" onPress={() => nav.navigate({ name: 'PlanOverview' })} />
+      <Button title={t('seeProPlans')} onPress={() => nav.navigate({ name: 'PlanOverview' })} />
     ) : lock.locked ? (
-      <Button title="Go to previous lesson"
+      <Button title={t('goToPreviousLesson')}
         onPress={() => lock.prerequisiteLessonId
           ? nav.navigate({ name: 'LessonOverview', lessonId: lock.prerequisiteLessonId })
           : nav.goBack()} />
     ) : (
-      <Button title={done ? 'Review lesson' : step > 0 || savedCount ? 'Resume lesson' : 'Start lesson'}
+      <Button title={done ? t('reviewLesson') : step > 0 || savedCount ? t('resumeLesson') : t('startLesson')}
         onPress={() => nav.navigate(lessonRoute(l))} />
     )}>
-      <ScreenHeader title={l.title} subtitle={`${l.level} · ${skillLabel(l.skill)} · ${l.durationMinutes} min`} onBack={nav.goBack}
+      <ScreenHeader title={l.title} subtitle={t('min2163', { v0: l.level, v1: skillLabel(l.skill), v2: l.durationMinutes })} onBack={nav.goBack}
         right={lock.locked || proLocked ? undefined : (
           <IconButton icon={bookmarked ? 'bookmark' : 'bookmark-outline'}
-            label={bookmarked ? 'Remove bookmark' : 'Bookmark lesson'}
+            label={bookmarked ? t('removeBookmark') : t('bookmarkLesson')}
             onPress={() => {
               void actions.toggleBookmark(l.id)
-                .then((now) => actions.showToast(now ? 'Lesson bookmarked.' : 'Bookmark removed.'))
+                .then((now) => actions.showToast(now ? t('lessonBookmarked') : t('bookmarkRemoved')))
                 .catch(() => undefined);
             }} />
         )} />
@@ -935,21 +970,21 @@ export function LessonOverviewScreen({ nav, lessonId }: ScreenProps & { lessonId
         illustration={l.skill === 'reading' || l.skill === 'writing' ? 'reading' : l.skill === 'listening' ? 'cloud' : 'welcome'}
         bubble={`${l.xpReward} XP`}
         title={l.objective}
-        subtitle={`${l.xpReward} XP on first completion · ${l.durationMinutes} minutes`}>
-        {done ? <Badge label="Completed" tone="success" /> : lock.locked ? <Badge label="Locked" tone="warning" /> : step > 0 || savedCount ? <Badge label={`In progress · step ${clampedStep(step, l.blocks.length) + 1}${savedCount ? ` · ${savedCount} answered` : ''}`} tone="white" /> : <Badge label="Ready when you are" tone="white" />}
+        subtitle={t('xPOnFirstCompletionMinutes', { v0: l.xpReward, v1: l.durationMinutes })}>
+        {done ? <Badge label={t('completed')} tone="success" /> : lock.locked ? <Badge label={t('lockedD0F2')} tone="warning" /> : step > 0 || savedCount ? <Badge label={t('inProgressStep', { v0: clampedStep(step, l.blocks.length) + 1, v1: savedCount ? t('answered5A1B', { v0: savedCount }) : '' })} tone="white" /> : <Badge label={t('readyWhenYouAre')} tone="white" />}
       </HeroCard>
       {(() => { const h = lessonKindHonesty(l); return h && !lock.locked ? (
         <Banner tone="info" icon="information-circle-outline" title={h.title} body={h.body} />
       ) : null; })()}
       {lock.locked && !proLocked ? (
-        <Banner tone="warning" icon="lock-closed-outline" title="This lesson is locked"
-          body="Finish the previous lesson in this course first — then this one opens automatically." />
+        <Banner tone="warning" icon="lock-closed-outline" title={t('thisLessonIsLocked')}
+          body={t('finishThePreviousLessonInThisCourse08C6')} />
       ) : null}
       {proLocked ? (
-        <Banner tone="warning" icon="lock-closed-outline" title="Part of Pro"
-          body="This lesson is included with Pro. Free lessons stay fully available." />
+        <Banner tone="warning" icon="lock-closed-outline" title={t('partOfPro')}
+          body={t('thisLessonIsIncludedWithProFree')} />
       ) : null}
-      {lock.locked ? null : <SectionHeader title="In this lesson" />}
+      {lock.locked ? null : <SectionHeader title={t('inThisLesson')} />}
       {lock.locked ? null : (
       <Card>
         {l.blocks.map((block, i) => (
@@ -958,28 +993,27 @@ export function LessonOverviewScreen({ nav, lessonId }: ScreenProps & { lessonId
               ? 'checkmark-circle-outline' : 'ellipse-outline'}
             title={block.title}
             subtitle={block.kind === 'question'
-              ? (done || blockAnswered(block.id) ? 'Check your understanding · answered' : 'Check your understanding · not answered yet')
-              : block.kind === 'explanation' ? 'Learn the idea'
-              : block.kind === 'dialogue' ? 'Listen and read'
-              : block.kind === 'vocabulary' ? 'New words'
-              : block.kind === 'writing' ? 'Draft, feedback, revise in the editor'
-              : block.kind === 'speaking' ? 'Say it out loud'
+              ? (done || blockAnswered(block.id) ? t('checkYourUnderstandingAnswered') : t('checkYourUnderstandingNotAnsweredYet'))
+              : block.kind === 'explanation' ? t('learnTheIdea')
+              : block.kind === 'dialogue' ? t('listenAndRead')
+              : block.kind === 'vocabulary' ? t('newWords')
+              : block.kind === 'writing' ? t('draftFeedbackReviseInTheEditor')
+              : block.kind === 'speaking' ? t('sayItOutLoud')
               : skillLabel(block.kind as SkillKey)} />
         ))}
       </Card>
       )}
       {lock.locked && l.vocabularyIds.length ? (
         <AppText variant="caption" color="tertiary">
-          Vocabulary preview unlocks with the lesson.
-        </AppText>
+          {t('vocabularyPreviewUnlocksWithTheLesson')} </AppText>
       ) : !lock.locked && (l.vocabularyIds.length || l.kind === 'vocabulary') ? (
         <>
-          <SectionHeader title={l.vocabularyIds.length ? 'Vocabulary preview' : `Words at ${l.level}`} />
+          <SectionHeader title={l.vocabularyIds.length ? t('vocabularyPreview') : t('wordsAt', { v0: l.level })} />
           {(l.vocabularyIds.length
             ? (vocab.data ?? []).filter((v) => l.vocabularyIds.includes(v.id))
             : (vocab.data ?? []).filter((v) => v.level === l.level).slice(0, 5)).map((v) => (
         <Card key={v.id} onPress={() => nav.navigate({ name: 'VocabularyDetail', vocabularyId: v.id })}
-          accessibilityLabel={`Word ${v.word}`}>
+          accessibilityLabel={t('word1689', { v0: v.word })}>
           <AppText variant="h4">{v.word} <AppText variant="caption" color="tertiary">{v.phonetic}</AppText></AppText>
           <AppText color="secondary">{v.definition}</AppText>
         </Card>
@@ -1032,10 +1066,10 @@ function QuestionBlock({ block, onAnswered, initialSelected }: {
       })}
       {selected !== null && hasKey ? (
         <Banner tone={selected === q.correctIndex ? 'success' : 'warning'}
-          title={selected === q.correctIndex ? 'Great work.' : 'Almost — here is why.'} body={q.explanation ?? ''} />
+          title={selected === q.correctIndex ? t('greatWork') : t('almostHereIsWhy')} body={q.explanation ?? ''} />
       ) : selected !== null ? (
-        <Banner tone="info" title="Answer recorded"
-          body="Feedback for this question arrives when you finish the lesson — scoring happens on the server. You can change your answer until then." />
+        <Banner tone="info" title={t('answerRecorded')}
+          body={t('feedbackForThisQuestionArrivesWhenYou')} />
       ) : null}
     </Card>
   );
@@ -1047,13 +1081,13 @@ function SpeakingBlock({ block, lesson }: { block: LessonBlock; lesson: Lesson }
   const [feedback, setFeedback] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const submit = async () => {
-    if (text.trim().split(/\s+/).length < 4) { actions.showToast('Write a fuller sentence first (4+ words).', 'error'); return; }
+    if (text.trim().split(/\s+/).length < 4) { actions.showToast(t('writeAFullerSentenceFirst4Words'), 'error'); return; }
     setLoading(true);
     try {
       const scenario = DEMO_MODE
         ? await repository.getScenario('s-free-day')
         : await repository.listScenarios().then((list) => {
-            if (!list.length) throw new Error('No tutor scenario is available yet.');
+            if (!list.length) throw new Error(t('noTutorScenarioIsAvailableYet'));
             // M15: nearest level to this lesson, not list[0] blindly.
             const order = ['Pre-A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
             const target = order.indexOf(lesson.level);
@@ -1061,13 +1095,13 @@ function SpeakingBlock({ block, lesson }: { block: LessonBlock; lesson: Lesson }
               Math.abs(order.indexOf(a.level) - target) - Math.abs(order.indexOf(b.level) - target))[0];
           });
       const reply = await repository.tutorReply(text, scenario, state.learningPrefs.correctionStyle);
-      setFeedback([reply.text, reply.correction ? `Try: “${reply.correction}”` : '', reply.explanation ?? ''].filter(Boolean).join('\n'));
+      setFeedback([reply.text, reply.correction ? t('tryE5EC', { v0: reply.correction }) : '', reply.explanation ?? ''].filter(Boolean).join('\n'));
       actions.bumpSkill('speaking', 1);
     } catch (e) {
       if (isConsentRequired(e)) {
-        setFeedback('AI processing consent is needed first. Turn it on in Profile → Privacy and data, then try again — your text is sent to the AI provider for feedback.');
+        setFeedback(t('aIProcessingConsentIsNeededFirstTurn'));
       } else {
-        setFeedback(errorMessage(e, 'Feedback unavailable.'));
+        setFeedback(errorMessage(e, t('feedbackUnavailable')));
       }
     } finally { setLoading(false); }
   };
@@ -1075,13 +1109,13 @@ function SpeakingBlock({ block, lesson }: { block: LessonBlock; lesson: Lesson }
     <Card>
       <AppText variant="h4">{block.title}</AppText>
       <AppText color="secondary">{block.body}</AppText>
-      <Banner tone="info" title="Speaking practice (typed)"
-        body="Type what you would say and Leri replies with corrections. Feedback uses your daily text-tutor messages. For spoken practice, use a live voice session in AI Tutor." />
-      <Field label="Your spoken response (typed)" value={text} onChangeText={setText} multiline
-        placeholder="Type your sentences here…" />
-      <Button title="Get feedback" loading={loading} disabled={!text.trim()} onPress={submit} />
-      {feedback ? <Banner tone="success" icon="chatbubble-ellipses-outline" title="Tutor feedback" body={feedback} /> : null}
-      <AppText variant="caption" color="tertiary">Lesson: {lesson.title}</AppText>
+      <Banner tone="info" title={t('speakingPracticeTyped')}
+        body={t('typeWhatYouWouldSayAndLeri')} />
+      <Field label={t('yourSpokenResponseTyped')} value={text} onChangeText={setText} multiline
+        placeholder={t('typeYourSentencesHere')} />
+      <Button title={t('getFeedback')} loading={loading} disabled={!text.trim()} onPress={submit} />
+      {feedback ? <Banner tone="success" icon="chatbubble-ellipses-outline" title={t('tutorFeedback')} body={feedback} /> : null}
+      <AppText variant="caption" color="tertiary">{t('lesson5F41')} {lesson.title}</AppText>
     </Card>
   );
 }
@@ -1157,8 +1191,8 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
   }, [startable, lessonId]);
   const [textSize, setTextSize] = useState(16);
   const startedAtRef = useRef(Date.now());
-  if (lesson.loading) return <Page><ScreenHeader title="Lesson" onBack={nav.goBack} /><LoadingList /></Page>;
-  if (lesson.error || !lesson.data) return <Page><ScreenHeader title="Lesson" onBack={nav.goBack} /><ErrorState message={lesson.error ?? 'Lesson not found.'} onRetry={lesson.retry} /></Page>;
+  if (lesson.loading) return <Page><ScreenHeader title={t('lesson')} onBack={nav.goBack} /><LoadingList /></Page>;
+  if (lesson.error || !lesson.data) return <Page><ScreenHeader title={t('lesson')} onBack={nav.goBack} /><ErrorState message={lesson.error ?? t('lessonNotFound')} onRetry={lesson.retry} /></Page>;
   const l = lesson.data;
   const blocks = l.blocks ?? [];
   // QA32 R1: kind-framed players only open their own kind, like
@@ -1167,13 +1201,13 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
   if (lessonModeMismatch(mode, l.kind)) {
     return (
       <Page footer={(
-        <Button title="Open this lesson instead"
+        <Button title={t('openThisLessonInstead')}
           onPress={() => nav.replace({ name: 'LessonOverview', lessonId: l.id })} />
       )}>
         <ScreenHeader title={mode.charAt(0).toUpperCase() + mode.slice(1)} onBack={nav.goBack} />
         <EmptyState icon="book-outline" illustration="reading"
-          title={`This lesson has no ${mode} player`}
-          body={`“${l.title}” is a ${skillLabel(l.skill).toLowerCase()} lesson. ${mode.charAt(0).toUpperCase() + mode.slice(1)} practice opens from a ${mode} lesson.`} />
+          title={t('thisLessonHasNoPlayer', { v0: mode })}
+          body={t('isALessonPracticeOpensFromA', { v0: l.title, v1: skillLabel(l.skill).toLowerCase(), v2: mode.charAt(0).toUpperCase() + mode.slice(1), v3: mode })} />
       </Page>
     );
   }
@@ -1181,13 +1215,13 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
   if (playerLock.locked || blocks.length === 0) {
     return (
       <Page footer={(
-        <Button title="Back to lesson overview"
+        <Button title={t('backToLessonOverview')}
           onPress={() => nav.replace({ name: 'LessonOverview', lessonId: l.id })} />
       )}>
         <ScreenHeader title={l.title} onBack={nav.goBack} />
-        <Banner tone="warning" icon="lock-closed-outline" title="This lesson is locked"
-          body="Finish the previous lesson in this course first — then this one opens automatically. Nothing was changed." />
-        <EmptyState icon="lock-closed-outline" title="Not available yet"
+        <Banner tone="warning" icon="lock-closed-outline" title={t('thisLessonIsLocked')}
+          body={t('finishThePreviousLessonInThisCourse')} />
+        <EmptyState icon="lock-closed-outline" title={t('notAvailableYet')}
           body={l.objective} />
       </Page>
     );
@@ -1200,7 +1234,7 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
   const finish = async () => {
     const unanswered = questionBlocks.find((b) => !answered[b.id]);
     if (unanswered && !DEMO_MODE) {
-      actions.showToast('Answer every question first — unanswered questions score zero.', 'error');
+      actions.showToast(t('answerEveryQuestionFirstUnansweredQuestionsScore'), 'error');
       goStep(blocks.indexOf(unanswered));
       return;
     }
@@ -1221,7 +1255,7 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
         xpEarned: result.xpEarned, scorePercent: result.scorePercent,
       });
     } catch (e) {
-      actions.showToast(`Lesson not completed: ${errorMessage(e)} Your progress is kept — try again.`, 'error');
+      actions.showToast(t('lessonNotCompletedYourProgressIsKept', { v0: errorMessage(e) }), 'error');
     } finally { setFinishing(false); }
   };
   const goStep = (next: number) => {
@@ -1236,7 +1270,7 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
     // draft too so they never restore into the fresh attempt.
     if (!DEMO_MODE) {
       lessonApi.clearAnswers(l.id).catch((e) => setAnswerSaveError(
-        `Previous answers could not be cleared on the server: ${errorMessage(e)}`,
+        t('previousAnswersCouldNotBeClearedOn', { v0: errorMessage(e) }),
       ));
     }
     goStep(0);
@@ -1248,59 +1282,56 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
       <View style={{ gap: 8 }}>
         {questionUnanswered ? (
           <AppText variant="caption" color="secondary" style={{ textAlign: 'center' }}>
-            Answer this question to continue — skipped questions are never marked done.
-          </AppText>
+            {t('answerThisQuestionToContinueSkippedQuestions')} </AppText>
         ) : null}
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Button title="Previous" variant="secondary" disabled={safeStep === 0} onPress={() => goStep(safeStep - 1)} style={{ flex: 1 }} />
+          <Button title={t('previous')} variant="secondary" disabled={safeStep === 0} onPress={() => goStep(safeStep - 1)} style={{ flex: 1 }} />
           {failedResult
             // Audit 26 K2 (UI side): after a failed submit the footer must
             // not offer Finish again with the same answers — the only
             // forward action is a fresh attempt.
-            ? <Button title="Try the lesson again" onPress={tryAgain} style={{ flex: 2 }} />
+            ? <Button title={t('tryTheLessonAgain')} onPress={tryAgain} style={{ flex: 2 }} />
             : isLast
-              ? <Button title="Finish lesson" loading={finishing} disabled={questionUnanswered} onPress={() => void finish()} style={{ flex: 2 }} />
-              : <Button title="Next" disabled={questionUnanswered} onPress={() => goStep(safeStep + 1)} style={{ flex: 2 }} />}
+              ? <Button title={t('finishLesson')} loading={finishing} disabled={questionUnanswered} onPress={() => void finish()} style={{ flex: 2 }} />
+              : <Button title={t('next10AC')} disabled={questionUnanswered} onPress={() => goStep(safeStep + 1)} style={{ flex: 2 }} />}
         </View>
       </View>
     )}>
-      <ScreenHeader title={l.title} subtitle={`Step ${safeStep + 1} of ${blocks.length} · ${l.objective}`} onBack={nav.goBack}
+      <ScreenHeader title={l.title} subtitle={t('stepOf', { v0: safeStep + 1, v1: blocks.length, v2: l.objective })} onBack={nav.goBack}
         right={(
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <IconButton icon={bookmarked ? 'bookmark' : 'bookmark-outline'} label="Bookmark lesson"
+            <IconButton icon={bookmarked ? 'bookmark' : 'bookmark-outline'} label={t('bookmarkLesson')}
               onPress={() => { void actions.toggleBookmark(l.id).catch(() => undefined); }} />
-            <IconButton icon="flag-outline" label="Report content"
+            <IconButton icon="flag-outline" label={t('reportContent')}
               onPress={() => {
                 void actions.reportContent(l.id).then((ok) => { if (ok) setReported(true); });
               }} />
           </View>
         )} />
-      <ProgressBar value={((safeStep + 1) / blocks.length) * 100} label="Lesson progress" />
+      <ProgressBar value={((safeStep + 1) / blocks.length) * 100} label={t('lessonProgress')} />
       <HeroCard variant="soft" illustration={mode === 'reading' ? 'reading' : mode === 'listening' ? 'cloud' : mode === 'grammar' ? 'welcome' : 'coffee'}
         title={block?.kind === 'question' ? l.objective : (block?.title ?? l.title)}
-        subtitle={safeStep === 0 ? 'Let’s start gently — one step at a time.' : isLast ? 'Last step. Finish strong!' : `Step ${safeStep + 1} of ${blocks.length}`}
+        subtitle={safeStep === 0 ? t('letSStartGentlyOneStepAt') : isLast ? t('lastStepFinishStrong') : t('stepOf93E1', { v0: safeStep + 1, v1: blocks.length })}
         minHeight={92} />
       {(() => { const h = lessonKindHonesty(l); return h ? (
         <Banner tone="info" icon="information-circle-outline" title={h.title} body={h.body} />
       ) : null; })()}
-      {reported ? <Banner tone="info" title="Thanks for reporting" body="This lesson was flagged for content review." /> : null}
+      {reported ? <Banner tone="info" title={t('thanksForReporting')} body={t('thisLessonWasFlaggedForContentReview')} /> : null}
       {answersRestored && restoredAt && Object.keys(answered).length
         && restoredBannerVisible({ shownStep: restoredAt.step, currentStep: step, shownAt: restoredAt.at, now: Date.now() }) ? (
-        <Banner tone="info" icon="refresh-outline" title="Answers restored"
-          body={`${Object.keys(answered).length} saved answer${Object.keys(answered).length === 1 ? '' : 's'} from before — pick up where you left off.`}
+        <Banner tone="info" icon="refresh-outline" title={t('answersRestored')}
+          body={t('savedAnswerFromBeforePickUpWhere', { v0: Object.keys(answered).length, v1: Object.keys(answered).length === 1 ? '' : 's' })}
           onDismiss={() => setAnswersRestored(false)} />
       ) : null}
       {answerSaveError ? (
-        <Banner tone="warning" icon="cloud-offline-outline" title="Saving problem"
+        <Banner tone="warning" icon="cloud-offline-outline" title={t('savingProblem')}
           body={answerSaveError} onDismiss={() => setAnswerSaveError(null)} />
       ) : null}
       {failedResult ? (
         <Card>
-          <AppText variant="h4">Not passed yet{failedResult.scorePercent !== undefined ? ` — ${failedResult.scorePercent}%` : ''}</AppText>
+          <AppText variant="h4">{t('notPassedYet')}{failedResult.scorePercent !== undefined ? ` — ${failedResult.scorePercent}%` : ''}</AppText>
           <AppText color="secondary">
-            You need 70% to complete this lesson. Nothing was marked complete and no XP was awarded.
-            Review the explanations, then try again.
-          </AppText>
+            {t('youNeed70ToCompleteThisLesson')} </AppText>
           {(failedResult.answers ?? []).map((a) => {
             const q = questionBlocks.find((b) => b.question?.id === a.questionId)?.question;
             if (!q) return null;
@@ -1308,31 +1339,31 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
               <View key={a.questionId} style={{ gap: 2 }}>
                 <AppText variant="bodyMedium">{a.correct ? '✓' : '✕'} {q.prompt}</AppText>
                 {a.correctIndex !== undefined ? (
-                  <AppText variant="caption" color="secondary">Correct answer: {q.options[a.correctIndex]}</AppText>
+                  <AppText variant="caption" color="secondary">{t('correctAnswer')} {q.options[a.correctIndex]}</AppText>
                 ) : null}
                 {a.explanation ? <AppText variant="caption" color="secondary">{a.explanation}</AppText> : null}
               </View>
             );
           })}
-          <Button title="Try the lesson again" onPress={tryAgain} />
+          <Button title={t('tryTheLessonAgain')} onPress={tryAgain} />
         </Card>
       ) : null}
 
       {mode === 'listening' && l.transcript ? (
-        <SamplePlayer title="Listening sample" durationSeconds={45} transcript={l.transcript}
+        <SamplePlayer title={t('listeningSample')} durationSeconds={45} transcript={l.transcript}
           showTranscript={state.accessibility.captions} />
       ) : null}
       {mode === 'reading' && l.article ? (
         <Card>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <AppText variant="h4">Article</AppText>
+            <AppText variant="h4">{t('article')}</AppText>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Chip label="A−" onPress={() => setTextSize((s) => Math.max(13, s - 1))} />
               <Chip label="A+" onPress={() => setTextSize((s) => Math.min(22, s + 1))} />
             </View>
           </View>
           <AppText style={{ fontSize: textSize, lineHeight: textSize * 1.55 }}>{l.article}</AppText>
-          <AppText variant="caption" color="secondary">Text size A− / A+ · tap a word below for its meaning.</AppText>
+          <AppText variant="caption" color="secondary">{t('textSizeAATapAWord')}</AppText>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {(vocab.data ?? []).filter((v) => l.vocabularyIds.includes(v.id)).map((v) => (
               <Chip key={v.id} label={v.word} onPress={() => nav.navigate({ name: 'VocabularyDetail', vocabularyId: v.id })} />
@@ -1341,8 +1372,8 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
         </Card>
       ) : null}
       {mode === 'grammar' ? (
-        <Banner tone="info" icon="construct-outline" title="Grammar focus"
-          body="Answer each question — explanations for every answer arrive when you finish the lesson." />
+        <Banner tone="info" icon="construct-outline" title={t('grammarFocus')}
+          body={t('answerEachQuestionExplanationsForEveryAnswer')} />
       ) : null}
 
       {block.kind === 'question' ? (
@@ -1360,7 +1391,7 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
               lessonApi.saveAnswer(l.id, questionId, value)
                 .then(() => setAnswerSaveError(null))
                 .catch((e) => setAnswerSaveError(
-                  `Answer not saved to the server yet: ${errorMessage(e)} It is kept on this device and sent when you finish.`,
+                  t('answerNotSavedToTheServerYet', { v0: errorMessage(e) }),
                 ));
             }
           }} />
@@ -1368,12 +1399,12 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
         <SpeakingBlock key={block.id} block={block} lesson={l} />
       ) : block.kind === 'vocabulary' && vocabItem ? (
         <Card onPress={() => nav.navigate({ name: 'VocabularyDetail', vocabularyId: vocabItem.id })}
-          accessibilityLabel={`Word ${vocabItem.word}`}>
+          accessibilityLabel={t('word1689', { v0: vocabItem.word })}>
           <AppText variant="h3">{vocabItem.word}</AppText>
           <AppText color="secondary">{vocabItem.partOfSpeech ? `${vocabItem.partOfSpeech} · ${vocabItem.phonetic}` : vocabItem.phonetic}</AppText>
           <AppText>{vocabItem.definition}</AppText>
           <AppText color="secondary">“{vocabItem.example}”</AppText>
-          <AppText variant="caption" color="primary">Tap for full detail and saving</AppText>
+          <AppText variant="caption" color="primary">{t('tapForFullDetailAndSaving')}</AppText>
         </Card>
       ) : block.kind === 'audio' || block.kind === 'video' ? (
         <View style={{ gap: 12 }}>
@@ -1390,20 +1421,20 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
         <Card>
           <AppText variant="h4">{block.title}</AppText>
           <AppText color="secondary">{block.body}</AppText>
-          <Button title="Open writing editor" onPress={() => nav.navigate({ name: 'WritingLesson', lessonId: l.id })} />
+          <Button title={t('openWritingEditor')} onPress={() => nav.navigate({ name: 'WritingLesson', lessonId: l.id })} />
         </Card>
       ) : (
         <Card>
           <AppText variant="h4">{block.title}</AppText>
           <AppText variant="bodyLarge">{block.body}</AppText>
-          {block.detail ? <Banner tone="warning" icon="bulb-outline" title="Watch out" body={block.detail} /> : null}
+          {block.detail ? <Banner tone="warning" icon="bulb-outline" title={t('watchOut')} body={block.detail} /> : null}
         </Card>
       )}
       {Object.keys(answered).length ? (
         <AppText variant="caption" color="secondary">
           {DEMO_MODE
-            ? `Questions answered: ${Object.values(answered).filter((a) => a.correct).length} correct of ${Object.keys(answered).length}.`
-            : `Questions answered: ${Object.keys(answered).length}.`}
+            ? t('questionsAnsweredCorrectOf', { v0: Object.values(answered).filter((a) => a.correct).length, v1: Object.keys(answered).length })
+            : t('questionsAnswered3569', { v0: Object.keys(answered).length })}
         </AppText>
       ) : null}
     </Page>
@@ -1427,8 +1458,8 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
   // related/saved word must not pre-reveal its translation.
   useEffect(() => { setShowTranslation(false); }, [vocabularyId]);
 
-  if (item.loading) return <Page><ScreenHeader title="Vocabulary" onBack={nav.goBack} /><LoadingList count={2} /></Page>;
-  if (item.error || !item.data) return <Page><ScreenHeader title="Vocabulary" onBack={nav.goBack} /><ErrorState message={item.error ?? 'Word not found.'} onRetry={item.retry} /></Page>;
+  if (item.loading) return <Page><ScreenHeader title={t('vocabulary')} onBack={nav.goBack} /><LoadingList count={2} /></Page>;
+  if (item.error || !item.data) return <Page><ScreenHeader title={t('vocabulary')} onBack={nav.goBack} /><ErrorState message={item.error ?? t('wordNotFound')} onRetry={item.retry} /></Page>;
   const v = item.data;
   const saved = state.savedVocabularyIds.includes(v.id);
   const related = (all.data ?? []).filter((w) => v.related.includes(w.word));
@@ -1436,14 +1467,14 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
   const view = vocabularyDetailView(v);
   return (
     <Page footer={(
-      <Button title={saved ? 'Saved — tap to remove' : 'Save word'} icon={saved ? 'bookmark' : 'bookmark-outline'}
+      <Button title={saved ? t('savedTapToRemove') : t('saveWord')} icon={saved ? 'bookmark' : 'bookmark-outline'}
         variant={saved ? 'secondary' : 'primary'} loading={savePending}
         onPress={() => {
           // PF11: toast only after the server confirms; a failed
           // save must not announce success first.
           setSavePending(true);
           actions.toggleSavedVocabulary(v.id)
-            .then((nowSaved) => actions.showToast(nowSaved ? `“${v.word}” saved for review.` : 'Removed from saved words.'))
+            .then((nowSaved) => actions.showToast(nowSaved ? t('savedForReview', { v0: v.word }) : t('removedFromSavedWords')))
             .catch(() => undefined)
             .finally(() => setSavePending(false));
         }} />
@@ -1461,7 +1492,7 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
             borderWidth: 1, borderColor: theme.colors.border,
             borderRadius: 999, paddingHorizontal: 13, paddingVertical: 6, ...theme.shadows.soft,
           }}>
-            <AppText variant="caption" color="primary" style={{ fontWeight: '800' }}>{saved ? 'Saved for review' : `${v.level} word`}</AppText>
+            <AppText variant="caption" color="primary" style={{ fontWeight: '800' }}>{saved ? t('savedForReview3FC9') : t('word', { v0: v.level })}</AppText>
           </View>
         </Gradient>
         <View style={{ padding: 18, gap: 6 }}>
@@ -1484,7 +1515,7 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
       </Card>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <AppText variant="h3">Now say it</AppText>
+        <AppText variant="h3">{t('nowSayIt')}</AppText>
         <Ionicons name="sparkles" size={19} color={theme.colors.violet} />
       </View>
       <Card>
@@ -1493,18 +1524,17 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
           <AppText variant="bodyLarge" color="primary"> ”</AppText>
         </AppText>
         <AppText variant="caption" color="secondary">
-          {v.phonetic} — no audio model for words yet, so read it aloud and check yourself in Pronunciation.
-        </AppText>
-        <Button title="Practise saying it" icon="mic" size="medium"
+          {v.phonetic} {t('noAudioModelForWordsYetSo')} </AppText>
+        <Button title={t('practiseSayingIt')} icon="mic" size="medium"
           onPress={() => nav.navigate({
             name: 'Pronunciation', phrase: saySentence,
-            focus: `Stress “${v.word}” clearly in the sentence.`,
+            focus: t('stressClearlyInTheSentence', { v0: v.word }),
           })} />
       </Card>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="cloud" width={104} height={78} radius={20} />
-        <SpeechBubble text={`Say “${v.word}” out loud once — Leri believes in you.`} />
+        <SpeechBubble text={t('sayOutLoudOnceLeriBelievesIn', { v0: v.word })} />
       </View>
 
       {view.showGuessCard ? (
@@ -1513,20 +1543,20 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
         {showTranslation ? (
           <>
             <AppText variant="bodyLarge">{v.word} = {v.translationId}</AppText>
-            <Button title="Hide Indonesian translation" variant="tertiary" size="small" onPress={() => setShowTranslation(false)} />
+            <Button title={t('hideIndonesianTranslation')} variant="tertiary" size="small" onPress={() => setShowTranslation(false)} />
           </>
         ) : (
           <>
-            <AppText color="secondary">Try to guess the meaning first, then check.</AppText>
-            <Button title="Show Indonesian translation" variant="tertiary" size="small" onPress={() => setShowTranslation(true)} />
+            <AppText color="secondary">{t('tryToGuessTheMeaningFirstThen')}</AppText>
+            <Button title={t('showIndonesianTranslation')} variant="tertiary" size="small" onPress={() => setShowTranslation(true)} />
           </>
         )}
       </Card>
       ) : null}
-      {view.showRelated ? <SectionHeader title="Related words" /> : null}
+      {view.showRelated ? <SectionHeader title={t('relatedWords')} /> : null}
       {!view.showRelated ? null : related.length ? related.map((w) => (
         <Card key={w.id} onPress={() => nav.navigate({ name: 'VocabularyDetail', vocabularyId: w.id })}
-          accessibilityLabel={`Related word ${w.word}`}>
+          accessibilityLabel={t('relatedWord', { v0: w.word })}>
           <AppText variant="bodyMedium">{w.word}</AppText>
           <AppText variant="caption" color="secondary">{w.definition}</AppText>
         </Card>
@@ -1536,17 +1566,21 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
         </View>
       )}
       <Card>
-        <AppText variant="h4">Your saved words ({state.savedVocabularyIds.length})</AppText>
+        <AppText variant="h4">{t('yourSavedWords')}{state.savedVocabularyIds.length})</AppText>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {(all.data ?? []).filter((w) => state.savedVocabularyIds.includes(w.id)).map((w) => (
             <Chip key={w.id} label={w.word} selected={w.id === v.id}
               onPress={() => nav.navigate({ name: 'VocabularyDetail', vocabularyId: w.id })} />
           ))}
           {state.savedVocabularyIds.length === 0
-            ? <AppText color="secondary">Save useful words during lessons to build your list.</AppText> : null}
+            ? <AppText color="secondary">{t('saveUsefulWordsDuringLessonsToBuild')}</AppText> : null}
         </View>
+        {state.savedVocabularyIds.length > 0 ? (
+          <Button title={t('adaptiveStartReview')} variant="secondary" size="medium" icon="refresh"
+            onPress={() => nav.navigate({ name: 'VocabularyReview' })} />
+        ) : null}
         {state.savedVocabularyIds.length > 1 ? (
-          <Button title="Review next saved word" variant="secondary" size="medium" icon="arrow-forward"
+          <Button title={t('reviewNextSavedWord')} variant="secondary" size="medium" icon="arrow-forward"
             onPress={() => {
               const next = nextSavedWordId(state.savedVocabularyIds, v.id);
               if (next) nav.navigate({ name: 'VocabularyDetail', vocabularyId: next });
@@ -1579,24 +1613,24 @@ export function WritingLessonScreen({ nav, lessonId }: ScreenProps & { lessonId:
     if (DEMO_MODE || lessonIsWriting !== true) return;
     let alive = true;
     actions.loadWritingDraft(lessonId)
-      .catch((e) => { if (alive) setError(`Draft could not be loaded: ${errorMessage(e)}`); })
+      .catch((e) => { if (alive) setError(t('draftCouldNotBeLoaded', { v0: errorMessage(e) })); })
       .finally(() => { if (alive) setDraftLoaded(true); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lessonId, lessonIsWriting]);
-  if (lesson.loading) return <Page><ScreenHeader title="Writing" onBack={nav.goBack} /><LoadingList /></Page>;
-  if (lesson.error || !lesson.data) return <Page><ScreenHeader title="Writing" onBack={nav.goBack} /><ErrorState message={lesson.error ?? 'Lesson not found.'} onRetry={lesson.retry} /></Page>;
+  if (lesson.loading) return <Page><ScreenHeader title={t('writing')} onBack={nav.goBack} /><LoadingList /></Page>;
+  if (lesson.error || !lesson.data) return <Page><ScreenHeader title={t('writing')} onBack={nav.goBack} /><ErrorState message={lesson.error ?? t('lessonNotFound')} onRetry={lesson.retry} /></Page>;
   const l = lesson.data;
   if (!isWritingLesson(l)) {
     return (
       <Page footer={(
-        <Button title="Open this lesson instead"
+        <Button title={t('openThisLessonInstead')}
           onPress={() => nav.replace({ name: 'LessonOverview', lessonId: l.id })} />
       )}>
-        <ScreenHeader title="Writing" onBack={nav.goBack} />
+        <ScreenHeader title={t('writing')} onBack={nav.goBack} />
         <EmptyState icon="create-outline" illustration="reading"
-          title="This lesson has no writing editor"
-          body={`“${l.title}” is a ${skillLabel(l.skill).toLowerCase()} lesson. Writing practice opens from a writing lesson.`} />
+          title={t('thisLessonHasNoWritingEditor')}
+          body={t('isALessonWritingPracticeOpensFrom', { v0: l.title, v1: skillLabel(l.skill).toLowerCase() })} />
       </Page>
     );
   }
@@ -1615,13 +1649,13 @@ export function WritingLessonScreen({ nav, lessonId }: ScreenProps & { lessonId:
     try {
       const result = await repository.writingFeedback(draft, prompt, l.id);
       setFeedback(result);
-      actions.showToast('Feedback ready — scroll down to read it.');
+      actions.showToast(t('feedbackReadyScrollDownToReadIt'));
     } catch (e) {
       if (isConsentRequired(e)) {
         setConsentNeeded(true);
-        setError('AI processing consent is needed first — your writing is sent to the AI provider to generate feedback. Agree below, or turn it on in Profile → Privacy and data. Your draft is kept.');
+        setError(t('aIProcessingConsentIsNeededFirstYour'));
       } else {
-        setError(`${errorMessage(e, 'Feedback unavailable.')} Your draft is kept.`);
+        setError(t('yourDraftIsKept', { v0: errorMessage(e, t('feedbackUnavailable')) }));
       }
     } finally { setLoading(false); }
   };
@@ -1631,7 +1665,7 @@ export function WritingLessonScreen({ nav, lessonId }: ScreenProps & { lessonId:
       setConsentNeeded(false);
       await requestFeedback();
     } catch (e) {
-      setError(`Consent could not be saved: ${errorMessage(e)} Your draft is kept.`);
+      setError(t('consentCouldNotBeSavedYourDraft', { v0: errorMessage(e) }));
     }
   };
   const submit = async () => {
@@ -1648,7 +1682,7 @@ export function WritingLessonScreen({ nav, lessonId }: ScreenProps & { lessonId:
         lessonActiveSeconds(startedAtRef.current, Date.now(), l.durationMinutes));
       actions.bumpSkill('writing', 2); // demo only; server owns skill scores
       if (!result.passed) {
-        setError('The server did not mark this lesson complete yet. Keep writing and submit again — your draft is kept.');
+        setError(t('theServerDidNotMarkThisLesson'));
         return;
       }
       nav.replace({
@@ -1656,7 +1690,7 @@ export function WritingLessonScreen({ nav, lessonId }: ScreenProps & { lessonId:
         xpEarned: result.xpEarned, scorePercent: result.scorePercent,
       });
     } catch (e) {
-      setError(`Writing not submitted: ${errorMessage(e)} Your draft is kept — try again.`);
+      setError(t('writingNotSubmittedYourDraftIsKept', { v0: errorMessage(e) }));
     } finally { setSubmitting(false); }
   };
   return (
@@ -1664,16 +1698,16 @@ export function WritingLessonScreen({ nav, lessonId }: ScreenProps & { lessonId:
       <View style={{ gap: 7 }}>
         {words < 10 ? (
           <AppText variant="caption" color="secondary" style={{ textAlign: 'center' }}>
-            Write at least 10 words to submit ({words}/10).
+            {t('writeAtLeast10WordsToSubmit')}{words}/10).
           </AppText>
         ) : null}
-        <Button title={words < 10 ? `Submit writing (${words}/10 words)` : 'Submit writing'}
+        <Button title={words < 10 ? t('submitWriting10Words', { v0: words }) : t('submitWriting')}
           loading={submitting} disabled={loading || !draftLoaded} onPress={() => void submit()} />
-        <Button title="Get feedback first" variant="tertiary" size="medium" loading={loading}
+        <Button title={t('getFeedbackFirst')} variant="tertiary" size="medium" loading={loading}
           disabled={submitting || !draftLoaded} onPress={() => void requestFeedback()} />
       </View>
     )}>
-      <ScreenHeader title={l.title} subtitle="Draft, feedback, revise — your original stays yours." onBack={nav.goBack} />
+      <ScreenHeader title={l.title} subtitle={t('draftFeedbackReviseYourOriginalStaysYours')} onBack={nav.goBack} />
       {/* QA32 DS2: no hero above the editor — the writing surface
           itself is the screen; prompt stays compact so the editor
           is tall and visible without scrolling. */}
@@ -1681,34 +1715,33 @@ export function WritingLessonScreen({ nav, lessonId }: ScreenProps & { lessonId:
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <IconTile icon="create-outline" size={38} toneKey="prompt" />
           <View style={{ flex: 1 }}>
-            <AppText variant="h4">Your prompt</AppText>
+            <AppText variant="h4">{t('yourPrompt')}</AppText>
             <AppText color="secondary">{prompt}</AppText>
           </View>
         </View>
       </Card>
-      {error ? <Banner tone="danger" icon="alert-circle-outline" title="Writing check" body={error} /> : null}
+      {error ? <Banner tone="danger" icon="alert-circle-outline" title={t('writingCheck')} body={error} /> : null}
       {consentNeeded ? (
-        <Button title="I agree — turn on AI processing" variant="secondary" size="medium"
+        <Button title={t('iAgreeTurnOnAIProcessing')} variant="secondary" size="medium"
           loading={loading} onPress={() => void agreeAndRetry()} />
       ) : null}
-      <Field label="Your writing" value={draft} multiline editable={draftLoaded}
+      <Field label={t('yourWriting')} value={draft} multiline editable={draftLoaded}
         style={{ minHeight: 260, fontSize: 16, lineHeight: 24 }}
         onChangeText={(text) => {
           actions.setWritingDraft(l.id, text);
           if (error && !writingFeedbackGate(writingWordCount(text))) setError(null);
         }}
-        placeholder="Write here — your draft autosaves."
+        placeholder={t('writeHereYourDraftAutosaves')}
         hint={writingDraftHint(draftStatus, words, draftLoaded)} />
       {draftStatus === 'error' ? (
-        <Button title="Retry save" variant="secondary" size="medium"
+        <Button title={t('retrySave')} variant="secondary" size="medium"
           onPress={() => { void actions.saveWritingDraftNow(l.id).catch(() => undefined); }} />
       ) : null}
       {checkBlocks.length ? (
         <Card>
-          <AppText variant="h4">Check your understanding</AppText>
+          <AppText variant="h4">{t('checkYourUnderstanding')}</AppText>
           <AppText color="secondary">
-            Quick practice questions from this lesson. They are not scored and do not block submitting your writing.
-          </AppText>
+            {t('quickPracticeQuestionsFromThisLessonThey')} </AppText>
           {checkBlocks.map((b) => (
             <View key={b.id} style={{ gap: 6 }}>
               <AppText variant="bodyMedium">{b.question!.prompt}</AppText>
@@ -1720,8 +1753,7 @@ export function WritingLessonScreen({ nav, lessonId }: ScreenProps & { lessonId:
               </View>
               {checkAnswers[b.id] !== undefined ? (
                 <AppText variant="caption" color="secondary">
-                  Practice only — this check is not scored and does not block your writing.
-                </AppText>
+                  {t('practiceOnlyThisCheckIsNotScored')} </AppText>
               ) : null}
             </View>
           ))}
@@ -1729,21 +1761,21 @@ export function WritingLessonScreen({ nav, lessonId }: ScreenProps & { lessonId:
       ) : null}
       {feedback ? (
         <Card>
-          <AppText variant="h4">Feedback{feedback.wordCount ? ` · ${feedback.wordCount} words` : ''}</AppText>
+          <AppText variant="h4">{t('feedback')}{feedback.wordCount ? t('words1A8A', { v0: feedback.wordCount }) : ''}</AppText>
           <AppText>{feedback.summary}</AppText>
-          <AppText variant="bodyMedium" color="success">Strengths</AppText>
+          <AppText variant="bodyMedium" color="success">{t('strengths')}</AppText>
           {feedback.strengths.map((s, i) => <AppText key={`st-${i}`} color="secondary">• {s}</AppText>)}
-          <AppText variant="bodyMedium" color="warning">Suggestions</AppText>
+          <AppText variant="bodyMedium" color="warning">{t('suggestions')}</AppText>
           {feedback.suggestions.length
             ? feedback.suggestions.map((s, i) => <AppText key={`sg-${i}`} color="secondary">• {s}</AppText>)
-            : <AppText color="secondary">No changes needed.</AppText>}
+            : <AppText color="secondary">{t('noChangesNeeded')}</AppText>}
           {original && original !== draft ? (
             <>
-              <AppText variant="bodyMedium">Your original (unchanged)</AppText>
+              <AppText variant="bodyMedium">{t('yourOriginalUnchanged')}</AppText>
               <AppText color="secondary">{original}</AppText>
             </>
           ) : null}
-          <AppText variant="caption" color="tertiary">Suggestions never overwrite your text. Revise above, then submit.</AppText>
+          <AppText variant="caption" color="tertiary">{t('suggestionsNeverOverwriteYourTextReviseAbove')}</AppText>
         </Card>
       ) : null}
     </Page>
@@ -1773,13 +1805,13 @@ export function LessonCompleteScreen({ nav, lessonId, xpEarned, scorePercent }:
     return (
       <Page footer={(
         <View style={{ gap: 10 }}>
-          <Button title="Open this lesson" onPress={() => nav.replace({ name: 'LessonOverview', lessonId })} />
-          <Button title="Back to Home" variant="secondary" onPress={() => nav.resetToTab('home')} />
+          <Button title={t('openThisLesson')} onPress={() => nav.replace({ name: 'LessonOverview', lessonId })} />
+          <Button title={t('backToHome')} variant="secondary" onPress={() => nav.resetToTab('home')} />
         </View>
       )}>
-        <ScreenHeader title="Lesson" onBack={nav.goBack} />
-        <EmptyState icon="alert-circle-outline" title="No completion recorded"
-          body="This lesson has no recorded completion on your account, so there is no XP to show. Finish the lesson and your real result will appear here." />
+        <ScreenHeader title={t('lesson')} onBack={nav.goBack} />
+        <EmptyState icon="alert-circle-outline" title={t('noCompletionRecorded')}
+          body={t('thisLessonHasNoRecordedCompletionOn')} />
       </Page>
     );
   }
@@ -1789,52 +1821,51 @@ export function LessonCompleteScreen({ nav, lessonId, xpEarned, scorePercent }:
     <Page footer={(
       <View style={{ gap: 7 }}>
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Button title="Back to Home" variant="secondary" onPress={() => nav.resetToTab('home')} style={{ flex: 1 }} />
-          {next ? <Button title="Next lesson" onPress={() => nav.replace({ name: 'LessonOverview', lessonId: next.id })} style={{ flex: 1.3 }} /> : null}
+          <Button title={t('backToHome')} variant="secondary" onPress={() => nav.resetToTab('home')} style={{ flex: 1 }} />
+          {next ? <Button title={t('nextLesson')} onPress={() => nav.replace({ name: 'LessonOverview', lessonId: next.id })} style={{ flex: 1.3 }} /> : null}
         </View>
-        <Button title="Practise speaking" variant="tertiary" size="small" onPress={() => nav.resetToTab('tutor')} />
+        <Button title={t('practiseSpeaking')} variant="tertiary" size="small" onPress={() => nav.resetToTab('tutor')} />
       </View>
     )}>
       {trusted.trusted ? <Confetti /> : null}
       <HeroCard variant="compact" illustration="celebrate"
-        bubble={lesson.loading ? 'Checking…' : `+${shownXp} XP`} minHeight={140}
-        title="Brilliant work!"
-        subtitle={`${l ? `You worked on: ${l.objective}` : 'Great work.'}${shownScore !== undefined ? ` Score: ${shownScore}%.` : ''}`} />
+        bubble={lesson.loading ? t('checking') : t('xP05CE', { v0: shownXp })} minHeight={140}
+        title={t('brilliantWork')}
+        subtitle={`${l ? t('youWorkedOn', { v0: l.objective }) : t('greatWork')}${shownScore !== undefined ? t('score', { v0: shownScore }) : ''}`} />
       <Card tone="deep">
         <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
           <View style={{ alignItems: 'center' }}>
             <AppText variant="metric" color="#FFFFFF">+{shownXp}</AppText>
-            <AppText variant="caption" color="#D8CCFF">XP EARNED</AppText>
+            <AppText variant="caption" color="#D8CCFF">{t('xPEARNED')}</AppText>
           </View>
           <View style={{ alignItems: 'center' }}>
             <AppText variant="metric" color="#FFFFFF">{state.progress.xp}</AppText>
-            <AppText variant="caption" color="#D8CCFF">TOTAL XP</AppText>
+            <AppText variant="caption" color="#D8CCFF">{t('tOTALXP')}</AppText>
           </View>
           <View style={{ alignItems: 'center' }}>
             <AppText variant="metric" color="#FFFFFF">{state.progress.streakDays}</AppText>
-            <AppText variant="caption" color="#D8CCFF">DAY STREAK</AppText>
+            <AppText variant="caption" color="#D8CCFF">{t('dAYSTREAK')}</AppText>
           </View>
         </View>
-        <ProgressBar value={state.progress.xpGoal > 0 ? (state.progress.xp / state.progress.xpGoal) * 100 : 0} label="XP goal progress" onDark />
+        <ProgressBar value={state.progress.xpGoal > 0 ? (state.progress.xp / state.progress.xpGoal) * 100 : 0} label={t('xPGoalProgress')} onDark />
       </Card>
       <Card>
-        <AppText variant="h4">One useful insight</AppText>
+        <AppText variant="h4">{t('oneUsefulInsight')}</AppText>
         <AppText color="secondary">
           {l
-            ? `You practised: ${l.objective} Say one sentence from “${l.title}” out loud now to lock it in.`
-            : 'Say one sentence from this lesson out loud now to lock it in.'}
+            ? t('youPractisedSayOneSentenceFromOut', { v0: l.objective, v1: l.title })
+            : t('sayOneSentenceFromThisLessonOut')}
         </AppText>
         <AppText variant="caption" color="tertiary">
-          Daily goal: {state.progress.minutesToday}/{state.learningPrefs.dailyGoalMinutes} minutes today.
-        </AppText>
+          {t('dailyGoal')} {state.progress.minutesToday}/{state.learningPrefs.dailyGoalMinutes} {t('minutesToday')} </AppText>
       </Card>
       {next ? (
         <Card onPress={() => nav.replace({ name: 'LessonOverview', lessonId: next.id })}
-          accessibilityLabel={`Up next: ${next.title}`}>
-          <Badge label="UP NEXT" tone="info" />
+          accessibilityLabel={t('upNext', { v0: next.title })}>
+          <Badge label={t('uPNEXT')} tone="info" />
           <AppText variant="h4">{next.title}</AppText>
           <AppText color="secondary">{next.objective}</AppText>
-          <AppText variant="caption" color="tertiary">{next.level} · {next.durationMinutes} min · {next.xpReward} XP</AppText>
+          <AppText variant="caption" color="tertiary">{next.level} · {next.durationMinutes} {t('min0892')} {next.xpReward} XP</AppText>
         </Card>
       ) : null}
     </Page>

@@ -19,11 +19,11 @@ test('unknown legal doc falls back to Help, not Privacy', () => {
 });
 
 test('support form can send another message', () => {
-  assert.ok(profile.includes('Send another message'));
+  assert.ok(profile.includes("t('sendAnotherMessage')"));
 });
 
 test('report rows collect detail via dialog', () => {
-  assert.ok(profile.includes('What happened?'));
+  assert.ok(profile.includes("t('whatHappened')"));
   assert.ok(profile.includes('`${report.prefix}: ${detail}`'));
   assert.ok(!profile.includes('please review lesson/word content I flagged from Help'));
 });

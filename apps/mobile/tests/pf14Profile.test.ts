@@ -19,7 +19,7 @@ const format = read('src/domain/format.ts');
 
 test('email change: caller owns the single honest toast', () => {
   assert.ok(ctx.includes('return emailChanged;'));
-  assert.ok(profile.includes('Email change is not available yet — your sign-in email stays the same.'));
+  assert.ok(profile.includes("t('profileSavedEmailChangeIsNotAvailable')"));
   assert.ok(!profile.includes('Changing email needs re-verification'));
 });
 
@@ -28,15 +28,15 @@ test('password change refreshes the devices list', () => {
 });
 
 test('export 429 copy true even after download used; no triple error', () => {
-  assert.ok(errorCopy.includes('An unused download link stays valid until it expires.'));
+  assert.ok(errorCopy.includes("t('errExportRateLimited')"));
   assert.ok(!errorCopy.includes('your previous download link below is still available'));
 });
 
 test('human profile labels', () => {
-  assert.ok(profile.includes("'Level not placed yet'"));
+  assert.ok(profile.includes("t('levelNotPlacedYet')"));
   assert.ok(profile.includes('state.subscription.planName'));
   assert.ok(!profile.includes('${state.subscription.planId} · ${state.subscription.status}'));
-  assert.ok(profile.includes("topic${prefs.topics.length === 1 ? '' : 's'}"));
+  assert.ok(profile.includes("t('topicAccentCorrections'"));
   assert.ok(format.includes("'Not placed'"));
-  assert.ok(format.includes('Account not deleted. ${detail}'));
+  assert.ok(format.includes("t('deleteNotDeletedDetail'"));
 });

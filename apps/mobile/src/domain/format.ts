@@ -1,6 +1,9 @@
 // Pure formatting / draft-validation helpers (unit-tested, no RN imports).
-// One consistent date style across the app (audit S9): en-GB day-month
-// for dates, 24h clock for times, never raw ISO or US m/d/Y.
+// One consistent date style across the app (audit S9): day-month for
+// dates, 24h clock for times, never raw ISO or US m/d/Y. Month names,
+// grouping and copy follow the current app language (docs/bmad/53);
+// the default language is English, so unit tests see en-GB output.
+import { localeTag, t, tPhrase } from '../i18n/strings';
 
 const DATE_OPTS: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
 
@@ -17,32 +20,32 @@ export function formatDate(value: string): string {
   const d = parseDate(value);
   if (!d) return '';
   const opts = /^\d{4}-\d{2}-\d{2}$/.test(value) ? { ...DATE_OPTS, timeZone: 'UTC' } : DATE_OPTS;
-  return d.toLocaleDateString('en-GB', opts);
+  return d.toLocaleDateString(localeTag(), opts);
 }
 
 /** "24 Dec 2026, 15:05" in the device timezone; '' when invalid. */
 export function formatDateTime(value: string): string {
   const d = parseDate(value);
   if (!d) return '';
-  return `${d.toLocaleDateString('en-GB', DATE_OPTS)}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })}`;
+  return `${d.toLocaleDateString(localeTag(), DATE_OPTS)}, ${d.toLocaleTimeString(localeTag(), { hour: '2-digit', minute: '2-digit', hour12: false })}`;
 }
 
 /** "15:05" device-local; '' when invalid. */
 export function formatTime(value: string): string {
   const d = parseDate(value);
   if (!d) return '';
-  return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+  return d.toLocaleTimeString(localeTag(), { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
 /** Whole minutes, never "8.116666666666667 min" (audit S9). */
 export function formatDurationMinutes(minutes: number): string {
-  if (!Number.isFinite(minutes) || minutes <= 0) return '0 min';
-  if (minutes < 1) return '<1 min';
+  if (!Number.isFinite(minutes) || minutes <= 0) return t('durationZeroMin');
+  if (minutes < 1) return t('durationUnderMin');
   const rounded = Math.round(minutes);
-  if (rounded < 60) return `${rounded} min`;
+  if (rounded < 60) return t('durationMin', { v0: rounded });
   const h = Math.floor(rounded / 60);
   const m = rounded % 60;
-  return m ? `${h} h ${m} min` : `${h} h`;
+  return m ? t('durationHourMin', { v0: h, v1: m }) : t('durationHour', { v0: h });
 }
 
 export type GreetingKey = 'greetingMorning' | 'greetingAfternoon' | 'greetingEvening' | 'greetingNight';
@@ -70,15 +73,15 @@ export function deviceLabel(platformOS: string, userAgent = '', osVersion = ''):
       : /OPR\/|Opera/.test(ua) ? 'Opera'
       : /Firefox\//.test(ua) ? 'Firefox'
       : /Chrome\/|Chromium\//.test(ua) ? 'Chrome'
-      : /Safari\//.test(ua) ? 'Safari' : 'Web browser';
+      : /Safari\//.test(ua) ? 'Safari' : t('deviceWebBrowser');
     const os = /Windows/.test(ua) ? 'Windows'
       : /Android/.test(ua) ? 'Android'
       : /iPhone|iPad|iPod/.test(ua) ? 'iOS'
       : /Mac OS X|Macintosh/.test(ua) ? 'macOS'
       : /Linux/.test(ua) ? 'Linux' : '';
-    return { deviceName: os ? `${browser} on ${os}` : browser, platform: 'web' };
+    return { deviceName: os ? t('deviceBrowserOnOs', { v0: browser, v1: os }) : browser, platform: 'web' };
   }
-  if (platformOS === 'android') return { deviceName: osVersion ? `Android ${osVersion} app` : 'Android app', platform: 'android' };
+  if (platformOS === 'android') return { deviceName: osVersion ? t('deviceAndroidVersionApp', { v0: osVersion }) : t('deviceAndroidApp'), platform: 'android' };
   if (platformOS === 'ios') return { deviceName: osVersion ? `iOS ${osVersion} app` : 'iOS app', platform: 'ios' };
   return { deviceName: 'LERIVO app', platform: platformOS || 'app' };
 }
@@ -255,8 +258,8 @@ export function lessonLockView(
 export function onboardingReminderCopy(dailyMinutes: number): { title: string; body: string } {
   const goal = Number.isFinite(dailyMinutes) && dailyMinutes > 0 ? Math.round(dailyMinutes) : 10;
   return {
-    title: `Your daily goal: ${goal} minutes a day`,
-    body: `One gentle reminder a day. A short lesson gets you started toward your ${goal} minutes.`,
+    title: t('reminderTitle', { v0: goal }),
+    body: t('reminderBody', { v0: goal }),
   };
 }
 
@@ -274,8 +277,8 @@ export function achievementsView<T extends { achieved?: boolean; value?: number;
 /** T2: a self-claimed level is always labelled provisional. */
 export function levelDisplayLabel(level: string, source?: LevelSource | string): string {
   if (source === 'assessment') return level;
-  if (source === 'self-estimate') return `${level} (provisional self-estimate)`;
-  return level === 'Pre-A1' ? 'Not placed yet (provisional)' : `${level} (provisional)`;
+  if (source === 'self-estimate') return t('levelProvisionalSelf', { v0: level });
+  return level === 'Pre-A1' ? t('levelNotPlacedProvisional') : t('levelProvisional', { v0: level });
 }
 
 /** T2: tutor difficulty follows the learner level until the user
@@ -384,9 +387,9 @@ export function avatarInitials(name: string): string {
 
 /** T4: same 100-char rule as the server, checked before submit. */
 export function profileNameError(name: string): string | undefined {
-  if (name.trim().length < 2) return 'Enter your name.';
+  if (name.trim().length < 2) return tPhrase('Enter your name.');
   if ([...name.trim()].length > PROFILE_NAME_MAX) {
-    return `Name is too long (max ${PROFILE_NAME_MAX} characters).`;
+    return t('nameTooLong', { v0: PROFILE_NAME_MAX });
   }
   return undefined;
 }
@@ -396,9 +399,9 @@ export function profileNameError(name: string): string | undefined {
  *  Counted in code points to match the server's rune count. */
 export function supportMessageError(message: string): string | undefined {
   const trimmed = message.trim();
-  if (trimmed === '') return 'Message is required.';
+  if (trimmed === '') return t('messageRequired');
   if ([...trimmed].length > SUPPORT_MESSAGE_MAX) {
-    return `Message is too long (max ${SUPPORT_MESSAGE_MAX} characters).`;
+    return t('messageTooLongMax', { v0: SUPPORT_MESSAGE_MAX });
   }
   return undefined;
 }
@@ -473,8 +476,8 @@ export function usageRowView(row: { label: string; used: number; limit: number; 
 } {
   const left = Math.max(0, row.limit - row.used);
   return {
-    badge: left === 0 ? 'Used up' : `${left} left`,
-    body: `${row.used} of ${row.limit} ${row.unit}.`,
+    badge: left === 0 ? t('usageUsedUp') : t('usageLeft', { v0: left }),
+    body: t('usageOfUnit', { v0: row.used, v1: row.limit, v2: row.unit }),
     showBigNumber: false,
     pct: row.limit > 0 ? Math.min(100, (row.used / row.limit) * 100) : 0,
   };
@@ -483,8 +486,8 @@ export function usageRowView(row: { label: string; used: number; limit: number; 
 /** S2: assessments are cooldown-bound, never "Unlimited ∞". */
 export function assessmentUsageView(used: number): { badge: string; body: string } {
   return {
-    badge: 'Cooldown rules',
-    body: `${used} completed assessments. Placement: retake 14 days after submitting (abandoning never locks you out); skill checks and lesson quizzes any time.`,
+    badge: t('assessmentCooldownRules'),
+    body: t('assessmentUsageBody', { v0: used }),
   };
 }
 
@@ -493,11 +496,14 @@ export function appearancePreview(opts: {
   levelLabel: string; dailyGoalMinutes: number; minutesToday: number; themeMode: string;
 }): { title: string; subtitle: string; badges: string[]; progress: number } {
   const goal = Math.max(1, opts.dailyGoalMinutes);
-  const notPlaced = opts.levelLabel.startsWith('Not placed');
+  const notPlaced = opts.levelLabel.startsWith('Not placed') || opts.levelLabel.startsWith(t('appearanceNotPlaced'));
   return {
-    title: notPlaced ? 'Level not placed yet' : `Level ${opts.levelLabel}`,
-    subtitle: `${opts.minutesToday} of ${goal} minutes today · ${opts.themeMode} theme`,
-    badges: [notPlaced ? 'Not placed' : opts.levelLabel.split(' ')[0], `${goal} min/day`, opts.themeMode],
+    title: notPlaced ? t('appearanceLevelNotPlaced') : t('appearanceLevel', { v0: opts.levelLabel }),
+    subtitle: t('appearanceSubtitle', {
+      v0: opts.minutesToday, v1: goal,
+      v2: tPhrase(opts.themeMode.charAt(0).toUpperCase() + opts.themeMode.slice(1)).toLowerCase(),
+    }),
+    badges: [notPlaced ? t('appearanceNotPlaced') : opts.levelLabel.split(' ')[0], t('appearanceMinPerDay', { v0: goal }), tPhrase(opts.themeMode.charAt(0).toUpperCase() + opts.themeMode.slice(1))],
     progress: Math.min(100, Math.round((opts.minutesToday / goal) * 100)),
   };
 }
@@ -563,8 +569,8 @@ export function normalizeCatalogQuery(query: string): string {
  *  the letter-spaced eyebrow where it broke mid-word. */
 export function homeLevelCardLabel(level: string, source?: LevelSource | string): { eyebrow: string; sub: string | null } {
   const display = levelDisplayLabel(level, source);
-  if (display.length <= 4) return { eyebrow: `LEVEL ${display} · XP`, sub: null };
-  return { eyebrow: 'LEVEL · XP', sub: display };
+  if (display.length <= 4) return { eyebrow: t('homeLevelEyebrow', { v0: display }), sub: null };
+  return { eyebrow: t('homeLevelEyebrowPlain'), sub: display };
 }
 
 /** PF04: the week card badge is a check only when today's goal is
@@ -576,8 +582,8 @@ export function homeWeekBadge(minutesToday: number, goalMinutes: number): 'met' 
 /** PF04: daily-goal button says Start until a lesson is really in
  *  progress — "Continue" for a brand-new learner is a false claim. */
 export function homeDailyGoalButtonLabel(nextLessonId: string | null | undefined, inProgressLessonId: string | null | undefined): string {
-  if (!nextLessonId) return 'Browse lessons';
-  return inProgressLessonId === nextLessonId ? 'Continue lesson' : 'Start lesson';
+  if (!nextLessonId) return t('browseLessonsLabel');
+  return inProgressLessonId === nextLessonId ? t('continueLessonLabel') : t('startLessonLabel');
 }
 
 export function homeOfflineView(opts: {
@@ -596,19 +602,19 @@ export function homeOfflineView(opts: {
 export function pronunciationTypedCopy(score: number, focus: string): { headline: string; note: string } {
   if (score >= 90) {
     return {
-      headline: 'Typed words match the phrase.',
-      note: `Every typed word is in place. Focus to keep: ${focus}. (Typed check — not a voice score.)`,
+      headline: t('pronTypedMatch'),
+      note: t('pronTypedMatchNote', { v0: focus }),
     };
   }
   if (score >= 60) {
     return {
-      headline: 'Most typed words match.',
-      note: `Check the missing typed words, then try again. Focus: ${focus}.`,
+      headline: t('pronTypedMost'),
+      note: t('pronTypedMostNote', { v0: focus }),
     };
   }
   return {
-    headline: 'Keep going — compare typed words.',
-    note: `Type the phrase and compare your typed words, then retry. Focus: ${focus}.`,
+    headline: t('pronTypedKeep'),
+    note: t('pronTypedKeepNote', { v0: focus }),
   };
 }
 
@@ -634,7 +640,7 @@ export function historyEntryView(raw: {
     durationMinutes: raw.durationMinutes, xpEarned: raw.xpEarned,
     scoreLabel: raw.scoreLabel
       ?? (raw.scorePct !== undefined ? `${raw.scorePct}%`
-        : raw.type === 'onboarding' ? 'Plan created' : undefined),
+        : raw.type === 'onboarding' ? t('planCreatedLabel') : undefined),
     lessonId: raw.lessonId,
     icon: icons[raw.type] ?? 'time-outline',
   };
@@ -642,7 +648,7 @@ export function historyEntryView(raw: {
 
 /** R4: the inbox count is unread, and says so. */
 export function inboxLabel(unread: number): string {
-  return unread > 0 ? `Inbox · ${unread} unread` : 'Inbox';
+  return unread > 0 ? t('inboxUnread', { v0: unread }) : t('inboxLabel');
 }
 
 export function plural(n: number, singular: string, pluralForm?: string): string {
@@ -651,13 +657,12 @@ export function plural(n: number, singular: string, pluralForm?: string): string
 
 /** R5: no "goal(s)". */
 export function goalCountLabel(n: number): string {
-  return n === 0
-    ? 'No onboarding goals yet.'
-    : `${plural(n, 'goal')} selected during onboarding.`;
+  if (n === 0) return t('goalCountNone');
+  return n === 1 ? t('goalCountSelectedOne') : t('goalCountSelected', { v0: n });
 }
 
 export function weeklyGoalLabel(met: number, days: number): string {
-  return `${met} of ${days} days met the goal · incl. today`;
+  return t('weeklyGoalLabel', { v0: met, v1: days });
 }
 
 /** R6: an unknown plan id will never load on retry. */
@@ -671,9 +676,7 @@ export function checkoutPlanState(opts: { loading: boolean; planFound: boolean }
 
 /** R8: export contents stated plainly (mirrors server manifest). */
 export function exportContentsLabel(): string {
-  return 'Includes profile, onboarding, progress, assessments, saved words, '
-    + 'writing drafts, conversations, voice transcripts, activity, XP, '
-    + 'subscription and sessions. Never includes your password or tokens.';
+  return t('exportContents');
 }
 
 export function formatBytes(bytes: number): string {
@@ -693,7 +696,8 @@ export function isExpectedClientError(status: number | undefined): boolean {
 export function compareValueLabel(value: string): string {
   // Long single-word row labels get a short honest synonym so they
   // never break mid-word in the narrow feature column (DS5).
-  if (value === 'Assessments') return 'Checks';
+  if (value === 'Assessments') return t('checksLabel');
+  value = tPhrase(value);
   if (value.length <= 14) return value;
   const words = value.split(' ');
   if (words.length < 2) return value;
@@ -908,8 +912,8 @@ export const SUPPORT_SENT_BODY_DEMO =
 export function deleteAccountErrorCopy(serverMessage?: string): string {
   const detail = serverMessage?.trim();
   return detail
-    ? `Account not deleted. ${detail}`
-    : 'Account not deleted. Check your password and try again.';
+    ? t('deleteNotDeletedDetail', { v0: detail })
+    : t('deleteNotDeleted');
 }
 
 /** PF01: a double-tap/click on a navigation CTA must not fall through
@@ -951,8 +955,8 @@ export function writingWordCount(text: string): number {
 /** Feedback floor/ceiling, checked client-side so a doomed request
  *  never burns quota or a provider call (server enforces the same). */
 export function writingFeedbackGate(words: number): string | null {
-  if (words < 10) return 'Write at least 10 words before requesting feedback.';
-  if (words > 500) return `Feedback covers up to 500 words — this draft is ${words}. Shorten it or split it, then ask again. Your draft is kept.`;
+  if (words < 10) return t('writingFeedbackMin');
+  if (words > 500) return t('writingFeedbackMax', { v0: words });
   return null;
 }
 
@@ -963,11 +967,11 @@ export type WritingDraftStatus = 'saving' | 'saved' | 'error';
 export function writingDraftHint(
   status: WritingDraftStatus | undefined, words: number, loaded: boolean,
 ): string {
-  if (!loaded) return `${words} words · Loading your saved draft…`;
-  if (status === 'saving') return `${words} words · Saving draft…`;
-  if (status === 'error') return `${words} words · Draft not saved yet — check your connection and tap Retry save.`;
-  if (status === 'saved') return `${words} words · Draft saved`;
-  return `${words} words · Start typing — autosave is on`;
+  if (!loaded) return t('writingDraftLoading', { v0: words });
+  if (status === 'saving') return t('writingDraftSaving', { v0: words });
+  if (status === 'error') return t('writingDraftError', { v0: words });
+  if (status === 'saved') return t('writingDraftSaved', { v0: words });
+  return t('writingDraftStart', { v0: words });
 }
 
 /* ---------- Curriculum integration display fallbacks (doc 44) ---------- */
@@ -987,8 +991,8 @@ export function courseDisplayCopy<T extends {
   const prerequisites = course.prerequisites?.trim()
     ? course.prerequisites
     : !prev || prev === 'Pre-A1'
-      ? 'No prerequisites — start at the first lesson.'
-      : `Finish ${prev} first, or take the placement test to start at ${course.levelFrom}.`;
+      ? t('courseNoPrereq')
+      : t('courseFinishFirst', { v0: prev, v1: course.levelFrom });
   return { ...course, outcome, prerequisites };
 }
 
@@ -1018,11 +1022,11 @@ export function ageOnDate(dateOfBirth: string, now = new Date()): number | null 
   return age;
 }
 export function dateOfBirthError(dateOfBirth: string, now = new Date()): string | undefined {
-  if (!dateOfBirth.trim()) return 'Enter your date of birth (YYYY-MM-DD). LERIVO is for ages 16 and over.';
+  if (!dateOfBirth.trim()) return t('dobEnter');
   const age = ageOnDate(dateOfBirth, now);
-  if (age === null) return 'Use a real date in YYYY-MM-DD format, for example 2008-05-17.';
-  if (age < MINIMUM_AGE_YEARS) return 'LERIVO is for ages 16 and over, so this account cannot be created yet.';
-  if (age > 120) return 'Check the year — that date of birth looks incorrect.';
+  if (age === null) return t('dobRealDate');
+  if (age < MINIMUM_AGE_YEARS) return t('dobTooYoung');
+  if (age > 120) return t('dobCheckYear');
   return undefined;
 }
 /** Auto-format typed digits to YYYY-MM-DD while typing. */
@@ -1041,8 +1045,8 @@ export function levelAssessmentLevel(typeId: string): string | null {
 }
 export function assessmentTypeLabel(typeId: string): string {
   const level = levelAssessmentLevel(typeId);
-  if (level) return `${level} assessment`;
-  return typeId.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
+  if (level) return t('assessmentLevelLabel', { v0: level });
+  return tPhrase(typeId.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()));
 }
 export function assessmentResultView(result: {
   typeId: string; scorePercent: number; estimatedLevel: string; scoringNote?: string;
@@ -1052,11 +1056,11 @@ export function assessmentResultView(result: {
   if (level) {
     const reached = result.scorePercent >= 70;
     return {
-      headline: `${level} assessment · ${result.scorePercent}/100`,
+      headline: t('assessmentHeadline', { v0: level, v1: result.scorePercent }),
       subline: reached
-        ? `You reached the ${level} check mark. This practice result does not change your estimated level.`
-        : `Not at the ${level} check mark yet (70/100). This practice result does not change your estimated level.`,
-      pastLabel: `${level} check ${reached ? 'reached' : 'not reached yet'}`,
+        ? t('assessmentReached', { v0: level })
+        : t('assessmentNotReached', { v0: level }),
+      pastLabel: reached ? t('assessmentPastReached', { v0: level }) : t('assessmentPastNotReached', { v0: level }),
       celebrate,
       // Level banks are MCQ-only: a rubric/open-answer note is wrong.
       scoringNote: undefined,
@@ -1065,12 +1069,12 @@ export function assessmentResultView(result: {
   const updates = result.typeId === 'placement' || result.typeId === 'periodic-review';
   return {
     headline: updates
-      ? `Level ${result.estimatedLevel} · ${result.scorePercent}/100`
-      : `${assessmentTypeLabel(result.typeId)} · ${result.scorePercent}/100`,
+      ? t('assessmentLevelHeadline', { v0: result.estimatedLevel, v1: result.scorePercent })
+      : t('assessmentTypeHeadline', { v0: assessmentTypeLabel(result.typeId), v1: result.scorePercent }),
     subline: updates
-      ? 'A learning estimate — not official CEFR certification.'
-      : 'A practice score — it does not change your estimated level.',
-    pastLabel: updates ? `Estimated level ${result.estimatedLevel}` : 'Practice score',
+      ? t('assessmentEstimateNote')
+      : t('assessmentPracticeNote'),
+    pastLabel: updates ? t('assessmentEstimatedLevel', { v0: result.estimatedLevel }) : t('assessmentPracticeScore'),
     celebrate,
     scoringNote: result.scoringNote,
   };
@@ -1081,30 +1085,30 @@ export function assessmentRuleLines(type: {
 }): string[] {
   const level = levelAssessmentLevel(type.id);
   const lines = [
-    type.timed ? ASSESSMENT_TIMED_RULE : 'Untimed — take as long as you need.',
-    'You can go back and change answers before submitting.',
+    type.timed ? tPhrase(ASSESSMENT_TIMED_RULE) : t('ruleUntimed'),
+    t('ruleGoBack'),
   ];
   if (type.retakePolicy?.trim()) lines.push(type.retakePolicy.trim());
   if (level) {
-    lines.push(`Multiple-choice questions for the ${level} course material. The result says whether ${level} is reached; it does not set a new estimated level.`);
+    lines.push(t('ruleLevelMcq', { v0: level }));
   } else {
-    if (type.skills.includes('listening')) lines.push('Listening questions show a transcript (no lesson audio yet).');
+    if (type.skills.includes('listening')) lines.push(t('ruleListeningTranscript'));
     if (type.skills.includes('speaking') || type.skills.includes('writing')) {
-      lines.push('Spoken/written answers are typed and rubric-scored, labelled as such.');
+      lines.push(t('ruleTypedRubric'));
     }
     lines.push(type.affectsPath
-      ? 'Your result updates your estimated level and learning path.'
-      : 'Practice only — your path does not change.');
+      ? t('ruleUpdatesPath')
+      : t('rulePracticeOnly'));
   }
   return lines;
 }
 /** M14: honest description overrides for seeded types whose server
  *  copy promises something the bank is not. */
 export function assessmentDescriptionCopy(type: { id: string; description: string }): string {
-  if (type.id === 'lesson-quiz') return 'Review questions from the lesson material — a fixed practice set, not your personal recent lessons.';
-  if (type.id === 'skill-check') return 'A short check of grammar and vocabulary.';
+  if (type.id === 'lesson-quiz') return t('descLessonQuiz');
+  if (type.id === 'skill-check') return t('descSkillCheck');
   const level = levelAssessmentLevel(type.id);
-  if (level) return `Check the ${level} course material: score 70/100 or more to reach the ${level} mark.`;
+  if (level) return t('descLevelCheck', { v0: level });
   return type.description;
 }
 
@@ -1227,16 +1231,16 @@ export function lessonKindHonesty(lesson: {
   switch (lesson.kind) {
     case 'listening':
       if (lesson.transcript || kinds.has('audio') || kinds.has('dialogue')) return null;
-      return { title: 'Transcript practice', body: 'This listening lesson has no audio yet — you read the text and answer questions. It is reading practice until audio arrives, and your score is labelled that way here.' };
+      return { title: t('honestyTranscriptTitle'), body: t('honestyTranscriptBody') };
     case 'speaking':
       if (kinds.has('speaking')) return null;
-      return { title: 'Speaking topic, typed practice', body: 'This lesson has no speaking block yet — you read and answer questions about the topic. For spoken practice, use a live voice session in AI Tutor.' };
+      return { title: t('honestySpeakingTitle'), body: t('honestySpeakingBody') };
     case 'vocabulary':
       if (kinds.has('vocabulary') || (lesson.vocabularyIds?.length ?? 0) > 0) return null;
-      return { title: 'Words in context', body: 'This vocabulary lesson teaches words inside the text and questions; there is no separate word list for it yet. Words at this level are on the course page.' };
+      return { title: t('honestyWordsTitle'), body: t('honestyWordsBody') };
     case 'reading':
       if (lesson.article) return null;
-      return { title: 'Short reading', body: 'This reading lesson is a short text with questions — there is no full article for it yet.' };
+      return { title: t('honestyReadingTitle'), body: t('honestyReadingBody') };
     default:
       return null;
   }
@@ -1254,10 +1258,10 @@ export function writingPromptView(lesson: {
 /** M15: submit gate — 10 words of gibberish/repetition is not writing. */
 export function writingSubmitGate(text: string): string | null {
   const words = text.trim().toLowerCase().split(/[^a-z']+/).filter(Boolean);
-  if (words.length < 10) return `Write at least 10 words to submit (${words.length}/10).`;
+  if (words.length < 10) return t('writingSubmitMin', { v0: words.length });
   const unique = new Set(words).size;
-  if (unique < 7) return 'Use more different words — repeated words do not count as a finished piece of writing.';
-  if (!/[.!?]/.test(text)) return 'Write full sentences ending with . ! or ? before submitting.';
+  if (unique < 7) return t('writingSubmitUnique');
+  if (!/[.!?]/.test(text)) return t('writingSubmitSentences');
   return null;
 }
 
@@ -1299,15 +1303,15 @@ export function honestPlanBenefits(benefits: string[], planId: string): string[]
   const mapped = benefits.map((b) => {
     const low = b.toLowerCase();
     if (low.includes('core a1') || low.includes('core courses') || low.includes('starter')) {
-      return 'All A1–C1 courses';
+      return t('planAllCourses');
     }
     if (low.trim() === 'all courses' || low.includes('all courses unlocked')) {
-      return 'Higher voice, text tutor and writing limits';
+      return t('planHigherLimits');
     }
-    return b;
+    return tPhrase(b);
   });
   const deduped = [...new Set(mapped)];
-  if (planId === 'free' && !deduped.some((b) => b.includes('A1–C1'))) deduped.unshift('All A1–C1 courses');
+  if (planId === 'free' && !deduped.some((b) => b.includes('A1–C1'))) deduped.unshift(t('planAllCourses'));
   return deduped;
 }
 
@@ -1329,7 +1333,7 @@ export function lessonModuleGroups<T>(lessons: T[]): { label: string | null; les
   const per = Math.ceil(lessons.length / 4);
   const groups: { label: string | null; lessons: T[] }[] = [];
   for (let i = 0; i < lessons.length; i += per) {
-    groups.push({ label: `Module ${groups.length + 1}`, lessons: lessons.slice(i, i + per) });
+    groups.push({ label: t('moduleLabel', { v0: groups.length + 1 }), lessons: lessons.slice(i, i + per) });
   }
   return groups;
 }

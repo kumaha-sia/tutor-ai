@@ -25,9 +25,23 @@ func validationErr(fields map[string]string) *apiErr {
 		map[string]any{"fields": f}}
 }
 
+// notify stores the notification in the recipient's stored
+// language (docs/bmad/52); callers pass the English source text.
 func notify(ctx context.Context, tx pgx.Tx, userID, kind, title, body string) error {
+	var locale, uiLanguage, appLanguage string
+	_ = tx.QueryRow(ctx, `SELECT u.locale,COALESCE(p.ui_language,''),
+		COALESCE(up.prefs->'accessibility'->>'appLanguage','')
+		FROM users u
+		LEFT JOIN learner_profiles p ON p.user_id=u.id
+		LEFT JOIN user_preferences up ON up.user_id=u.id
+		WHERE u.id=$1`, userID).Scan(&locale, &uiLanguage, &appLanguage)
+	lang := storedLang(appLanguage, uiLanguage, locale)
+	if lang == "" {
+		lang = langID
+	}
 	_, err := tx.Exec(ctx, `INSERT INTO notifications(id,user_id,title,body,kind)
-		VALUES($1,$2,$3,$4,$5)`, platform.NewUUID(), userID, title, body, kind)
+		VALUES($1,$2,$3,$4,$5)`, platform.NewUUID(), userID,
+		translate(lang, title), translate(lang, body), kind)
 	return err
 }
 

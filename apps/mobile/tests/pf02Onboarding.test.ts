@@ -47,7 +47,7 @@ test('allowed-value lists mirror onboardingOptions in seed', () => {
 test('plan level fallback is honest; mic button does not promise a permission prompt', () => {
   const src = fs.readFileSync(path.join(MOBILE,'src/screens/onboarding.tsx'),'utf8');
   assert.ok(!src.includes("?? 'B1'"), 'empty experience must not show B1');
-  assert.ok(src.includes("'To be placed'"));
+  assert.ok(src.includes("t('toBePlaced')"));
   assert.ok(!src.includes('Continue to microphone permission'));
   assert.ok(src.includes('firstMissingOnboardingStep(state.onboarding)'));
 });

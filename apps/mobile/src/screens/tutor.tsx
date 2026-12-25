@@ -39,6 +39,7 @@ import {
   pronunciationTypedCopy, replaceRegeneratedReply, tutorReportTarget, typedPhraseScore,
 } from '../domain/format';
 import { useTheme } from '../theme/ThemeContext';
+import { t, tPhrase } from '../i18n/strings';
 
 const defaultSetup = (modeId: string, scenarioId: string): ConversationSetup => ({
   modeId, scenarioId, difficulty: 'B1', style: 'guided', voice: 'Warm', accent: 'American',
@@ -53,22 +54,22 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
   const usage = state.subscription.usage;
   return (
     <Page>
-      <ScreenHeader title="AI Tutor" subtitle="Practise speaking and writing with feedback." eyebrow="SPEAK FREELY"
-        right={<Badge label="● Leri is here" tone="success" />} />
-      <HeroCard variant="compact" illustration="coffee" minHeight={136} bubble="Hi there!"
-        title="Your friendly speaking partner"
-        subtitle="Guided practice at your level, corrections explained — never judged." />
+      <ScreenHeader title={t('aITutor')} subtitle={t('practiseSpeakingAndWritingWithFeedback')} eyebrow={t('sPEAKFREELY')}
+        right={<Badge label={t('leriIsHere')} tone="success" />} />
+      <HeroCard variant="compact" illustration="coffee" minHeight={136} bubble={t('hiThere')}
+        title={t('yourFriendlySpeakingPartner')}
+        subtitle={t('guidedPracticeAtYourLevelCorrectionsExplained')} />
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-        <Badge label={`Text today ${usage.textMessagesUsedToday ?? usage.tutorMinutesUsed}/${usage.textMessagesLimitPerDay ?? usage.tutorMinutesLimit}`} tone="info" />
-        <Badge label={`Voice ${usage.voiceMinutesUsed}/${usage.voiceMinutesLimit} min`} tone="peach" />
+        <Badge label={t('textToday', { v0: usage.textMessagesUsedToday ?? usage.tutorMinutesUsed, v1: usage.textMessagesLimitPerDay ?? usage.tutorMinutesLimit })} tone="info" />
+        <Badge label={t('voiceMin', { v0: usage.voiceMinutesUsed, v1: usage.voiceMinutesLimit })} tone="peach" />
       </View>
       {(usage.textMessagesLimitPerDay ?? 0) > 0
         && (usage.textMessagesUsedToday ?? 0) >= (usage.textMessagesLimitPerDay ?? 0) ? (
-        <Banner tone="warning" icon="time-outline" title="Daily text messages used up"
-          body="Lessons and reviews stay available. Text messages reset tomorrow."
-          actionLabel="See usage and plans" onAction={() => nav.navigate({ name: 'UsageQuota' })} />
+        <Banner tone="warning" icon="time-outline" title={t('dailyTextMessagesUsedUp')}
+          body={t('lessonsAndReviewsStayAvailableTextMessages')}
+          actionLabel={t('seeUsageAndPlans')} onAction={() => nav.navigate({ name: 'UsageQuota' })} />
       ) : null}
-      <SectionHeader title="Practice modes" />
+      <SectionHeader title={t('practiceModes')} />
       {modes.loading ? <LoadingList />
         : modes.error ? <ErrorState message={modes.error} onRetry={modes.retry} />
         : (modes.data ?? []).map((mode, modeIdx) => {
@@ -80,22 +81,22 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
                 : mode.id === 'pronunciation'
                   ? nav.navigate({ name: 'Pronunciation', level: state.user.estimatedLevel })
                   : nav.navigate({ name: 'ConversationSetup', modeId: mode.id })}
-              accessibilityLabel={`${mode.title}${locked ? ', Pro' : ''}`}>
+              accessibilityLabel={`${mode.title}${locked ? t('pro') : ''}`}>
               <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
                 <IconTile icon={mode.icon as never} size={54} toneKey={mode.title} />
                 <View style={{ flex: 1 }}>
                   <AppText variant="h4">{mode.title}</AppText>
                   <AppText variant="caption" color="secondary">{mode.description}</AppText>
                 </View>
-                {locked ? <Badge label="PRO" tone="coral" /> : <Ionicons name="chevron-forward" size={18} color="#A49EC2" />}
+                {locked ? <Badge label={t('pRO')} tone="coral" /> : <Ionicons name="chevron-forward" size={18} color="#A49EC2" />}
               </View>
             </Card>
           );
         })}
-      <SectionHeader title="Recent conversations" />
+      <SectionHeader title={t('recentConversations')} />
       {state.conversations.length === 0 ? (
-        <EmptyState icon="chatbubbles-outline" title="No conversations yet"
-          body="Start Free Talk and your sessions will appear here." />
+        <EmptyState icon="chatbubbles-outline" title={t('noConversationsYet')}
+          body={t('startFreeTalkAndYourSessionsWill')} />
       ) : state.conversations.slice(0, 4).map((conv) => {
         const isText = DEMO_MODE || Boolean(conv.status);
         return (
@@ -109,24 +110,24 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
               : conv.scenarioId
                 ? nav.navigate({ name: 'Roleplay', scenarioId: conv.scenarioId })
                 : nav.navigate({ name: 'ConversationSetup', modeId: conv.modeId || 'free-talk' })}
-            accessibilityLabel={`Conversation ${conv.title}`}>
+            accessibilityLabel={t('conversationC7AB', { v0: conv.title })}>
             <AppText variant="bodyMedium">{conv.title}</AppText>
             <AppText variant="caption" color="secondary">
-              {isText ? 'Text' : 'Voice'} · {formatDate(conv.startedAt)} · {formatDurationMinutes(conv.durationMinutes)} · {conv.messages.length} {conv.messages.length === 1 ? 'message' : 'messages'}
-              {conv.status === 'active' ? ' · in progress — tap to continue' : ''}
+              {isText ? t('text') : t('voice')} · {formatDate(conv.startedAt)} · {formatDurationMinutes(conv.durationMinutes)} · {conv.messages.length} {conv.messages.length === 1 ? t('message78E7') : t('messages')}
+              {conv.status === 'active' ? t('inProgressTapToContinue') : ''}
             </AppText>
             <AppText variant="caption" color="tertiary">
-              {conv.summary || (conv.status === 'ended' ? 'Ended — no summary was recorded for this session.' : 'Tap to open.')}
+              {conv.summary || (conv.status === 'ended' ? t('endedNoSummaryWasRecordedForThis') : t('tapToOpen'))}
             </AppText>
           </Card>
         );
       })}
-      <Button title="Voice practice needs help?" variant="tertiary" size="small"
+      <Button title={t('voicePracticeNeedsHelp')} variant="tertiary" size="small"
         onPress={() => nav.navigate({ name: 'TutorError', reason: 'help' })} />
       <AppText variant="caption" color="tertiary">
         {DEMO_MODE
-          ? 'Replies here are practice feedback; voice sessions use typed turns.'
-          : 'Text replies and voice sessions run on the server. Voice needs microphone permission and recording consent; text needs AI processing consent.'}
+          ? t('repliesHereArePracticeFeedbackVoiceSessions')
+          : t('textRepliesAndVoiceSessionsRunOn')}
       </AppText>
     </Page>
   );
@@ -156,24 +157,24 @@ export function ConversationSetupScreen({ nav, modeId }: ScreenProps & { modeId:
   const proLocked = Boolean(mode?.proOnly) && state.subscription.planId === 'free' && !DEMO_MODE;
   return (
     <Page footer={proLocked ? (
-      <Button title="See Pro plans" onPress={() => nav.navigate({ name: 'PlanOverview' })} />
+      <Button title={t('seeProPlans')} onPress={() => nav.navigate({ name: 'PlanOverview' })} />
     ) : (
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button title="Text chat" variant="secondary" disabled={!ready} style={{ flex: 1 }}
+        <Button title={t('textChat')} variant="secondary" disabled={!ready} style={{ flex: 1 }}
           onPress={() => nav.navigate({ name: 'TextConversation', setup })} />
-        <Button title="Start voice" icon="mic-outline" disabled={!ready} style={{ flex: 1.3 }}
+        <Button title={t('startVoice')} icon="mic-outline" disabled={!ready} style={{ flex: 1.3 }}
           onPress={() => nav.navigate({ name: 'VoiceReady', setup })} />
       </View>
     )}>
-      <ScreenHeader title={mode?.title ?? 'Conversation setup'} subtitle="Sensible defaults — start in one tap." onBack={nav.goBack} eyebrow="SET UP YOUR SESSION" />
+      <ScreenHeader title={mode?.title ?? t('conversationSetup')} subtitle={t('sensibleDefaultsStartInOneTap')} onBack={nav.goBack} eyebrow={t('sETUPYOURSESSION')} />
       <HeroCard variant="soft" illustration="cloud" minHeight={108}
-        title="Ready when you are"
-        subtitle={`${setup.difficulty} · ${setup.durationMinutes} min · ${setup.accent} · ${setup.style === 'guided' ? 'Guided' : 'Free-flow'} · ${setup.correction} corrections`} />
+        title={t('readyWhenYouAre')}
+        subtitle={t('minCorrections', { v0: setup.difficulty, v1: setup.durationMinutes, v2: setup.accent, v3: setup.style === 'guided' ? t('guided') : t('freeFlow'), v4: setup.correction })} />
       {proLocked ? (
-        <Banner tone="warning" icon="lock-closed-outline" title="Part of Pro"
-          body="This tutor mode is included with Pro. Free modes stay fully available." />
+        <Banner tone="warning" icon="lock-closed-outline" title={t('partOfPro')}
+          body={t('thisTutorModeIsIncludedWithPro')} />
       ) : null}
-      <SectionHeader title="Topic or scenario" />
+      <SectionHeader title={t('topicOrScenario')} />
       {scenarios.loading ? <LoadingList count={1} />
         : scenarios.error ? <ErrorState message={scenarios.error} onRetry={scenarios.retry} />
         : (scenarios.data ?? []).map((scenario) => (
@@ -181,50 +182,49 @@ export function ConversationSetupScreen({ nav, modeId }: ScreenProps & { modeId:
             selected={setup.scenarioId === scenario.id}
             onPress={() => setSetup((s) => ({ ...s, scenarioId: scenario.id }))} />
         ))}
-      <SectionHeader title="Difficulty" />
+      <SectionHeader title={t('difficulty')} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {(['A1', 'A2', 'B1', 'B2', 'C1'] as const).map((level) => (
           <Chip key={level} label={level} selected={setup.difficulty === level}
             onPress={() => { setSetup((s) => ({ ...s, difficulty: level })); }} />
         ))}
       </View>
-      <SectionHeader title="Style" />
-      <ChoiceRow title="Guided" icon="compass-outline" subtitle="Tutor leads with questions and hints."
+      <SectionHeader title={t('style')} />
+      <ChoiceRow title={t('guided')} icon="compass-outline" subtitle={t('tutorLeadsWithQuestionsAndHints')}
         selected={setup.style === 'guided'} onPress={() => setSetup((s) => ({ ...s, style: 'guided' }))} />
-      <ChoiceRow title="Free-flow" icon="paper-plane-outline" subtitle="You lead; tutor follows your topics."
+      <ChoiceRow title={t('freeFlow')} icon="paper-plane-outline" subtitle={t('youLeadTutorFollowsYourTopics')}
         selected={setup.style === 'free-flow'} onPress={() => setSetup((s) => ({ ...s, style: 'free-flow' }))} />
       {state.onboarding.microphoneChoice === 'text-only' ? (
-        <Banner tone="info" icon="mic-off-outline" title="You chose text-only learning"
-          body="Voice sessions use your microphone. Keep text chat, or change your choice to allow voice."
-          actionLabel="Allow voice practice"
+        <Banner tone="info" icon="mic-off-outline" title={t('youChoseTextOnlyLearning')}
+          body={t('voiceSessionsUseYourMicrophoneKeepText')}
+          actionLabel={t('allowVoicePractice')}
           onAction={() => actions.setOnboarding({ microphoneChoice: 'allowed' })} />
       ) : null}
-      <SectionHeader title="Tutor persona and accent" />
+      <SectionHeader title={t('tutorPersonaAndAccent')} />
       <AppText variant="caption" color="secondary">
-        Warm / Calm / Energetic change the tutor's persona and wording — the spoken voice itself is the same for now.
-      </AppText>
+        {t('warmCalmEnergeticChangeTheTutorS')} </AppText>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {['Warm', 'Calm', 'Energetic'].map((voice) => (
-          <Chip key={voice} label={voice} selected={setup.voice === voice}
+          <Chip key={voice} label={tPhrase(voice)} selected={setup.voice === voice}
             onPress={() => setSetup((s) => ({ ...s, voice }))} />
         ))}
         {['American', 'British', 'Australian'].map((accent) => (
-          <Chip key={accent} label={`${accent} accent`} selected={setup.accent === accent}
+          <Chip key={accent} label={t('accent', { v0: tPhrase(accent) })} selected={setup.accent === accent}
             onPress={() => setSetup((s) => ({ ...s, accent }))} />
         ))}
       </View>
-      <SectionHeader title="Corrections" />
+      <SectionHeader title={t('corrections')} />
       {(['gentle', 'balanced', 'detailed'] as const).map((style) => (
         <ChoiceRow key={style} icon={style === 'gentle' ? 'heart-outline' : style === 'balanced' ? 'scale-outline' : 'list-outline'}
-          title={style[0].toUpperCase() + style.slice(1)}
-          subtitle={style === 'gentle' ? 'Only the most important fix.' : style === 'balanced' ? 'Fix plus short explanation.' : 'Fix, explanation, and alternatives.'}
+          title={tPhrase(style[0].toUpperCase() + style.slice(1))}
+          subtitle={style === 'gentle' ? t('onlyTheMostImportantFix') : style === 'balanced' ? t('fixPlusShortExplanation') : t('fixExplanationAndAlternatives')}
           selected={setup.correction === style} onPress={() => setSetup((s) => ({ ...s, correction: style }))} />
       ))}
-      <SectionHeader title="Voice session length" />
-      <AppText variant="caption" color="secondary">Applies to voice sessions; text chat has no time limit.</AppText>
+      <SectionHeader title={t('voiceSessionLength')} />
+      <AppText variant="caption" color="secondary">{t('appliesToVoiceSessionsTextChatHas')}</AppText>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {[3, 5, 10].map((minutes) => (
-          <Chip key={minutes} label={`${minutes} min`} selected={setup.durationMinutes === minutes}
+          <Chip key={minutes} label={t('durationMin', { v0: minutes })} selected={setup.durationMinutes === minutes}
             onPress={() => setSetup((s) => ({ ...s, durationMinutes: minutes }))} />
         ))}
       </View>
@@ -299,7 +299,7 @@ export function TextConversationScreen({ nav, setup, conversationId }:
         }
       } catch (e) {
         if (alive) {
-          setBannerError(errorMessage(e, 'The conversation could not be started.'));
+          setBannerError(errorMessage(e, t('theConversationCouldNotBeStarted')));
           if (conversationId) setLoadFailed(true);
         }
       }
@@ -324,13 +324,13 @@ export function TextConversationScreen({ nav, setup, conversationId }:
     const text = raw.trim();
     if (!text || sending || !scenario.data || ended) return;
     if (regenerate && failedMessages.length) {
-      actions.showToast('A message above was not sent yet — tap “Not sent — tap to retry” first.', 'error');
+      actions.showToast(t('aMessageAboveWasNotSentYet'), 'error');
       return;
     }
     // Client-side length check: an over-long draft is a validation
     // problem, not a sent message, and must not disturb other bubbles.
     if (!regenerate && text.length > 2000) {
-      setValidationError(`Message is too long (${text.length}/2000 characters). Shorten it and send again — nothing was sent.`);
+      setValidationError(t('messageIsTooLong2000CharactersShorten', { v0: text.length }));
       return;
     }
     setValidationError(null);
@@ -388,14 +388,14 @@ export function TextConversationScreen({ nav, setup, conversationId }:
       setBannerError(null);
     } catch (e) {
       if (regenerate) {
-        setBannerError(`Regenerate failed: ${errorMessage(e, 'The tutor could not reply.')} Your messages above are unchanged.`);
+        setBannerError(t('regenerateFailedYourMessagesAboveAreUnchanged', { v0: errorMessage(e, t('theTutorCouldNotReply')) }));
       } else if (learnerId) {
         const id = learnerId;
         if (isConsentRequired(e)) {
           setConsentNeeded(true);
-          setMessages((m) => markMessageFailed(m, id, 'AI processing consent needed — agree above to send.'));
+          setMessages((m) => markMessageFailed(m, id, t('aIProcessingConsentNeededAgreeAboveTo')));
         } else {
-          setMessages((m) => markMessageFailed(m, id, errorMessage(e, 'Message not sent.')));
+          setMessages((m) => markMessageFailed(m, id, errorMessage(e, t('messageNotSent'))));
         }
       }
     } finally {
@@ -424,12 +424,12 @@ export function TextConversationScreen({ nav, setup, conversationId }:
         id: uid('conv'), modeId: setup.modeId, scenarioId: setup.scenarioId,
         title: scenario.data.title, startedAt: new Date().toISOString(),
         durationMinutes: minutes, messages,
-        summary: 'Session saved. Review corrections in the transcript.',
+        summary: t('sessionSavedReviewCorrectionsInTheTranscript'),
       });
-      actions.addHistory({ title: `Text conversation — ${scenario.data.title}`, type: 'conversation', durationMinutes: minutes, scoreLabel: 'Feedback given', xpEarned: 20 });
+      actions.addHistory({ title: t('textConversation', { v0: scenario.data.title }), type: 'conversation', durationMinutes: minutes, scoreLabel: t('feedbackGiven'), xpEarned: 20 });
       actions.addXp(20, minutes);
       actions.bumpSkill('speaking', 1);
-      actions.showToast('Conversation saved. +20 XP');
+      actions.showToast(t('conversationSaved20XP'));
       nav.resetToTab('tutor');
       return;
     }
@@ -443,7 +443,7 @@ export function TextConversationScreen({ nav, setup, conversationId }:
       setEnded({ summary: result.summary, xpEarned: result.xpEarned });
       void actions.refreshBootstrap().catch(() => undefined);
     } catch (e) {
-      actions.showToast(`Conversation not ended: ${errorMessage(e)}`, 'error');
+      actions.showToast(t('conversationNotEnded', { v0: errorMessage(e) }), 'error');
     } finally {
       setEnding(false);
     }
@@ -451,7 +451,7 @@ export function TextConversationScreen({ nav, setup, conversationId }:
 
   return (
     <Page scroll={false} footer={ended || loadFailed ? (
-      <Button title="Back to AI Tutor" onPress={() => nav.resetToTab('tutor')} />
+      <Button title={t('backToAITutor')} onPress={() => nav.resetToTab('tutor')} />
     ) : (
       <View style={{ gap: 8 }}>
         {/* DT3: suggestion chips wrap fully instead of cutting off
@@ -468,8 +468,8 @@ export function TextConversationScreen({ nav, setup, conversationId }:
         ) : null}
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
           <View style={{ flex: 1 }}>
-            <Field label="Message" value={draft} onChangeText={(v) => { setDraft(v); setValidationError(null); }}
-              placeholder="Type in English…"
+            <Field label={t('message')} value={draft} onChangeText={(v) => { setDraft(v); setValidationError(null); }}
+              placeholder={t('typeInEnglish')}
               multiline returnKeyType="send" onSubmitEditing={() => void send(draft)}
               style={{ minHeight: 56 }}
               hint={`${draft.length}/2000`}
@@ -481,17 +481,17 @@ export function TextConversationScreen({ nav, setup, conversationId }:
                 }
               }} />
           </View>
-          <IconButton icon="mic-outline" label="Switch to voice session"
+          <IconButton icon="mic-outline" label={t('switchToVoiceSession')}
             onPress={() => nav.navigate({ name: 'VoiceReady', setup })} />
-          <Button title="Send" size="medium" loading={sending} disabled={!draft.trim()} onPress={() => void send(draft)} />
+          <Button title={t('send')} size="medium" loading={sending} disabled={!draft.trim()} onPress={() => void send(draft)} />
         </View>
       </View>
     )}>
-      <ScreenHeader title={scenario.data?.title ?? 'Conversation'}
-        subtitle={`${setup.difficulty} · ${setup.style} · ${setup.correction} corrections`}
+      <ScreenHeader title={scenario.data?.title ?? t('conversation')}
+        subtitle={t('corrections668E', { v0: setup.difficulty, v1: setup.style, v2: setup.correction })}
         onBack={() => (ended || loadFailed ? nav.resetToTab('tutor') : setEndConfirm(true))}
         right={ended || loadFailed ? undefined : (
-          <Button title="End" size="small" variant="secondary" loading={ending}
+          <Button title={t('end')} size="small" variant="secondary" loading={ending}
             onPress={() => setEndConfirm(true)} />
         )} />
       {messages.length <= 1 && !consentNeeded && !bannerError ? (
@@ -502,9 +502,9 @@ export function TextConversationScreen({ nav, setup, conversationId }:
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <Illustration variant="welcome" width={72} height={58} radius={18} bubble="Hi!" />
           <View style={{ flex: 1, gap: 2 }}>
-            <AppText variant="bodyMedium">{scenario.data?.objective ?? 'Chat with Leri'}</AppText>
+            <AppText variant="bodyMedium">{scenario.data?.objective ?? t('chatWithLeri')}</AppText>
             <AppText variant="caption" color="secondary">
-              {'Corrections are gentle and explained. Tap a starter to fill the message box, then make it yours.'}
+              {t('correctionsAreGentleAndExplainedTapA')}
             </AppText>
           </View>
         </View>
@@ -518,17 +518,17 @@ export function TextConversationScreen({ nav, setup, conversationId }:
       </Card>
       ) : null}
       {consentNeeded ? (
-        <Banner tone="warning" icon="shield-checkmark-outline" title="AI processing consent needed"
-          body="Your text is sent to the AI provider to generate tutor replies, and the transcript is stored with your account. Agree to continue — you can turn this off any time in Privacy and data."
-          actionLabel="I agree — send my message" onAction={() => void grantConsentAndRetry()} />
+        <Banner tone="warning" icon="shield-checkmark-outline" title={t('aIProcessingConsentNeeded')}
+          body={t('yourTextIsSentToTheAI')}
+          actionLabel={t('iAgreeSendMyMessage')} onAction={() => void grantConsentAndRetry()} />
       ) : null}
       {bannerError ? (
-        <Banner tone="danger" icon="cloud-offline-outline" title="Something went wrong"
+        <Banner tone="danger" icon="cloud-offline-outline" title={t('somethingWentWrong')}
           body={bannerError} />
       ) : null}
       {ended ? (
-        <Banner tone="success" icon="checkmark-circle-outline" title="Conversation ended"
-          body={`${ended.summary || 'No summary was recorded for this session.'}${ended.xpEarned > 0 ? ` +${ended.xpEarned} XP awarded by the server.` : ''}`} />
+        <Banner tone="success" icon="checkmark-circle-outline" title={t('conversationEnded')}
+          body={`${ended.summary || t('noSummaryWasRecordedForThisSession')}${ended.xpEarned > 0 ? t('xPAwardedByTheServer', { v0: ended.xpEarned }) : ''}`} />
       ) : null}
       {scenario.loading ? <LoadingList count={2} />
         : scenario.error ? <ErrorState message={scenario.error} onRetry={scenario.retry} />
@@ -540,7 +540,7 @@ export function TextConversationScreen({ nav, setup, conversationId }:
             {messages.map((msg) => (
               <View key={msg.id} style={{ alignSelf: msg.speaker === 'learner' ? 'flex-end' : 'flex-start', maxWidth: '88%', gap: 6 }}>
                 <AppText variant="caption" color="tertiary">
-                  {msg.speaker === 'learner' ? state.user.name.split(' ')[0] : 'Leri (tutor)'}
+                  {msg.speaker === 'learner' ? state.user.name.split(' ')[0] : t('leriTutor')}
                 </AppText>
                 {msg.speaker === 'learner' ? (
                   <Gradient colors={theme.gradients.primary} direction="diagonal"
@@ -558,14 +558,14 @@ export function TextConversationScreen({ nav, setup, conversationId }:
                   </View>
                   {msg.correction ? (
                     <View style={{ marginTop: 8, gap: 2 }}>
-                      <AppText variant="bodyMedium" color="success">Try: “{msg.correction}”</AppText>
+                      <AppText variant="bodyMedium" color="success">{t('try')}{msg.correction}”</AppText>
                       {msg.explanation ? <AppText variant="caption" color="secondary">{msg.explanation}</AppText> : null}
                     </View>
                   ) : null}
                 </View>
                 )}
                 {msg.status === 'sending' ? (
-                  <AppText variant="caption" color="tertiary" style={{ alignSelf: 'flex-end' }}>Sending…</AppText>
+                  <AppText variant="caption" color="tertiary" style={{ alignSelf: 'flex-end' }}>{t('sending')}</AppText>
                 ) : null}
                 {msg.status === 'failed' ? (
                   <View style={{ alignSelf: 'flex-end', alignItems: 'flex-end', gap: 2 }}>
@@ -573,15 +573,13 @@ export function TextConversationScreen({ nav, setup, conversationId }:
                       // PF09: retry is a no-op once ended — say so
                       // instead of inviting a tap that does nothing.
                       <AppText variant="caption" color="danger" style={{ fontWeight: '800', minHeight: 44, textAlignVertical: 'center' }}>
-                        Not sent — conversation ended
-                      </AppText>
+                        {t('notSentConversationEnded')} </AppText>
                     ) : (
-                    <Pressable accessibilityRole="button" accessibilityLabel="Retry sending this message"
+                    <Pressable accessibilityRole="button" accessibilityLabel={t('retrySendingThisMessage')}
                       onPress={() => void send(msg.text, false, msg.id)}
                       hitSlop={8} style={{ minHeight: 44, justifyContent: 'center' }}>
                       <AppText variant="caption" color="danger" style={{ fontWeight: '800' }}>
-                        Not sent — tap to retry
-                      </AppText>
+                        {t('notSentTapToRetry')} </AppText>
                     </Pressable>
                     )}
                     {msg.error ? (
@@ -591,52 +589,52 @@ export function TextConversationScreen({ nav, setup, conversationId }:
                 ) : null}
                 {msg.speaker === 'tutor' && !ended ? (
                   <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <Pressable accessibilityRole="button" accessibilityLabel="Report this response"
+                    <Pressable accessibilityRole="button" accessibilityLabel={t('reportThisResponse8C1B')}
                       onPress={() => setReportTarget(msg.id)}
                       hitSlop={6} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, backgroundColor: theme.colors.lavenderSoft }}>
                       <AppText variant="caption" color="primary" style={{ fontWeight: '800' }}>
-                        {msg.reported ? 'Reported' : 'Report'}
+                        {msg.reported ? t('reported') : t('report')}
                       </AppText>
                     </Pressable>
-                    <Pressable accessibilityRole="button" accessibilityLabel="Regenerate response"
+                    <Pressable accessibilityRole="button" accessibilityLabel={t('regenerateResponse')}
                       onPress={() => {
                         const lastLearner = [...messages].reverse().find((m) => m.speaker === 'learner' && m.status !== 'failed');
                         if (failedMessages.length) {
-                          actions.showToast('A message above was not sent yet — tap “Not sent — tap to retry” first.', 'error');
+                          actions.showToast(t('aMessageAboveWasNotSentYet'), 'error');
                         } else if (lastLearner) void send(lastLearner.text, true);
-                        else actions.showToast('Send a message first — there is nothing to regenerate yet.', 'info');
+                        else actions.showToast(t('sendAMessageFirstThereIsNothing'), 'info');
                       }}
                       hitSlop={6} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, backgroundColor: theme.colors.lavenderSoft }}>
-                      <AppText variant="caption" color="primary" style={{ fontWeight: '800' }}>Regenerate</AppText>
+                      <AppText variant="caption" color="primary" style={{ fontWeight: '800' }}>{t('regenerate')}</AppText>
                     </Pressable>
                   </View>
                 ) : null}
               </View>
             ))}
-            {sending ? <AppText color="secondary">Leri is replying…</AppText> : null}
+            {sending ? <AppText color="secondary">{t('leriIsReplying')}</AppText> : null}
           </ScrollView>
         )}
-      <Dialog visible={endConfirm} title="End this conversation?"
+      <Dialog visible={endConfirm} title={t('endThisConversation')}
         body={DEMO_MODE
-          ? 'The transcript and feedback will be saved.'
-          : 'The transcript stays on your account. The server awards conversation XP once a day when you exchanged at least 3 messages.'}
-        confirmLabel="End and save" cancelLabel="Keep practising"
+          ? t('theTranscriptAndFeedbackWillBeSaved')
+          : t('theTranscriptStaysOnYourAccountThe')}
+        confirmLabel={t('endAndSave')} cancelLabel={t('keepPractising')}
         onConfirm={() => { setEndConfirm(false); void endSession(); }}
         onCancel={() => setEndConfirm(false)} />
-      <Dialog visible={reportTarget !== null} title="Report this response?"
-        body={`Reason: ${reportReason}. The response is flagged for review; your conversation is not changed.`}
-        confirmLabel="Report" cancelLabel="Cancel"
+      <Dialog visible={reportTarget !== null} title={t('reportThisResponse')}
+        body={t('reasonTheResponseIsFlaggedForReview', { v0: tPhrase(reportReason) })}
+        confirmLabel={t('report')} cancelLabel={t('cancel')}
         onConfirm={() => {
           const target = reportTarget;
           setReportTarget(null);
           if (!target) return;
           if (DEMO_MODE) {
             setMessages((m) => m.map((x) => (x.id === target ? { ...x, reported: true } : x)));
-            actions.showToast('Response reported for review (preview).', 'info');
+            actions.showToast(t('responseReportedForReviewPreview'), 'info');
             return;
           }
           if (!serverIdRef.current || target.startsWith('opening') || target.startsWith('local')) {
-            actions.showToast('This opening message is not stored on the server, so it cannot be reported.', 'info');
+            actions.showToast(t('thisOpeningMessageIsNotStoredOn'), 'info');
             return;
           }
           // M16: toast only after the server confirms the report.
@@ -644,13 +642,13 @@ export function TextConversationScreen({ nav, setup, conversationId }:
             .then((ok) => {
               if (!ok) return;
               setMessages((m) => m.map((x) => (x.id === target ? { ...x, reported: true } : x)));
-              actions.showToast('Response reported for review.', 'info');
+              actions.showToast(t('responseReportedForReview'), 'info');
             });
         }}
         onCancel={() => setReportTarget(null)}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
           {['Inaccurate correction', 'Inappropriate', 'Off-topic', 'Other'].map((reason) => (
-            <Chip key={reason} label={reason} selected={reportReason === reason}
+            <Chip key={reason} label={tPhrase(reason)} selected={reportReason === reason}
               onPress={() => setReportReason(reason)} />
           ))}
         </View>
@@ -668,38 +666,38 @@ function DemoVoiceReadyScreen({ nav, setup }: ScreenProps & { setup: Conversatio
   return (
     <Page footer={(
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button title="Use text" variant="secondary" style={{ flex: 1 }}
+        <Button title={t('useText')} variant="secondary" style={{ flex: 1 }}
           onPress={() => nav.navigate({ name: 'TextConversation', setup })} />
-        <Button title="Start speaking" icon="mic" disabled={!scenario.data || quotaLeft <= 0} style={{ flex: 1.4 }}
+        <Button title={t('startSpeaking')} icon="mic" disabled={!scenario.data || quotaLeft <= 0} style={{ flex: 1.4 }}
           onPress={() => nav.navigate({ name: 'VoiceActive', setup })} />
       </View>
     )}>
-      <ScreenHeader title="Voice session" subtitle="Typed turns, no microphone needed." onBack={nav.goBack} />
+      <ScreenHeader title={t('voiceSession')} subtitle={t('typedTurnsNoMicrophoneNeeded')} onBack={nav.goBack} />
       <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 20 }}>
-        <Badge label="● Leri is ready" tone="white" />
+        <Badge label={t('leriIsReady')} tone="white" />
         <LeriVoiceHero size={154} active={false} />
-        <AppText variant="h3" color="#FFFFFF" style={{ textAlign: 'center' }}>{scenario.data?.title ?? 'Loading scenario…'}</AppText>
+        <AppText variant="h3" color="#FFFFFF" style={{ textAlign: 'center' }}>{scenario.data?.title ?? t('loadingScenario')}</AppText>
         <AppText color="#D8CCFF" style={{ textAlign: 'center' }}>{scenario.data?.objective}</AppText>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Illustration variant="coffee" width={72} height={56} radius={18} />
-          <SpeechBubble text="Type each spoken turn — mistakes are welcome here." />
+          <SpeechBubble text={t('typeEachSpokenTurnMistakesAreWelcome')} />
         </View>
       </Card>
       <Card>
-        <ListRow icon="mic-outline" title="Microphone" subtitle={state.onboarding.microphoneChoice === 'text-only'
-          ? 'You chose text-only during onboarding — voice uses typed turns here.'
-          : 'No audio capture here — you type each spoken turn.'} />
-        <ListRow icon="headset-outline" title="Audio device" subtitle="Default output" />
-        <ListRow icon="time-outline" title="Session length" subtitle={`${setup.durationMinutes} minutes · ${setup.accent} accent · ${setup.voice} voice`} />
-        <ListRow icon="pie-chart-outline" title="Voice minutes left" subtitle={`${Math.max(0, quotaLeft)} of ${usage.voiceMinutesLimit} this period`} />
+        <ListRow icon="mic-outline" title={t('microphone')} subtitle={state.onboarding.microphoneChoice === 'text-only'
+          ? t('youChoseTextOnlyDuringOnboardingVoice')
+          : t('noAudioCaptureHereYouTypeEach')} />
+        <ListRow icon="headset-outline" title={t('audioDevice')} subtitle={t('defaultOutput')} />
+        <ListRow icon="time-outline" title={t('sessionLength')} subtitle={t('minutesAccentVoice', { v0: setup.durationMinutes, v1: setup.accent, v2: setup.voice })} />
+        <ListRow icon="pie-chart-outline" title={t('voiceMinutesLeftA14A')} subtitle={t('ofThisPeriod', { v0: Math.max(0, quotaLeft), v1: usage.voiceMinutesLimit })} />
       </Card>
       {quotaLeft <= 0 ? (
-        <Banner tone="warning" icon="time-outline" title="Voice quota reached"
-          body="Text conversation and lessons remain available."
-          actionLabel="See usage" onAction={() => nav.navigate({ name: 'UsageQuota' })} />
+        <Banner tone="warning" icon="time-outline" title={t('voiceQuotaReached')}
+          body={t('textConversationAndLessonsRemainAvailable')}
+          actionLabel={t('seeUsage')} onAction={() => nav.navigate({ name: 'UsageQuota' })} />
       ) : null}
-      <Banner tone="info" icon="shield-checkmark-outline" title="Privacy"
-        body={`Recording retention: ${state.privacy.recordingRetention}. Nothing is captured in the background; the indicator is visible for the whole session.`} />
+      <Banner tone="info" icon="shield-checkmark-outline" title={t('privacy')}
+        body={t('recordingRetentionNothingIsCapturedInThe', { v0: state.privacy.recordingRetention })} />
     </Page>
   );
 }
@@ -731,10 +729,10 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
     if (!draft.trim() || busy || !scenario.data || muted || paused) return;
     const text = draft.trim();
     setDraft(''); setBusy(true);
-    setTurns((t) => [...t, { speaker: 'You', text }]);
+    setTurns((prev) => [...prev, { speaker: 'You', text }]);
     try {
       const reply = await repository.tutorReply(text, scenario.data, setup.correction);
-      setTurns((t) => [...t, { speaker: 'Leri', text: reply.correction ? `${reply.text} Try: “${reply.correction}”` : reply.text }]);
+      setTurns((prev) => [...prev, { speaker: 'Leri', text: reply.correction ? t('tryC3A7', { v0: reply.text, v1: reply.correction }) : reply.text }]);
     } catch {
       setConnection('reconnecting');
       setTimeout(() => setConnection('connected'), 2500);
@@ -750,15 +748,15 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
       <View style={{ gap: 8 }}>
         {showInput ? (
           <View style={{ gap: 8 }}>
-            <Field dark label="Your spoken turn (typed)" value={draft} onChangeText={setDraft}
-              placeholder={muted ? 'Microphone muted — unmute to speak' : 'Type what you would say…'}
+            <Field dark label={t('yourSpokenTurnTyped')} value={draft} onChangeText={setDraft}
+              placeholder={muted ? t('microphoneMutedUnmuteToSpeak') : t('typeWhatYouWouldSay')}
               editable={!muted && !paused} />
-            <Button title="Send turn" loading={busy} disabled={!draft.trim() || muted || paused} onPress={sendTurn} />
+            <Button title={t('sendTurn')} loading={busy} disabled={!draft.trim() || muted || paused} onPress={sendTurn} />
           </View>
         ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' }}>
           <Pressable onPress={() => setShowInput((v) => !v)} accessibilityRole="button"
-            accessibilityLabel="Type your turn instead"
+            accessibilityLabel={t('typeYourTurnInstead')}
             style={({ pressed }) => ({
               width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center',
               backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)',
@@ -768,7 +766,7 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
           </Pressable>
           <View style={{ alignItems: 'center', gap: 6 }}>
             <Pressable onPress={() => setMuted((m) => !m)} accessibilityRole="button"
-              accessibilityLabel={muted ? 'Unmute microphone' : 'Mute microphone'}
+              accessibilityLabel={muted ? t('unmuteMicrophone') : t('muteMicrophone')}
               style={({ pressed }) => ({ opacity: pressed ? 0.88 : 1, transform: [{ scale: pressed ? 0.96 : 1 }] })}>
               <Gradient colors={muted ? ['#8B7FE8', '#6D28D9'] : ['#FF7A59', '#FF4D3D', '#E93D30']} direction="diagonal"
                 style={{
@@ -779,10 +777,10 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
                 <Ionicons name={muted ? 'mic-off' : 'mic'} size={34} color="#FFFFFF" />
               </Gradient>
             </Pressable>
-            <AppText variant="caption" color="#C9C2E8">{muted ? 'Muted — tap to speak' : 'Tap to speak'}</AppText>
+            <AppText variant="caption" color="#C9C2E8">{muted ? t('mutedTapToSpeak') : t('tapToSpeak')}</AppText>
           </View>
           <Pressable onPress={() => setShowTranscript((v) => !v)} accessibilityRole="button"
-            accessibilityLabel={showTranscript ? 'Hide transcript' : 'Show transcript'}
+            accessibilityLabel={showTranscript ? t('hideTranscript') : t('showTranscript')}
             style={({ pressed }) => ({
               width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center',
               backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)',
@@ -794,7 +792,7 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
       </View>
     )}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Pressable onPress={nav.goBack} accessibilityRole="button" accessibilityLabel="Go back"
+        <Pressable onPress={nav.goBack} accessibilityRole="button" accessibilityLabel={t('goBack')}
           style={({ pressed }) => ({
             width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
             backgroundColor: 'rgba(255,255,255,0.12)', opacity: pressed ? 0.8 : 1,
@@ -806,15 +804,15 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
           borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)',
           borderRadius: 999, paddingHorizontal: 15, paddingVertical: 9,
         }}>
-          <AppText variant="bodyMedium" color="#FFFFFF" style={{ fontWeight: '800' }}>AI Voice Tutor</AppText>
+          <AppText variant="bodyMedium" color="#FFFFFF" style={{ fontWeight: '800' }}>{t('aIVoiceTutor')}</AppText>
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: connection === 'connected' ? '#3ED6A4' : '#FFC24D' }} />
           <AppText variant="caption" color="#A7F3D0" style={{ fontWeight: '800' }}>
-            {paused ? 'Paused' : connection === 'connected' ? 'Live' : 'Reconnecting'}
+            {paused ? t('paused') : connection === 'connected' ? t('live') : t('reconnecting')}
           </AppText>
         </View>
         <View style={{ flex: 1 }} />
         <Pressable onPress={() => setShowTranscript((v) => !v)} accessibilityRole="button"
-          accessibilityLabel={showTranscript ? 'Hide transcript' : 'Show transcript'}
+          accessibilityLabel={showTranscript ? t('hideTranscript') : t('showTranscript')}
           style={({ pressed }) => ({
             width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
             backgroundColor: 'rgba(255,255,255,0.12)', opacity: pressed ? 0.8 : 1,
@@ -829,8 +827,8 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
       }}>
         <Illustration variant="coffee" width={46} height={46} radius={23} />
         <View style={{ flex: 1, gap: 1 }}>
-          <AppText variant="bodyMedium" color="#FFFFFF" style={{ fontWeight: '800' }}>Leri · AI Tutor</AppText>
-          <AppText variant="caption" color="#C9C2E8">{setup.difficulty} · Friendly & encouraging</AppText>
+          <AppText variant="bodyMedium" color="#FFFFFF" style={{ fontWeight: '800' }}>{t('leriAITutor')}</AppText>
+          <AppText variant="caption" color="#C9C2E8">{setup.difficulty} {t('friendlyEncouraging')}</AppText>
         </View>
         <Ionicons name="pulse" size={24} color="#FF7A59" />
       </View>
@@ -841,7 +839,7 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
         <AppText variant="bodyMedium" color="#E9E2FF" style={{ fontWeight: '800' }}>{fmt}</AppText>
         {paused || muted ? (
           <AppText variant="caption" color="#9890C4" style={{ textAlign: 'center' }}>
-            {paused ? 'Session paused. Timer stopped.' : 'You are muted. The tutor cannot hear you.'}
+            {paused ? t('sessionPausedTimerStopped') : t('youAreMutedTheTutorCannotHear')}
           </AppText>
         ) : null}
       </View>
@@ -873,7 +871,7 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
             </View>
           </View>
         ))}
-        {busy ? <AppText color="#C9C2E8">Leri is preparing a reply…</AppText> : null}
+        {busy ? <AppText color="#C9C2E8">{t('leriIsPreparingAReply')}</AppText> : null}
       </View>
 
       <View style={{
@@ -882,14 +880,14 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
       }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
           <View style={{ flex: 1, gap: 2 }}>
-            <AppText variant="caption" color="#C9C2E8">Pronunciation practice score</AppText>
+            <AppText variant="caption" color="#C9C2E8">{t('pronunciationPracticeScore')}</AppText>
             <AppText variant="metric" color="#FFFFFF">92<AppText variant="h4" color="#C9C2E8"> /100</AppText></AppText>
           </View>
           <View style={{
             flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(62,214,164,0.18)',
             borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6,
           }}>
-            <AppText variant="caption" color="#6EE7B7" style={{ fontWeight: '800' }}>Excellent</AppText>
+            <AppText variant="caption" color="#6EE7B7" style={{ fontWeight: '800' }}>{t('excellent')}</AppText>
             <Ionicons name="sparkles" size={13} color="#6EE7B7" />
           </View>
         </View>
@@ -907,13 +905,13 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
       </View>
 
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-        <Chip label={paused ? 'Resume session' : 'Pause session'} selected={paused}
+        <Chip label={paused ? t('resumeSession') : t('pauseSession')} selected={paused}
           onPress={() => setPaused((p) => !p)} />
-        <Chip label="End & get feedback" onPress={end} />
+        <Chip label={t('endGetFeedback')} onPress={end} />
       </View>
       {showTranscript ? (
         <Card>
-          <AppText variant="h4">Live transcript</AppText>
+          <AppText variant="h4">{t('liveTranscript')}</AppText>
           {turns.map((turn, i) => (
             <AppText key={i} color={turn.speaker === 'You' ? undefined : 'secondary'}>
               <AppText variant="bodyMedium">{turn.speaker}: </AppText>{turn.text}
@@ -922,8 +920,7 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
         </Card>
       ) : null}
       <AppText variant="caption" color="#AEA6D8">
-        Typed turns — no microphone in this session. Send a new turn any time to interrupt.
-      </AppText>
+        {t('typedTurnsNoMicrophoneInThisSession')} </AppText>
     </Page>
   );
 }
@@ -940,27 +937,26 @@ function DemoVoiceProcessingScreen({ nav, setup, transcript, durationSeconds }:
   }, [cancelled]);
   if (cancelled) {
     return (
-      <Page footer={<Button title="Back to AI Tutor" onPress={() => nav.resetToTab('tutor')} />}>
-        <ScreenHeader title="Review cancelled" onBack={() => nav.resetToTab('tutor')} />
-        <Banner tone="info" title="Session ended without feedback"
-          body="Your transcript was not saved. The tutor is no longer listening." />
-        <Card><AppText variant="h4">Transcript</AppText><AppText color="secondary">{transcript}</AppText></Card>
+      <Page footer={<Button title={t('backToAITutor')} onPress={() => nav.resetToTab('tutor')} />}>
+        <ScreenHeader title={t('reviewCancelled')} onBack={() => nav.resetToTab('tutor')} />
+        <Banner tone="info" title={t('sessionEndedWithoutFeedback')}
+          body={t('yourTranscriptWasNotSavedTheTutor')} />
+        <Card><AppText variant="h4">{t('transcript')}</AppText><AppText color="secondary">{transcript}</AppText></Card>
       </Page>
     );
   }
   return (
-    <Page footer={<Button title="Cancel review" variant="secondary" onPress={() => setCancelled(true)} />}>
+    <Page footer={<Button title={t('cancelReview')} variant="secondary" onPress={() => setCancelled(true)} />}>
       <Card tone="deep" style={{ alignItems: 'center', gap: 12, paddingVertical: 24, marginTop: 16 }}>
         <LeriVoiceHero size={180} active variant="celebrate" />
-        <AppText variant="h2" color="#FFFFFF" style={{ textAlign: 'center' }}>Reviewing your conversation…</AppText>
+        <AppText variant="h2" color="#FFFFFF" style={{ textAlign: 'center' }}>{t('reviewingYourConversation')}</AppText>
         <AppText color="#D8CCFF" style={{ textAlign: 'center' }}>
-          The session has ended — the microphone is off. We are preparing pronunciation, fluency, and grammar feedback.
-        </AppText>
+          {t('theSessionHasEndedTheMicrophoneIs')} </AppText>
         <Waveform active={false} dark />
         <View style={{ alignSelf: 'stretch' }}>
-          <ProgressBar value={65} label="Review progress" onDark />
+          <ProgressBar value={65} label={t('reviewProgress')} onDark />
         </View>
-        <Illustration variant="celebrate" width={164} height={128} radius={22} bubble="Almost there" />
+        <Illustration variant="celebrate" width={164} height={128} radius={22} bubble={t('almostThere')} />
       </Card>
     </Page>
   );
@@ -989,60 +985,60 @@ function DemoVoiceResultsScreen({ nav, setup, transcript, durationSeconds }:
         id: `vm-${i}`, speaker: line.startsWith('You:') ? 'learner' as const : 'tutor' as const,
         text: line.replace(/^(You|Leri): /, ''), at: new Date().toISOString(),
       })),
-      summary: `Fluency ${fluency}/100 · Grammar ${grammar}/100 (practice estimate)`,
+      summary: t('fluency100Grammar100PracticeEstimate', { v0: fluency, v1: grammar }),
     });
-    actions.addHistory({ title: `Voice session — ${scenario.data.title}`, type: 'voice', durationMinutes: minutes, scoreLabel: `${fluency}/100 fluency`, xpEarned: 30 });
+    actions.addHistory({ title: t('voiceSessionAA09', { v0: scenario.data.title }), type: 'voice', durationMinutes: minutes, scoreLabel: t('copy100Fluency', { v0: fluency }), xpEarned: 30 });
     actions.addXp(30, minutes);
     actions.useTutorMinutes(minutes, true);
     actions.bumpSkill('speaking', 2);
     actions.bumpSkill('pronunciation', 1);
     setSaved(true);
-    actions.showToast(DEMO_MODE ? 'Session saved. +30 XP' : 'Session kept on this screen. Voice results are not saved to the server yet.');
+    actions.showToast(DEMO_MODE ? t('sessionSaved30XP') : t('sessionKeptOnThisScreenVoiceResults'));
   };
   useEffect(() => { save(); }, [scenario.data]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Page footer={(
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button title="Return Home" variant="secondary" onPress={() => nav.resetToTab('home')} style={{ flex: 1 }} />
-        <Button title="Practice again" onPress={() => nav.replace({ name: 'VoiceReady', setup })} style={{ flex: 1.3 }} />
+        <Button title={t('returnHome')} variant="secondary" onPress={() => nav.resetToTab('home')} style={{ flex: 1 }} />
+        <Button title={t('practiceAgain')} onPress={() => nav.replace({ name: 'VoiceReady', setup })} style={{ flex: 1.3 }} />
       </View>
     )}>
-      <ScreenHeader title="Session results" subtitle="Practice feedback — not a formal certification." onBack={() => nav.resetToTab('tutor')} />
+      <ScreenHeader title={t('sessionResults')} subtitle={t('practiceFeedbackNotAFormalCertification')} onBack={() => nav.resetToTab('tutor')} />
       <Confetti />
-      <HeroCard variant="compact" illustration="celebrate" gradient="sunset" minHeight={140} bubble="Great job!"
-        title={`${pronunciation} / 100 pronunciation`}
-        subtitle={`${scenario.data?.title ?? 'Voice session'} · ${Math.floor(durationSeconds / 60)}m ${durationSeconds % 60}s${learnerWords > 0 ? ` · ${learnerWords} words in your turns` : ''}`}>
-        <AppText variant="caption" color="#EDE9FF">Objective: {scenario.data?.objective}</AppText>
-        <Badge label="Excellent ✨" tone="white" />
+      <HeroCard variant="compact" illustration="celebrate" gradient="sunset" minHeight={140} bubble={t('greatJob')}
+        title={t('copy100Pronunciation', { v0: pronunciation })}
+        subtitle={`${scenario.data?.title ?? t('voiceSession')} · ${Math.floor(durationSeconds / 60)}m ${durationSeconds % 60}s${learnerWords > 0 ? t('wordsInYourTurns', { v0: learnerWords }) : ''}`}>
+        <AppText variant="caption" color="#EDE9FF">{t('objective')} {scenario.data?.objective}</AppText>
+        <Badge label={t('excellent3482')} tone="white" />
       </HeroCard>
       <Card>
         {[
-          ['Pronunciation clarity', pronunciation, 'Clear stressed words. Keep final consonants audible.'],
-          ['Fluency', fluency, learnerWords > 25 ? 'Good turn length. Fewer pauses before connectors.' : 'Extend turns with “because” and “then”.'],
-          ['Grammar', grammar, grammar < 75 ? 'One correction was flagged in the transcript — review it below.' : 'Past and present forms were used accurately.'],
+          ['Pronunciation clarity', pronunciation, t('clearStressedWordsKeepFinalConsonantsAudible')],
+          ['Fluency', fluency, learnerWords > 25 ? t('goodTurnLengthFewerPausesBeforeConnectors') : t('extendTurnsWithBecauseAndThen')],
+          ['Grammar', grammar, grammar < 75 ? t('oneCorrectionWasFlaggedInTheTranscript') : t('pastAndPresentFormsWereUsedAccurately')],
         ].map(([label, score, note]) => (
           <View key={label as string} style={{ gap: 5 }}>
-            <SkillBar label={label as string} score={score as number} />
+            <SkillBar label={tPhrase(label as string)} score={score as number} />
             <AppText variant="caption" color="secondary">{note}</AppText>
           </View>
         ))}
       </Card>
       <Card>
-        <AppText variant="h4">Useful vocabulary</AppText>
+        <AppText variant="h4">{t('usefulVocabulary')}</AppText>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <Chip label="confident" onPress={() => nav.navigate({ name: 'VocabularyDetail', vocabularyId: 'v-confident' })} />
           <Chip label="although" onPress={() => nav.navigate({ name: 'VocabularyDetail', vocabularyId: 'v-although' })} />
           <Chip label="schedule" onPress={() => nav.navigate({ name: 'VocabularyDetail', vocabularyId: 'v-schedule' })} />
         </View>
-        <AppText variant="h4">Next improvements</AppText>
-        <AppText color="secondary">1. Add a reason to each answer with “because”.</AppText>
-        <AppText color="secondary">2. Practise polite-request intonation in Pronunciation.</AppText>
+        <AppText variant="h4">{t('nextImprovements')}</AppText>
+        <AppText color="secondary">{t('copy1AddAReasonToEachAnswer')}</AppText>
+        <AppText color="secondary">{t('copy2PractisePoliteRequestIntonationInPronunciation')}</AppText>
       </Card>
-      <Button title={showTranscript ? 'Hide transcript' : 'Show transcript and replay'} variant="secondary"
+      <Button title={showTranscript ? t('hideTranscript') : t('showTranscriptAndReplay')} variant="secondary"
         onPress={() => setShowTranscript((v) => !v)} />
       {showTranscript ? (
         <>
-          <SamplePlayer title="Session replay" durationSeconds={Math.max(20, durationSeconds)}
+          <SamplePlayer title={t('sessionReplay')} durationSeconds={Math.max(20, durationSeconds)}
             transcript={transcript} showTranscript />
         </>
       ) : null}
@@ -1090,11 +1086,11 @@ export function LiveVoiceReadyScreen({ nav, setup }: ScreenProps & { setup: Conv
   const canStart = Boolean(scenario.data) && support.supported && consentGranted && quotaEnough && providerReady && !gate.loading;
   // PF08-R: the disabled Start button says why, even when the reason
   // card is below the fold.
-  const startLabel = gate.loading ? 'Checking consent and minutes…'
-    : !support.supported ? 'Voice unavailable here'
-    : !providerReady && gate.data ? 'Voice tutor unavailable'
-    : !consentGranted && gate.data ? 'Agree below to start'
-    : !quotaEnough && gate.data ? 'Not enough voice minutes'
+  const startLabel = gate.loading ? t('checkingConsentAndMinutes')
+    : !support.supported ? t('voiceUnavailableHere872F')
+    : !providerReady && gate.data ? t('voiceTutorUnavailable6A4B')
+    : !consentGranted && gate.data ? t('agreeBelowToStart')
+    : !quotaEnough && gate.data ? t('notEnoughVoiceMinutes')
     : 'Start speaking';
 
   const agree = async () => {
@@ -1117,83 +1113,81 @@ export function LiveVoiceReadyScreen({ nav, setup }: ScreenProps & { setup: Conv
         <Button title={startLabel} icon="mic"
           disabled={!canStart} loading={gate.loading}
           onPress={() => nav.navigate({ name: 'VoiceActive', setup })} />
-        <Button title="Use text instead" variant="secondary"
+        <Button title={t('useTextInstead')} variant="secondary"
           onPress={() => nav.navigate({ name: 'TextConversation', setup })} />
       </View>
     )}>
-      <ScreenHeader title="Voice session" subtitle="Ready when you are." onBack={nav.goBack} eyebrow="AI VOICE TUTOR · LIVE" />
+      <ScreenHeader title={t('voiceSession')} subtitle={t('readyWhenYouAreC52C')} onBack={nav.goBack} eyebrow={t('aIVOICETUTORLIVE')} />
       <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 28 }}>
-        <Badge label={!support.supported ? '● Voice unavailable here'
-          : gate.loading ? '● Checking…'
-          : providerReady ? '● Leri is ready' : '● Voice tutor unavailable'} tone="white" />
+        <Badge label={!support.supported ? t('voiceUnavailableHere')
+          : gate.loading ? t('checkingCDA2')
+          : providerReady ? t('leriIsReady') : t('voiceTutorUnavailable')} tone="white" />
         <LeriVoiceHero size={154} active={false} />
-        <AppText variant="h3" color="#FFFFFF" style={{ textAlign: 'center' }}>{scenario.data?.title ?? 'Loading scenario…'}</AppText>
+        <AppText variant="h3" color="#FFFFFF" style={{ textAlign: 'center' }}>{scenario.data?.title ?? t('loadingScenario')}</AppText>
         <AppText color="#D8CCFF" style={{ textAlign: 'center' }}>{scenario.data?.objective}</AppText>
         <Waveform active={false} dark />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Illustration variant="coffee" width={72} height={56} radius={18} />
           <SpeechBubble text={providerReady || gate.loading
-            ? 'Tap start and just talk — mistakes are welcome here.'
-            : 'Voice is unavailable right now — text practice is open.'} />
+            ? t('tapStartAndJustTalkMistakesAre')
+            : t('voiceIsUnavailableRightNowTextPractice')} />
         </View>
       </Card>
 
       {!support.supported ? (
-        <Banner tone="warning" icon="phone-portrait-outline" title="Live voice not supported on this device yet"
+        <Banner tone="warning" icon="phone-portrait-outline" title={t('liveVoiceNotSupportedOnThisDevice')}
           body={support.reason ?? undefined}
-          actionLabel="Use text conversation"
+          actionLabel={t('useTextConversation')}
           onAction={() => nav.navigate({ name: 'TextConversation', setup })} />
       ) : null}
       {gate.error ? (
         <ErrorState message={gate.error} onRetry={gate.retry} />
       ) : null}
       {support.supported && gate.data && !providerReady ? (
-        <Banner tone="warning" icon="cloud-offline-outline" title="Voice tutor unavailable right now"
+        <Banner tone="warning" icon="cloud-offline-outline" title={t('voiceTutorUnavailableRightNow')}
           body={gate.data.availability?.reason === 'budget_exhausted'
-            ? 'Voice practice is paused for today (daily provider budget reached). Text conversation stays available, and no minutes are used.'
-            : 'The voice tutor is not configured or is switched off on the server yet, so a live session cannot start. Text conversation stays available, and no minutes are used.'}
-          actionLabel="Use text conversation"
+            ? t('voicePracticeIsPausedForTodayDaily93F6')
+            : t('theVoiceTutorIsNotConfiguredOr')}
+          actionLabel={t('useTextConversation')}
           onAction={() => nav.navigate({ name: 'TextConversation', setup })} />
       ) : null}
       {support.supported && gate.data && !consentGranted ? (
         <Card>
-          <AppText variant="h4">Before your first voice session</AppText>
-          <AppText color="secondary">{gate.data.consent.policyText}</AppText>
+          <AppText variant="h4">{t('beforeYourFirstVoiceSession')}</AppText>
+          <AppText color="secondary">{tPhrase(gate.data.consent.policyText)}</AppText>
           <AppText variant="caption" color="tertiary">
-            Policy {gate.data.consent.policyVersion}. Nothing is captured until you tap Start speaking,
-            and the live indicator stays visible for the whole session.
-          </AppText>
-          {grantError ? <Banner tone="danger" title="Consent was not saved" body={grantError} /> : null}
-          <Button title="I agree — enable voice" icon="shield-checkmark-outline" loading={granting} onPress={agree} />
+            {t('policy')} {gate.data.consent.policyVersion}{t('nothingIsCapturedUntilYouTapStart')} </AppText>
+          {grantError ? <Banner tone="danger" title={t('consentWasNotSaved')} body={grantError} /> : null}
+          <Button title={t('iAgreeEnableVoice')} icon="shield-checkmark-outline" loading={granting} onPress={agree} />
         </Card>
       ) : null}
       {quotaSeconds !== null && !quotaEnough ? (
-        <Banner tone="warning" icon="time-outline" title="Not enough voice minutes"
-          body={`You have ${formatMinutesSeconds(quotaSeconds)} left this period; a live session needs at least ${formatMinutesSeconds(VOICE_MIN_SESSION_SECONDS)}. Text conversation and lessons remain available.`}
-          actionLabel="See usage" onAction={() => nav.navigate({ name: 'UsageQuota' })} />
+        <Banner tone="warning" icon="time-outline" title={t('notEnoughVoiceMinutes')}
+          body={t('youHaveLeftThisPeriodALive', { v0: formatMinutesSeconds(quotaSeconds), v1: formatMinutesSeconds(VOICE_MIN_SESSION_SECONDS) })}
+          actionLabel={t('seeUsage')} onAction={() => nav.navigate({ name: 'UsageQuota' })} />
       ) : null}
       {capped && quotaEnough ? (
-        <Banner tone="info" icon="time-outline" title="Session capped by remaining minutes"
-          body={`You asked for ${setup.durationMinutes} minutes but have ${formatMinutesSeconds(quotaSeconds ?? 0)} left, so the server will reserve only what remains and end the session when it runs out.`} />
+        <Banner tone="info" icon="time-outline" title={t('sessionCappedByRemainingMinutes')}
+          body={t('youAskedForMinutesButHaveLeft', { v0: setup.durationMinutes, v1: formatMinutesSeconds(quotaSeconds ?? 0) })} />
       ) : null}
 
       <Card>
-        <ListRow icon="mic-outline" title="Microphone"
+        <ListRow icon="mic-outline" title={t('microphone')}
           subtitle={support.supported
             ? Platform.OS === 'web'
-              ? 'Your browser will ask for microphone permission when the session starts. If you deny it, no session is created and no minutes are used.'
-              : 'Your phone will ask for microphone permission when the session starts. If you deny it, no session is created and no minutes are used.'
-            : 'Voice cannot capture audio in this build on this device yet.'} />
-        <ListRow icon="headset-outline" title="Audio device" subtitle="Default output — headphones recommended so Leri does not hear herself." />
-        <ListRow icon="time-outline" title="Session length"
-          subtitle={`${setup.durationMinutes} minutes · ${setup.difficulty} · ${setup.correction} corrections`} />
-        <ListRow icon="pie-chart-outline" title="Voice minutes left (server)"
-          subtitle={gate.loading ? 'Checking with the server…'
-            : quotaSeconds === null ? 'The server did not report remaining minutes.'
-            : `${formatMinutesSeconds(quotaSeconds)} this period`} />
+              ? t('yourBrowserWillAskForMicrophonePermission')
+              : t('yourPhoneWillAskForMicrophonePermission')
+            : t('voiceCannotCaptureAudioInThisBuild')} />
+        <ListRow icon="headset-outline" title={t('audioDevice')} subtitle={t('defaultOutputHeadphonesRecommendedSoLeriDoes')} />
+        <ListRow icon="time-outline" title={t('sessionLength')}
+          subtitle={t('minutesCorrections', { v0: setup.durationMinutes, v1: setup.difficulty, v2: setup.correction })} />
+        <ListRow icon="pie-chart-outline" title={t('voiceMinutesLeftServer')}
+          subtitle={gate.loading ? t('checkingWithTheServer')
+            : quotaSeconds === null ? t('theServerDidNotReportRemainingMinutes')
+            : t('thisPeriod', { v0: formatMinutesSeconds(quotaSeconds) })} />
       </Card>
-      <Banner tone="info" icon="shield-checkmark-outline" title="Privacy"
-        body="Audio is streamed to the tutor provider to be processed and is not stored. The transcript is saved to your account as the session result. Minutes are counted by the server, and unused reserved minutes are returned." />
+      <Banner tone="info" icon="shield-checkmark-outline" title={t('privacy')}
+        body={t('audioIsStreamedToTheTutorProvider')} />
     </Page>
   );
 }
@@ -1205,7 +1199,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
   const { theme } = useTheme();
   const scenario = useAsync(() => repository.getScenario(setup.scenarioId), [setup.scenarioId]);
   const [phase, setPhase] = useState<'starting' | 'live' | 'ending' | 'failed'>('starting');
-  const [statusLine, setStatusLine] = useState('Asking for your microphone…');
+  const [statusLine, setStatusLine] = useState(t('askingForYourMicrophone'));
   const [error, setError] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [tutorSpeaking, setTutorSpeaking] = useState(false);
@@ -1267,7 +1261,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
     setIdleWarned(false);
     setMuted(false);
     setTutorSpeaking(false);
-    setStatusLine('Asking for your microphone…');
+    setStatusLine(t('askingForYourMicrophone'));
 
     const client = new VoiceLiveClient({
       onEvent: (event) => {
@@ -1277,7 +1271,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
             startedAtRef.current = Date.now();
             if (event.reservedSeconds > 0) setReservedSeconds(event.reservedSeconds);
             setPhase('live');
-            setStatusLine('Live — Leri can hear you. Say hello!');
+            setStatusLine(t('liveLeriCanHearYouSayHello'));
             break;
           case 'transcript':
             setIdleWarned(false);
@@ -1293,16 +1287,16 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
             break;
           case 'tutor_speaking':
             setTutorSpeaking(true);
-            setStatusLine('Leri is speaking — talk any time to interrupt.');
+            setStatusLine(t('leriIsSpeakingTalkAnyTimeTo'));
             break;
           case 'interrupted':
             setTutorSpeaking(false);
-            setStatusLine('You interrupted — Leri stopped to listen.');
+            setStatusLine(t('youInterruptedLeriStoppedToListen'));
             break;
           case 'turn_complete':
             setTutorSpeaking(false);
             setTurns((prev) => prev.map((t) => ({ ...t, final: true })));
-            if (phaseRef.current === 'live') setStatusLine('Your turn — Leri is listening.');
+            if (phaseRef.current === 'live') setStatusLine(t('yourTurnLeriIsListening'));
             break;
           case 'wrap_up':
             setWrapUpLeft(event.secondsLeft);
@@ -1311,7 +1305,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
             setIdleWarned(true);
             break;
           case 'error':
-            setError('The voice tutor hit a problem. The server is closing the session; unused minutes are returned.');
+            setError(t('theVoiceTutorHitAProblemThe'));
             break;
           case 'session_ended': {
             endedRef.current = true;
@@ -1331,11 +1325,11 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
       onInterruption: (reason) => {
         if (cancelled) return;
         if (reason === 'focus_loss') {
-          setStatusLine('Interrupted by a call or another app — ending the session; unused minutes are returned.');
+          setStatusLine(t('interruptedByACallOrAnotherApp'));
         } else if (reason === 'noisy') {
-          setStatusLine('Headphones disconnected — audio moved to the speaker.');
+          setStatusLine(t('headphonesDisconnectedAudioMovedToTheSpeaker'));
         } else {
-          setStatusLine('Audio device changed — session continues.');
+          setStatusLine(t('audioDeviceChangedSessionContinues'));
         }
       },
       onClose: ({ ended }) => {
@@ -1343,7 +1337,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
         if (sessionIdRef.current && startedAtRef.current) {
           // Connection dropped mid-session: the server settles what was
           // used; fetch the authoritative result instead of guessing.
-          setError('The connection dropped. Fetching the session result from the server…');
+          setError(t('theConnectionDroppedFetchingTheSessionResult'));
           goProcessingRef.current(elapsed);
         }
       },
@@ -1355,7 +1349,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
         // Microphone first: a denied permission must not reserve quota.
         await client.acquireMicrophone();
         if (cancelled) { client.dispose(); return; }
-        setStatusLine('Starting your session…');
+        setStatusLine(t('startingYourSession'));
         const created = await createVoiceSession({
           difficulty: setup.difficulty,
           correctionStyle: toVoiceCorrectionStyle(setup.correction),
@@ -1370,7 +1364,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
         if (cancelled) { client.dispose(); return; }
         sessionIdRef.current = created.sessionId;
         setReservedSeconds(created.reservedSeconds);
-        setStatusLine('Connecting to Leri…');
+        setStatusLine(t('connectingToLeri'));
         await client.connect(created);
         if (cancelled) { client.dispose(); return; }
       } catch (e) {
@@ -1382,7 +1376,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
         }
         setError(voiceErrorMessage(e));
         setPhase('failed');
-        setStatusLine('Session did not start — no minutes were used.');
+        setStatusLine(t('sessionDidNotStartNoMinutesWere'));
         client.dispose();
       }
     })();
@@ -1401,7 +1395,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
     const next = !muted;
     setMuted(next);
     clientRef.current?.setMuted(next);
-    setStatusLine(next ? 'You are muted. Leri cannot hear you; the session clock keeps running.' : 'Unmuted — Leri can hear you again.');
+    setStatusLine(next ? t('youAreMutedLeriCannotHearYou') : t('unmutedLeriCanHearYouAgain'));
   };
 
   const end = () => {
@@ -1411,7 +1405,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
       return;
     }
     setPhase('ending');
-    setStatusLine('Ending the session…');
+    setStatusLine(t('endingTheSession'));
     clientRef.current?.end();
     // If session_ended never arrives, still fetch the server result.
     setTimeout(() => goProcessingRef.current(elapsed), 6000);
@@ -1425,14 +1419,14 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
       <View style={{ gap: 8 }}>
         {phase === 'failed' ? (
           <View style={{ gap: 10 }}>
-            <Button title="Try again" icon="refresh-outline" onPress={() => setAttempt((a) => a + 1)} />
-            <Button title="Use text instead" variant="secondary"
+            <Button title={t('tryAgain')} icon="refresh-outline" onPress={() => setAttempt((a) => a + 1)} />
+            <Button title={t('useTextInstead')} variant="secondary"
               onPress={() => nav.replace({ name: 'TextConversation', setup })} />
           </View>
         ) : (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' }}>
             <Pressable onPress={() => setShowTranscript((v) => !v)} accessibilityRole="button"
-              accessibilityLabel={showTranscript ? 'Hide transcript' : 'Show transcript'}
+              accessibilityLabel={showTranscript ? t('hideTranscript') : t('showTranscript')}
               style={({ pressed }) => ({
                 width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center',
                 backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)',
@@ -1442,7 +1436,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
             </Pressable>
             <View style={{ alignItems: 'center', gap: 6 }}>
               <Pressable onPress={toggleMute} accessibilityRole="button" disabled={phase !== 'live'}
-                accessibilityLabel={muted ? 'Unmute microphone' : 'Mute microphone'}
+                accessibilityLabel={muted ? t('unmuteMicrophone') : t('muteMicrophone')}
                 style={({ pressed }) => ({ opacity: phase !== 'live' ? 0.5 : pressed ? 0.88 : 1, transform: [{ scale: pressed ? 0.96 : 1 }] })}>
                 <Gradient colors={muted ? ['#8B7FE8', '#6D28D9'] : ['#FF7A59', '#FF4D3D', '#E93D30']} direction="diagonal"
                   style={{
@@ -1454,10 +1448,10 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
                 </Gradient>
               </Pressable>
               <AppText variant="caption" color="#C9C2E8">
-                {phase === 'starting' ? 'Connecting…' : muted ? 'Muted — tap to unmute' : 'Listening — tap to mute'}
+                {phase === 'starting' ? t('connecting182E') : muted ? t('mutedTapToUnmute') : t('listeningTapToMute')}
               </AppText>
             </View>
-            <Pressable onPress={end} accessibilityRole="button" accessibilityLabel="End session"
+            <Pressable onPress={end} accessibilityRole="button" accessibilityLabel={t('endSession')}
               style={({ pressed }) => ({
                 width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center',
                 backgroundColor: 'rgba(255,77,61,0.22)', borderWidth: 1, borderColor: 'rgba(255,122,89,0.55)',
@@ -1470,7 +1464,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
       </View>
     )}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Pressable onPress={end} accessibilityRole="button" accessibilityLabel="End session and go back"
+        <Pressable onPress={end} accessibilityRole="button" accessibilityLabel={t('endSessionAndGoBack')}
           style={({ pressed }) => ({
             width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
             backgroundColor: 'rgba(255,255,255,0.12)', opacity: pressed ? 0.8 : 1,
@@ -1482,18 +1476,18 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
           borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)',
           borderRadius: 999, paddingHorizontal: 15, paddingVertical: 9,
         }}>
-          <AppText variant="bodyMedium" color="#FFFFFF" style={{ fontWeight: '800' }}>AI Voice Tutor</AppText>
+          <AppText variant="bodyMedium" color="#FFFFFF" style={{ fontWeight: '800' }}>{t('aIVoiceTutor')}</AppText>
           <View style={{
             width: 8, height: 8, borderRadius: 4,
             backgroundColor: phase === 'live' ? '#3ED6A4' : phase === 'failed' ? '#FF7A59' : '#FFC24D',
           }} />
           <AppText variant="caption" color="#A7F3D0" style={{ fontWeight: '800' }}>
-            {phase === 'live' ? 'Live' : phase === 'starting' ? 'Connecting' : phase === 'ending' ? 'Ending' : 'Not started'}
+            {phase === 'live' ? t('live') : phase === 'starting' ? t('connecting') : phase === 'ending' ? t('ending') : t('notStarted')}
           </AppText>
         </View>
         <View style={{ flex: 1 }} />
         <Pressable onPress={() => setShowTranscript((v) => !v)} accessibilityRole="button"
-          accessibilityLabel={showTranscript ? 'Hide transcript' : 'Show transcript'}
+          accessibilityLabel={showTranscript ? t('hideTranscript') : t('showTranscript')}
           style={({ pressed }) => ({
             width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
             backgroundColor: 'rgba(255,255,255,0.12)', opacity: pressed ? 0.8 : 1,
@@ -1508,10 +1502,9 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
       }}>
         <Illustration variant="coffee" width={46} height={46} radius={23} />
         <View style={{ flex: 1, gap: 1 }}>
-          <AppText variant="bodyMedium" color="#FFFFFF" style={{ fontWeight: '800' }}>Leri · AI Tutor</AppText>
+          <AppText variant="bodyMedium" color="#FFFFFF" style={{ fontWeight: '800' }}>{t('leriAITutor')}</AppText>
           <AppText variant="caption" color="#C9C2E8">
-            {scenario.data?.title ?? 'Voice session'} · {setup.difficulty} · Friendly & encouraging
-          </AppText>
+            {scenario.data?.title ?? 'Voice session'} · {setup.difficulty} {t('friendlyEncouraging')} </AppText>
         </View>
         <Ionicons name="pulse" size={24} color="#FF7A59" />
       </View>
@@ -1527,7 +1520,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
         </AppText>
         {phase === 'live' ? (
           <View
-            accessibilityLabel="Voice level"
+            accessibilityLabel={t('voiceLevel')}
             style={{
               width: 160, height: 6, borderRadius: 3, overflow: 'hidden',
               backgroundColor: 'rgba(255,255,255,0.14)',
@@ -1540,22 +1533,21 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
         ) : null}
         {phase === 'live' ? (
           <AppText variant="caption" color="#9890C4">
-            {formatMinutesSeconds(remaining)} of reserved time left — the server ends the session at zero.
-          </AppText>
+            {formatMinutesSeconds(remaining)} {t('ofReservedTimeLeftTheServerEnds')} </AppText>
         ) : null}
       </View>
 
       {wrapUpLeft !== null && phase === 'live' ? (
-        <Banner tone="warning" icon="time-outline" title="Almost out of reserved minutes"
-          body={`About ${formatMinutesSeconds(wrapUpLeft)} left. Wrap up your last thought — the server will end the session when the reserved time runs out.`} />
+        <Banner tone="warning" icon="time-outline" title={t('almostOutOfReservedMinutes')}
+          body={t('aboutLeftWrapUpYourLastThought', { v0: formatMinutesSeconds(wrapUpLeft) })} />
       ) : null}
       {idleWarned && phase === 'live' ? (
-        <Banner tone="warning" icon="mic-off-outline" title="Still there?"
-          body="No speech was heard for a while. Say something (check you are not muted) or the server will end the session to save your minutes." />
+        <Banner tone="warning" icon="mic-off-outline" title={t('stillThere')}
+          body={t('noSpeechWasHeardForAWhile')} />
       ) : null}
       {error ? (
         <Banner tone="danger" icon="cloud-offline-outline"
-          title={phase === 'failed' ? 'Voice session did not start' : 'Voice problem'}
+          title={phase === 'failed' ? t('voiceSessionDidNotStart') : t('voiceProblem')}
           body={error} />
       ) : null}
 
@@ -1584,8 +1576,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
         ))}
         {phase === 'live' && turns.length === 0 ? (
           <AppText color="#C9C2E8" style={{ textAlign: 'center' }}>
-            Your words and Leri's replies will appear here as you talk.
-          </AppText>
+            {t('yourWordsAndLeriSRepliesWill')} </AppText>
         ) : null}
       </View>
 
@@ -1594,33 +1585,29 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
         borderRadius: 28, padding: 15, gap: 6,
         backgroundColor: 'rgba(255,255,255,0.09)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)',
       }}>
-        <AppText variant="caption" color="#C9C2E8">Pronunciation Score</AppText>
+        <AppText variant="caption" color="#C9C2E8">{t('pronunciationScore')}</AppText>
         <AppText variant="bodyMedium" color="#FFFFFF" style={{ fontWeight: '800' }}>
-          Not assessed yet
-        </AppText>
+          {t('notAssessedYet')} </AppText>
         <AppText variant="caption" color="#9890C4">
-          Pronunciation scoring is not connected for live sessions, so no score is shown.
-          Your transcript and minutes below come from the server.
-        </AppText>
+          {t('pronunciationScoringIsNotConnectedForLive')} </AppText>
       </View>
       ) : null}
 
       {showTranscript ? (
         <Card>
-          <AppText variant="h4">Live transcript</AppText>
+          <AppText variant="h4">{t('liveTranscript')}</AppText>
           {turns.length === 0
-            ? <AppText color="secondary">Nothing transcribed yet.</AppText>
+            ? <AppText color="secondary">{t('nothingTranscribedYet')}</AppText>
             : turns.map((turn, i) => (
               <AppText key={i} color={turn.speaker === 'learner' ? undefined : 'secondary'}>
-                <AppText variant="bodyMedium">{turn.speaker === 'learner' ? 'You' : 'Leri'}: </AppText>
+                <AppText variant="bodyMedium">{turn.speaker === 'learner' ? t('you') : 'Leri'}: </AppText>
                 {turn.text.trim()}
               </AppText>
             ))}
         </Card>
       ) : null}
       <AppText variant="caption" color="#9890C4">
-        Barge-in: just start talking to interrupt Leri. Ending keeps your transcript for the results screen.
-      </AppText>
+        {t('bargeInJustStartTalkingToInterrupt')} </AppText>
     </Page>
   );
 }
@@ -1656,30 +1643,28 @@ export function LiveVoiceProcessingScreen({ nav, setup, transcript, durationSeco
   }, [cancelled, sessionId]);
   if (cancelled) {
     return (
-      <Page footer={<Button title="Back to AI Tutor" onPress={() => nav.resetToTab('tutor')} />}>
-        <ScreenHeader title="Review skipped" onBack={() => nav.resetToTab('tutor')} />
-        <Banner tone="info" title="Session ended"
-          body="The microphone is off and the server has settled your minutes. The stored transcript stays on your account." />
+      <Page footer={<Button title={t('backToAITutor')} onPress={() => nav.resetToTab('tutor')} />}>
+        <ScreenHeader title={t('reviewSkipped')} onBack={() => nav.resetToTab('tutor')} />
+        <Banner tone="info" title={t('sessionEnded')}
+          body={t('theMicrophoneIsOffAndTheServer')} />
         {transcript ? (
-          <Card><AppText variant="h4">Transcript from this device</AppText><AppText color="secondary">{transcript}</AppText></Card>
+          <Card><AppText variant="h4">{t('transcriptFromThisDevice')}</AppText><AppText color="secondary">{transcript}</AppText></Card>
         ) : null}
       </Page>
     );
   }
   return (
-    <Page footer={<Button title="Skip review" variant="secondary" onPress={() => setCancelled(true)} />}>
+    <Page footer={<Button title={t('skipReview')} variant="secondary" onPress={() => setCancelled(true)} />}>
       <Card tone="deep" style={{ alignItems: 'center', gap: 12, paddingVertical: 24, marginTop: 16 }}>
         <LeriVoiceHero size={180} active variant="celebrate" />
-        <AppText variant="h2" color="#FFFFFF" style={{ textAlign: 'center' }}>Wrapping up your session…</AppText>
+        <AppText variant="h2" color="#FFFFFF" style={{ textAlign: 'center' }}>{t('wrappingUpYourSession')}</AppText>
         <AppText color="#D8CCFF" style={{ textAlign: 'center' }}>
-          The session has ended — the microphone is off. We are fetching the final
-          duration, transcript, and remaining minutes from the server.
-        </AppText>
+          {t('theSessionHasEndedTheMicrophoneIs8E0E')} </AppText>
         <Waveform active={false} dark />
         <View style={{ alignSelf: 'stretch' }}>
-          <ProgressBar value={Math.min(90, 25 + attempts * 6)} label="Fetching session result" onDark />
+          <ProgressBar value={Math.min(90, 25 + attempts * 6)} label={t('fetchingSessionResult')} onDark />
         </View>
-        <Illustration variant="celebrate" width={164} height={128} radius={22} bubble="Almost there" />
+        <Illustration variant="celebrate" width={164} height={128} radius={22} bubble={t('almostThere')} />
       </Card>
     </Page>
   );
@@ -1704,60 +1689,60 @@ export function LiveVoiceResultsScreen({ nav, setup, sessionId }:
   return (
     <Page footer={(
       <View style={{ gap: 10 }}>
-        <Button title="Practice again" onPress={() => nav.replace({ name: 'VoiceReady', setup })} />
-        <Button title="Return Home" variant="secondary" onPress={() => nav.resetToTab('home')} />
+        <Button title={t('practiceAgain')} onPress={() => nav.replace({ name: 'VoiceReady', setup })} />
+        <Button title={t('returnHome')} variant="secondary" onPress={() => nav.resetToTab('home')} />
       </View>
     )}>
-      <ScreenHeader title="Session results"
-        subtitle="Duration, transcript, and minutes from your session."
-        onBack={() => nav.resetToTab('tutor')} eyebrow="GREAT JOB" />
+      <ScreenHeader title={t('sessionResults')}
+        subtitle={t('durationTranscriptAndMinutesFromYourSession')}
+        onBack={() => nav.resetToTab('tutor')} eyebrow={t('gREATJOB')} />
       {result.loading ? <LoadingList count={2} />
         : result.error || !r ? (
-          <ErrorState message={result.error ?? 'The session result could not be loaded.'} onRetry={result.retry} />
+          <ErrorState message={result.error ?? t('theSessionResultCouldNotBeLoaded')} onRetry={result.retry} />
         ) : (
           <>
             <Confetti />
-            <HeroCard variant="compact" illustration="celebrate" gradient="sunset" minHeight={140} bubble="Great job!"
+            <HeroCard variant="compact" illustration="celebrate" gradient="sunset" minHeight={140} bubble={t('greatJob')}
               title={formatClock(usedSeconds)}
-              subtitle={`${scenario.data?.title ?? 'Voice session'} · ${learnerWords} words spoken by you`}>
+              subtitle={t('wordsSpokenByYou', { v0: scenario.data?.title ?? t('voiceSession'), v1: learnerWords })}>
               <AppText variant="caption" color="#EDE9FF">{voiceEndReasonLabel(r.endReason)}</AppText>
               {r.quotaAvailableSeconds !== null ? (
-                <Badge label={`${formatMinutesSeconds(r.quotaAvailableSeconds)} voice left`} tone="white" />
+                <Badge label={t('voiceLeft', { v0: formatMinutesSeconds(r.quotaAvailableSeconds) })} tone="white" />
               ) : null}
             </HeroCard>
             {!isTerminalVoiceStatus(r.status) ? (
-              <Banner tone="warning" icon="hourglass-outline" title="Server is still closing this session"
-                body={`Status: ${r.status}. Minutes below may still change — check again in a few seconds.`}
-                actionLabel="Check again" onAction={result.retry} />
+              <Banner tone="warning" icon="hourglass-outline" title={t('serverIsStillClosingThisSession')}
+                body={t('statusMinutesBelowMayStillChangeCheck', { v0: r.status })}
+                actionLabel={t('checkAgain')} onAction={result.retry} />
             ) : null}
             <Card>
-              <ListRow icon="time-outline" title="Minutes used"
-                subtitle={`${formatMinutesSeconds(usedSeconds)} counted by the server`} />
-              <ListRow icon="pie-chart-outline" title="Reserved / returned"
-                subtitle={`${formatMinutesSeconds(r.reservedSeconds)} reserved`
-                  + (r.releasedSeconds !== null ? ` · ${formatMinutesSeconds(r.releasedSeconds)} returned unused` : '')} />
-              <ListRow icon="star-outline" title="XP earned"
+              <ListRow icon="time-outline" title={t('minutesUsed')}
+                subtitle={t('countedByTheServer', { v0: formatMinutesSeconds(usedSeconds) })} />
+              <ListRow icon="pie-chart-outline" title={t('reservedReturned')}
+                subtitle={t('reserved', { v0: formatMinutesSeconds(r.reservedSeconds) })
+                  + (r.releasedSeconds !== null ? t('returnedUnused', { v0: formatMinutesSeconds(r.releasedSeconds) }) : '')} />
+              <ListRow icon="star-outline" title={t('xPEarned')}
                 subtitle={r.xpEarned > 0
-                  ? `+${r.xpEarned} XP for this session`
-                  : 'No XP — voice XP (+10) needs a session of at least 1 minute'} />
-              <ListRow icon="wallet-outline" title="Voice minutes remaining"
+                  ? t('xPForThisSession', { v0: r.xpEarned })
+                  : t('noXPVoiceXP10NeedsA')} />
+              <ListRow icon="wallet-outline" title={t('voiceMinutesRemaining')}
                 subtitle={r.quotaAvailableSeconds === null
-                  ? 'Not reported by the server.'
-                  : `${formatMinutesSeconds(r.quotaAvailableSeconds)} this period`
-                    + (r.quotaResetDate ? ` · resets ${r.quotaResetDate}` : '')} />
+                  ? t('notReportedByTheServer')
+                  : t('thisPeriod', { v0: formatMinutesSeconds(r.quotaAvailableSeconds) })
+                    + (r.quotaResetDate ? t('resets', { v0: r.quotaResetDate }) : '')} />
             </Card>
-            <Banner tone="info" icon="mic-outline" title="Pronunciation not assessed yet"
-              body="Live sessions do not have pronunciation scoring connected, so no score is shown here. Use the transcript below to review what you said." />
-            <Button title={showTranscript ? 'Hide transcript' : 'Show transcript'} variant="secondary"
+            <Banner tone="info" icon="mic-outline" title={t('pronunciationNotAssessedYet')}
+              body={t('liveSessionsDoNotHavePronunciationScoring')} />
+            <Button title={showTranscript ? t('hideTranscript') : t('showTranscript')} variant="secondary"
               onPress={() => setShowTranscript((v) => !v)} />
             {showTranscript ? (
               <Card>
-                <AppText variant="h4">Transcript</AppText>
+                <AppText variant="h4">{t('transcript')}</AppText>
                 {r.transcript.length === 0
-                  ? <AppText color="secondary">No transcript was stored for this session.</AppText>
+                  ? <AppText color="secondary">{t('noTranscriptWasStoredForThisSession')}</AppText>
                   : r.transcript.map((seg, i) => (
                     <AppText key={i} color={seg.speaker === 'learner' ? undefined : 'secondary'}>
-                      <AppText variant="bodyMedium">{seg.speaker === 'learner' ? 'You' : 'Leri'}: </AppText>
+                      <AppText variant="bodyMedium">{seg.speaker === 'learner' ? t('you') : 'Leri'}: </AppText>
                       {seg.text}
                     </AppText>
                   ))}
@@ -1804,8 +1789,8 @@ export function RoleplayScreen({ nav, scenarioId }: ScreenProps & { scenarioId: 
   const [showHints, setShowHints] = useState(false);
   const [exitConfirm, setExitConfirm] = useState(false);
   const [restartKey, setRestartKey] = useState(0);
-  if (scenario.loading) return <Page><ScreenHeader title="Roleplay" onBack={nav.goBack} /><LoadingList /></Page>;
-  if (scenario.error || !scenario.data) return <Page><ScreenHeader title="Roleplay" onBack={nav.goBack} /><ErrorState message={scenario.error ?? 'Scenario not found.'} onRetry={scenario.retry} /></Page>;
+  if (scenario.loading) return <Page><ScreenHeader title={t('roleplay')} onBack={nav.goBack} /><LoadingList /></Page>;
+  if (scenario.error || !scenario.data) return <Page><ScreenHeader title={t('roleplay')} onBack={nav.goBack} /><ErrorState message={scenario.error ?? t('scenarioNotFound')} onRetry={scenario.retry} /></Page>;
   const s = scenario.data;
   const setup = {
     ...defaultSetup(s.modeId, s.id),
@@ -1819,24 +1804,24 @@ export function RoleplayScreen({ nav, scenarioId }: ScreenProps & { scenarioId: 
   return (
     <Page key={restartKey} footer={(
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button title="Text roleplay" variant="secondary" style={{ flex: 1 }}
+        <Button title={t('textRoleplay')} variant="secondary" style={{ flex: 1 }}
           onPress={() => nav.navigate({ name: 'TextConversation', setup })} />
-        <Button title="Voice roleplay" icon="mic-outline" style={{ flex: 1.3 }}
+        <Button title={t('voiceRoleplay')} icon="mic-outline" style={{ flex: 1.3 }}
           onPress={() => nav.navigate({ name: 'VoiceReady', setup })} />
       </View>
     )}>
-      <ScreenHeader title={s.title} subtitle={`${s.level} roleplay`} onBack={() => setExitConfirm(true)} />
+      <ScreenHeader title={s.title} subtitle={t('roleplayA0B3', { v0: s.level })} onBack={() => setExitConfirm(true)} />
       <HeroCard variant="compact" illustration="cafe" minHeight={140} title={s.context}
-        subtitle={`You: ${s.learnerRole} · Tutor: ${s.tutorRole}`} />
+        subtitle={t('youTutor', { v0: s.learnerRole, v1: s.tutorRole })} />
       <Card tone="soft">
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <IconTile icon="flag-outline" size={46} toneKey="objective" />
-          <AppText variant="h4">Your objective</AppText>
+          <AppText variant="h4">{t('yourObjective')}</AppText>
         </View>
         <AppText color="secondary">{s.objective}</AppText>
         <SpeechBubble text={`“${s.openingLine}”`} />
       </Card>
-      <Button title={showHints ? 'Hide hints' : 'Show hints'} variant="secondary"
+      <Button title={showHints ? t('hideHints') : t('showHints')} variant="secondary"
         onPress={() => setShowHints((v) => !v)} />
       {showHints ? (
         <Card>
@@ -1844,13 +1829,13 @@ export function RoleplayScreen({ nav, scenarioId }: ScreenProps & { scenarioId: 
         </Card>
       ) : null}
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button title="Restart" variant="secondary" icon="refresh-outline" style={{ flex: 1 }}
-          onPress={() => { setRestartKey((k) => k + 1); setShowHints(false); actions.showToast('Roleplay reset.', 'info'); }} />
-        <Button title="Exit" variant="secondary" icon="exit-outline" style={{ flex: 1 }} onPress={() => setExitConfirm(true)} />
+        <Button title={t('restart')} variant="secondary" icon="refresh-outline" style={{ flex: 1 }}
+          onPress={() => { setRestartKey((k) => k + 1); setShowHints(false); actions.showToast(t('roleplayReset'), 'info'); }} />
+        <Button title={t('exit')} variant="secondary" icon="exit-outline" style={{ flex: 1 }} onPress={() => setExitConfirm(true)} />
       </View>
-      <Dialog visible={exitConfirm} title="Exit roleplay?"
-        body="Progress in this scenario preview will be lost. Saved conversations stay in history."
-        confirmLabel="Exit" cancelLabel="Stay" destructive
+      <Dialog visible={exitConfirm} title={t('exitRoleplay')}
+        body={t('progressInThisScenarioPreviewWillBe')}
+        confirmLabel={t('exit')} cancelLabel={t('stay')} destructive
         onConfirm={() => { setExitConfirm(false); nav.goBack(); }}
         onCancel={() => setExitConfirm(false)} />
     </Page>
@@ -1871,67 +1856,67 @@ export function PronunciationScreen({ nav, phrase: vocabPhrase, focus: vocabFocu
   // PF11: arriving from a vocabulary word practises THAT sentence
   // first, not an unrelated phrase.
   const phrases = vocabPhrase
-    ? [{ id: 'vocab-phrase', phrase: vocabPhrase, focus: vocabFocus ?? 'Say it clearly, word by word.', level: undefined },
+    ? [{ id: 'vocab-phrase', phrase: vocabPhrase, focus: vocabFocus ?? t('sayItClearlyWordByWord'), level: undefined },
       ...sortedRemote.filter((p) => p.phrase !== vocabPhrase)]
     : sortedRemote;
   const phrase = phrases[Math.min(index, Math.max(0, phrases.length - 1))];
   const check = () => {
-    if (!attempt.trim()) { actions.showToast('Type the phrase as you would say it first.', 'error'); return; }
+    if (!attempt.trim()) { actions.showToast(t('typeThePhraseAsYouWouldSay'), 'error'); return; }
     const score = typedPhraseScore(phrase.phrase, attempt);
     setResult({ score, note: pronunciationTypedCopy(score, phrase.focus).note });
     if (score >= 60) { actions.bumpSkill('pronunciation', 1); actions.addXp(5, 1); }
   };
   if (!DEMO_MODE && remotePhrases.loading) {
-    return <Page><ScreenHeader title="Pronunciation practice" onBack={nav.goBack} /><LoadingList count={2} /></Page>;
+    return <Page><ScreenHeader title={t('pronunciationPractice')} onBack={nav.goBack} /><LoadingList count={2} /></Page>;
   }
   if (!phrase) {
     return (
       <Page>
-        <ScreenHeader title="Pronunciation practice" onBack={nav.goBack} />
-        <ErrorState message={remotePhrases.error ?? 'No pronunciation phrases are available yet.'} onRetry={remotePhrases.retry} />
+        <ScreenHeader title={t('pronunciationPractice')} onBack={nav.goBack} />
+        <ErrorState message={remotePhrases.error ?? t('noPronunciationPhrasesAreAvailableYet')} onRetry={remotePhrases.retry} />
       </Page>
     );
   }
   return (
     <Page footer={(
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button title="Previous phrase" variant="secondary" disabled={index === 0} style={{ flex: 1 }}
+        <Button title={t('previousPhrase')} variant="secondary" disabled={index === 0} style={{ flex: 1 }}
           onPress={() => { setIndex((i) => i - 1); setResult(null); setAttempt(''); }} />
-        <Button title={index === phrases.length - 1 ? 'Finish' : 'Next phrase'} style={{ flex: 1 }}
+        <Button title={index === phrases.length - 1 ? t('finish') : t('nextPhrase')} style={{ flex: 1 }}
           onPress={() => {
-            if (index === phrases.length - 1) { actions.showToast('Typed pronunciation set complete.'); nav.goBack(); }
+            if (index === phrases.length - 1) { actions.showToast(t('typedPronunciationSetComplete')); nav.goBack(); }
             else { setIndex((i) => i + 1); setResult(null); setAttempt(''); }
           }} />
       </View>
     )}>
-      <ScreenHeader title="Pronunciation practice"
-        subtitle={`Phrase ${index + 1} of ${phrases.length}${phrase.level ? ` · ${phrase.level}` : ''} · typed word match`}
+      <ScreenHeader title={t('pronunciationPractice')}
+        subtitle={t('phraseOfTypedWordMatch', { v0: index + 1, v1: phrases.length, v2: phrase.level ? ` · ${phrase.level}` : '' })}
         onBack={nav.goBack} />
       <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 18 }}>
         <LeriVoiceHero size={160} active={!!result} />
         <AppText variant="h3" color="#FFFFFF" style={{ textAlign: 'center' }}>“{phrase.phrase}”</AppText>
-        <AppText color="#D8CCFF">Focus: {phrase.focus}</AppText>
+        <AppText color="#D8CCFF">{t('focus')} {phrase.focus}</AppText>
         <Waveform active={!!result} dark />
       </Card>
-      <SamplePlayer title="Model phrase" durationSeconds={5} transcript={phrase.phrase}
+      <SamplePlayer title={t('modelPhrase')} durationSeconds={5} transcript={phrase.phrase}
         showTranscript={state.accessibility.captions} />
-      <Banner tone="info" title="Typed practice"
-        body="Microphone scoring is not connected yet, so type the phrase exactly as you would say it. This check matches words — it is not a pronunciation score." />
-      <Field label="Your attempt (typed)" value={attempt} onChangeText={setAttempt}
-        placeholder="Type the phrase…" multiline />
-      <Button title="Check word match" icon="text-outline" disabled={!attempt.trim()} onPress={check} />
+      <Banner tone="info" title={t('typedPractice')}
+        body={t('microphoneScoringIsNotConnectedYetSo')} />
+      <Field label={t('yourAttemptTyped')} value={attempt} onChangeText={setAttempt}
+        placeholder={t('typeThePhrase')} multiline />
+      <Button title={t('checkWordMatch')} icon="text-outline" disabled={!attempt.trim()} onPress={check} />
       {result ? (
         <Card>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-            <CircularProgress value={result.score} size={96} label={`${result.score}`} sublabel="word match" />
+            <CircularProgress value={result.score} size={96} label={`${result.score}`} sublabel={t('wordMatch')} />
             <View style={{ flex: 1, gap: 4 }}>
-              <AppText variant="h4">Word match</AppText>
+              <AppText variant="h4">{t('wordMatch76DC')}</AppText>
               <AppText color="secondary">{pronunciationTypedCopy(result.score, phrase.focus).headline}</AppText>
             </View>
             <Illustration variant="celebrate" width={84} height={64} radius={18} />
           </View>
           <AppText color="secondary">{result.note}</AppText>
-          <AppText variant="caption" color="tertiary">No accent is “better” — the goal is being understood comfortably.</AppText>
+          <AppText variant="caption" color="tertiary">{t('noAccentIsBetterTheGoalIs')}</AppText>
         </Card>
       ) : null}
     </Page>
@@ -1942,13 +1927,13 @@ export function PronunciationScreen({ nav, phrase: vocabPhrase, focus: vocabFocu
 export function TutorErrorScreen({ nav, reason }: ScreenProps & { reason: string }) {
   const { state, actions } = useApp();
   const cases = [
-    { id: 'mic-denied', icon: 'mic-off-outline' as const, title: 'Microphone denied', body: 'Voice needs microphone permission. Text practice gives the same feedback flow.', action: 'Use text conversation' },
-    { id: 'audio-route', icon: 'headset-outline' as const, title: 'Audio route unavailable', body: 'Headphones disconnected mid-session. Reconnect or continue on speaker.', action: 'Continue on speaker' },
-    { id: 'network', icon: 'cloud-offline-outline' as const, title: 'Network lost', body: 'Your transcript is kept on screen. Reconnect to resume without losing turns.', action: 'Reconnect' },
-    { id: 'timeout', icon: 'hourglass-outline' as const, title: 'Tutor timed out', body: 'The reply took too long. Retry — your message is preserved.', action: 'Retry' },
-    { id: 'interrupted', icon: 'pause-circle-outline' as const, title: 'Session interrupted', body: 'A call or app switch paused the session. Resume when ready.', action: 'Resume session' },
-    { id: 'locale', icon: 'globe-outline' as const, title: 'Locale not supported yet', body: 'Voice feedback for this locale is limited. Text feedback remains available.', action: 'Use text feedback' },
-    { id: 'quota', icon: 'pie-chart-outline' as const, title: 'Usage quota reached', body: 'Your voice or daily text limit is used up. Lessons and reviews stay open.', action: 'See usage and plans' },
+    { id: 'mic-denied', icon: 'mic-off-outline' as const, title: t('microphoneDenied'), body: t('voiceNeedsMicrophonePermissionTextPracticeGives'), action: t('useTextConversation') },
+    { id: 'audio-route', icon: 'headset-outline' as const, title: t('audioRouteUnavailable'), body: t('headphonesDisconnectedMidSessionReconnectOrContinue'), action: t('continueOnSpeaker') },
+    { id: 'network', icon: 'cloud-offline-outline' as const, title: t('networkLost'), body: t('yourTranscriptIsKeptOnScreenReconnect'), action: t('reconnect') },
+    { id: 'timeout', icon: 'hourglass-outline' as const, title: t('tutorTimedOut'), body: t('theReplyTookTooLongRetryYour'), action: t('retry') },
+    { id: 'interrupted', icon: 'pause-circle-outline' as const, title: t('sessionInterrupted'), body: t('aCallOrAppSwitchPausedThe'), action: t('resumeSession') },
+    { id: 'locale', icon: 'globe-outline' as const, title: t('localeNotSupportedYet'), body: t('voiceFeedbackForThisLocaleIsLimited'), action: t('useTextFeedback') },
+    { id: 'quota', icon: 'pie-chart-outline' as const, title: t('usageQuotaReached'), body: t('yourVoiceOrDailyTextLimitIs'), action: t('seeUsageAndPlans') },
   ];
   const [selected, setSelected] = useState(reason === 'help' ? 'mic-denied' : reason);
   const current = cases.find((c) => c.id === selected) ?? cases[0];
@@ -1957,7 +1942,7 @@ export function TutorErrorScreen({ nav, reason }: ScreenProps & { reason: string
     if (current.id === 'network') {
       if (DEMO_MODE) {
         actions.setOffline(false);
-        actions.showToast('Reconnected.');
+        actions.showToast(t('reconnected'));
         nav.resetToTab('tutor');
         return;
       }
@@ -1965,10 +1950,10 @@ export function TutorErrorScreen({ nav, reason }: ScreenProps & { reason: string
         try {
           await apiRequest('/health', { auth: false });
           await actions.refreshBootstrap();
-          actions.showToast('Reconnected — the server answered.');
+          actions.showToast(t('reconnectedTheServerAnswered'));
           nav.resetToTab('tutor');
         } catch (e) {
-          actions.showToast(`Still cannot reach the server: ${errorMessage(e)}`, 'error');
+          actions.showToast(t('stillCannotReachTheServer', { v0: errorMessage(e) }), 'error');
         }
       })();
       return;
@@ -1977,17 +1962,17 @@ export function TutorErrorScreen({ nav, reason }: ScreenProps & { reason: string
   };
   return (
     <Page footer={<Button title={current.action} onPress={recover} />}>
-      <ScreenHeader title="Voice help" subtitle="Every problem has a recovery path." onBack={nav.goBack} eyebrow="TROUBLESHOOTING" />
+      <ScreenHeader title={t('voiceHelp')} subtitle={t('everyProblemHasARecoveryPath')} onBack={nav.goBack} eyebrow={t('tROUBLESHOOTING')} />
       <HeroCard variant="soft" illustration="cloud" minHeight={112}
         title={current.title} subtitle={current.body} />
-      <Banner tone="warning" icon={current.icon} title="Recovery path" body={`Next step: ${current.action}. Your transcript and progress stay safe.`} />
-      <SectionHeader title="All error states" />
+      <Banner tone="warning" icon={current.icon} title={t('recoveryPath')} body={t('nextStepYourTranscriptAndProgressStay', { v0: current.action })} />
+      <SectionHeader title={t('allErrorStates')} />
       {cases.map((c) => (
         <ChoiceRow key={c.id} title={c.title} subtitle={c.body} icon={c.icon}
           selected={selected === c.id} onPress={() => setSelected(c.id)} />
       ))}
       <AppText variant="caption" color="tertiary">
-        Connection: {state.offline ? 'offline' : 'online'} · microphone choice: {state.onboarding.microphoneChoice ?? 'not chosen yet'}.
+        {t('connection')} {state.offline ? t('offline') : t('online')} {t('microphoneChoice')} {state.onboarding.microphoneChoice ?? t('notChosenYet')}.
       </AppText>
     </Page>
   );

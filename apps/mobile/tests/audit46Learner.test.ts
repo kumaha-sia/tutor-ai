@@ -120,7 +120,7 @@ test('M1 pronunciation set + order-aware word match', () => {
   assert.equal(typedPhraseScore('I would like tea', 'I would like tea'), 100);
   const tutor = read('src/screens/tutor.tsx');
   assert.ok(!tutor.includes('sublabel="clarity"'));
-  assert.ok(tutor.includes('Word match'));
+  assert.ok(tutor.includes("t('wordMatch76DC')"));
 });
 
 test('M7/M8/L4/L8 plan benefits, measured seconds, reminder times, step clamp', () => {
@@ -140,7 +140,7 @@ test('M2/M4/M5/M6/M16 cosmetic + toast honesty in source', () => {
   assert.ok(!profile.includes('title="Lesson recommendations"'));
   const auth = read('src/screens/auth.tsx');
   // Forgot banner only after EMAIL_NOT_CONFIGURED: single occurrence in notConfigured branch
-  assert.equal((auth.match(/Email delivery is not set up yet/g) ?? []).length, 1);
+  assert.equal((auth.match(/t\('emailDeliveryIsNotSetUpYet'\)/g) ?? []).length, 1);
   assert.ok(!auth.includes('Sensitive actions are unlocked'));
   assert.ok(auth.includes('authApi.restore()'));
   const ctx = read('src/state/AppContext.tsx');
