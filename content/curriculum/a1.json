@@ -20,13 +20,13 @@
             {
               "prompt": "What is the best reply to 'Nice to meet you'?",
               "options": [
-                "See you yesterday",
+                "See you tomorrow morning",
                 "Nice to meet you too",
-                "You are welcome home",
-                "I am twenty"
+                "You are very welcome here",
+                "I am twenty years old"
               ],
               "correctIndex": 1,
-              "explanation": "'Nice to meet you too' returns the greeting politely."
+              "explanation": "'Nice to meet you too' returns the greeting politely. Artinya: balas sapaan dengan 'Nice to meet you too' (senang bertemu juga)."
             },
             {
               "prompt": "Choose the correct sentence.",
@@ -37,18 +37,18 @@
                 "She be a teacher"
               ],
               "correctIndex": 1,
-              "explanation": "With she, the verb be is 'is'."
+              "explanation": "With she, the verb be is 'is'. Ingat: she/he/it memakai 'is', bukan are/am."
             },
             {
               "prompt": "How do you ask someone's name politely?",
               "options": [
-                "Who you?",
+                "Where are you from, please?",
                 "What is your name?",
-                "Your name what?",
-                "Name you is?"
+                "How old are you, please?",
+                "What do you do for work?"
               ],
               "correctIndex": 1,
-              "explanation": "The correct question word order is 'What is your name?'"
+              "explanation": "The correct question word order is 'What is your name?' Artinya: 'What is your name?' = siapa namamu?"
             },
             {
               "prompt": "Which short form means 'I am'?",
@@ -59,7 +59,7 @@
                 "I'd"
               ],
               "correctIndex": 0,
-              "explanation": "I'm is the contraction of I am."
+              "explanation": "I'm is the contraction of I am. Ingat: I'm adalah singkatan dari I am (saya)."
             },
             {
               "prompt": "Someone asks 'How are you?' What is a natural answer?",
@@ -70,7 +70,7 @@
                 "My name is Budi"
               ],
               "correctIndex": 2,
-              "explanation": "'Very well, thank you' answers a question about wellbeing."
+              "explanation": "'Very well, thank you' answers a question about wellbeing. Artinya: jawab kabar dengan 'Very well, thank you' (baik, terima kasih)."
             }
           ]
         },
@@ -90,7 +90,7 @@
                 "I am Indonesia person"
               ],
               "correctIndex": 1,
-              "explanation": "Use the country name Indonesia after 'from'."
+              "explanation": "Use the country name Indonesia after 'from'. Ingat: setelah 'from' pakai nama negara, contoh Indonesia."
             },
             {
               "prompt": "She is ___ engineer.",
@@ -101,7 +101,7 @@
                 "the job"
               ],
               "correctIndex": 1,
-              "explanation": "Use 'an' before a vowel sound like engineer."
+              "explanation": "Use 'an' before a vowel sound like engineer. Ingat: pakai 'an' sebelum bunyi vokal, contoh an engineer."
             },
             {
               "prompt": "Which word is a nationality?",
@@ -112,7 +112,7 @@
                 "Brasilia"
               ],
               "correctIndex": 1,
-              "explanation": "Brazilian describes a person from Brazil."
+              "explanation": "Brazilian describes a person from Brazil. Artinya: Brazilian = orang Brasil (kewarganegaraan)."
             },
             {
               "prompt": "What does 'What do you do?' ask about?",
@@ -123,7 +123,7 @@
                 "Your job"
               ],
               "correctIndex": 3,
-              "explanation": "'What do you do?' asks about a person's job."
+              "explanation": "'What do you do?' asks about a person's job. Artinya: 'What do you do?' menanyakan pekerjaan."
             },
             {
               "prompt": "Choose the correct sentence.",
@@ -134,7 +134,7 @@
                 "They is nurses"
               ],
               "correctIndex": 0,
-              "explanation": "With they, use 'are', and the job is plural."
+              "explanation": "With they, use 'are', and the job is plural. Ingat: they memakai 'are' dan pekerjaannya jamak (nurses)."
             }
           ]
         },
@@ -154,7 +154,7 @@
                 "Half past three"
               ],
               "correctIndex": 3,
-              "explanation": "3.30 is 'half past three'."
+              "explanation": "3.30 is 'half past three'. Artinya: 3.30 dibaca 'half past three' (setengah empat)."
             },
             {
               "prompt": "Choose the correct phrase.",
@@ -165,7 +165,7 @@
                 "Monday at"
               ],
               "correctIndex": 0,
-              "explanation": "Use 'on' with days of the week."
+              "explanation": "Use 'on' with days of the week. Ingat: hari memakai 'on', contoh on Monday."
             },
             {
               "prompt": "Which number comes after nineteen?",
@@ -176,7 +176,7 @@
                 "Ninety"
               ],
               "correctIndex": 0,
-              "explanation": "Twenty follows nineteen."
+              "explanation": "Twenty follows nineteen. Ingat urutan angka: nineteen (19), lalu twenty (20)."
             },
             {
               "prompt": "A phone number begins 0812. How is it read?",
@@ -187,7 +187,7 @@
                 "Oh eighty twelve"
               ],
               "correctIndex": 0,
-              "explanation": "Phone digits are usually read one by one."
+              "explanation": "Phone digits are usually read one by one. Ingat: nomor telepon dibaca satu-satu per digit."
             },
             {
               "prompt": "What question asks about the clock?",
@@ -198,7 +198,7 @@
                 "How old is it?"
               ],
               "correctIndex": 1,
-              "explanation": "'What time is it?' asks for the clock time."
+              "explanation": "'What time is it?' asks for the clock time. Artinya: 'What time is it?' = jam berapa sekarang?"
             }
           ]
         }
@@ -213,29 +213,29 @@
           "title": "My Family and Home",
           "kind": "reading",
           "skill": "reading",
-          "body": "Talk about your family and your home.\n\nRani lives in a small house near her school. She lives with her mother, father, younger brother, and grandmother. Her mother is a nurse and her father works in a market. Their house has three bedrooms, a kitchen, a bathroom, and a living room. Rani's bedroom is next to her brother's room. In the living room there is a sofa, a table, and some family photos on the wall. Every evening the family eats dinner together and talks about their day. Rani likes her home because it is warm, clean, and close to her friends. Her grandmother often tells stories after dinner.",
+          "body": "Talk about your family and your home.\n\nRani lives in a small house near her school. She lives with her mother, father, younger brother, and grandmother. Her mother is a nurse and her father works in a market. Their house has three bedrooms, a kitchen, a bathroom, and a living room. Rani's bedroom is next to her brother's room. In the living room there is a sofa, a table, and some family photos on the wall. Every evening the family eats dinner together and talks about their day. Rani likes her home because it is warm, clean, and close to her friends. Her grandmother often tells stories after dinner. In the living room there is a chair near the door, and a window lets in the morning light.",
           "questions": [
             {
               "prompt": "Who does Rani live with?",
               "options": [
-                "Her teacher",
-                "Only her brother",
+                "Her teacher and her classmates",
+                "Only her older brother",
                 "Her parents, brother and grandmother",
-                "Her friends"
+                "Her friends from the market"
               ],
               "correctIndex": 2,
-              "explanation": "The text lists her mother, father, brother and grandmother."
+              "explanation": "The text lists her mother, father, brother and grandmother. Di teks: Rani tinggal dengan orang tua, saudara laki-laki, dan neneknya."
             },
             {
               "prompt": "Where is Rani's bedroom?",
               "options": [
-                "Next to the kitchen",
+                "Next to the family kitchen",
                 "Next to her brother's room",
-                "In the market",
-                "Upstairs alone"
+                "In a house near the market",
+                "Upstairs, far from everyone"
               ],
               "correctIndex": 1,
-              "explanation": "Her bedroom is next to her brother's room."
+              "explanation": "Her bedroom is next to her brother's room. Di teks: kamar Rani di sebelah kamar saudara laki-lakinya."
             },
             {
               "prompt": "What is Rani's mother?",
@@ -246,18 +246,18 @@
                 "A nurse"
               ],
               "correctIndex": 3,
-              "explanation": "Her mother is a nurse."
+              "explanation": "Her mother is a nurse. Di teks: ibu Rani adalah perawat (nurse)."
             },
             {
               "prompt": "Why does Rani like her home?",
               "options": [
                 "It is warm, clean and near friends",
-                "It is in another city",
-                "It has a swimming pool",
-                "It is big and expensive"
+                "It is in another city far away",
+                "It has a large swimming pool",
+                "It is very big and expensive"
               ],
               "correctIndex": 0,
-              "explanation": "The text gives warm, clean and close to friends."
+              "explanation": "The text gives warm, clean and close to friends. Di teks: rumahnya hangat, bersih, dan dekat teman."
             },
             {
               "prompt": "What does the family do every evening?",
@@ -268,7 +268,7 @@
                 "Eat dinner together"
               ],
               "correctIndex": 3,
-              "explanation": "They eat dinner together every evening."
+              "explanation": "They eat dinner together every evening. Di teks: mereka makan malam bersama setiap malam."
             }
           ]
         },
@@ -277,7 +277,7 @@
           "title": "Daily Routines: Present Simple",
           "kind": "grammar",
           "skill": "grammar",
-          "body": "Describe daily routines with the present simple.\n\nWe use the present simple to talk about habits and routines. For I, you, we, and they, use the base verb: 'I get up at six' and 'They walk to work.' For he, she, and it, add -s or -es: 'She gets up at six' and 'He watches television in the evening.' Adverbs of frequency go before the main verb: always, usually, often, sometimes, and never. For example, 'I usually drink tea in the morning.' To ask questions, use do or does: 'Do you work on Sundays?' and 'Does he speak English?' Answer shortly: 'Yes, I do' or 'No, she doesn't.'",
+          "body": "Describe daily routines with the present simple.\n\nWe use the present simple to talk about habits and routines. For I, you, we, and they, use the base verb: 'I get up at six' and 'They walk to work.' For he, she, and it, add -s or -es: 'She gets up at six' and 'He watches television in the evening.' Adverbs of frequency go before the main verb: always, usually, often, sometimes, and never. For example, 'I usually drink tea in the morning.' To ask questions, use do or does: 'Do you work on Sundays?' and 'Does he speak English?' Answer shortly: 'Yes, I do' or 'No, she doesn't.' Tomorrow is a new day: plan one small task tonight and start early in the morning.",
           "questions": [
             {
               "prompt": "Choose the correct sentence.",
@@ -288,7 +288,7 @@
                 "She get ups at six"
               ],
               "correctIndex": 1,
-              "explanation": "Add -s to the verb with she in present simple."
+              "explanation": "Add -s to the verb with she in present simple. Ingat: she/he/it ditambah -s, contoh she gets up."
             },
             {
               "prompt": "___ you work on Sundays?",
@@ -299,7 +299,7 @@
                 "Are work"
               ],
               "correctIndex": 1,
-              "explanation": "Use 'Do' with you."
+              "explanation": "Use 'Do' with you. Ingat: pertanyaan dengan you memakai 'Do'."
             },
             {
               "prompt": "Where does 'usually' go?",
@@ -310,7 +310,7 @@
                 "I tea usually drink"
               ],
               "correctIndex": 1,
-              "explanation": "Frequency adverbs go before the main verb."
+              "explanation": "Frequency adverbs go before the main verb. Ingat: usually diletakkan sebelum kata kerja utama."
             },
             {
               "prompt": "Choose the correct question.",
@@ -321,7 +321,7 @@
                 "Does he speak English?"
               ],
               "correctIndex": 3,
-              "explanation": "After does, use the base verb speak."
+              "explanation": "After does, use the base verb speak. Ingat: setelah does, kata kerja kembali bentuk dasar (speak)."
             },
             {
               "prompt": "Which adverb means 100% of the time?",
@@ -332,7 +332,7 @@
                 "Never"
               ],
               "correctIndex": 0,
-              "explanation": "Always means every time."
+              "explanation": "Always means every time. Artinya: always = selalu (100%)."
             }
           ]
         },
@@ -341,7 +341,7 @@
           "title": "Food and Drink",
           "kind": "vocabulary",
           "skill": "vocabulary",
-          "body": "Order food and drink politely.\n\nFood words are useful every day. For breakfast, many people eat bread, eggs, rice, or fruit and drink tea, coffee, milk, or water. At lunch and dinner, common foods are chicken, fish, vegetables, soup, and noodles. Use some in positive sentences: 'I would like some rice, please.' Use any in questions and negatives: 'Do you have any sugar?' and 'We don't have any milk.' Countable foods can be one or many, like an apple and two apples. Uncountable foods, like rice and water, do not take a plural -s. When ordering, say 'Can I have a glass of water, please?'",
+          "body": "Order food and drink politely.\n\nFood words are useful every day. For breakfast, many people eat bread, eggs, rice, or fruit and drink tea, coffee, milk, or water. At lunch and dinner, common foods are chicken, fish, vegetables, soup, and noodles. Use some in positive sentences: 'I would like some rice, please.' Use any in questions and negatives: 'Do you have any sugar?' and 'We don't have any milk.' Countable foods can be one or many, like an apple and two apples. Uncountable foods, like rice and water, do not take a plural -s. When ordering, say 'Can I have a glass of water, please?' When you are hungry, eat slowly; when you are thirsty, drink a glass of water first.",
           "questions": [
             {
               "prompt": "Choose the correct sentence.",
@@ -352,7 +352,7 @@
                 "I would like some rice"
               ],
               "correctIndex": 3,
-              "explanation": "Rice is uncountable, so use 'some rice'."
+              "explanation": "Rice is uncountable, so use 'some rice'. Ingat: rice tidak bisa dihitung, pakai 'some rice'."
             },
             {
               "prompt": "Do you have ___ sugar?",
@@ -363,7 +363,7 @@
                 "many sugar"
               ],
               "correctIndex": 0,
-              "explanation": "Use 'any' in this question."
+              "explanation": "Use 'any' in this question. Ingat: dalam pertanyaan ini pakai 'any'."
             },
             {
               "prompt": "Which food is countable?",
@@ -374,18 +374,18 @@
                 "Milk"
               ],
               "correctIndex": 1,
-              "explanation": "An apple can be counted: one apple, two apples."
+              "explanation": "An apple can be counted: one apple, two apples. Ingat: apple bisa dihitung: one apple, two apples."
             },
             {
               "prompt": "What is a polite way to order water?",
               "options": [
                 "Can I have a glass of water, please?",
-                "Give water now",
-                "I want waters",
-                "Water me please"
+                "Bring me some water right now",
+                "I want two waters for us",
+                "Please give water to me now"
               ],
               "correctIndex": 0,
-              "explanation": "'Can I have ... please?' is polite."
+              "explanation": "'Can I have ... please?' is polite. Artinya: 'Can I have ... please?' adalah cara sopan memesan."
             },
             {
               "prompt": "Which drink is made from fruit?",
@@ -396,7 +396,7 @@
                 "Black coffee"
               ],
               "correctIndex": 1,
-              "explanation": "Orange juice is made from oranges."
+              "explanation": "Orange juice is made from oranges. Artinya: orange juice = jus jeruk, dibuat dari buah."
             }
           ]
         }
@@ -411,7 +411,7 @@
           "title": "Places in Town",
           "kind": "reading",
           "skill": "reading",
-          "body": "Name places in town and ask where they are.\n\nEvery town has important places. A bank is where people keep money, a hospital helps sick people, and a library is a quiet place to read and borrow books. You can buy food at a market or supermarket, catch a bus at a bus stop, and watch a film at a cinema. To describe location, use prepositions: next to, opposite, between, behind, and near. For example, 'The pharmacy is next to the bank' and 'The park is opposite the school.' When you visit a new place, look for signs and ask, 'Excuse me, where is the station?' People usually answer with a place and a direction.",
+          "body": "Name places in town and ask where they are.\n\nEvery town has important places. A bank is where people keep money, a hospital helps sick people, and a library is a quiet place to read and borrow books. You can buy food at a market or supermarket, catch a bus at a bus stop, and watch a film at a cinema. To describe location, use prepositions: next to, opposite, between, behind, and near. For example, 'The pharmacy is next to the bank' and 'The park is opposite the school.' When you visit a new place, look for signs and ask, 'Excuse me, where is the station?' People usually answer with a place and a direction. A small village may have one market and no station, so people travel to the nearest town for work.",
           "questions": [
             {
               "prompt": "Where can you borrow books?",
@@ -422,7 +422,7 @@
                 "At a bank"
               ],
               "correctIndex": 1,
-              "explanation": "A library lends books."
+              "explanation": "A library lends books. Artinya: library = perpustakaan, tempat meminjam buku."
             },
             {
               "prompt": "The park is opposite the school. This means it is:",
@@ -433,7 +433,7 @@
                 "Across from the school"
               ],
               "correctIndex": 3,
-              "explanation": "Opposite means across from."
+              "explanation": "Opposite means across from. Artinya: opposite = di seberang / berhadapan."
             },
             {
               "prompt": "Where do sick people get help?",
@@ -444,7 +444,7 @@
                 "A hospital"
               ],
               "correctIndex": 3,
-              "explanation": "A hospital helps sick people."
+              "explanation": "A hospital helps sick people. Artinya: hospital = rumah sakit, untuk orang sakit."
             },
             {
               "prompt": "Choose the correct sentence.",
@@ -455,18 +455,18 @@
                 "The bank next is pharmacy"
               ],
               "correctIndex": 0,
-              "explanation": "The phrase is 'next to'."
+              "explanation": "The phrase is 'next to'. Ingat frasa 'next to' = di sebelah."
             },
             {
               "prompt": "What do you ask to find the station?",
               "options": [
-                "Give me station",
-                "Station you where?",
+                "Please show me the station map",
+                "Is the station open this morning?",
                 "Excuse me, where is the station?",
-                "Where station is you?"
+                "Can you take me to the station?"
               ],
               "correctIndex": 2,
-              "explanation": "This is the polite, correct question."
+              "explanation": "This is the polite, correct question. Artinya: 'Excuse me, where is the station?' = permisi, di mana stasiun?"
             }
           ]
         },
@@ -486,7 +486,7 @@
                 "How much are this bag?"
               ],
               "correctIndex": 0,
-              "explanation": "Use 'How much is' for one item."
+              "explanation": "Use 'How much is' for one item. Ingat: satu barang memakai 'How much is ...?'"
             },
             {
               "prompt": "What does 'I am looking for a shirt' mean?",
@@ -497,7 +497,7 @@
                 "I made a shirt"
               ],
               "correctIndex": 2,
-              "explanation": "Looking for means trying to find."
+              "explanation": "Looking for means trying to find. Artinya: looking for = sedang mencari."
             },
             {
               "prompt": "Choose the question for several shoes.",
@@ -508,7 +508,7 @@
                 "How much are these shoes?"
               ],
               "correctIndex": 3,
-              "explanation": "Use 'are' with plural shoes."
+              "explanation": "Use 'are' with plural shoes. Ingat: shoes jamak, jadi memakai 'are'."
             },
             {
               "prompt": "How do you ask about card payment?",
@@ -519,18 +519,18 @@
                 "Are cards you?"
               ],
               "correctIndex": 0,
-              "explanation": "'Do you take cards?' asks if card payment is accepted."
+              "explanation": "'Do you take cards?' asks if card payment is accepted. Artinya: 'Do you take cards?' = bisakah bayar pakai kartu?"
             },
             {
               "prompt": "If an item is too expensive, a polite reply is:",
               "options": [
-                "This is bad, goodbye",
+                "This is too bad, goodbye now",
                 "Thank you, I will think about it",
-                "No, you are wrong",
-                "Give it free"
+                "No, your price is wrong today",
+                "Please give it to me for free"
               ],
               "correctIndex": 1,
-              "explanation": "This politely ends the conversation."
+              "explanation": "This politely ends the conversation. Artinya: jawaban sopan saat harga terlalu mahal."
             }
           ]
         },
@@ -544,13 +544,13 @@
             {
               "prompt": "What does 'go straight' mean?",
               "options": [
-                "Go back home",
+                "Go back to your home now",
                 "Continue in the same direction",
-                "Cross quickly",
-                "Turn left now"
+                "Cross the road very quickly",
+                "Turn left at the next corner"
               ],
               "correctIndex": 1,
-              "explanation": "Go straight means do not turn."
+              "explanation": "Go straight means do not turn. Artinya: go straight = jalan terus, jangan belok."
             },
             {
               "prompt": "Choose the correct phrase.",
@@ -561,18 +561,18 @@
                 "Go at foot"
               ],
               "correctIndex": 0,
-              "explanation": "The phrase is 'on foot'."
+              "explanation": "The phrase is 'on foot'. Ingat frasa 'on foot' = jalan kaki."
             },
             {
               "prompt": "How do you ask for a route to the airport?",
               "options": [
-                "Get airport do how?",
-                "Where airport go I?",
+                "Which bus goes to the airport?",
+                "Where is the airport bus stop?",
                 "How do I get to the airport?",
-                "Airport how me?"
+                "How far is the airport from here?"
               ],
               "correctIndex": 2,
-              "explanation": "'How do I get to ...?' asks for directions."
+              "explanation": "'How do I get to ...?' asks for directions. Artinya: 'How do I get to ...?' menanyakan rute."
             },
             {
               "prompt": "A train leaves at 9.15. That is:",
@@ -583,7 +583,7 @@
                 "Nine o'clock exactly"
               ],
               "correctIndex": 2,
-              "explanation": "9.15 is quarter past nine."
+              "explanation": "9.15 is quarter past nine. Artinya: 9.15 = quarter past nine (jam sembilan lewat seperempat)."
             },
             {
               "prompt": "Why repeat directions back?",
@@ -594,7 +594,7 @@
                 "To sound rude"
               ],
               "correctIndex": 1,
-              "explanation": "Repeating checks understanding."
+              "explanation": "Repeating checks understanding. Tujuannya: memastikan kamu paham arahnya."
             }
           ]
         }
@@ -609,7 +609,7 @@
           "title": "Weather and Seasons",
           "kind": "writing",
           "skill": "writing",
-          "body": "Talk about weather and seasons.\n\nWeather words help us plan our day. It can be sunny, cloudy, rainy, windy, hot, cold, or warm. We usually begin with it: 'It is sunny today' and 'It is raining now.' Ask 'What is the weather like?' not 'How is the weather like?' In many countries there are four seasons: spring, summer, autumn, and winter. Indonesia mainly has a rainy season and a dry season. When you write a short message about weather, include the place, the temperature, and your plan: 'It is cloudy in Bandung today, about twenty-four degrees. I am taking an umbrella because it may rain later this afternoon.'",
+          "body": "Talk about weather and seasons.\n\nWeather words help us plan our day. It can be sunny, cloudy, rainy, windy, hot, cold, or warm. We usually begin with it: 'It is sunny today' and 'It is raining now.' Ask 'What is the weather like?' not 'How is the weather like?' In many countries there are four seasons: spring, summer, autumn, and winter. Indonesia mainly has a rainy season and a dry season. When you write a short message about weather, include the place, the temperature, and your plan: 'It is cloudy in Bandung today, about twenty-four degrees. I am taking an umbrella because it may rain later this afternoon.' On a beautiful morning, a short walk is easy and not difficult at all.",
           "questions": [
             {
               "prompt": "Choose the correct question.",
@@ -620,7 +620,7 @@
                 "How is the weather like?"
               ],
               "correctIndex": 1,
-              "explanation": "The fixed question is 'What is the weather like?'"
+              "explanation": "The fixed question is 'What is the weather like?' Artinya: 'What is the weather like?' = bagaimana cuacanya?"
             },
             {
               "prompt": "Choose the correct sentence.",
@@ -631,7 +631,7 @@
                 "Sunny is it today"
               ],
               "correctIndex": 2,
-              "explanation": "Weather sentences begin 'It is ...'."
+              "explanation": "Weather sentences begin 'It is ...'. Ingat: kalimat cuaca dimulai 'It is ...'."
             },
             {
               "prompt": "Which season is usually the coldest in four-season countries?",
@@ -642,7 +642,7 @@
                 "Winter"
               ],
               "correctIndex": 3,
-              "explanation": "Winter is the coldest season."
+              "explanation": "Winter is the coldest season. Artinya: winter = musim dingin, yang paling dingin."
             },
             {
               "prompt": "What does 'cloudy' mean?",
@@ -653,18 +653,18 @@
                 "Clear and blue"
               ],
               "correctIndex": 2,
-              "explanation": "Cloudy means the sky has many clouds."
+              "explanation": "Cloudy means the sky has many clouds. Artinya: cloudy = berawan / mendung."
             },
             {
               "prompt": "Indonesia mainly has:",
               "options": [
-                "Only winter",
-                "No seasons at all",
+                "Only a long winter season",
+                "No seasons at all in the year",
                 "A rainy and a dry season",
-                "Four snowy seasons"
+                "Four cold and snowy seasons"
               ],
               "correctIndex": 2,
-              "explanation": "Indonesia has rainy and dry seasons."
+              "explanation": "Indonesia has rainy and dry seasons. Indonesia punya musim hujan dan musim kemarau."
             }
           ]
         },
@@ -684,7 +684,7 @@
                 "She loves read books"
               ],
               "correctIndex": 1,
-              "explanation": "Use verb-ing after loves here, with -s for she."
+              "explanation": "Use verb-ing after loves here, with -s for she. Ingat: setelah loves pakai kata kerja -ing, dan she ditambah -s."
             },
             {
               "prompt": "Choose the correct sentence.",
@@ -695,18 +695,18 @@
                 "He can speak English"
               ],
               "correctIndex": 3,
-              "explanation": "After can, use the base verb."
+              "explanation": "After can, use the base verb. Ingat: setelah can, kata kerja bentuk dasar (speak)."
             },
             {
               "prompt": "What question asks about hobbies?",
               "options": [
-                "How like you doing?",
-                "Where do you weekend?",
-                "What weekend are you?",
+                "What do you do at your office?",
+                "Where do you go at weekends?",
+                "What time do you start work?",
                 "What do you like doing at the weekend?"
               ],
               "correctIndex": 3,
-              "explanation": "This asks about free-time activities."
+              "explanation": "This asks about free-time activities. Pertanyaan ini menanyakan kegiatan waktu luang / hobi."
             },
             {
               "prompt": "Which phrase means two times each week?",
@@ -717,7 +717,7 @@
                 "Second week"
               ],
               "correctIndex": 2,
-              "explanation": "Twice a week means two times a week."
+              "explanation": "Twice a week means two times a week. Artinya: twice a week = dua kali seminggu."
             },
             {
               "prompt": "I ___ swim, but I cannot drive.",
@@ -728,7 +728,7 @@
                 "do can"
               ],
               "correctIndex": 1,
-              "explanation": "Can expresses ability."
+              "explanation": "Can expresses ability. Artinya: can = bisa (kemampuan)."
             }
           ]
         },
@@ -737,7 +737,7 @@
           "title": "Health and Feelings",
           "kind": "speaking",
           "skill": "speaking",
-          "body": "Say how you feel and describe simple health problems.\n\nTalking about feelings and health helps people understand and support you. Say 'I feel happy,' 'I am tired,' or 'I feel a little sick today.' For parts of the body, learn head, stomach, back, tooth, arm, and leg. Use have with many health problems: 'I have a headache,' 'She has a fever,' and 'He has a sore throat.' A doctor may ask, 'What is the matter?' or 'Where does it hurt?' Answer simply and honestly: 'My stomach hurts.' Advice often uses should: 'You should rest and drink water.' If you feel very ill, tell an adult or visit a clinic quickly.",
+          "body": "Say how you feel and describe simple health problems.\n\nTalking about feelings and health helps people understand and support you. Say 'I feel happy,' 'I am tired,' or 'I feel a little sick today.' For parts of the body, learn head, stomach, back, tooth, arm, and leg. Use have with many health problems: 'I have a headache,' 'She has a fever,' and 'He has a sore throat.' A doctor may ask, 'What is the matter?' or 'Where does it hurt?' Answer simply and honestly: 'My stomach hurts.' Advice often uses should: 'You should rest and drink water.' If you feel very ill, contact a doctor or visit a clinic quickly.",
           "questions": [
             {
               "prompt": "Choose the correct sentence.",
@@ -748,7 +748,7 @@
                 "My headache is I"
               ],
               "correctIndex": 2,
-              "explanation": "Use 'have a headache'."
+              "explanation": "Use 'have a headache'. Ingat frasa 'have a headache' = sakit kepala."
             },
             {
               "prompt": "A doctor asks 'Where does it hurt?' A good answer is:",
@@ -759,7 +759,7 @@
                 "I am a student"
               ],
               "correctIndex": 2,
-              "explanation": "This says which body part hurts."
+              "explanation": "This says which body part hurts. Jawaban ini menyebut bagian tubuh yang sakit."
             },
             {
               "prompt": "Which word is a feeling?",
@@ -770,7 +770,7 @@
                 "Under"
               ],
               "correctIndex": 1,
-              "explanation": "Tired describes a feeling or state."
+              "explanation": "Tired describes a feeling or state. Artinya: tired = lelah, itu perasaan/keadaan."
             },
             {
               "prompt": "Choose the advice sentence.",
@@ -781,7 +781,7 @@
                 "You should resting"
               ],
               "correctIndex": 1,
-              "explanation": "After should, use the base verb rest."
+              "explanation": "After should, use the base verb rest. Ingat: setelah should, kata kerja bentuk dasar (rest)."
             },
             {
               "prompt": "She ___ a fever.",
@@ -792,7 +792,7 @@
                 "having"
               ],
               "correctIndex": 2,
-              "explanation": "Use has with she."
+              "explanation": "Use has with she. Ingat: she memakai 'has', bukan have."
             }
           ]
         }
@@ -834,7 +834,7 @@
       "word": "brother",
       "phonetic": "/ˈbrʌðə/",
       "meaning_id": "saudara laki-laki",
-      "example": "My brother is ten years old."
+      "example": "My brother works in a bank in Surabaya."
     },
     {
       "word": "sister",
@@ -1255,7 +1255,7 @@
           "I are a student"
         ],
         "correctIndex": 1,
-        "explanation": "Use am with I.",
+        "explanation": "Use am with I. Ingat: I selalu memakai 'am'.",
         "skill": "grammar"
       },
       {
@@ -1267,7 +1267,7 @@
           "Childes"
         ],
         "correctIndex": 0,
-        "explanation": "Children is the irregular plural.",
+        "explanation": "Children is the irregular plural. Ingat: children adalah bentuk jamak tidak beraturan dari child.",
         "skill": "vocabulary"
       },
       {
@@ -1279,7 +1279,7 @@
           "going"
         ],
         "correctIndex": 2,
-        "explanation": "Add -es with she in present simple.",
+        "explanation": "Add -es with she in present simple. Ingat: she ditambah -es, contoh she goes.",
         "skill": "grammar"
       },
       {
@@ -1291,7 +1291,7 @@
           "Dry"
         ],
         "correctIndex": 0,
-        "explanation": "Cold is the opposite of hot.",
+        "explanation": "Cold is the opposite of hot. Artinya: cold = dingin, lawan kata hot (panas).",
         "skill": "vocabulary"
       },
       {
@@ -1303,7 +1303,7 @@
           "Next to the school"
         ],
         "correctIndex": 2,
-        "explanation": "Opposite means across from.",
+        "explanation": "Opposite means across from. Artinya: opposite = di seberang.",
         "skill": "listening"
       },
       {
@@ -1315,19 +1315,19 @@
           "Four"
         ],
         "correctIndex": 0,
-        "explanation": "Two sisters plus one brother makes three.",
+        "explanation": "Two sisters plus one brother makes three. Hitung: dua saudara perempuan + satu saudara laki-laki = tiga.",
         "skill": "reading"
       },
       {
         "prompt": "How do you politely ask for the price?",
         "options": [
-          "Give price me",
+          "Please tell me the price now",
           "How much is this, please?",
-          "Price now!",
-          "How many money this?"
+          "How many of these do you have?",
+          "What colour is this one, please?"
         ],
         "correctIndex": 1,
-        "explanation": "This is polite and correct.",
+        "explanation": "This is polite and correct. Ini cara sopan menanyakan harga.",
         "skill": "speaking"
       },
       {
@@ -1339,7 +1339,7 @@
           "Friday in morning"
         ],
         "correctIndex": 0,
-        "explanation": "Use on with days.",
+        "explanation": "Use on with days. Ingat: hari memakai 'on', contoh on Friday.",
         "skill": "writing"
       },
       {
@@ -1351,7 +1351,7 @@
           "play"
         ],
         "correctIndex": 3,
-        "explanation": "Use the base verb with they.",
+        "explanation": "Use the base verb with they. Ingat: they memakai kata kerja dasar (play).",
         "skill": "grammar"
       },
       {
@@ -1363,19 +1363,19 @@
           "Bread"
         ],
         "correctIndex": 0,
-        "explanation": "Orange juice is a drink.",
+        "explanation": "Orange juice is a drink. Artinya: orange juice = jus jeruk, itu minuman.",
         "skill": "vocabulary"
       },
       {
         "prompt": "Listen: 'Turn right at the traffic light.' What should you do?",
         "options": [
-          "Go straight",
-          "Stop forever",
+          "Go straight past the light",
+          "Stop and wait for a green light",
           "Turn right",
-          "Turn left"
+          "Turn left at the traffic light"
         ],
         "correctIndex": 2,
-        "explanation": "The instruction is to turn right.",
+        "explanation": "The instruction is to turn right. Artinya: turn right = belok kanan.",
         "skill": "listening"
       },
       {
@@ -1387,7 +1387,7 @@
           "Play piano"
         ],
         "correctIndex": 2,
-        "explanation": "The text says she can ride a bike.",
+        "explanation": "The text says she can ride a bike. Di teks: Ana bisa naik sepeda (ride a bike).",
         "skill": "reading"
       },
       {
@@ -1399,19 +1399,19 @@
           "You are welcome"
         ],
         "correctIndex": 3,
-        "explanation": "'You are welcome' replies to thanks.",
+        "explanation": "'You are welcome' replies to thanks. Artinya: 'You are welcome' = sama-sama.",
         "skill": "speaking"
       },
       {
         "prompt": "Choose the best sentence for a message.",
         "options": [
-          "Umbrella I today take am.",
-          "Today umbrella is me.",
-          "I umbrella taking.",
+          "I take an umbrella with me yesterday.",
+          "Today I have an umbrella at home.",
+          "I taking an umbrella with me today.",
           "I am taking an umbrella today."
         ],
         "correctIndex": 3,
-        "explanation": "This sentence is complete and correct.",
+        "explanation": "This sentence is complete and correct. Kalimat ini lengkap dan benar.",
         "skill": "writing"
       },
       {
@@ -1423,7 +1423,7 @@
           "Are"
         ],
         "correctIndex": 2,
-        "explanation": "Use does with he.",
+        "explanation": "Use does with he. Ingat: pertanyaan dengan he memakai 'Does'.",
         "skill": "grammar"
       },
       {
@@ -1435,7 +1435,7 @@
           "Cinema"
         ],
         "correctIndex": 1,
-        "explanation": "A pharmacy sells medicine.",
+        "explanation": "A pharmacy sells medicine. Artinya: pharmacy = apotek, menjual obat.",
         "skill": "vocabulary"
       },
       {
@@ -1447,7 +1447,7 @@
           "7.15"
         ],
         "correctIndex": 1,
-        "explanation": "Quarter to seven is 6.45.",
+        "explanation": "Quarter to seven is 6.45. Artinya: quarter to seven = jam tujuh kurang seperempat (6.45).",
         "skill": "listening"
       },
       {
@@ -1459,19 +1459,19 @@
           "At two"
         ],
         "correctIndex": 3,
-        "explanation": "It closes at two.",
+        "explanation": "It closes at two. Di teks: pasar tutup jam dua (at two).",
         "skill": "reading"
       },
       {
         "prompt": "How do you introduce your friend?",
         "options": [
-          "He friend mine this.",
-          "Friend this Rudi is.",
-          "My friend is introduce.",
+          "He is a friend of mine, Rudi.",
+          "Rudi is a friend from my office.",
+          "My friend Rudi lives near here.",
           "This is my friend, Rudi."
         ],
         "correctIndex": 3,
-        "explanation": "'This is my friend' introduces someone.",
+        "explanation": "'This is my friend' introduces someone. Artinya: 'This is my friend' = ini teman saya.",
         "skill": "speaking"
       },
       {
@@ -1483,7 +1483,7 @@
           "She don't like tea"
         ],
         "correctIndex": 1,
-        "explanation": "Use doesn't plus base verb.",
+        "explanation": "Use doesn't plus base verb. Ingat: doesn't + kata kerja dasar (like).",
         "skill": "grammar"
       }
     ]
