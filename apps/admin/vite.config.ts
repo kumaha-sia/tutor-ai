@@ -5,7 +5,8 @@ import react from "@vitejs/plugin-react";
 // Proxy /v1 opsional: set VITE_API_BASE=http://localhost:8080 di .env.local
 // agar request same-origin /v1/... diteruskan ke backend Go saat dev,
 // tanpa CORS. Di produksi hasil `vite build` adalah file statis murni;
-// API base runtime tetap bisa dioverride lewat ?api= (sessionStorage).
+// API base produksi selalu same-origin; override ?api= hanya di dev
+// (import.meta.env.DEV, target localhost) — lihat src/infrastructure/api/apiBase.ts.
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "");
   const proxyTarget = env.VITE_API_BASE?.trim();

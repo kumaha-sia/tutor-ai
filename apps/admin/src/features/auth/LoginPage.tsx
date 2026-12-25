@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  apiBaseLabel, clearTokens, getApiBase, normalizeApiBase, setApiBase,
+  apiBaseLabel, apiOverrideAllowed, clearTokens, getApiBase, normalizeApiBase, setApiBase,
 } from "../../infrastructure/api/client";
 import { Logo } from "../../shared/components/Icon";
 import { Field } from "../../shared/components/ui";
@@ -50,7 +50,10 @@ export function LoginPage({
       setError("API base harus URL http(s) yang valid, atau kosong untuk same-origin.");
       return;
     }
-    setApiBase(n);
+    if (!setApiBase(n)) {
+      setError("API base manual hanya boleh localhost pada build dev.");
+      return;
+    }
     clearTokens();
     setApiVersion((v) => v + 1);
     toast("API base diubah ke " + apiBaseLabel(), "ok");
@@ -92,29 +95,33 @@ export function LoginPage({
           </button>
         </form>
 
-        {/* API base: ditampilkan, bisa diganti (tersimpan di sessionStorage). */}
+        {/* API base: produksi selalu same-origin (tanpa override, doc 41
+            Tahap 0). Kontrol ganti API hanya tampil di build dev. */}
         <div className="api-box">
           <div>
-            API server (untuk pengembangan/deploy terpisah):{" "}
-            <b className="mono">{apiBaseLabel()}</b>
+            API server: <b className="mono">{apiBaseLabel()}</b>
           </div>
-          <div className="tiny">
-            Default same-origin — biarkan apa adanya untuk pemakaian normal.
-            Hanya ubah bila backend berjalan terpisah (mis. lokal): buka
-            halaman ini dengan ?api=http://localhost:PORT atau ubah di bawah.
-            Login akan dikirim ke API server yang dipilih ini.
-          </div>
-          <div className="row">
-            <input
-              className="input" type="url"
-              aria-label="API server (untuk pengembangan/deploy terpisah)"
-              placeholder="http://localhost:8080 (kosong = same-origin)"
-              value={apiInput} onChange={(e) => setApiInput(e.target.value)}
-            />
-            <button type="button" className="btn btn-sm" onClick={applyApiBase}>
-              Pakai API ini
-            </button>
-          </div>
+          {apiOverrideAllowed ? (
+            <>
+              <div className="tiny">
+                Build dev: override hanya ke localhost, mis.
+                ?api=http://localhost:PORT atau ubah di bawah. Login akan
+                dikirim ke API server yang dipilih ini. Build produksi
+                mengabaikan override dan selalu same-origin.
+              </div>
+              <div className="row">
+                <input
+                  className="input" type="url"
+                  aria-label="API server dev (localhost saja)"
+                  placeholder="http://localhost:8080 (kosong = same-origin)"
+                  value={apiInput} onChange={(e) => setApiInput(e.target.value)}
+                />
+                <button type="button" className="btn btn-sm" onClick={applyApiBase}>
+                  Pakai API ini
+                </button>
+              </div>
+            </>
+          ) : null}
         </div>
       </div>
     </div>

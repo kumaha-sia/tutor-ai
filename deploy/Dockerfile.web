@@ -1,0 +1,31 @@
+# LERIVO web learner (Expo web) + admin (React/Vite) dalam satu nginx.
+# Learner di /, admin di /admin/, API di-proxy same-origin /v1 -> api:8080
+# (admin produksi memang selalu same-origin; override ?api= hanya dev).
+# Build dari root repo: docker build -f deploy/Dockerfile.web .
+
+FROM node:24-alpine AS admin
+WORKDIR /app
+COPY apps/admin/package.json apps/admin/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY apps/admin/ ./
+# --base=/admin/ agar aset admin tidak bertabrakan dengan aset learner.
+RUN npx tsc --noEmit && npx vite build --base=/admin/
+
+FROM node:24-alpine AS learner
+WORKDIR /app
+COPY apps/mobile/package.json apps/mobile/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY apps/mobile/ ./
+# EXPO_PUBLIC_* ter-inline saat bundle; /v1 = same-origin lewat nginx.
+# Jangan pernah menaruh secret di EXPO_PUBLIC_*.
+ARG EXPO_PUBLIC_API_URL=/v1
+ENV EXPO_PUBLIC_API_URL=${EXPO_PUBLIC_API_URL} CI=1
+RUN npx expo export --platform web --output-dir dist-web
+
+FROM nginx:1.27-alpine
+COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=learner /app/dist-web/ /usr/share/nginx/html/
+COPY --from=admin /app/dist/ /usr/share/nginx/html/admin/
+EXPOSE 80
+HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \
+  CMD wget -qO- http://127.0.0.1/healthz >/dev/null 2>&1 || exit 1

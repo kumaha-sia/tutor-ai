@@ -1,0 +1,5 @@
+.env
+.state/
+backups/
+*.dump
+*.dump.sha256

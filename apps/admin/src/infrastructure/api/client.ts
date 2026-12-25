@@ -1,10 +1,17 @@
 /* API client typed LERIVO Admin.
    - Token hanya di sessionStorage (hilang saat tab ditutup).
-   - API base runtime: ?api= override -> sessionStorage -> same-origin.
+   - API base: produksi SELALU same-origin. Override ?api=/sessionStorage
+     hanya hidup di build dev (import.meta.env.DEV) dan hanya ke localhost;
+     build produksi mengabaikannya dan membuang sisa override lama
+     (vektor phishing kredensial admin, doc 40 #15 / doc 41 Tahap 0).
+     Logika murni + tes: apiBase.ts, tests/apiBase.test.ts.
      (Proxy dev /v1 via VITE_API_BASE ada di vite.config.ts, bukan di sini.)
    - 401 -> satu kali refresh rotasi single-flight, lalu ulang request;
      gagal -> sesi dibersihkan + callback onSessionExpired. */
 import type { AuthSession } from "../../domain/types";
+import { isAllowedOverrideTarget, normalizeApiBase, resolveApiBase } from "./apiBase";
+
+export { normalizeApiBase };
 
 const SS = window.sessionStorage;
 const K_ACCESS = "lerivo-admin-access";
@@ -13,38 +20,38 @@ const K_API = "lerivo-admin-api";
 
 /* ---------------- API base ---------------- */
 
-export function normalizeApiBase(raw: string | null | undefined): string | null {
-  if (!raw) return "";
-  const v = String(raw).trim().replace(/\/+$/, "");
-  if (!v) return "";
-  try {
-    const u = new URL(v);
-    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
-    return (u.origin + u.pathname).replace(/\/+$/, "");
-  } catch {
-    return null;
+/** True hanya di build dev; di produksi Vite melipatnya jadi false dan
+ *  cabang override terbuang dari bundle (dead-code elimination). */
+export const apiOverrideAllowed = import.meta.env.DEV;
+
+function initialApiBase(): string {
+  if (!apiOverrideAllowed) {
+    // Jangan bahkan membaca ?api= di produksi; buang override tersimpan.
+    SS.removeItem(K_API);
+    return "";
   }
+  const r = resolveApiBase({
+    overrideAllowed: true,
+    fromQuery: new URLSearchParams(window.location.search).get("api"),
+    stored: SS.getItem(K_API),
+  });
+  if (r.store !== null) SS.setItem(K_API, r.store);
+  if (r.clearStored) SS.removeItem(K_API);
+  return r.base;
 }
 
-function resolveApiBase(): string {
-  const fromQuery = new URLSearchParams(window.location.search).get("api");
-  if (fromQuery !== null) {
-    const n = normalizeApiBase(fromQuery);
-    if (n !== null) {
-      SS.setItem(K_API, n);
-      return n;
-    }
-  }
-  return normalizeApiBase(SS.getItem(K_API)) || "";
-}
-
-let apiBase = resolveApiBase();
+let apiBase = initialApiBase();
 export const getApiBase = (): string => apiBase;
 export const apiBaseLabel = (): string =>
   apiBase || window.location.origin + " (same-origin)";
-export function setApiBase(next: string): void {
-  apiBase = next;
-  SS.setItem(K_API, next);
+/** Ganti API base manual: hanya dev + target localhost; selain itu no-op. */
+export function setApiBase(next: string): boolean {
+  if (!apiOverrideAllowed) return false;
+  const n = normalizeApiBase(next);
+  if (n === null || !isAllowedOverrideTarget(n)) return false;
+  apiBase = n;
+  SS.setItem(K_API, n);
+  return true;
 }
 
 /* ---------------- token ---------------- */

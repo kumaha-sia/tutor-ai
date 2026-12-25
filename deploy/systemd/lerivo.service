@@ -1,0 +1,19 @@
+# Contoh unit systemd LERIVO (VPS). Sesuaikan WorkingDirectory/User,
+# lalu: sudo cp deploy/systemd/lerivo*.{service,timer} /etc/systemd/system/
+#       sudo systemctl daemon-reload && sudo systemctl enable --now lerivo.service
+[Unit]
+Description=LERIVO (postgres+api+web via docker compose)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/lerivo
+ExecStart=/usr/bin/docker compose --env-file /opt/lerivo/deploy/.env -f /opt/lerivo/deploy/docker-compose.yml up -d
+ExecStop=/usr/bin/docker compose --env-file /opt/lerivo/deploy/.env -f /opt/lerivo/deploy/docker-compose.yml down
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

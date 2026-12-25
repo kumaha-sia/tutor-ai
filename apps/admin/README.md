@@ -41,7 +41,8 @@ apps/admin/
       providers.ts            label + status jujur provider, flatten
     infrastructure/api/       client HTTP + endpoint per fitur
       client.ts               fetch, token sessionStorage, refresh rotasi
-                              single-flight, API base ?api= override
+                              single-flight; apiBase.ts resolusi API base
+                              (produksi same-origin, override dev saja)
       auth.ts  overview.ts  providers.ts  users.ts  audit.ts  support.ts
     features/                 modul per fitur: hook (logika) + page + komponen
       auth/       useAuth.ts, LoginPage.tsx
@@ -94,12 +95,14 @@ Routing hash-based (`#/dashboard`, `#/users`, `#/providers`, `#/audit`,
 - **Proxy dev (opsional):** set `VITE_API_BASE=http://localhost:8080`
   di `.env.local`; `vite.config.ts` meneruskan `/v1` ke backend itu
   saat `npm run dev`, jadi tetap same-origin dari sisi browser.
-- **Override runtime:** tambahkan query `?api=` saat membuka halaman,
-  contoh `http://localhost:5173/?api=http://localhost:8080`. Nilai itu
-  disimpan di `sessionStorage` (bertahan selama tab terbuka) dan
-  ditampilkan di halaman login; di sana juga bisa diganti manual.
-  Kosongkan untuk kembali ke same-origin. Backend harus mengizinkan CORS
-  dari origin halaman admin bila API base berbeda origin.
+- **Override runtime (hanya build dev):** saat `npm run dev`, query
+  `?api=http://localhost:8080` atau field manual di halaman login bisa
+  mengarahkan API base ke **localhost saja** (tersimpan di
+  `sessionStorage` selama tab terbuka). **Build produksi mengabaikan
+  `?api=` dan override tersimpan sepenuhnya** dan selalu same-origin —
+  override itu vektor phishing kredensial admin (doc 40 #15, doc 41
+  Tahap 0). Logika + tes: `src/infrastructure/api/apiBase.ts`,
+  `tests/apiBase.test.ts` (`npm test`).
 
 ## Keamanan token
 

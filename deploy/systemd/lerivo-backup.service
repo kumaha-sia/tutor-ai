@@ -1,0 +1,12 @@
+# Backup harian LERIVO; dijadwalkan lerivo-backup.timer.
+# Kegagalan unit ini harus terlihat: systemctl status lerivo-backup,
+# dan alert backup gagal masuk antrean observability (doc 41 Tahap 1).
+[Unit]
+Description=LERIVO PostgreSQL backup
+Requires=docker.service
+After=docker.service lerivo.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/lerivo
+ExecStart=/opt/lerivo/deploy/backup.sh

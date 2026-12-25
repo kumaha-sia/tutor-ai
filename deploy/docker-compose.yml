@@ -1,0 +1,103 @@
+# LERIVO — stack reproduksibel: postgres + api + web(learner+admin).
+# Pakai lewat deploy/deploy.sh (migrasi+seed+healthcheck), atau manual:
+#   cp deploy/.env.example deploy/.env   # isi secret, chmod 600
+#   docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
+# Hanya web yang mempublish port; postgres & api internal saja.
+name: lerivo
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB wajib di deploy/.env}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER wajib di deploy/.env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib di deploy/.env}
+    volumes:
+      - lerivo-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    # Sengaja tanpa ports: DB tidak pernah terekspos ke host/internet.
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    image: lerivo-api:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      ADDR: ":8080"
+      # sslmode=prefer: jaringan internal compose saja (postgres tidak
+      # dipublish). Config produksi menolak sslmode=disable; bila DB
+      # eksternal, ganti DATABASE_URL penuh dengan sslmode=verify-full.
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=prefer
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?JWT_PRIVATE_KEY wajib di deploy/.env}
+      ENCRYPTION_MASTER_KEY: ${ENCRYPTION_MASTER_KEY:?ENCRYPTION_MASTER_KEY wajib di deploy/.env}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:?WEBHOOK_SECRET wajib di deploy/.env}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
+      # 172.28.0.10 = container web (nginx) di jaringan compose ini:
+      # peer langsung api selalu nginx, jadi IP itu wajib dipercaya agar
+      # X-Forwarded-For/Proto dibaca — tanpa itu semua klien berbagi satu
+      # bucket rate-limit IP nginx dan streamUrl voice jadi ws://.
+      # TRUSTED_PROXIES di .env = proxy TLS DI DEPAN nginx (ditambahkan).
+      TRUSTED_PROXIES: "172.28.0.10${TRUSTED_PROXIES:+,$TRUSTED_PROXIES}"
+      VOICE_MAX_CONCURRENT: ${VOICE_MAX_CONCURRENT:-20}
+      EMAIL_DELIVERY: ${EMAIL_DELIVERY:-none}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    expose:
+      - "8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+      args:
+        EXPO_PUBLIC_API_URL: ${EXPO_PUBLIC_API_URL:-/v1}
+    image: lerivo-web:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      # Bind localhost secara default: TLS/reverse-proxy di depan yang
+      # mempublish. Set HTTP_BIND=0.0.0.0 hanya bila memang disengaja.
+      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:80"
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      default:
+        # IP tetap agar api bisa mempercayai peer nginx persis ini
+        # (lihat TRUSTED_PROXIES di service api).
+        ipv4_address: 172.28.0.10
+
+volumes:
+  lerivo-postgres-data:
+
+networks:
+  default:
+    ipam:
+      config:
+        # Subnet tetap (bukan acak) demi ipv4_address web di atas.
+        # Bila bentrok dengan jaringan host lain, ganti subnet + IP web
+        # + TRUSTED_PROXIES bersama-sama.
+        - subnet: 172.28.0.0/24
