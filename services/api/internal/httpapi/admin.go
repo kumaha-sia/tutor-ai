@@ -66,7 +66,9 @@ func (s *Server) providersJSON(r *http.Request) (map[string]any, error) {
 		// estimate for this capability (ADR-5 alias below).
 		ready := readyForLive
 		if cap == textCapability {
-			ready = enabled && keyConfigured && budget > 0 && cost > 0 && model != ""
+			// Only gemini_text has a compiled text adapter; any
+			// other row is never ready (its key is never routed).
+			ready = key == "gemini_text" && enabled && keyConfigured && budget > 0 && cost > 0 && model != ""
 		}
 		byCap[cap] = append(byCap[cap], map[string]any{
 			"providerKey": key, "priority": prio, "enabled": enabled,
@@ -342,21 +344,34 @@ type grantReq struct {
 	Reason string `json:"reason"`
 }
 
+// grantPlan is idempotent and overlap-safe (audit 47 H5): an
+// Idempotency-Key replay, or an identical active grant (same plan,
+// same until — the double-click/retry case), returns the existing
+// entitlement without granting seconds twice. A different active
+// premium grant conflicts (revoke first) instead of stacking.
+// until is bounded to 366 days; long grants refill monthly via
+// monthlyRefill so quota matches the granted duration.
 func (s *Server) grantPlan(w http.ResponseWriter, r *http.Request) {
 	var req grantReq
 	if !decode(w, r, &req) {
 		return
 	}
-	if strings.TrimSpace(req.Reason) == "" {
-		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "A grant reason is required", nil)
+	if strings.TrimSpace(req.Reason) == "" || len(req.Reason) > 500 {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "A grant reason is required (max 500 characters)", nil)
 		return
 	}
 	if req.PlanID == "" {
 		req.PlanID = "premium"
 	}
+	now := s.now()
 	until, err := time.Parse(time.RFC3339, req.Until)
-	if err != nil || !until.After(s.now()) {
-		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "until must be a future RFC3339 time", nil)
+	if err != nil || !until.After(now) || until.After(now.AddDate(0, 0, 366)) {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "until must be a future RFC3339 time at most 366 days ahead", nil)
+		return
+	}
+	idem := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if len(idem) > 200 {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "Idempotency-Key is too long", nil)
 		return
 	}
 	userID := r.PathValue("id")
@@ -367,6 +382,12 @@ func (s *Server) grantPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	// Serialize grants per user on the user row.
+	var lockedID string
+	if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, userID).Scan(&lockedID); err != nil {
+		s.fail(w, r, errNotFound)
+		return
+	}
 	var planSecs int
 	var planInterval string
 	if err := tx.QueryRow(ctx, `SELECT voice_seconds,billing_interval FROM plans WHERE slug=$1`, req.PlanID).Scan(&planSecs, &planInterval); err != nil {
@@ -377,21 +398,59 @@ func (s *Server) grantPlan(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	var exists bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id=$1)`, userID).Scan(&exists); err != nil || !exists {
-		s.fail(w, r, errNotFound)
+	if req.PlanID == "free" {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "The free plan cannot be granted", nil)
 		return
 	}
-	entID := platform.NewUUID()
-	if _, err := tx.Exec(ctx, `INSERT INTO entitlements(id,user_id,plan_slug,source,reason,starts_at,ends_at)
-		VALUES($1,$2,$3,'manual_grant',$4,$5,$6)`, entID, userID, req.PlanID, req.Reason, s.now(), until); err != nil {
+	// Replay / overlap check against the active premium grant.
+	var activeID, activePlan string
+	var activeEnds time.Time
+	var activeIdem *string
+	err = tx.QueryRow(ctx, `SELECT id,plan_slug,ends_at,grant_idempotency_key FROM entitlements
+		WHERE user_id=$1 AND plan_slug<>'free' AND revoked_at IS NULL
+		  AND starts_at<=$2 AND ends_at>$2
+		ORDER BY created_at DESC LIMIT 1`, userID, now).
+		Scan(&activeID, &activePlan, &activeEnds, &activeIdem)
+	if err == nil {
+		sameKey := idem != "" && activeIdem != nil && *activeIdem == idem
+		identical := activePlan == req.PlanID &&
+			activeEnds.Sub(until) < time.Minute && until.Sub(activeEnds) < time.Minute
+		if sameKey || identical {
+			if err := tx.Commit(ctx); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{
+				"userId": userID, "planId": activePlan,
+				"until":          activeEnds.UTC().Format(time.RFC3339),
+				"grantedSeconds": 0, "idempotentReplay": true,
+			})
+			return
+		}
+		writeErr(w, r, http.StatusConflict, "CONFLICT",
+			"User already has an active premium grant; revoke it before granting a different one",
+			map[string]any{"activePlanId": activePlan, "activeUntil": activeEnds.UTC().Format(time.RFC3339)})
+		return
+	} else if !isNoRows(err) {
 		s.fail(w, r, err)
 		return
 	}
+	entID := platform.NewUUID()
+	var idemVal any
+	if idem != "" {
+		idemVal = idem
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO entitlements(id,user_id,plan_slug,source,reason,starts_at,ends_at,grant_idempotency_key)
+		VALUES($1,$2,$3,'manual_grant',$4,$5,$6,$7)`, entID, userID, req.PlanID, req.Reason, now, until, idemVal); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// First period's seconds now; monthly-refill grants (annual or
+	// >35 days) are topped up per calendar month by
+	// ensureEntitlement under the same monthly idempotency key.
 	grantIdem := "grant:" + entID
-	if planInterval == "year" {
-		// Annual: monthly grants, topped up by ensureEntitlement.
-		grantIdem = "grant:" + entID + ":" + s.now().UTC().Format("2006-01")
+	if planInterval == "year" || until.Sub(now) > 35*24*time.Hour {
+		grantIdem = "grant:" + entID + ":" + now.UTC().Format("2006-01")
 	}
 	if err := ledgerInsert(ctx, tx, userID, entID, "", "grant", planSecs, grantIdem, "grant manual admin: "+req.Reason); err != nil {
 		s.fail(w, r, err)
@@ -426,8 +485,8 @@ func (s *Server) revokePlan(w http.ResponseWriter, r *http.Request) {
 	if r.ContentLength > 0 && !decode(w, r, &req) {
 		return
 	}
-	if strings.TrimSpace(req.Reason) == "" {
-		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "A revoke reason is required", nil)
+	if strings.TrimSpace(req.Reason) == "" || len(req.Reason) > 500 {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "A revoke reason is required (max 500 characters)", nil)
 		return
 	}
 	userID := r.PathValue("id")
@@ -438,6 +497,11 @@ func (s *Server) revokePlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	var lockedID string
+	if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, userID).Scan(&lockedID); err != nil {
+		s.fail(w, r, errNotFound)
+		return
+	}
 	tag, err := tx.Exec(ctx, `UPDATE entitlements SET revoked_at=now()
 		WHERE user_id=$1 AND plan_slug<>'free' AND revoked_at IS NULL AND ends_at>now()`, userID)
 	if err != nil {
@@ -466,7 +530,7 @@ func (s *Server) auditLog(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid cursor", nil)
 		return
 	}
-	rows, err := s.pool.Query(r.Context(), `SELECT id,COALESCE(actor_id::text,''),action,target,detail,created_at
+	rows, err := s.pool.Query(r.Context(), `SELECT id,COALESCE(actor_id::text,''),action,target,detail,created_at,ip_address,user_agent
 		FROM audit_log
 		WHERE ($1::timestamptz IS NULL OR (created_at, id) < ($1::timestamptz, NULLIF($2,'')::uuid)
 		       OR ($2='' AND created_at < $1::timestamptz))
@@ -483,15 +547,16 @@ func (s *Server) auditLog(w http.ResponseWriter, r *http.Request) {
 	}
 	var stamps []stamp
 	for rows.Next() {
-		var id, actor, action, target string
+		var id, actor, action, target, ip, ua string
 		var detail json.RawMessage
 		var at time.Time
-		if err := rows.Scan(&id, &actor, &action, &target, &detail, &at); err != nil {
+		if err := rows.Scan(&id, &actor, &action, &target, &detail, &at, &ip, &ua); err != nil {
 			s.fail(w, r, err)
 			return
 		}
 		items = append(items, map[string]any{"id": id, "actorId": actor, "action": action,
-			"target": target, "detail": detail, "createdAt": iso(at)})
+			"target": target, "detail": detail, "createdAt": iso(at),
+			"ipAddress": ip, "userAgent": ua})
 		stamps = append(stamps, stamp{at, id})
 	}
 	if err := rows.Err(); err != nil {

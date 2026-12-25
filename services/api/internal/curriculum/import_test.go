@@ -88,7 +88,7 @@ func TestImportIdempotentAndMapped(t *testing.T) {
 		t.Fatalf("modules = %d", n)
 	}
 	if n := count(t, pool, `SELECT COUNT(*) FROM lessons WHERE course_slug='lerivo-a1'
-		AND level='A1' AND status='published'`); n != 3 {
+		AND level='A1' AND status='published'`); n != 5 {
 		t.Fatalf("lessons = %d", n)
 	}
 	// Global path order across modules (lock chain).
@@ -106,7 +106,7 @@ func TestImportIdempotentAndMapped(t *testing.T) {
 		order = append(order, slug)
 	}
 	rows.Close()
-	if len(order) != 3 || order[0] != "l-a1-say-hello" || order[2] != "l-a1-order-food" {
+	if len(order) != 5 || order[0] != "l-a1-say-hello" || order[2] != "l-a1-order-food" || order[3] != "l-a1-counting" {
 		t.Fatalf("lesson order = %v", order)
 	}
 	// Objective derived from first body line; answer key server-side.
@@ -121,8 +121,8 @@ func TestImportIdempotentAndMapped(t *testing.T) {
 		t.Fatalf("exercise correct_index = %d err=%v", correct, err)
 	}
 	// Body block + one question block per question; writing block kind.
-	if n := count(t, pool, `SELECT COUNT(*) FROM lesson_blocks WHERE lesson_slug='l-a1-say-hello'`); n != 3 {
-		t.Fatalf("greetings blocks = %d, want body+2 questions", n)
+	if n := count(t, pool, `SELECT COUNT(*) FROM lesson_blocks WHERE lesson_slug='l-a1-say-hello'`); n != 5 {
+		t.Fatalf("greetings blocks = %d, want body+4 questions", n)
 	}
 	if n := count(t, pool, `SELECT COUNT(*) FROM lesson_blocks
 		WHERE slug='l-a1-write-my-day-body' AND kind='writing'`); n != 1 {
@@ -163,10 +163,10 @@ func TestImportIdempotentAndMapped(t *testing.T) {
 		again.ArchivedSeedCourse || again.ArchivedSeedLessons != 0 {
 		t.Fatalf("re-import retired rows: %+v", again)
 	}
-	if n := count(t, pool, `SELECT COUNT(*) FROM lessons WHERE course_slug='lerivo-a1'`); n != 3 {
+	if n := count(t, pool, `SELECT COUNT(*) FROM lessons WHERE course_slug='lerivo-a1'`); n != 5 {
 		t.Fatalf("lessons after re-import = %d", n)
 	}
-	if n := count(t, pool, `SELECT COUNT(*) FROM exercises WHERE lesson_slug IN ('l-a1-say-hello','l-a1-write-my-day','l-a1-order-food')`); n != 3 {
+	if n := count(t, pool, `SELECT COUNT(*) FROM exercises WHERE lesson_slug IN ('l-a1-say-hello','l-a1-write-my-day','l-a1-order-food')`); n != 7 {
 		t.Fatalf("exercises after re-import = %d", n)
 	}
 	if n := count(t, pool, `SELECT COUNT(*) FROM curriculum_imports WHERE level='A1'`); n != 2 {
@@ -249,15 +249,15 @@ func TestImportUpdateRetiresRemovedContent(t *testing.T) {
 	// one question, one pronunciation phrase, one assessment item.
 	doc := validDoc()
 	doc.Course.Title = "English A1 (revised)"
-	doc.Modules = doc.Modules[:1]
-	doc.Modules[0].Lessons[0].Questions = doc.Modules[0].Lessons[0].Questions[:1]
-	doc.Pronunciation = doc.Pronunciation[:1]
-	doc.Assessment.Questions = doc.Assessment.Questions[:1]
+	doc.Modules[1].Lessons = doc.Modules[1].Lessons[1:] // drop food, keep numbers
+	doc.Modules[0].Lessons[0].Questions = doc.Modules[0].Lessons[0].Questions[:3]
+	doc.Pronunciation = doc.Pronunciation[:5]
+	doc.Assessment.Questions = doc.Assessment.Questions[:10]
 	result, err := Import(ctx, pool, doc, "", "A1.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.ArchivedLessons != 1 || result.RemovedModules != 1 ||
+	if result.ArchivedLessons != 1 || result.RemovedModules != 0 ||
 		result.ArchivedPronunciation != 1 || result.ArchivedAssessmentQuestions != 1 {
 		t.Fatalf("retired = %+v", result)
 	}
@@ -270,26 +270,26 @@ func TestImportUpdateRetiresRemovedContent(t *testing.T) {
 		WHERE slug='l-a1-order-food' AND status='archived'`); n != 1 {
 		t.Fatalf("food lesson not archived: %d", n)
 	}
-	if n := count(t, pool, `SELECT COUNT(*) FROM modules WHERE slug='m-a1-everyday'`); n != 0 {
-		t.Fatalf("stale module remains: %d", n)
+	if n := count(t, pool, `SELECT COUNT(*) FROM modules WHERE slug='m-a1-everyday'`); n != 1 {
+		t.Fatalf("module with remaining lesson removed: %d", n)
 	}
-	if n := count(t, pool, `SELECT COUNT(*) FROM exercises WHERE slug='l-a1-say-hello-q2'`); n != 0 {
+	if n := count(t, pool, `SELECT COUNT(*) FROM exercises WHERE slug='l-a1-say-hello-q4'`); n != 0 {
 		t.Fatalf("stale exercise remains: %d", n)
 	}
 	if n := count(t, pool, `SELECT COUNT(*) FROM lesson_blocks
-		WHERE slug='l-a1-say-hello-q2-block'`); n != 0 {
+		WHERE slug='l-a1-say-hello-q4-block'`); n != 0 {
 		t.Fatalf("stale question block remains: %d", n)
 	}
 	if n := count(t, pool, `SELECT COUNT(*) FROM pronunciation_phrases
-		WHERE slug='p-a1-2' AND status='archived'`); n != 1 {
+		WHERE slug='p-a1-6' AND status='archived'`); n != 1 {
 		t.Fatalf("stale pronunciation not archived: %d", n)
 	}
 	if n := count(t, pool, `SELECT COUNT(*) FROM assessment_questions
-		WHERE slug='aq-a1-2' AND status='archived'`); n != 1 {
+		WHERE slug='aq-a1-11' AND status='archived'`); n != 1 {
 		t.Fatalf("stale assessment question not archived: %d", n)
 	}
 	// Vocabulary is never deleted by an import.
-	if n := count(t, pool, `SELECT COUNT(*) FROM vocabulary_items WHERE id LIKE 'v-a1-%'`); n != 2 {
+	if n := count(t, pool, `SELECT COUNT(*) FROM vocabulary_items WHERE id LIKE 'v-a1-%'`); n != 10 {
 		t.Fatalf("vocabulary = %d", n)
 	}
 }
@@ -344,7 +344,7 @@ func TestStatusJoinsFileDatabaseAndLastImport(t *testing.T) {
 	}
 	a1 = levels[0]
 	if !a1.File.Exists || !a1.File.Valid || a1.File.Counts == nil ||
-		a1.File.Counts.Lessons != 3 || a1.InSync {
+		a1.File.Counts.Lessons != 5 || a1.InSync {
 		t.Fatalf("file-only A1 status = %+v", a1)
 	}
 	if _, err := Import(ctx, pool, doc, "", "A1.json"); err != nil {
@@ -358,14 +358,14 @@ func TestStatusJoinsFileDatabaseAndLastImport(t *testing.T) {
 	if !a1.InSync || a1.LastImport == nil || a1.LastImport.ContentHash != doc.Hash() {
 		t.Fatalf("imported A1 status = %+v", a1)
 	}
-	if !a1.Database.AssessmentTypeReady || a1.Database.AssessmentQuestions != 2 ||
-		a1.Database.Pronunciation < 2 || a1.Database.Vocabulary < 2 {
+	if !a1.Database.AssessmentTypeReady || a1.Database.AssessmentQuestions != 11 ||
+		a1.Database.Pronunciation < 6 || a1.Database.Vocabulary < 10 {
 		t.Fatalf("database status after import = %+v", a1.Database)
 	}
 	// After import the seed course is gone from learner reach:
 	// only the authored course/lessons remain in database status.
 	if len(a1.Database.CourseSlugs) != 1 || a1.Database.CourseSlugs[0] != "lerivo-a1" ||
-		a1.Database.Lessons != 3 {
+		a1.Database.Lessons != 5 {
 		t.Fatalf("database status still serves seed: %+v", a1.Database)
 	}
 	// Editing the file after import breaks sync (hash differs).

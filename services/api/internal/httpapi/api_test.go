@@ -115,7 +115,8 @@ func do(t *testing.T, ts *httptest.Server, method, path, token string, body any,
 func register(t *testing.T, ts *httptest.Server, email string) (access, refresh, userID string) {
 	t.Helper()
 	code, body, raw := do(t, ts, "POST", "/v1/auth/register", "", map[string]any{
-		"name": "Sari", "email": email, "password": "kata-sandi-kuat-1"}, nil)
+		"name": "Sari", "email": email, "password": "kata-sandi-kuat-1",
+		"dateOfBirth": "2000-01-01"}, nil)
 	if code != 201 {
 		t.Fatalf("register %d: %s", code, raw)
 	}
@@ -413,6 +414,10 @@ func TestAdminProviderBudgetKeyAndGrant(t *testing.T) {
 		t.Fatalf("dekripsi key gagal: %v", err)
 	}
 
+	// OpenAI seeds disabled (no adapter yet, audit 47 H7); the
+	// admin explicitly enables it for this fallback exercise.
+	do(t, ts, "PUT", "/v1/admin/providers/realtime_conversation/openai_realtime_mini",
+		admin, map[string]any{"enabled": true}, nil)
 	// Pagar biaya: gemini budget 1 micro -> fallback openai.
 	code, _, raw = do(t, ts, "PUT", "/v1/admin/providers/realtime_conversation/gemini_live",
 		admin, map[string]any{"dailyBudgetMicroUsd": 1}, nil)

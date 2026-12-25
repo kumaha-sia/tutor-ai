@@ -13,20 +13,353 @@ import (
 // file, invalid files import nothing, and every action is audited.
 const curriculumFixtureA1 = `{
   "level": "A1",
-  "course": {"slug": "lerivo-a1", "title": "English A1", "description": "Start here."},
-  "modules": [{"slug": "m-a1-start", "title": "Start", "lessons": [
-    {"slug": "l-a1-say-hello", "title": "Greetings", "kind": "grammar", "skill": "grammar",
-     "body": "Greet people politely.\nSay Good morning before noon.",
-     "questions": [{"prompt": "Best morning greeting?",
-       "options": ["Good morning!", "Good night!", "See you!"],
-       "correctIndex": 0, "explanation": "Morning = Good morning."}]}
-  ]}],
-  "vocabulary": [{"word": "polite", "phonetic": "/pəˈlaɪt/",
-    "meaning_id": "sopan", "example": "It is polite to say thank you."}],
-  "pronunciation": [{"phrase": "Thank you very much.", "focus": "th sound"}],
-  "assessment": {"title": "A1 final check", "questions": [
-    {"prompt": "She ___ a teacher.", "options": ["is", "am", "are"],
-     "correctIndex": 0, "explanation": "Use is with she.", "skill": "grammar"}]}
+  "course": {
+    "slug": "lerivo-a1",
+    "title": "English A1",
+    "description": "Start here."
+  },
+  "modules": [
+    {
+      "slug": "m-a1-start",
+      "title": "Start",
+      "lessons": [
+        {
+          "slug": "l-a1-say-hello",
+          "title": "Greetings",
+          "kind": "grammar",
+          "skill": "grammar",
+          "body": "Greet people politely.\nSay Good morning before noon.",
+          "questions": [
+            {
+              "prompt": "Best morning greeting?",
+              "options": [
+                "Good morning!",
+                "Good night!",
+                "See you!"
+              ],
+              "correctIndex": 0,
+              "explanation": "Morning = Good morning."
+            },
+            {
+              "prompt": "Pad greeting 2?",
+              "options": [
+                "Good morning!",
+                "Good night!",
+                "See you!"
+              ],
+              "correctIndex": 0,
+              "explanation": "Morning = Good morning."
+            },
+            {
+              "prompt": "Pad greeting 3?",
+              "options": [
+                "Good morning!",
+                "Good night!",
+                "See you!"
+              ],
+              "correctIndex": 0,
+              "explanation": "Morning = Good morning."
+            }
+          ]
+        },
+        {
+          "slug": "l-a1-write-day",
+          "title": "Write",
+          "kind": "writing",
+          "skill": "writing",
+          "body": "Write about your day.\nUse simple sentences.",
+          "questions": []
+        }
+      ]
+    },
+    {
+      "slug": "m-a1-daily",
+      "title": "Daily",
+      "lessons": [
+        {
+          "slug": "l-a1-order-food",
+          "title": "Food",
+          "kind": "speaking",
+          "skill": "speaking",
+          "body": "Order food politely.\nCould I have a coffee?",
+          "questions": [
+            {
+              "prompt": "Pad food 1?",
+              "options": [
+                "Good morning!",
+                "Good night!",
+                "See you!"
+              ],
+              "correctIndex": 0,
+              "explanation": "Morning = Good morning."
+            },
+            {
+              "prompt": "Pad food 2?",
+              "options": [
+                "Good morning!",
+                "Good night!",
+                "See you!"
+              ],
+              "correctIndex": 0,
+              "explanation": "Morning = Good morning."
+            },
+            {
+              "prompt": "Pad food 3?",
+              "options": [
+                "Good morning!",
+                "Good night!",
+                "See you!"
+              ],
+              "correctIndex": 0,
+              "explanation": "Morning = Good morning."
+            }
+          ]
+        },
+        {
+          "slug": "l-a1-counting",
+          "title": "Numbers",
+          "kind": "vocabulary",
+          "skill": "vocabulary",
+          "body": "Count to ten.\nOne two three.",
+          "questions": [
+            {
+              "prompt": "Pad numbers 1?",
+              "options": [
+                "Good morning!",
+                "Good night!",
+                "See you!"
+              ],
+              "correctIndex": 0,
+              "explanation": "Morning = Good morning."
+            },
+            {
+              "prompt": "Pad numbers 2?",
+              "options": [
+                "Good morning!",
+                "Good night!",
+                "See you!"
+              ],
+              "correctIndex": 0,
+              "explanation": "Morning = Good morning."
+            },
+            {
+              "prompt": "Pad numbers 3?",
+              "options": [
+                "Good morning!",
+                "Good night!",
+                "See you!"
+              ],
+              "correctIndex": 0,
+              "explanation": "Morning = Good morning."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "word": "polite",
+      "phonetic": "/p/",
+      "meaning_id": "sopan",
+      "example": "It is polite to say thank you."
+    },
+    {
+      "word": "padword2",
+      "phonetic": "/p/",
+      "meaning_id": "pengisi",
+      "example": "Padword2 here."
+    },
+    {
+      "word": "padword3",
+      "phonetic": "/p/",
+      "meaning_id": "pengisi",
+      "example": "Padword3 here."
+    },
+    {
+      "word": "padword4",
+      "phonetic": "/p/",
+      "meaning_id": "pengisi",
+      "example": "Padword4 here."
+    },
+    {
+      "word": "padword5",
+      "phonetic": "/p/",
+      "meaning_id": "pengisi",
+      "example": "Padword5 here."
+    },
+    {
+      "word": "padword6",
+      "phonetic": "/p/",
+      "meaning_id": "pengisi",
+      "example": "Padword6 here."
+    },
+    {
+      "word": "padword7",
+      "phonetic": "/p/",
+      "meaning_id": "pengisi",
+      "example": "Padword7 here."
+    },
+    {
+      "word": "padword8",
+      "phonetic": "/p/",
+      "meaning_id": "pengisi",
+      "example": "Padword8 here."
+    },
+    {
+      "word": "padword9",
+      "phonetic": "/p/",
+      "meaning_id": "pengisi",
+      "example": "Padword9 here."
+    },
+    {
+      "word": "padword10",
+      "phonetic": "/p/",
+      "meaning_id": "pengisi",
+      "example": "Padword10 here."
+    }
+  ],
+  "pronunciation": [
+    {
+      "phrase": "Thank you very much.",
+      "focus": "th sound"
+    },
+    {
+      "phrase": "Pad phrase 2.",
+      "focus": "pad"
+    },
+    {
+      "phrase": "Pad phrase 3.",
+      "focus": "pad"
+    },
+    {
+      "phrase": "Pad phrase 4.",
+      "focus": "pad"
+    },
+    {
+      "phrase": "Pad phrase 5.",
+      "focus": "pad"
+    },
+    {
+      "phrase": "Pad phrase 6.",
+      "focus": "pad"
+    }
+  ],
+  "assessment": {
+    "title": "A1 final check",
+    "questions": [
+      {
+        "prompt": "She ___ a teacher.",
+        "options": [
+          "is",
+          "am",
+          "are"
+        ],
+        "correctIndex": 0,
+        "explanation": "Use is with she.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Pad assessment 2?",
+        "options": [
+          "yes",
+          "no",
+          "maybe"
+        ],
+        "correctIndex": 0,
+        "explanation": "Pad.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Pad assessment 3?",
+        "options": [
+          "yes",
+          "no",
+          "maybe"
+        ],
+        "correctIndex": 0,
+        "explanation": "Pad.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Pad assessment 4?",
+        "options": [
+          "yes",
+          "no",
+          "maybe"
+        ],
+        "correctIndex": 0,
+        "explanation": "Pad.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Pad assessment 5?",
+        "options": [
+          "yes",
+          "no",
+          "maybe"
+        ],
+        "correctIndex": 0,
+        "explanation": "Pad.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Pad assessment 6?",
+        "options": [
+          "yes",
+          "no",
+          "maybe"
+        ],
+        "correctIndex": 0,
+        "explanation": "Pad.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Pad assessment 7?",
+        "options": [
+          "yes",
+          "no",
+          "maybe"
+        ],
+        "correctIndex": 0,
+        "explanation": "Pad.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Pad assessment 8?",
+        "options": [
+          "yes",
+          "no",
+          "maybe"
+        ],
+        "correctIndex": 0,
+        "explanation": "Pad.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Pad assessment 9?",
+        "options": [
+          "yes",
+          "no",
+          "maybe"
+        ],
+        "correctIndex": 0,
+        "explanation": "Pad.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Pad assessment 10?",
+        "options": [
+          "yes",
+          "no",
+          "maybe"
+        ],
+        "correctIndex": 0,
+        "explanation": "Pad.",
+        "skill": "grammar"
+      }
+    ]
+  }
 }`
 
 func TestAdminCurriculumStatusValidateImport(t *testing.T) {
@@ -39,8 +372,7 @@ func TestAdminCurriculumStatusValidateImport(t *testing.T) {
 	}
 	// Invalid B1: correctIndex out of range + duplicate options.
 	invalid := strings.Replace(curriculumFixtureA1, `"level": "A1"`, `"level": "B1"`, 1)
-	invalid = strings.Replace(invalid, `"correctIndex": 0, "explanation": "Morning`,
-		`"correctIndex": 7, "explanation": "Morning`, 1)
+	invalid = strings.Replace(invalid, `"correctIndex": 0`, `"correctIndex": 7`, 1)
 	if err := os.WriteFile(filepath.Join(dir, "B1.json"), []byte(invalid), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +464,7 @@ func TestAdminCurriculumStatusValidateImport(t *testing.T) {
 	if err := testPool.QueryRow(context.Background(),
 		`SELECT (SELECT COUNT(*) FROM lessons WHERE course_slug='lerivo-a1'),
 		        (SELECT COUNT(*) FROM exercises WHERE lesson_slug='l-a1-say-hello')`).
-		Scan(&lessons, &exercises); err != nil || lessons != 1 || exercises != 1 {
+		Scan(&lessons, &exercises); err != nil || lessons != 4 || exercises != 3 {
 		t.Fatalf("lessons/exercises = %d/%d err=%v", lessons, exercises, err)
 	}
 	code, body, raw = do(t, ts, "GET", "/v1/admin/curriculum/status", admin, nil, nil)
@@ -144,7 +476,7 @@ func TestAdminCurriculumStatusValidateImport(t *testing.T) {
 		t.Fatalf("A1 status after import = %v", a1)
 	}
 	db := a1["database"].(map[string]any)
-	if db["assessmentTypeReady"] != true || db["assessmentQuestions"].(float64) != 1 {
+	if db["assessmentTypeReady"] != true || db["assessmentQuestions"].(float64) != 10 {
 		t.Fatalf("A1 database status = %v", db)
 	}
 
@@ -176,7 +508,7 @@ func TestAdminCurriculumStatusValidateImport(t *testing.T) {
 		t.Fatalf("lesson payload leaks answer key: %s", raw)
 	}
 	blocks := body["blocks"].([]any)
-	if len(blocks) != 2 || blocks[0].(map[string]any)["kind"] != "explanation" ||
+	if len(blocks) != 4 || blocks[0].(map[string]any)["kind"] != "explanation" ||
 		blocks[1].(map[string]any)["kind"] != "question" {
 		t.Fatalf("imported lesson blocks = %v", blocks)
 	}
