@@ -7,9 +7,13 @@
      Logika murni + tes: apiBase.ts, tests/apiBase.test.ts.
      (Proxy dev /v1 via VITE_API_BASE ada di vite.config.ts, bukan di sini.)
    - 401 -> satu kali refresh rotasi single-flight, lalu ulang request;
-     gagal -> sesi dibersihkan + callback onSessionExpired. */
+     gagal -> sesi dibersihkan + callback onSessionExpired.
+   - Semua fetch dibatasi timeout (audit 47 M9): request biasa 30 dtk,
+     refresh 15 dtk, mencakup baca body; lewat batas -> ApiError
+     status 0 code "timeout", bukan loading selamanya. */
 import type { AuthSession } from "../../domain/types";
 import { isAllowedOverrideTarget, normalizeApiBase, resolveApiBase } from "./apiBase";
+import { FetchTimeoutError, withTimeout } from "./timeout";
 
 export { normalizeApiBase };
 
@@ -92,12 +96,12 @@ export function setSessionExpiredHandler(fn: (() => void) | null): void {
   onSessionExpired = fn;
 }
 
-async function parseError(res: Response): Promise<ApiError> {
-  let msg = `Permintaan gagal (HTTP ${res.status})`;
+function parseErrorText(status: number, text: string): ApiError {
+  let msg = `Permintaan gagal (HTTP ${status})`;
   let code = "";
   let details: Record<string, unknown> | undefined;
   try {
-    const body = (await res.json()) as {
+    const body = JSON.parse(text) as {
       error?: { message?: string; code?: string; details?: Record<string, unknown> };
     };
     const e = body?.error;
@@ -113,7 +117,7 @@ async function parseError(res: Response): Promise<ApiError> {
   } catch {
     /* body bukan JSON */
   }
-  return new ApiError(res.status, msg, code, details);
+  return new ApiError(status, msg, code, details);
 }
 
 /* ---------------- refresh rotasi single-flight ---------------- */
@@ -125,13 +129,17 @@ function tryRefresh(): Promise<boolean> {
   if (!rt) return Promise.resolve(false);
   refreshPromise = (async () => {
     try {
-      const res = await fetch(apiBase + "/v1/auth/refresh", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refreshToken: rt }),
+      const data = await withTimeout(15_000, async (signal) => {
+        const res = await fetch(apiBase + "/v1/auth/refresh", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refreshToken: rt }),
+          signal,
+        });
+        if (!res.ok) return null;
+        return (await res.json()) as Partial<AuthSession>;
       });
-      if (!res.ok) return false;
-      const data = (await res.json()) as Partial<AuthSession>;
+      if (!data) return false;
       if (!data.accessToken) return false;
       SS.setItem(K_ACCESS, data.accessToken);
       if (data.refreshToken) SS.setItem(K_REFRESH, data.refreshToken);
@@ -168,24 +176,34 @@ export async function api<T>(path: string, opts: RequestOptions = {}, retried = 
     headers["Content-Type"] = "application/json";
     body = JSON.stringify(opts.body);
   }
-  let res: Response;
+  let status: number;
+  let text: string;
   try {
-    res = await fetch(apiBase + path, {
-      method: opts.method ?? "GET",
-      headers,
-      ...(body !== undefined ? { body } : {}),
-    });
-  } catch {
+    ({ status, text } = await withTimeout(30_000, async (signal) => {
+      const res = await fetch(apiBase + path, {
+        method: opts.method ?? "GET",
+        headers,
+        signal,
+        ...(body !== undefined ? { body } : {}),
+      });
+      return { status: res.status, text: res.status === 204 ? "" : await res.text() };
+    }));
+  } catch (err) {
+    if (err instanceof FetchTimeoutError) {
+      throw new ApiError(
+        0,
+        `API di ${apiBaseLabel()} tidak menjawab dalam 30 detik. Periksa server, lalu coba lagi.`,
+        "timeout",
+      );
+    }
     throw new ApiError(0, `Tidak bisa terhubung ke API di ${apiBaseLabel()}. Periksa server / API base.`);
   }
-  if (res.status === 401 && !opts.noAuth && !retried) {
+  if (status === 401 && !opts.noAuth && !retried) {
     if (await tryRefresh()) return api<T>(path, opts, true);
     sessionExpired();
     throw new ApiError(401, "Sesi berakhir. Silakan masuk lagi.");
   }
-  if (!res.ok) throw await parseError(res);
-  if (res.status === 204) return null as T;
-  const text = await res.text();
+  if (status < 200 || status >= 300) throw parseErrorText(status, text);
   if (!text) return null as T;
   try {
     return JSON.parse(text) as T;

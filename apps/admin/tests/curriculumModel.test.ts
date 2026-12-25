@@ -56,7 +56,7 @@ test("baris hitungan file vs database apa adanya", () => {
   ]);
   const missing = status();
   missing.file = { exists: false, valid: false, issueCount: 0, issues: [] };
-  assert.equal(countRows(missing)[0].file, null);
+  assert.equal(countRows(missing)[0]?.file, null);
 });
 
 test("ringkasan dan issue dari details error 422", () => {

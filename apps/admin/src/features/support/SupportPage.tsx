@@ -1,18 +1,32 @@
+import { Icon } from "../../shared/components/Icon";
 import { EmptyView, ErrorView, LoadingView } from "../../shared/components/ui";
 import { fmtDateTime } from "../../shared/lib/format";
 import { useSupportMessages } from "./useSupportMessages";
 
 export function SupportPage() {
-  const { items, hasMore, started, loading, error, loadingMore, loadMore, retry } =
-    useSupportMessages();
+  const {
+    items, hasMore, started, loading, refreshing, error, loadingMore,
+    loadedAt, loadMore, refresh, retry,
+  } = useSupportMessages();
 
   return (
     <>
       <div className="card-head">
         <div className="grow">
           <h2>Support</h2>
-          <p>Pesan bantuan dari pengguna, terbaru di atas.</p>
+          <p>
+            Pesan bantuan dari pengguna, terbaru di atas. Read-only: balas/ubah status
+            belum ada endpoint backend, tindak lanjuti lewat kanal di luar panel ini.
+            {loadedAt ? ` Dimuat ${loadedAt.toLocaleTimeString("id-ID")}.` : ""}
+          </p>
         </div>
+        <button
+          type="button" className="btn btn-sm" disabled={loading || refreshing || loadingMore}
+          onClick={() => void refresh()}
+        >
+          <Icon name="refresh" />
+          <span>{refreshing ? "Memuat ulang…" : "Muat ulang"}</span>
+        </button>
       </div>
       <section className="card">
         {loading && !started ? (

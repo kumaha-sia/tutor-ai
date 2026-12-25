@@ -201,7 +201,7 @@ function renderRoute(route: Route, nav: Navigation): React.ReactNode {
     case 'VoiceProcessing': return <VoiceProcessingScreen nav={nav} setup={route.setup} transcript={route.transcript} durationSeconds={route.durationSeconds} sessionId={route.sessionId} />;
     case 'VoiceResults': return <VoiceResultsScreen nav={nav} setup={route.setup} transcript={route.transcript} durationSeconds={route.durationSeconds} sessionId={route.sessionId} />;
     case 'Roleplay': return <RoleplayScreen nav={nav} scenarioId={route.scenarioId} />;
-    case 'Pronunciation': return <PronunciationScreen nav={nav} phrase={route.phrase} focus={route.focus} />;
+    case 'Pronunciation': return <PronunciationScreen nav={nav} phrase={route.phrase} focus={route.focus} level={route.level} />;
     case 'TutorError': return <TutorErrorScreen nav={nav} reason={route.reason} />;
     case 'AssessmentCenter': return <AssessmentCenterScreen nav={nav} />;
     case 'AssessmentInstructions': return <AssessmentInstructionsScreen nav={nav} typeId={route.typeId} />;
@@ -242,7 +242,8 @@ function AppShell() {
   const { width: windowWidth } = useWindowDimensions();
   const { state, actions } = useApp();
   // Bootstrap theme preference applies on restart (audit G8): the
-  // provider starts at 'system', then follows the saved preference.
+  // provider starts at 'light' (Juragan 24 Dec), then follows the
+  // saved manual preference.
   useEffect(() => { setMode(state.themeMode); }, [state.themeMode, setMode]);
   const preview = useMemo(previewRoute, []);
   // Web hash routing (browser Back + refresh restore). Native and the
@@ -497,6 +498,8 @@ function AppShell() {
               ? ['#141033', '#1E1460', '#3B1470']
               : ['#FFF3E4', '#F6EFFF', '#EDE9FE']}
             direction="diagonal" decor style={{ flex: 1, flexDirection: 'row' }}>
+            {/* L1: immersive routes hide the rail, like mobile tabs. */}
+            {showTabs ? (
             <View style={{
               width: 248, paddingHorizontal: 22, paddingVertical: 30, gap: 10,
             }}>
@@ -537,7 +540,8 @@ function AppShell() {
                 Short daily lessons, real conversation practice with Leri.
               </AppText>
             </View>
-            <View style={{ flex: 1, alignItems: 'center', paddingVertical: 18, paddingRight: 22 }}>
+            ) : null}
+            <View style={{ flex: 1, alignItems: 'center', paddingVertical: 18, paddingRight: 22, paddingLeft: showTabs ? 0 : 22 }}>
               <View style={[{
                 flex: 1, width: '100%', maxWidth: 860, borderRadius: 36, overflow: 'hidden',
                 borderWidth: 1,

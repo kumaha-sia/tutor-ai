@@ -196,9 +196,9 @@ function thisDevice(): { deviceName: string; platform: string } {
 }
 
 export const authApi = {
-  async register(name: string, email: string, password: string): Promise<AuthSession> {
+  async register(name: string, email: string, password: string, dateOfBirth: string): Promise<AuthSession> {
     const session = await apiRequest<RawSession>('/auth/register', {
-      method: 'POST', auth: false, body: { name, email, password, ...thisDevice() },
+      method: 'POST', auth: false, body: { name, email, password, dateOfBirth, ...thisDevice() },
       idempotencyKey: newIdempotencyKey(),
     });
     return storeSession(session);
