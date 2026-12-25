@@ -2,6 +2,7 @@ package curriculum
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,7 +14,7 @@ func intPtr(n int) *int { return &n }
 // validDoc is a minimal but complete authored level used across
 // validator and importer tests.
 func validDoc() *Document {
-	return &Document{
+	doc := &Document{
 		Level:  "A1",
 		Course: Course{Slug: "lerivo-a1", Title: "English A1", Description: "Start here."},
 		Modules: []Module{
@@ -56,6 +57,41 @@ func validDoc() *Document {
 			},
 		},
 	}
+	// Pad to the validator minimums for a whole level (audit 48
+	// K-10c): 4 lessons, >=3 questions per non-writing lesson,
+	// 10 vocabulary, 6 pronunciation, 11 assessment questions.
+	q := func(n int) Question {
+		return Question{Prompt: fmt.Sprintf("Pad question %d?", n),
+			Options: []string{"yes", "no", "maybe"}, CorrectIndex: intPtr(0),
+			Explanation: "Pad."}
+	}
+	doc.Modules[0].Lessons[0].Questions = append(doc.Modules[0].Lessons[0].Questions, q(1), q(2))
+	doc.Modules[1].Lessons[0].Questions = append(doc.Modules[1].Lessons[0].Questions, q(3), q(4))
+	doc.Modules[1].Lessons = append(doc.Modules[1].Lessons, Lesson{
+		Slug: "l-a1-counting", Title: "Numbers", Kind: "vocabulary", Skill: "vocabulary",
+		Body:      "Count to ten.\nOne, two, three.",
+		Questions: []Question{q(5), q(6), q(7)},
+	})
+	doc.Modules[1].Lessons = append(doc.Modules[1].Lessons, Lesson{
+		Slug: "l-a1-write-family", Title: "Write family", Kind: "writing", Skill: "writing",
+		Body: "Write about your family.\nUse simple sentences.",
+	})
+	for i := 3; i <= 10; i++ {
+		doc.Vocabulary = append(doc.Vocabulary, Vocabulary{
+			Word: fmt.Sprintf("padword%d", i), Phonetic: "/pæd/",
+			MeaningID: "pengisi", Example: fmt.Sprintf("Padword%d here.", i)})
+	}
+	for i := 3; i <= 6; i++ {
+		doc.Pronunciation = append(doc.Pronunciation, Pronunciation{
+			Phrase: fmt.Sprintf("Pad phrase number %d.", i), Focus: "pad"})
+	}
+	for i := 3; i <= 11; i++ {
+		doc.Assessment.Questions = append(doc.Assessment.Questions, AssessmentQuestion{
+			Prompt:  fmt.Sprintf("Pad assessment %d?", i),
+			Options: []string{"yes", "no", "maybe"}, CorrectIndex: intPtr(0),
+			Explanation: "Pad.", Skill: "grammar"})
+	}
+	return doc
 }
 
 func TestValidateAcceptsCompleteDocument(t *testing.T) {
@@ -64,8 +100,8 @@ func TestValidateAcceptsCompleteDocument(t *testing.T) {
 		t.Fatalf("valid doc rejected: %+v", issues)
 	}
 	counts := doc.Counts()
-	want := Counts{Modules: 2, Lessons: 3, Questions: 3, Vocabulary: 2,
-		Pronunciation: 2, AssessmentQuestions: 2}
+	want := Counts{Modules: 2, Lessons: 5, Questions: 10, Vocabulary: 10,
+		Pronunciation: 6, AssessmentQuestions: 11}
 	if counts != want {
 		t.Fatalf("counts = %+v, want %+v", counts, want)
 	}
@@ -238,5 +274,35 @@ func TestSlugifyAndNormalizeLevel(t *testing.T) {
 	}
 	if AssessmentTypeSlug("B1") != "level-b1" {
 		t.Fatal("AssessmentTypeSlug wrong")
+	}
+}
+
+// Audit 48 K-10b/c: slugify collisions and stub-sized levels are
+// rejected.
+func TestValidateSlugifyCollisionAndMinimums(t *testing.T) {
+	doc := validDoc()
+	doc.Vocabulary[2].Word = "ice-cream" // collides with "ice cream" at [1]
+	found := false
+	for _, issue := range Validate(doc) {
+		if issue.Path == "vocabulary[2].word" && strings.Contains(issue.Message, "slugify") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("kolisi slugify tidak ditolak: %+v", Validate(doc))
+	}
+	stub := validDoc()
+	stub.Modules = stub.Modules[:1]
+	stub.Vocabulary = stub.Vocabulary[:1]
+	stub.Pronunciation = stub.Pronunciation[:1]
+	stub.Assessment.Questions = stub.Assessment.Questions[:1]
+	paths := map[string]bool{}
+	for _, issue := range Validate(stub) {
+		paths[issue.Path] = true
+	}
+	for _, want := range []string{"modules", "vocabulary", "pronunciation", "assessment.questions"} {
+		if !paths[want] {
+			t.Fatalf("minimum %s tidak ditegakkan: %+v", want, Validate(stub))
+		}
 	}
 }

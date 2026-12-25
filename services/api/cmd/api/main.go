@@ -23,6 +23,17 @@ import (
 )
 
 func main() {
+	args := os.Args[1:]
+	// `curriculum validate` is a pure file check (audit 48 K-10a):
+	// authors/CI must be able to run it offline, so it dispatches
+	// before config load and database connection.
+	if len(args) >= 2 && args[0] == "curriculum" && args[1] == "validate" {
+		cfg := &platform.Config{CurriculumDir: os.Getenv("CURRICULUM_DIR")}
+		if err := runCurriculum(context.Background(), cfg, nil, args[1:]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	cfg, err := platform.LoadConfig()
 	if err != nil {
 		log.Fatalf("config: %v", err)
@@ -33,7 +44,6 @@ func main() {
 		log.Fatalf("database: %v", err)
 	}
 	defer pool.Close()
-	args := os.Args[1:]
 	if len(args) > 0 {
 		switch args[0] {
 		case "migrate":

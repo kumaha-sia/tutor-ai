@@ -575,7 +575,20 @@ func Status(ctx context.Context, pool *pgxpool.Pool, dir string) ([]LevelStatus,
 		if err == nil {
 			_ = json.Unmarshal(countsRaw, &last.Counts)
 			st.LastImport = &last
-			st.InSync = st.File.Valid && st.File.Hash == last.ContentHash
+			// InSync is hash AND live row counts (audit 48 K-11):
+			// rows deleted by hand from the DB must not still
+			// report in-sync. Vocabulary is >= because vocabulary
+			// rows are never archived on import (renamed words
+			// leave orphans by design), so only a shortfall is
+			// drift there.
+			st.InSync = st.File.Valid && st.File.Hash == last.ContentHash &&
+				st.File.Counts != nil &&
+				db.Lessons == st.File.Counts.Lessons &&
+				db.Questions == st.File.Counts.Questions &&
+				db.Pronunciation == st.File.Counts.Pronunciation &&
+				db.AssessmentQuestions == st.File.Counts.AssessmentQuestions &&
+				db.Vocabulary >= st.File.Counts.Vocabulary &&
+				db.AssessmentTypeReady
 		}
 		out = append(out, st)
 	}

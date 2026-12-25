@@ -232,6 +232,12 @@ func FileNames(level string) []string {
 // wrong level.
 func LoadFile(dir, level string) (doc *Document, fileName string, issues []Issue, err error) {
 	for _, name := range FileNames(level) {
+		// Size-check before reading so a giant file is never loaded
+		// whole into memory just to be rejected (audit 47 L5).
+		if info, statErr := os.Stat(filepath.Join(dir, name)); statErr == nil &&
+			info.Size() > MaxFileBytes {
+			return nil, name, []Issue{{"$", fmt.Sprintf("file exceeds %d bytes", MaxFileBytes)}}, nil
+		}
 		raw, readErr := os.ReadFile(filepath.Join(dir, name))
 		if errors.Is(readErr, fs.ErrNotExist) {
 			continue
@@ -285,6 +291,17 @@ const (
 	maxVocabulary = 2000
 	maxPronunc    = 500
 	maxAssessQ    = 200
+	// Minimums (audit 48 K-10c): one file claims to be a whole
+	// level, so a 1-module/1-lesson/1-question file must not pass.
+	// Real levels ship 4 modules / 12 lessons / 60 vocab / 20
+	// pronunciation / 20 assessment questions; these floors sit
+	// well below that while still rejecting stubs.
+	minModules    = 2
+	minLessons    = 4 // total across modules
+	minQuestions  = 3 // per non-writing lesson
+	minVocabulary = 10
+	minPronunc    = 5
+	minAssessQ    = 10
 )
 
 // Validate applies the strict authoring rules and returns every
@@ -372,8 +389,11 @@ func Validate(doc *Document) []Issue {
 	checkText("course.title", doc.Course.Title, maxTitleLen)
 	checkText("course.description", doc.Course.Description, maxPromptLen)
 
-	if len(doc.Modules) == 0 {
-		add("modules", "at least one module is required")
+	if len(doc.Modules) < minModules {
+		add("modules", "at least %d modules are required for a whole level, got %d", minModules, len(doc.Modules))
+	}
+	if total := doc.Counts().Lessons; total < minLessons {
+		add("modules", "at least %d lessons are required for a whole level, got %d", minLessons, total)
 	}
 	if len(doc.Modules) > maxModules {
 		add("modules", "at most %d modules are allowed, got %d", maxModules, len(doc.Modules))
@@ -414,8 +434,8 @@ func Validate(doc *Document) []Issue {
 				}
 				break
 			}
-			if len(lesson.Questions) == 0 && lesson.Kind != "writing" {
-				add(lp+".questions", "at least one question is required (only writing lessons may have none)")
+			if len(lesson.Questions) < minQuestions && lesson.Kind != "writing" {
+				add(lp+".questions", "at least %d questions are required (only writing lessons may have none), got %d", minQuestions, len(lesson.Questions))
 			}
 			if len(lesson.Questions) > maxQuestions {
 				add(lp+".questions", "at most %d questions per lesson are allowed, got %d", maxQuestions, len(lesson.Questions))
@@ -446,13 +466,14 @@ func Validate(doc *Document) []Issue {
 		}
 	}
 
-	if len(doc.Vocabulary) == 0 {
-		add("vocabulary", "at least one vocabulary item is required")
+	if len(doc.Vocabulary) < minVocabulary {
+		add("vocabulary", "at least %d vocabulary items are required for a whole level, got %d", minVocabulary, len(doc.Vocabulary))
 	}
 	if len(doc.Vocabulary) > maxVocabulary {
 		add("vocabulary", "at most %d vocabulary items are allowed, got %d", maxVocabulary, len(doc.Vocabulary))
 	}
 	seenWords := map[string]int{}
+	seenWordIDs := map[string]int{} // slugified id -> first index
 	for i, v := range doc.Vocabulary {
 		vp := fmt.Sprintf("vocabulary[%d]", i)
 		checkText(vp+".word", v.Word, maxTitleLen)
@@ -466,14 +487,23 @@ func Validate(doc *Document) []Issue {
 			} else {
 				seenWords[key] = i
 			}
-			if Slugify(v.Word) == "" {
+			// Audit 48 K-10b: the importer keys vocabulary by
+			// slugified word, so "ice cream" and "ice-cream"
+			// would silently overwrite each other.
+			id := Slugify(v.Word)
+			if id == "" {
 				add(vp+".word", "word %q cannot form a vocabulary id", v.Word)
+			} else if first, dup := seenWordIDs[id]; dup {
+				add(vp+".word", "word %q collides with vocabulary[%d] after slugify (both become id %q); rename one of them",
+					v.Word, first, id)
+			} else {
+				seenWordIDs[id] = i
 			}
 		}
 	}
 
-	if len(doc.Pronunciation) == 0 {
-		add("pronunciation", "at least one pronunciation phrase is required")
+	if len(doc.Pronunciation) < minPronunc {
+		add("pronunciation", "at least %d pronunciation phrases are required for a whole level, got %d", minPronunc, len(doc.Pronunciation))
 	}
 	if len(doc.Pronunciation) > maxPronunc {
 		add("pronunciation", "at most %d pronunciation phrases are allowed, got %d", maxPronunc, len(doc.Pronunciation))
@@ -494,8 +524,8 @@ func Validate(doc *Document) []Issue {
 	}
 
 	checkText("assessment.title", doc.Assessment.Title, maxTitleLen)
-	if len(doc.Assessment.Questions) == 0 {
-		add("assessment.questions", "at least one assessment question is required")
+	if len(doc.Assessment.Questions) < minAssessQ {
+		add("assessment.questions", "at least %d assessment questions are required for a whole level, got %d", minAssessQ, len(doc.Assessment.Questions))
 	}
 	if len(doc.Assessment.Questions) > maxAssessQ {
 		add("assessment.questions", "at most %d assessment questions are allowed, got %d", maxAssessQ, len(doc.Assessment.Questions))
