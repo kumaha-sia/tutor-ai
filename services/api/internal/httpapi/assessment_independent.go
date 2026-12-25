@@ -630,6 +630,9 @@ func rubricScore(value string, points int) int {
 	return score
 }
 
+// levelForScore maps a placement/periodic-review score (mixed-level
+// bank) to an estimate. It must NOT be used for per-level
+// assessments: 100% on the A1 bank proves A1, not B2 (audit 48 K-01).
 func levelForScore(scorePercent int) string {
 	switch {
 	case scorePercent >= 90:
@@ -643,6 +646,37 @@ func levelForScore(scorePercent int) string {
 	default:
 		return "Pre-A1"
 	}
+}
+
+var cefrLadder = []string{"Pre-A1", "A1", "A2", "B1", "B2", "C1"}
+
+// estimatedLevelFor is relative to the assessment taken. A per-level
+// assessment ("level-a1".."level-c1") can only evidence its own
+// level: >=70% (the lesson pass bar) demonstrates that level —
+// never the next one up — 50-69% evidences the level below, and
+// below that two rungs down (floored at Pre-A1). Mixed banks
+// (placement, periodic-review, skill-check, lesson-quiz) keep the
+// absolute mapping.
+func estimatedLevelFor(typeSlug string, scorePercent int) string {
+	if strings.HasPrefix(typeSlug, "level-") {
+		level := strings.ToUpper(strings.TrimPrefix(typeSlug, "level-"))
+		for i, rung := range cefrLadder {
+			if rung != level {
+				continue
+			}
+			switch {
+			case scorePercent >= 70:
+				return level
+			case scorePercent >= 50 && i > 0:
+				return cefrLadder[i-1]
+			case i > 1:
+				return cefrLadder[i-2]
+			default:
+				return "Pre-A1"
+			}
+		}
+	}
+	return levelForScore(scorePercent)
 }
 
 // scoreAssessmentAnswer returns points earned and correctness
@@ -836,7 +870,7 @@ func (s *Server) submitAssessmentAttempt(w http.ResponseWriter, r *http.Request)
 			priorities = append(priorities, ranked[i].skill)
 		}
 	}
-	estimated := levelForScore(scorePercent)
+	estimated := estimatedLevelFor(typeSlug, scorePercent)
 	late := deadline != nil && s.now().After(*deadline)
 	now := s.now()
 	// PF07-S1: retake-anytime types paid 30 XP per submit, empty

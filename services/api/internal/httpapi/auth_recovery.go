@@ -384,7 +384,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if !platform.VerifyPassword(req.CurrentPassword, hash) {
+	if !verifyPassword(req.CurrentPassword, hash) {
 		writeErr(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Current password is incorrect", nil)
 		return
 	}
@@ -436,7 +436,7 @@ func (s *Server) reauth(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if !platform.VerifyPassword(req.Password, hash) {
+	if !verifyPassword(req.Password, hash) {
 		writeErr(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Password is incorrect", nil)
 		return
 	}
@@ -478,7 +478,7 @@ func (s *Server) verifyPasswordOrReauth(ctx context.Context, tx pgx.Tx, userID, 
 	if err := tx.QueryRow(ctx, `SELECT password_hash FROM users WHERE id=$1`, userID).Scan(&hash); err != nil {
 		return false, err
 	}
-	return platform.VerifyPassword(password, hash), nil
+	return verifyPassword(password, hash), nil
 }
 
 // --- outbox worker + SMTP sender ---

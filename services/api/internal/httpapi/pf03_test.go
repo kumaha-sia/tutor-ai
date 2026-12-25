@@ -26,7 +26,7 @@ func TestPF03WhitespacePasswordAndLongEmailRejected(t *testing.T) {
 
 	// A passphrase with inner spaces stays valid.
 	code, _, raw = do(t, ts, "POST", "/v1/auth/register", "",
-		map[string]any{"name": "Frasa", "email": "pf03-frasa@example.com", "password": "kuda makan rumput"}, nil)
+		map[string]any{"name": "Frasa", "email": "pf03-frasa@example.com", "password": "kuda makan rumput", "dateOfBirth": "2000-01-01"}, nil)
 	if code != 201 {
 		t.Fatalf("passphrase register = %d %s", code, raw)
 	}

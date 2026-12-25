@@ -19,13 +19,60 @@ var emailRe = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
 
 // PF03: a new password must be at least 10 characters and not be
 // all whitespace (10 spaces was accepted and rated "Good" by the
-// client strength meter). Returns the field error, or "".
+// client strength meter). Audit 47 M11 adds a maximum: without one
+// a near-1MB password is Argon2-hashed on every register/login.
+// Returns the field error, or "".
+const maxPasswordRunes = 128
+
 func newPasswordError(pw string) string {
-	if len(pw) < 10 {
+	if utf8.RuneCountInString(pw) < 10 {
 		return "Password must be at least 10 characters"
+	}
+	if utf8.RuneCountInString(pw) > maxPasswordRunes {
+		return "Password must be at most 128 characters"
 	}
 	if strings.TrimSpace(pw) == "" {
 		return "Password cannot be only spaces"
+	}
+	return ""
+}
+
+// passwordTooLong guards verify paths (login/reauth/current
+// password): anything far beyond the maximum a real password can
+// have is rejected before the Argon2 verify runs.
+func passwordTooLong(pw string) bool { return len(pw) > 512 }
+
+// verifyPassword is VerifyPassword with the length guard applied.
+func verifyPassword(pw, hash string) bool {
+	if passwordTooLong(pw) {
+		return false
+	}
+	return platform.VerifyPassword(pw, hash)
+}
+
+// dateOfBirthError validates the 16+ age gate (audit 47 H1): the
+// register payload must carry dateOfBirth as YYYY-MM-DD and the
+// learner must already be 16 on the server's current UTC date.
+// Returns the field error, or "" when acceptable.
+func dateOfBirthError(raw string, now time.Time) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "Enter your date of birth (you must be 16 or older)"
+	}
+	dob, err := time.Parse("2006-01-02", raw)
+	if err != nil || dob.Format("2006-01-02") != raw {
+		return "Date of birth must be YYYY-MM-DD"
+	}
+	today := time.Date(now.UTC().Year(), now.UTC().Month(), now.UTC().Day(),
+		0, 0, 0, 0, time.UTC)
+	if dob.After(today) {
+		return "Date of birth cannot be in the future"
+	}
+	if dob.AddDate(16, 0, 0).After(today) {
+		return "You must be 16 or older to use LERIVO"
+	}
+	if dob.AddDate(120, 0, 0).Before(today) {
+		return "Enter a valid date of birth"
 	}
 	return ""
 }
@@ -39,6 +86,9 @@ type credentials struct {
 	// client always sends it. It is folded into the stored device
 	// label (no separate column in this slice).
 	Platform string `json:"platform"`
+	// DateOfBirth (YYYY-MM-DD) is required at register for the 16+
+	// age gate; login ignores it.
+	DateOfBirth string `json:"dateOfBirth"`
 }
 
 func (c credentials) deviceLabel() string {
@@ -141,17 +191,22 @@ func (s *Server) userJSON(ctx context.Context, q interface {
 	var id, email, name, role, status, locale, estimated, selfLevel string
 	var assessed bool
 	var created time.Time
-	var verifiedAt *time.Time
+	var verifiedAt, dateOfBirth *time.Time
 	err := q.QueryRow(ctx, `SELECT u.id,u.email,u.name,u.role,u.created_at,p.onboarding_status,
 		u.locale,u.email_verified_at,p.estimated_level,p.self_level,
 		EXISTS(SELECT 1 FROM assessment_attempts a WHERE a.user_id=u.id
-			AND a.status='submitted' AND a.type_slug IN ('placement','periodic-review'))
+			AND a.status='submitted' AND a.type_slug IN ('placement','periodic-review')),
+		u.date_of_birth
 		FROM users u JOIN learner_profiles p ON p.user_id=u.id WHERE u.id=$1`, userID).
-		Scan(&id, &email, &name, &role, &created, &status, &locale, &verifiedAt, &estimated, &selfLevel, &assessed)
+		Scan(&id, &email, &name, &role, &created, &status, &locale, &verifiedAt, &estimated, &selfLevel, &assessed, &dateOfBirth)
 	if err != nil {
 		return nil, err
 	}
 	verified := verifiedAt != nil
+	var dob any
+	if dateOfBirth != nil {
+		dob = dateOfBirth.UTC().Format("2006-01-02")
+	}
 	// QA29 T2: a level that only came from the onboarding
 	// self-estimate is provisional and must say so everywhere.
 	levelSource := "none"
@@ -169,6 +224,7 @@ func (s *Server) userJSON(ctx context.Context, q interface {
 		"selfLevel":            selfLevel,
 		"emailVerified":        verified,
 		"verificationRequired": s.emailConfigured() && !verified,
+		"dateOfBirth":          dob,
 		"joinedAt":             created.UTC().Format("2006-01-02"),
 		"onboardingStatus":     onboardingStatusEN(status), "onboardingCompleted": status == "selesai",
 	}, nil
@@ -233,6 +289,9 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	if msg := newPasswordError(req.Password); msg != "" {
 		fields["password"] = msg
 	}
+	if msg := dateOfBirthError(req.DateOfBirth, s.now()); msg != "" {
+		fields["dateOfBirth"] = msg
+	}
 	if len(fields) > 0 {
 		s.fail(w, r, validationErr(fields))
 		return
@@ -250,8 +309,10 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	userID := platform.NewUUID()
-	if _, err := tx.Exec(ctx, `INSERT INTO users(id,email,password_hash,name) VALUES($1,$2,$3,$4)`,
-		userID, req.Email, hash, strings.TrimSpace(req.Name)); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO users(id,email,password_hash,name,date_of_birth)
+		VALUES($1,$2,$3,$4,$5::date)`,
+		userID, req.Email, hash, strings.TrimSpace(req.Name),
+		strings.TrimSpace(req.DateOfBirth)); err != nil {
 		if strings.Contains(err.Error(), "users_email_key") {
 			writeErr(w, r, http.StatusConflict, "CONFLICT", "An account with this email already exists", nil)
 			return
@@ -324,7 +385,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Email or password is incorrect", nil)
 		return
 	}
-	if !platform.VerifyPassword(req.Password, hash) {
+	if !verifyPassword(req.Password, hash) {
 		writeErr(w, r, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Email or password is incorrect", nil)
 		return
 	}

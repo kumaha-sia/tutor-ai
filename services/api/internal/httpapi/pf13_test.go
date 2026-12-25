@@ -35,8 +35,8 @@ func TestPF13AnnualQuotaWindowAndPrices(t *testing.T) {
 			}
 		}
 	}
-	if prices["premium"] != 499 || prices["premium-annual"] != 3999 || prices["free"] != 0 {
-		t.Fatalf("prices drifted from agreed $4.99/$39.99: %v", prices)
+	if prices["premium"] != 49000 || prices["premium-annual"] != 399000 || prices["free"] != 0 {
+		t.Fatalf("prices drifted from agreed Rp49.000/Rp399.000: %v", prices)
 	}
 
 	// Free user is gated out of Premium modes server-side.
