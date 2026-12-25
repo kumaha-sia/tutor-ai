@@ -185,3 +185,84 @@ export interface SupportResponse {
   nextCursor?: string;
   [key: string]: unknown;
 }
+
+/* ---------- curriculum (docs/bmad/43-44) ---------- */
+
+export interface CurriculumCounts {
+  modules: number;
+  lessons: number;
+  questions: number;
+  vocabulary: number;
+  pronunciation: number;
+  assessmentQuestions: number;
+}
+
+export interface CurriculumIssue {
+  path: string;
+  message: string;
+}
+
+export interface CurriculumFileStatus {
+  exists: boolean;
+  name?: string;
+  valid: boolean;
+  issueCount: number;
+  issues: CurriculumIssue[];
+  counts?: CurriculumCounts;
+  hash?: string;
+}
+
+export interface CurriculumDatabaseStatus {
+  courseSlugs: string[];
+  lessons: number;
+  questions: number;
+  vocabulary: number;
+  pronunciation: number;
+  assessmentTypeSlug: string;
+  assessmentTypeReady: boolean;
+  assessmentQuestions: number;
+}
+
+export interface CurriculumLastImport {
+  sourceFile: string;
+  contentHash: string;
+  counts: CurriculumCounts;
+  importedAt: string;
+}
+
+export interface CurriculumLevelStatus {
+  level: string;
+  file: CurriculumFileStatus;
+  database: CurriculumDatabaseStatus;
+  lastImport: CurriculumLastImport | null;
+  inSync: boolean;
+}
+
+export interface CurriculumStatusResponse {
+  dir: string;
+  levels: CurriculumLevelStatus[];
+}
+
+export interface CurriculumValidateResponse {
+  level: string;
+  file: string;
+  valid: boolean;
+  issues: CurriculumIssue[];
+  counts?: CurriculumCounts;
+  hash?: string;
+}
+
+export interface CurriculumImportResult {
+  level: string;
+  courseSlug: string;
+  sourceFile: string;
+  contentHash: string;
+  counts: CurriculumCounts;
+  archivedLessons: number;
+  removedModules: number;
+  archivedPronunciation: number;
+  archivedAssessmentQuestions: number;
+  archivedSeedCourse: boolean;
+  archivedSeedLessons: number;
+  assessmentTypeSlug: string;
+}

@@ -71,10 +71,19 @@ export function clearTokens(): void {
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
-  constructor(status: number, message: string, code = "") {
+  /** Detail terstruktur dari API (mis. details.issues impor
+   *  kurikulum 422) agar halaman bisa menampilkannya apa adanya. */
+  readonly details: Record<string, unknown> | undefined;
+  constructor(
+    status: number,
+    message: string,
+    code = "",
+    details?: Record<string, unknown>,
+  ) {
     super(message);
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -86,6 +95,7 @@ export function setSessionExpiredHandler(fn: (() => void) | null): void {
 async function parseError(res: Response): Promise<ApiError> {
   let msg = `Permintaan gagal (HTTP ${res.status})`;
   let code = "";
+  let details: Record<string, unknown> | undefined;
   try {
     const body = (await res.json()) as {
       error?: { message?: string; code?: string; details?: Record<string, unknown> };
@@ -94,13 +104,16 @@ async function parseError(res: Response): Promise<ApiError> {
     if (e?.message) msg = e.message;
     if (e?.code) code = e.code;
     if (e?.details && typeof e.details === "object") {
-      const parts = Object.entries(e.details).map(([k, v]) => `${k}: ${String(v)}`);
+      details = e.details;
+      const parts = Object.entries(e.details)
+        .filter(([, v]) => typeof v !== "object" || v === null)
+        .map(([k, v]) => `${k}: ${String(v)}`);
       if (parts.length) msg += " (" + parts.join("; ") + ")";
     }
   } catch {
     /* body bukan JSON */
   }
-  return new ApiError(res.status, msg, code);
+  return new ApiError(res.status, msg, code, details);
 }
 
 /* ---------------- refresh rotasi single-flight ---------------- */

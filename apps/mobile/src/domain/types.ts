@@ -168,7 +168,10 @@ export interface ConversationSetup {
   durationMinutes: number;
 }
 
-export type AssessmentTypeId = 'placement' | 'skill-check' | 'lesson-quiz' | 'periodic-review';
+// Assessment type slugs are server-defined: the seeded types
+// (placement, skill-check, lesson-quiz, periodic-review) plus the
+// per-level banks imported from the curriculum (level-a1..level-c1).
+export type AssessmentTypeId = string;
 
 export interface AssessmentType {
   id: AssessmentTypeId;

@@ -32,7 +32,11 @@ deploy/deploy.sh
 
 `deploy.sh`: build image ber-tag git SHA (`lerivo-api:<sha>`,
 `lerivo-web:<sha>`), backup pra-deploy bila stack sudah jalan, naikkan
-postgres, `migrate`, `seed` (idempoten), naikkan semua, healthcheck
+postgres, `migrate`, `seed` (idempoten), `curriculum import`
+(kurikulum A1–C1 dari `content/curriculum/` di dalam image api,
+`CURRICULUM_DIR=/app/content/curriculum`; idempoten + tervalidasi,
+file invalid menggagalkan deploy; impor A1 mengarsipkan course
+starter dari katalog learner — docs/bmad/44), naikkan semua, healthcheck
 `/healthz` + `/v1/health`, tandai juga `:latest` (yang dipakai unit
 systemd / `compose up` manual tanpa `IMAGE_TAG`), catat tag di
 `deploy/.state/` untuk rollback. `rollback.sh` menyamakan `:latest`

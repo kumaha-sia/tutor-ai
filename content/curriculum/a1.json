@@ -1,0 +1,1491 @@
+{
+  "level": "A1",
+  "course": {
+    "slug": "a1-foundations",
+    "title": "A1 Foundations: Everyday English",
+    "description": "A beginner course for learners aged 16 and above, building confidence with introductions, daily routines, shopping, directions, weather, hobbies and health through short practical lessons."
+  },
+  "modules": [
+    {
+      "slug": "a1-getting-started",
+      "title": "Getting Started",
+      "lessons": [
+        {
+          "slug": "a1-hello-introductions",
+          "title": "Hello! Introducing Yourself",
+          "kind": "speaking",
+          "skill": "speaking",
+          "body": "Greet people and introduce yourself politely.\n\nWhen you meet someone for the first time, start with a friendly greeting: 'Hello, my name is Dina. Nice to meet you.' The other person usually answers, 'Nice to meet you too.' To ask a name politely, say 'What is your name?' and to ask about wellbeing, say 'How are you?' Common answers are 'I am fine, thank you' or 'Very well, thanks.' Remember the verb be: I am, you are, he or she is, we are, they are. In short forms we say I'm, you're, and she's. Practise introducing yourself slowly and clearly, then ask one question back to keep the conversation going.",
+          "questions": [
+            {
+              "prompt": "What is the best reply to 'Nice to meet you'?",
+              "options": [
+                "See you yesterday",
+                "Nice to meet you too",
+                "You are welcome home",
+                "I am twenty"
+              ],
+              "correctIndex": 1,
+              "explanation": "'Nice to meet you too' returns the greeting politely."
+            },
+            {
+              "prompt": "Choose the correct sentence.",
+              "options": [
+                "She are a teacher",
+                "She is a teacher",
+                "She am a teacher",
+                "She be a teacher"
+              ],
+              "correctIndex": 1,
+              "explanation": "With she, the verb be is 'is'."
+            },
+            {
+              "prompt": "How do you ask someone's name politely?",
+              "options": [
+                "Who you?",
+                "What is your name?",
+                "Your name what?",
+                "Name you is?"
+              ],
+              "correctIndex": 1,
+              "explanation": "The correct question word order is 'What is your name?'"
+            },
+            {
+              "prompt": "Which short form means 'I am'?",
+              "options": [
+                "I'm",
+                "I'll",
+                "I've",
+                "I'd"
+              ],
+              "correctIndex": 0,
+              "explanation": "I'm is the contraction of I am."
+            },
+            {
+              "prompt": "Someone asks 'How are you?' What is a natural answer?",
+              "options": [
+                "I am from Jakarta",
+                "It is Monday",
+                "Very well, thank you",
+                "My name is Budi"
+              ],
+              "correctIndex": 2,
+              "explanation": "'Very well, thank you' answers a question about wellbeing."
+            }
+          ]
+        },
+        {
+          "slug": "a1-countries-jobs",
+          "title": "Countries, Nationalities and Jobs",
+          "kind": "vocabulary",
+          "skill": "vocabulary",
+          "body": "Say where you are from and what job people do.\n\nTo say where you are from, use 'I am from Indonesia' or 'I am Indonesian.' Notice the difference: a country is a place, such as Japan, Brazil, or Egypt, while a nationality describes a person, such as Japanese, Brazilian, or Egyptian. For jobs, use a or an before the job name: 'He is a doctor,' 'She is an engineer,' and 'They are teachers.' Use an before vowel sounds, for example an artist or an office worker. Common jobs include nurse, driver, farmer, student, and shop assistant. Ask 'Where are you from?' and 'What do you do?' to learn about another person's background and work.",
+          "questions": [
+            {
+              "prompt": "Choose the correct sentence.",
+              "options": [
+                "I am from Indonesian",
+                "I am from Indonesia",
+                "I from am Indonesia",
+                "I am Indonesia person"
+              ],
+              "correctIndex": 1,
+              "explanation": "Use the country name Indonesia after 'from'."
+            },
+            {
+              "prompt": "She is ___ engineer.",
+              "options": [
+                "a",
+                "an",
+                "some",
+                "the job"
+              ],
+              "correctIndex": 1,
+              "explanation": "Use 'an' before a vowel sound like engineer."
+            },
+            {
+              "prompt": "Which word is a nationality?",
+              "options": [
+                "Brazil",
+                "Brazilian",
+                "Portuguese language",
+                "Brasilia"
+              ],
+              "correctIndex": 1,
+              "explanation": "Brazilian describes a person from Brazil."
+            },
+            {
+              "prompt": "What does 'What do you do?' ask about?",
+              "options": [
+                "Your hobby only",
+                "Your address",
+                "Your age",
+                "Your job"
+              ],
+              "correctIndex": 3,
+              "explanation": "'What do you do?' asks about a person's job."
+            },
+            {
+              "prompt": "Choose the correct sentence.",
+              "options": [
+                "They are nurses",
+                "They am nurses",
+                "They be nurses",
+                "They is nurses"
+              ],
+              "correctIndex": 0,
+              "explanation": "With they, use 'are', and the job is plural."
+            }
+          ]
+        },
+        {
+          "slug": "a1-numbers-time",
+          "title": "Numbers, Days and Time",
+          "kind": "listening",
+          "skill": "listening",
+          "body": "Say numbers, days and the time.\n\nNumbers help us talk about age, prices, phone numbers, and time. Learn zero to twenty first, then thirty, forty, fifty, and one hundred. When you listen to a phone number, people often say each digit separately, for example 'zero eight one two.' The days of the week are Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, and Sunday. We use on with days: 'on Friday.' For clock time, say 'It is three o'clock' or 'It is half past three' for 3.30. Ask 'What time is it?' and 'What day is it today?' Listen for small words like at, on, and past because they change the meaning.",
+          "questions": [
+            {
+              "prompt": "How do you say 3.30?",
+              "options": [
+                "Three past half",
+                "Half to three o'clock",
+                "Thirty three",
+                "Half past three"
+              ],
+              "correctIndex": 3,
+              "explanation": "3.30 is 'half past three'."
+            },
+            {
+              "prompt": "Choose the correct phrase.",
+              "options": [
+                "on Monday",
+                "at Monday",
+                "in Monday",
+                "Monday at"
+              ],
+              "correctIndex": 0,
+              "explanation": "Use 'on' with days of the week."
+            },
+            {
+              "prompt": "Which number comes after nineteen?",
+              "options": [
+                "Twenty",
+                "Twelve",
+                "Nine",
+                "Ninety"
+              ],
+              "correctIndex": 0,
+              "explanation": "Twenty follows nineteen."
+            },
+            {
+              "prompt": "A phone number begins 0812. How is it read?",
+              "options": [
+                "Zero eight one two",
+                "Zero eighty one two",
+                "Eight hundred twelve",
+                "Oh eighty twelve"
+              ],
+              "correctIndex": 0,
+              "explanation": "Phone digits are usually read one by one."
+            },
+            {
+              "prompt": "What question asks about the clock?",
+              "options": [
+                "What day is it?",
+                "What time is it?",
+                "Where is time?",
+                "How old is it?"
+              ],
+              "correctIndex": 1,
+              "explanation": "'What time is it?' asks for the clock time."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "a1-daily-life",
+      "title": "Daily Life",
+      "lessons": [
+        {
+          "slug": "a1-family-home",
+          "title": "My Family and Home",
+          "kind": "reading",
+          "skill": "reading",
+          "body": "Talk about your family and your home.\n\nRani lives in a small house near her school. She lives with her mother, father, younger brother, and grandmother. Her mother is a nurse and her father works in a market. Their house has three bedrooms, a kitchen, a bathroom, and a living room. Rani's bedroom is next to her brother's room. In the living room there is a sofa, a table, and some family photos on the wall. Every evening the family eats dinner together and talks about their day. Rani likes her home because it is warm, clean, and close to her friends. Her grandmother often tells stories after dinner.",
+          "questions": [
+            {
+              "prompt": "Who does Rani live with?",
+              "options": [
+                "Her teacher",
+                "Only her brother",
+                "Her parents, brother and grandmother",
+                "Her friends"
+              ],
+              "correctIndex": 2,
+              "explanation": "The text lists her mother, father, brother and grandmother."
+            },
+            {
+              "prompt": "Where is Rani's bedroom?",
+              "options": [
+                "Next to the kitchen",
+                "Next to her brother's room",
+                "In the market",
+                "Upstairs alone"
+              ],
+              "correctIndex": 1,
+              "explanation": "Her bedroom is next to her brother's room."
+            },
+            {
+              "prompt": "What is Rani's mother?",
+              "options": [
+                "A farmer",
+                "A driver",
+                "A teacher",
+                "A nurse"
+              ],
+              "correctIndex": 3,
+              "explanation": "Her mother is a nurse."
+            },
+            {
+              "prompt": "Why does Rani like her home?",
+              "options": [
+                "It is warm, clean and near friends",
+                "It is in another city",
+                "It has a swimming pool",
+                "It is big and expensive"
+              ],
+              "correctIndex": 0,
+              "explanation": "The text gives warm, clean and close to friends."
+            },
+            {
+              "prompt": "What does the family do every evening?",
+              "options": [
+                "Go to the market",
+                "Watch films at a cinema",
+                "Visit the school",
+                "Eat dinner together"
+              ],
+              "correctIndex": 3,
+              "explanation": "They eat dinner together every evening."
+            }
+          ]
+        },
+        {
+          "slug": "a1-daily-routines",
+          "title": "Daily Routines: Present Simple",
+          "kind": "grammar",
+          "skill": "grammar",
+          "body": "Describe daily routines with the present simple.\n\nWe use the present simple to talk about habits and routines. For I, you, we, and they, use the base verb: 'I get up at six' and 'They walk to work.' For he, she, and it, add -s or -es: 'She gets up at six' and 'He watches television in the evening.' Adverbs of frequency go before the main verb: always, usually, often, sometimes, and never. For example, 'I usually drink tea in the morning.' To ask questions, use do or does: 'Do you work on Sundays?' and 'Does he speak English?' Answer shortly: 'Yes, I do' or 'No, she doesn't.'",
+          "questions": [
+            {
+              "prompt": "Choose the correct sentence.",
+              "options": [
+                "She getting up at six",
+                "She gets up at six",
+                "She get up at six",
+                "She get ups at six"
+              ],
+              "correctIndex": 1,
+              "explanation": "Add -s to the verb with she in present simple."
+            },
+            {
+              "prompt": "___ you work on Sundays?",
+              "options": [
+                "Is",
+                "Do",
+                "Does",
+                "Are work"
+              ],
+              "correctIndex": 1,
+              "explanation": "Use 'Do' with you."
+            },
+            {
+              "prompt": "Where does 'usually' go?",
+              "options": [
+                "Usually tea I drink",
+                "I usually drink tea",
+                "I drink usually tea",
+                "I tea usually drink"
+              ],
+              "correctIndex": 1,
+              "explanation": "Frequency adverbs go before the main verb."
+            },
+            {
+              "prompt": "Choose the correct question.",
+              "options": [
+                "Do he speak English?",
+                "Does he speaks English?",
+                "Is he speak English?",
+                "Does he speak English?"
+              ],
+              "correctIndex": 3,
+              "explanation": "After does, use the base verb speak."
+            },
+            {
+              "prompt": "Which adverb means 100% of the time?",
+              "options": [
+                "Always",
+                "Sometimes",
+                "Often",
+                "Never"
+              ],
+              "correctIndex": 0,
+              "explanation": "Always means every time."
+            }
+          ]
+        },
+        {
+          "slug": "a1-food-drink",
+          "title": "Food and Drink",
+          "kind": "vocabulary",
+          "skill": "vocabulary",
+          "body": "Order food and drink politely.\n\nFood words are useful every day. For breakfast, many people eat bread, eggs, rice, or fruit and drink tea, coffee, milk, or water. At lunch and dinner, common foods are chicken, fish, vegetables, soup, and noodles. Use some in positive sentences: 'I would like some rice, please.' Use any in questions and negatives: 'Do you have any sugar?' and 'We don't have any milk.' Countable foods can be one or many, like an apple and two apples. Uncountable foods, like rice and water, do not take a plural -s. When ordering, say 'Can I have a glass of water, please?'",
+          "questions": [
+            {
+              "prompt": "Choose the correct sentence.",
+              "options": [
+                "I would like an rice",
+                "I would like many rice please",
+                "I would like a rices",
+                "I would like some rice"
+              ],
+              "correctIndex": 3,
+              "explanation": "Rice is uncountable, so use 'some rice'."
+            },
+            {
+              "prompt": "Do you have ___ sugar?",
+              "options": [
+                "any",
+                "some any",
+                "a sugars",
+                "many sugar"
+              ],
+              "correctIndex": 0,
+              "explanation": "Use 'any' in this question."
+            },
+            {
+              "prompt": "Which food is countable?",
+              "options": [
+                "Rice",
+                "An apple",
+                "Water",
+                "Milk"
+              ],
+              "correctIndex": 1,
+              "explanation": "An apple can be counted: one apple, two apples."
+            },
+            {
+              "prompt": "What is a polite way to order water?",
+              "options": [
+                "Can I have a glass of water, please?",
+                "Give water now",
+                "I want waters",
+                "Water me please"
+              ],
+              "correctIndex": 0,
+              "explanation": "'Can I have ... please?' is polite."
+            },
+            {
+              "prompt": "Which drink is made from fruit?",
+              "options": [
+                "Mineral water",
+                "Orange juice",
+                "Hot milk",
+                "Black coffee"
+              ],
+              "correctIndex": 1,
+              "explanation": "Orange juice is made from oranges."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "a1-out-and-about",
+      "title": "Out and About",
+      "lessons": [
+        {
+          "slug": "a1-places-in-town",
+          "title": "Places in Town",
+          "kind": "reading",
+          "skill": "reading",
+          "body": "Name places in town and ask where they are.\n\nEvery town has important places. A bank is where people keep money, a hospital helps sick people, and a library is a quiet place to read and borrow books. You can buy food at a market or supermarket, catch a bus at a bus stop, and watch a film at a cinema. To describe location, use prepositions: next to, opposite, between, behind, and near. For example, 'The pharmacy is next to the bank' and 'The park is opposite the school.' When you visit a new place, look for signs and ask, 'Excuse me, where is the station?' People usually answer with a place and a direction.",
+          "questions": [
+            {
+              "prompt": "Where can you borrow books?",
+              "options": [
+                "At a pharmacy",
+                "At a library",
+                "At a cinema",
+                "At a bank"
+              ],
+              "correctIndex": 1,
+              "explanation": "A library lends books."
+            },
+            {
+              "prompt": "The park is opposite the school. This means it is:",
+              "options": [
+                "Behind the school only",
+                "Inside the school",
+                "Far from the school",
+                "Across from the school"
+              ],
+              "correctIndex": 3,
+              "explanation": "Opposite means across from."
+            },
+            {
+              "prompt": "Where do sick people get help?",
+              "options": [
+                "A library",
+                "A market",
+                "A bus stop",
+                "A hospital"
+              ],
+              "correctIndex": 3,
+              "explanation": "A hospital helps sick people."
+            },
+            {
+              "prompt": "Choose the correct sentence.",
+              "options": [
+                "The bank is next to the pharmacy",
+                "The bank is next the pharmacy",
+                "The bank is to next pharmacy",
+                "The bank next is pharmacy"
+              ],
+              "correctIndex": 0,
+              "explanation": "The phrase is 'next to'."
+            },
+            {
+              "prompt": "What do you ask to find the station?",
+              "options": [
+                "Give me station",
+                "Station you where?",
+                "Excuse me, where is the station?",
+                "Where station is you?"
+              ],
+              "correctIndex": 2,
+              "explanation": "This is the polite, correct question."
+            }
+          ]
+        },
+        {
+          "slug": "a1-shopping-prices",
+          "title": "Shopping and Prices",
+          "kind": "speaking",
+          "skill": "speaking",
+          "body": "Ask about prices and pay in a shop.\n\nWhen you go shopping, first greet the shop assistant: 'Good morning. Can I help you?' If you are looking for something, say 'I am looking for a blue shirt' or 'Do you have this in a smaller size?' To ask the price, say 'How much is this bag?' The assistant may answer, 'It is fifty thousand rupiah.' For more than one item, ask 'How much are these shoes?' You can also ask about colour, size, and payment: 'Do you take cards?' Before you pay, check the total and say thank you. If something is too expensive, politely say, 'Thank you, I will think about it.'",
+          "questions": [
+            {
+              "prompt": "How do you ask the price of one bag?",
+              "options": [
+                "How much is this bag?",
+                "How many is this bag?",
+                "What price bag you?",
+                "How much are this bag?"
+              ],
+              "correctIndex": 0,
+              "explanation": "Use 'How much is' for one item."
+            },
+            {
+              "prompt": "What does 'I am looking for a shirt' mean?",
+              "options": [
+                "I am wearing a shirt",
+                "I lost my shirt yesterday",
+                "I want to find a shirt",
+                "I made a shirt"
+              ],
+              "correctIndex": 2,
+              "explanation": "Looking for means trying to find."
+            },
+            {
+              "prompt": "Choose the question for several shoes.",
+              "options": [
+                "How many shoes price?",
+                "How much shoe are?",
+                "How much is these shoes?",
+                "How much are these shoes?"
+              ],
+              "correctIndex": 3,
+              "explanation": "Use 'are' with plural shoes."
+            },
+            {
+              "prompt": "How do you ask about card payment?",
+              "options": [
+                "Do you take cards?",
+                "Card you take me?",
+                "Take card please yes?",
+                "Are cards you?"
+              ],
+              "correctIndex": 0,
+              "explanation": "'Do you take cards?' asks if card payment is accepted."
+            },
+            {
+              "prompt": "If an item is too expensive, a polite reply is:",
+              "options": [
+                "This is bad, goodbye",
+                "Thank you, I will think about it",
+                "No, you are wrong",
+                "Give it free"
+              ],
+              "correctIndex": 1,
+              "explanation": "This politely ends the conversation."
+            }
+          ]
+        },
+        {
+          "slug": "a1-directions-transport",
+          "title": "Directions and Transport",
+          "kind": "listening",
+          "skill": "listening",
+          "body": "Understand directions and use transport.\n\nListen carefully when someone gives directions. Useful phrases are turn left, turn right, go straight, cross the road, and take the second street on the left. Landmarks help you remember the way, for example a bridge, a mosque, a traffic light, or a big tree. For transport, we say go by bus, by train, by car, or on foot. Ask 'How do I get to the airport?' and 'Which bus goes to the city centre?' The answer may include a time: 'The train leaves at nine fifteen from platform two.' Always repeat the key information to check: 'So, turn left at the bank, right?'",
+          "questions": [
+            {
+              "prompt": "What does 'go straight' mean?",
+              "options": [
+                "Go back home",
+                "Continue in the same direction",
+                "Cross quickly",
+                "Turn left now"
+              ],
+              "correctIndex": 1,
+              "explanation": "Go straight means do not turn."
+            },
+            {
+              "prompt": "Choose the correct phrase.",
+              "options": [
+                "Go on foot",
+                "Go with foot",
+                "Go in foot",
+                "Go at foot"
+              ],
+              "correctIndex": 0,
+              "explanation": "The phrase is 'on foot'."
+            },
+            {
+              "prompt": "How do you ask for a route to the airport?",
+              "options": [
+                "Get airport do how?",
+                "Where airport go I?",
+                "How do I get to the airport?",
+                "Airport how me?"
+              ],
+              "correctIndex": 2,
+              "explanation": "'How do I get to ...?' asks for directions."
+            },
+            {
+              "prompt": "A train leaves at 9.15. That is:",
+              "options": [
+                "Quarter to nine",
+                "Half past nine",
+                "Quarter past nine",
+                "Nine o'clock exactly"
+              ],
+              "correctIndex": 2,
+              "explanation": "9.15 is quarter past nine."
+            },
+            {
+              "prompt": "Why repeat directions back?",
+              "options": [
+                "To ask the price",
+                "To check you understood",
+                "To change the route",
+                "To sound rude"
+              ],
+              "correctIndex": 1,
+              "explanation": "Repeating checks understanding."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "a1-my-world",
+      "title": "My World",
+      "lessons": [
+        {
+          "slug": "a1-weather-seasons",
+          "title": "Weather and Seasons",
+          "kind": "writing",
+          "skill": "writing",
+          "body": "Talk about weather and seasons.\n\nWeather words help us plan our day. It can be sunny, cloudy, rainy, windy, hot, cold, or warm. We usually begin with it: 'It is sunny today' and 'It is raining now.' Ask 'What is the weather like?' not 'How is the weather like?' In many countries there are four seasons: spring, summer, autumn, and winter. Indonesia mainly has a rainy season and a dry season. When you write a short message about weather, include the place, the temperature, and your plan: 'It is cloudy in Bandung today, about twenty-four degrees. I am taking an umbrella because it may rain later this afternoon.'",
+          "questions": [
+            {
+              "prompt": "Choose the correct question.",
+              "options": [
+                "How weather like?",
+                "What is the weather like?",
+                "What weather is like it?",
+                "How is the weather like?"
+              ],
+              "correctIndex": 1,
+              "explanation": "The fixed question is 'What is the weather like?'"
+            },
+            {
+              "prompt": "Choose the correct sentence.",
+              "options": [
+                "Today sunny it",
+                "It sunny today",
+                "It is sunny today",
+                "Sunny is it today"
+              ],
+              "correctIndex": 2,
+              "explanation": "Weather sentences begin 'It is ...'."
+            },
+            {
+              "prompt": "Which season is usually the coldest in four-season countries?",
+              "options": [
+                "Autumn",
+                "Spring",
+                "Summer",
+                "Winter"
+              ],
+              "correctIndex": 3,
+              "explanation": "Winter is the coldest season."
+            },
+            {
+              "prompt": "What does 'cloudy' mean?",
+              "options": [
+                "Snowing hard",
+                "Very hot",
+                "Full of clouds",
+                "Clear and blue"
+              ],
+              "correctIndex": 2,
+              "explanation": "Cloudy means the sky has many clouds."
+            },
+            {
+              "prompt": "Indonesia mainly has:",
+              "options": [
+                "Only winter",
+                "No seasons at all",
+                "A rainy and a dry season",
+                "Four snowy seasons"
+              ],
+              "correctIndex": 2,
+              "explanation": "Indonesia has rainy and dry seasons."
+            }
+          ]
+        },
+        {
+          "slug": "a1-likes-free-time",
+          "title": "Likes and Free Time",
+          "kind": "grammar",
+          "skill": "grammar",
+          "body": "Talk about likes, hobbies and free time.\n\nTo talk about free time, use like, love, enjoy, and hate with a noun or an -ing verb: 'I like music,' 'She loves reading,' and 'They enjoy playing football.' For ability, use can and cannot: 'I can swim, but I cannot drive.' Ask 'What do you like doing at the weekend?' and 'Can you play the guitar?' Remember, after can we use the base verb without to: 'He can speak English,' not 'He can to speak.' Common hobbies are drawing, cooking, cycling, singing, gardening, and watching films. Say how often you do them: every day, twice a week, or on Sundays.",
+          "questions": [
+            {
+              "prompt": "Choose the correct sentence.",
+              "options": [
+                "She loves to reading books",
+                "She loves reading books",
+                "She love reading books",
+                "She loves read books"
+              ],
+              "correctIndex": 1,
+              "explanation": "Use verb-ing after loves here, with -s for she."
+            },
+            {
+              "prompt": "Choose the correct sentence.",
+              "options": [
+                "He can to speak English",
+                "He cans speak English",
+                "He can speaks English",
+                "He can speak English"
+              ],
+              "correctIndex": 3,
+              "explanation": "After can, use the base verb."
+            },
+            {
+              "prompt": "What question asks about hobbies?",
+              "options": [
+                "How like you doing?",
+                "Where do you weekend?",
+                "What weekend are you?",
+                "What do you like doing at the weekend?"
+              ],
+              "correctIndex": 3,
+              "explanation": "This asks about free-time activities."
+            },
+            {
+              "prompt": "Which phrase means two times each week?",
+              "options": [
+                "Two week times",
+                "Weekly two",
+                "Twice a week",
+                "Second week"
+              ],
+              "correctIndex": 2,
+              "explanation": "Twice a week means two times a week."
+            },
+            {
+              "prompt": "I ___ swim, but I cannot drive.",
+              "options": [
+                "cans",
+                "can",
+                "am",
+                "do can"
+              ],
+              "correctIndex": 1,
+              "explanation": "Can expresses ability."
+            }
+          ]
+        },
+        {
+          "slug": "a1-health-feelings",
+          "title": "Health and Feelings",
+          "kind": "speaking",
+          "skill": "speaking",
+          "body": "Say how you feel and describe simple health problems.\n\nTalking about feelings and health helps people understand and support you. Say 'I feel happy,' 'I am tired,' or 'I feel a little sick today.' For parts of the body, learn head, stomach, back, tooth, arm, and leg. Use have with many health problems: 'I have a headache,' 'She has a fever,' and 'He has a sore throat.' A doctor may ask, 'What is the matter?' or 'Where does it hurt?' Answer simply and honestly: 'My stomach hurts.' Advice often uses should: 'You should rest and drink water.' If you feel very ill, tell an adult or visit a clinic quickly.",
+          "questions": [
+            {
+              "prompt": "Choose the correct sentence.",
+              "options": [
+                "I headache have",
+                "I am a headache",
+                "I have a headache",
+                "My headache is I"
+              ],
+              "correctIndex": 2,
+              "explanation": "Use 'have a headache'."
+            },
+            {
+              "prompt": "A doctor asks 'Where does it hurt?' A good answer is:",
+              "options": [
+                "At nine o'clock",
+                "Very well, thanks",
+                "My stomach hurts",
+                "I am a student"
+              ],
+              "correctIndex": 2,
+              "explanation": "This says which body part hurts."
+            },
+            {
+              "prompt": "Which word is a feeling?",
+              "options": [
+                "Table",
+                "Tired",
+                "Quickly",
+                "Under"
+              ],
+              "correctIndex": 1,
+              "explanation": "Tired describes a feeling or state."
+            },
+            {
+              "prompt": "Choose the advice sentence.",
+              "options": [
+                "You should rests",
+                "You should rest",
+                "You should to rest",
+                "You should resting"
+              ],
+              "correctIndex": 1,
+              "explanation": "After should, use the base verb rest."
+            },
+            {
+              "prompt": "She ___ a fever.",
+              "options": [
+                "is have",
+                "have",
+                "has",
+                "having"
+              ],
+              "correctIndex": 2,
+              "explanation": "Use has with she."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "word": "hello",
+      "phonetic": "/həˈləʊ/",
+      "meaning_id": "halo",
+      "example": "Hello, my name is Sari."
+    },
+    {
+      "word": "friend",
+      "phonetic": "/frend/",
+      "meaning_id": "teman",
+      "example": "My friend lives near school."
+    },
+    {
+      "word": "family",
+      "phonetic": "/ˈfæməli/",
+      "meaning_id": "keluarga",
+      "example": "My family eats dinner together."
+    },
+    {
+      "word": "mother",
+      "phonetic": "/ˈmʌðə/",
+      "meaning_id": "ibu",
+      "example": "Her mother is a nurse."
+    },
+    {
+      "word": "father",
+      "phonetic": "/ˈfɑːðə/",
+      "meaning_id": "ayah",
+      "example": "His father works in a market."
+    },
+    {
+      "word": "brother",
+      "phonetic": "/ˈbrʌðə/",
+      "meaning_id": "saudara laki-laki",
+      "example": "My brother is ten years old."
+    },
+    {
+      "word": "sister",
+      "phonetic": "/ˈsɪstə/",
+      "meaning_id": "saudara perempuan",
+      "example": "Her sister likes drawing."
+    },
+    {
+      "word": "house",
+      "phonetic": "/haʊs/",
+      "meaning_id": "rumah",
+      "example": "Their house is small and clean."
+    },
+    {
+      "word": "room",
+      "phonetic": "/ruːm/",
+      "meaning_id": "ruangan/kamar",
+      "example": "My room has a blue door."
+    },
+    {
+      "word": "kitchen",
+      "phonetic": "/ˈkɪtʃɪn/",
+      "meaning_id": "dapur",
+      "example": "Mum is cooking in the kitchen."
+    },
+    {
+      "word": "school",
+      "phonetic": "/skuːl/",
+      "meaning_id": "sekolah",
+      "example": "The school opens at seven."
+    },
+    {
+      "word": "teacher",
+      "phonetic": "/ˈtiːtʃə/",
+      "meaning_id": "guru",
+      "example": "Our teacher is friendly."
+    },
+    {
+      "word": "student",
+      "phonetic": "/ˈstjuːdnt/",
+      "meaning_id": "pelajar/mahasiswa",
+      "example": "She is a student at university."
+    },
+    {
+      "word": "book",
+      "phonetic": "/bʊk/",
+      "meaning_id": "buku",
+      "example": "This book is interesting."
+    },
+    {
+      "word": "pen",
+      "phonetic": "/pen/",
+      "meaning_id": "pulpen",
+      "example": "Can I borrow your pen?"
+    },
+    {
+      "word": "table",
+      "phonetic": "/ˈteɪbl/",
+      "meaning_id": "meja",
+      "example": "The bag is on the table."
+    },
+    {
+      "word": "chair",
+      "phonetic": "/tʃeə/",
+      "meaning_id": "kursi",
+      "example": "Please sit on this chair."
+    },
+    {
+      "word": "door",
+      "phonetic": "/dɔː/",
+      "meaning_id": "pintu",
+      "example": "Close the door, please."
+    },
+    {
+      "word": "window",
+      "phonetic": "/ˈwɪndəʊ/",
+      "meaning_id": "jendela",
+      "example": "Open the window for fresh air."
+    },
+    {
+      "word": "city",
+      "phonetic": "/ˈsɪti/",
+      "meaning_id": "kota",
+      "example": "Jakarta is a big city."
+    },
+    {
+      "word": "village",
+      "phonetic": "/ˈvɪlɪdʒ/",
+      "meaning_id": "desa",
+      "example": "My grandparents live in a village."
+    },
+    {
+      "word": "market",
+      "phonetic": "/ˈmɑːkɪt/",
+      "meaning_id": "pasar",
+      "example": "We buy vegetables at the market."
+    },
+    {
+      "word": "shop",
+      "phonetic": "/ʃɒp/",
+      "meaning_id": "toko",
+      "example": "The shop sells shoes."
+    },
+    {
+      "word": "bank",
+      "phonetic": "/bæŋk/",
+      "meaning_id": "bank",
+      "example": "The bank is next to the pharmacy."
+    },
+    {
+      "word": "hospital",
+      "phonetic": "/ˈhɒspɪtl/",
+      "meaning_id": "rumah sakit",
+      "example": "The hospital helps sick people."
+    },
+    {
+      "word": "station",
+      "phonetic": "/ˈsteɪʃn/",
+      "meaning_id": "stasiun",
+      "example": "The train leaves from the station."
+    },
+    {
+      "word": "bus",
+      "phonetic": "/bʌs/",
+      "meaning_id": "bus",
+      "example": "I go to work by bus."
+    },
+    {
+      "word": "train",
+      "phonetic": "/treɪn/",
+      "meaning_id": "kereta api",
+      "example": "The train is fast and clean."
+    },
+    {
+      "word": "car",
+      "phonetic": "/kɑː/",
+      "meaning_id": "mobil",
+      "example": "Their car is white."
+    },
+    {
+      "word": "road",
+      "phonetic": "/rəʊd/",
+      "meaning_id": "jalan",
+      "example": "Cross the road carefully."
+    },
+    {
+      "word": "morning",
+      "phonetic": "/ˈmɔːnɪŋ/",
+      "meaning_id": "pagi",
+      "example": "I drink tea in the morning."
+    },
+    {
+      "word": "afternoon",
+      "phonetic": "/ˌɑːftəˈnuːn/",
+      "meaning_id": "siang/sore",
+      "example": "We play football in the afternoon."
+    },
+    {
+      "word": "evening",
+      "phonetic": "/ˈiːvnɪŋ/",
+      "meaning_id": "sore/malam",
+      "example": "She reads in the evening."
+    },
+    {
+      "word": "night",
+      "phonetic": "/naɪt/",
+      "meaning_id": "malam",
+      "example": "Good night, sleep well."
+    },
+    {
+      "word": "today",
+      "phonetic": "/təˈdeɪ/",
+      "meaning_id": "hari ini",
+      "example": "Today is Monday."
+    },
+    {
+      "word": "tomorrow",
+      "phonetic": "/təˈmɒrəʊ/",
+      "meaning_id": "besok",
+      "example": "Tomorrow we visit grandma."
+    },
+    {
+      "word": "yesterday",
+      "phonetic": "/ˈjestədeɪ/",
+      "meaning_id": "kemarin",
+      "example": "Yesterday was sunny."
+    },
+    {
+      "word": "week",
+      "phonetic": "/wiːk/",
+      "meaning_id": "minggu/pekan",
+      "example": "I work five days a week."
+    },
+    {
+      "word": "water",
+      "phonetic": "/ˈwɔːtə/",
+      "meaning_id": "air",
+      "example": "Drink some water, please."
+    },
+    {
+      "word": "rice",
+      "phonetic": "/raɪs/",
+      "meaning_id": "nasi/beras",
+      "example": "We eat rice for lunch."
+    },
+    {
+      "word": "bread",
+      "phonetic": "/bred/",
+      "meaning_id": "roti",
+      "example": "I have bread for breakfast."
+    },
+    {
+      "word": "egg",
+      "phonetic": "/eɡ/",
+      "meaning_id": "telur",
+      "example": "She cooks an egg."
+    },
+    {
+      "word": "fruit",
+      "phonetic": "/fruːt/",
+      "meaning_id": "buah",
+      "example": "Fruit is good for you."
+    },
+    {
+      "word": "vegetable",
+      "phonetic": "/ˈvedʒtəbl/",
+      "meaning_id": "sayuran",
+      "example": "Eat vegetables every day."
+    },
+    {
+      "word": "chicken",
+      "phonetic": "/ˈtʃɪkɪn/",
+      "meaning_id": "ayam",
+      "example": "The chicken soup is hot."
+    },
+    {
+      "word": "fish",
+      "phonetic": "/fɪʃ/",
+      "meaning_id": "ikan",
+      "example": "Fresh fish is at the market."
+    },
+    {
+      "word": "happy",
+      "phonetic": "/ˈhæpi/",
+      "meaning_id": "senang/bahagia",
+      "example": "I feel happy today."
+    },
+    {
+      "word": "tired",
+      "phonetic": "/ˈtaɪəd/",
+      "meaning_id": "lelah",
+      "example": "He is tired after work."
+    },
+    {
+      "word": "hungry",
+      "phonetic": "/ˈhʌŋɡri/",
+      "meaning_id": "lapar",
+      "example": "The children are hungry."
+    },
+    {
+      "word": "thirsty",
+      "phonetic": "/ˈθɜːsti/",
+      "meaning_id": "haus",
+      "example": "I am thirsty; I need water."
+    },
+    {
+      "word": "big",
+      "phonetic": "/bɪɡ/",
+      "meaning_id": "besar",
+      "example": "That is a big house."
+    },
+    {
+      "word": "small",
+      "phonetic": "/smɔːl/",
+      "meaning_id": "kecil",
+      "example": "She has a small bag."
+    },
+    {
+      "word": "hot",
+      "phonetic": "/hɒt/",
+      "meaning_id": "panas",
+      "example": "The soup is hot."
+    },
+    {
+      "word": "cold",
+      "phonetic": "/kəʊld/",
+      "meaning_id": "dingin",
+      "example": "It is cold in the mountains."
+    },
+    {
+      "word": "new",
+      "phonetic": "/njuː/",
+      "meaning_id": "baru",
+      "example": "He has a new phone."
+    },
+    {
+      "word": "old",
+      "phonetic": "/əʊld/",
+      "meaning_id": "tua/lama",
+      "example": "This is an old building."
+    },
+    {
+      "word": "good",
+      "phonetic": "/ɡʊd/",
+      "meaning_id": "baik/bagus",
+      "example": "That is a good idea."
+    },
+    {
+      "word": "easy",
+      "phonetic": "/ˈiːzi/",
+      "meaning_id": "mudah",
+      "example": "This exercise is easy."
+    },
+    {
+      "word": "difficult",
+      "phonetic": "/ˈdɪfɪkəlt/",
+      "meaning_id": "sulit",
+      "example": "The question is difficult."
+    },
+    {
+      "word": "beautiful",
+      "phonetic": "/ˈbjuːtɪfl/",
+      "meaning_id": "indah/cantik",
+      "example": "The garden is beautiful."
+    }
+  ],
+  "pronunciation": [
+    {
+      "phrase": "Hello, my name is Dina.",
+      "focus": "Word stress on HEL-lo and clear final sounds"
+    },
+    {
+      "phrase": "Nice to meet you too.",
+      "focus": "Linking 'meet you' smoothly"
+    },
+    {
+      "phrase": "How are you today?",
+      "focus": "Rising intonation in a friendly question"
+    },
+    {
+      "phrase": "I am from Indonesia.",
+      "focus": "Stress on In-do-NE-sia"
+    },
+    {
+      "phrase": "She is an engineer.",
+      "focus": "Linking 'an engineer'"
+    },
+    {
+      "phrase": "What time is it?",
+      "focus": "Clear /t/ sounds in 'what' and 'time'"
+    },
+    {
+      "phrase": "It is half past three.",
+      "focus": "The /f/ in 'half' and past"
+    },
+    {
+      "phrase": "I usually get up at six.",
+      "focus": "Stress on U-su-al-ly"
+    },
+    {
+      "phrase": "Can I have some water, please?",
+      "focus": "Polite falling intonation"
+    },
+    {
+      "phrase": "Where is the station?",
+      "focus": "The /st/ cluster in 'station'"
+    },
+    {
+      "phrase": "Turn left at the bank.",
+      "focus": "Clear /l/ in 'left'"
+    },
+    {
+      "phrase": "Go straight and cross the road.",
+      "focus": "The /str/ cluster in 'straight'"
+    },
+    {
+      "phrase": "How much is this bag?",
+      "focus": "The /tʃ/ sound in 'much'"
+    },
+    {
+      "phrase": "It is sunny and warm today.",
+      "focus": "The /w/ sound in 'warm'"
+    },
+    {
+      "phrase": "I like reading books.",
+      "focus": "The -ing ending in 'reading'"
+    },
+    {
+      "phrase": "She can speak English.",
+      "focus": "Stress on 'speak' and 'English'"
+    },
+    {
+      "phrase": "I have a headache.",
+      "focus": "The /h/ sounds in 'have' and 'headache'"
+    },
+    {
+      "phrase": "You should drink some water.",
+      "focus": "The weak form of 'should'"
+    },
+    {
+      "phrase": "Thank you very much.",
+      "focus": "The /θ/ sound in 'thank'"
+    },
+    {
+      "phrase": "See you tomorrow morning.",
+      "focus": "Linking 'see you' and stress on to-MOR-row"
+    }
+  ],
+  "assessment": {
+    "title": "A1 Final Assessment",
+    "questions": [
+      {
+        "prompt": "Choose the correct sentence.",
+        "options": [
+          "I is a student",
+          "I am a student",
+          "I be a student",
+          "I are a student"
+        ],
+        "correctIndex": 1,
+        "explanation": "Use am with I.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "What is the plural of 'child'?",
+        "options": [
+          "Children",
+          "Childs",
+          "Childrens",
+          "Childes"
+        ],
+        "correctIndex": 0,
+        "explanation": "Children is the irregular plural.",
+        "skill": "vocabulary"
+      },
+      {
+        "prompt": "She ___ to school by bus every day.",
+        "options": [
+          "go",
+          "gone",
+          "goes",
+          "going"
+        ],
+        "correctIndex": 2,
+        "explanation": "Add -es with she in present simple.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Which word means the opposite of 'hot'?",
+        "options": [
+          "Cold",
+          "Bright",
+          "Warm",
+          "Dry"
+        ],
+        "correctIndex": 0,
+        "explanation": "Cold is the opposite of hot.",
+        "skill": "vocabulary"
+      },
+      {
+        "prompt": "Listen: 'The library is opposite the bank.' Where is the library?",
+        "options": [
+          "Inside the bank",
+          "Behind the market",
+          "Across from the bank",
+          "Next to the school"
+        ],
+        "correctIndex": 2,
+        "explanation": "Opposite means across from.",
+        "skill": "listening"
+      },
+      {
+        "prompt": "Read: 'Tom has two sisters and one brother.' How many siblings does Tom have?",
+        "options": [
+          "Three",
+          "Two",
+          "One",
+          "Four"
+        ],
+        "correctIndex": 0,
+        "explanation": "Two sisters plus one brother makes three.",
+        "skill": "reading"
+      },
+      {
+        "prompt": "How do you politely ask for the price?",
+        "options": [
+          "Give price me",
+          "How much is this, please?",
+          "Price now!",
+          "How many money this?"
+        ],
+        "correctIndex": 1,
+        "explanation": "This is polite and correct.",
+        "skill": "speaking"
+      },
+      {
+        "prompt": "Choose the correct writing of the date phrase.",
+        "options": [
+          "On Friday morning",
+          "In Friday morning",
+          "At Friday morning",
+          "Friday in morning"
+        ],
+        "correctIndex": 0,
+        "explanation": "Use on with days.",
+        "skill": "writing"
+      },
+      {
+        "prompt": "They ___ football on Sundays.",
+        "options": [
+          "plays",
+          "playes",
+          "playing is",
+          "play"
+        ],
+        "correctIndex": 3,
+        "explanation": "Use the base verb with they.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Which is a drink?",
+        "options": [
+          "Orange juice",
+          "Chicken",
+          "Rice",
+          "Bread"
+        ],
+        "correctIndex": 0,
+        "explanation": "Orange juice is a drink.",
+        "skill": "vocabulary"
+      },
+      {
+        "prompt": "Listen: 'Turn right at the traffic light.' What should you do?",
+        "options": [
+          "Go straight",
+          "Stop forever",
+          "Turn right",
+          "Turn left"
+        ],
+        "correctIndex": 2,
+        "explanation": "The instruction is to turn right.",
+        "skill": "listening"
+      },
+      {
+        "prompt": "Read: 'Ana cannot swim, but she can ride a bike.' What can Ana do?",
+        "options": [
+          "Swim",
+          "Drive a car",
+          "Ride a bike",
+          "Play piano"
+        ],
+        "correctIndex": 2,
+        "explanation": "The text says she can ride a bike.",
+        "skill": "reading"
+      },
+      {
+        "prompt": "Someone says 'Thank you.' You reply:",
+        "options": [
+          "Good night only",
+          "I am fine",
+          "See you yesterday",
+          "You are welcome"
+        ],
+        "correctIndex": 3,
+        "explanation": "'You are welcome' replies to thanks.",
+        "skill": "speaking"
+      },
+      {
+        "prompt": "Choose the best sentence for a message.",
+        "options": [
+          "Umbrella I today take am.",
+          "Today umbrella is me.",
+          "I umbrella taking.",
+          "I am taking an umbrella today."
+        ],
+        "correctIndex": 3,
+        "explanation": "This sentence is complete and correct.",
+        "skill": "writing"
+      },
+      {
+        "prompt": "___ he like coffee?",
+        "options": [
+          "Do",
+          "Is like",
+          "Does",
+          "Are"
+        ],
+        "correctIndex": 2,
+        "explanation": "Use does with he.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Which place sells medicine?",
+        "options": [
+          "Library",
+          "Pharmacy",
+          "Station",
+          "Cinema"
+        ],
+        "correctIndex": 1,
+        "explanation": "A pharmacy sells medicine.",
+        "skill": "vocabulary"
+      },
+      {
+        "prompt": "Listen: 'It is quarter to seven.' What time is it?",
+        "options": [
+          "7.45",
+          "6.45",
+          "6.15",
+          "7.15"
+        ],
+        "correctIndex": 1,
+        "explanation": "Quarter to seven is 6.45.",
+        "skill": "listening"
+      },
+      {
+        "prompt": "Read: 'The market opens at six and closes at two.' When does it close?",
+        "options": [
+          "At noon",
+          "At night",
+          "At six",
+          "At two"
+        ],
+        "correctIndex": 3,
+        "explanation": "It closes at two.",
+        "skill": "reading"
+      },
+      {
+        "prompt": "How do you introduce your friend?",
+        "options": [
+          "He friend mine this.",
+          "Friend this Rudi is.",
+          "My friend is introduce.",
+          "This is my friend, Rudi."
+        ],
+        "correctIndex": 3,
+        "explanation": "'This is my friend' introduces someone.",
+        "skill": "speaking"
+      },
+      {
+        "prompt": "Choose the correct sentence.",
+        "options": [
+          "She not like tea",
+          "She doesn't like tea",
+          "She doesn't likes tea",
+          "She don't like tea"
+        ],
+        "correctIndex": 1,
+        "explanation": "Use doesn't plus base verb.",
+        "skill": "grammar"
+      }
+    ]
+  }
+}

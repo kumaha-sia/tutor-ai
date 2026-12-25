@@ -51,3 +51,17 @@ bukti pertama yang wajib di mesin ber-Docker: `compose build/up`,
 Gap lain yang dinyatakan: Docker/nginx tidak ada di VM sehingga image
 build belum terbukti; backup masih semesin tanpa offsite/alert; CSP
 learner belum ketat; tag image base masih floating.
+
+## Percobaan deploy 26 Des 2026 dini hari
+
+Akses SSH InstaBox ditemukan lagi dari riwayat chat 24 Des atas arahan
+Juragan (tidak disimpan di repo/memory/dokumen ini). Percobaan SSH
+langsung ditolak gerbang jaringan Muse sebelum sampai ke mesin:
+banner proxy menyatakan protokol TCP lain (`other_tcp`) masih Deny dan
+meminta diubah ke Ask di Muse settings → Permissions → Direct network
+protocols. Jadi deploy backend+web+admin, pemasangan timer backup di
+mesin, dan verifikasi build baru belum bisa jalan sampai izin itu
+dibuka. URL publik lama terverifikasi hidup dari luar (API health 200,
+web 200, masih build lama). Bundle sumber siap kirim dibuat di luar repo
+(34 MB, sha256 tercatat di laporan sesi) agar deploy tinggal salin +
+`deploy/deploy.sh` begitu gerbang dibuka.

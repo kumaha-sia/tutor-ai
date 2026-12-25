@@ -54,7 +54,9 @@ Env: `DATABASE_URL` (wajib), `APP_ENV`, `ADDR`, `JWT_PRIVATE_KEY`
 `WEBHOOK_SECRET`, `RESERVATION_TTL_SECONDS` (default 90),
 `CORS_ALLOWED_ORIGINS` (daftar origin browser persis, koma; di luar
 production origin localhost otomatis diizinkan untuk Expo web dev),
-`VOICE_MAX_CONCURRENT` (default 20). Email: `EMAIL_DELIVERY=smtp` +
+`VOICE_MAX_CONCURRENT` (default 20), `CURRICULUM_DIR` (lokasi file
+kurikulum terstruktur; default `content/curriculum` relatif CWD
+atau `../../content/curriculum`). Email: `EMAIL_DELIVERY=smtp` +
 `SMTP_HOST/SMTP_PORT/SMTP_USERNAME/SMTP_PASSWORD/SMTP_FROM` lengkap
 mengaktifkan sender SMTP stdlib (STARTTLS); selain itu pengiriman
 tidak terkonfigurasi — outbox menumpuk `queued`, forgot/resend 503
@@ -76,6 +78,16 @@ seed tidak menimpa konfigurasi, jadi set model
 Production menolak DATABASE_URL dev/sslmode=disable dan mewajibkan
 ketiga secret di atas (gagal start). Di dev, kunci JWT/enkripsi
 ephemeral bila env kosong (token/key lama tidak terbaca sesudah restart).
+
+Kurikulum terstruktur (doc 43, migrasi `0019`): konten level ditulis
+sebagai `content/curriculum/<level>.json` (A1–C1, panduan author di
+`content/curriculum/README.md`), divalidasi ketat, diimpor idempoten
+ke katalog yang ada. CLI `go run ./cmd/api curriculum
+validate|import [level...]` atau admin API `GET
+/v1/admin/curriculum/status`, `POST
+/v1/admin/curriculum/{level}/validate|import` (audit log; file
+invalid 422 tanpa impor parsial). Deploy wajib menyertakan
+`content/curriculum/` atau set `CURRICULUM_DIR`.
 
 Tes: `TEST_DATABASE_URL=postgres://…/lerivo_test?sslmode=disable go test ./...`
 (tanpa env itu, tes integrasi dilewati dan unit tetap jalan).

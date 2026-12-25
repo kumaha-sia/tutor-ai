@@ -83,6 +83,12 @@ type Config struct {
 	// (e.g. InstaBox) this must name that proxy, or every user shares
 	// one rate-limit bucket.
 	TrustedProxies []*net.IPNet
+	// CurriculumDir is where authored level files live
+	// (CURRICULUM_DIR, content/curriculum/<level>.json). Empty
+	// means resolve relative to the working directory
+	// (curriculum.ResolveDir); production deploys that ship the
+	// content tree elsewhere set it explicitly.
+	CurriculumDir string
 }
 
 // IsTrustedProxy reports whether ip is a configured trusted proxy.
@@ -111,6 +117,7 @@ func LoadConfig() (*Config, error) {
 		Addr:            envOr("ADDR", ":8080"),
 		DatabaseURL:     os.Getenv("DATABASE_URL"),
 		WebhookSecret:   os.Getenv("WEBHOOK_SECRET"),
+		CurriculumDir:   os.Getenv("CURRICULUM_DIR"),
 		AccessTTL:       15 * time.Minute,
 		RefreshTTL:      30 * 24 * time.Hour,
 		ArgonMemoryKiB:  64 * 1024,

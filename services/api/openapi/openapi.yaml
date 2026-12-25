@@ -96,6 +96,12 @@ paths:
     post: { summary: Cabut premium (turun ke free), responses: { '200': { description: revoked } } }
   /v1/admin/audit-log:
     get: { summary: Audit log admin append-only, responses: { '200': { description: items } } }
+  /v1/admin/curriculum/status:
+    get: { summary: "Status authoring kurikulum per level A1-C1: file content/curriculum/<level>.json (ada/valid/issue/hitungan/hash), isi DB, impor terakhir, inSync; khusus admin, kunci jawaban tidak pernah keluar", responses: { '200': { description: dir + levels }, '403': { description: khusus admin } } }
+  /v1/admin/curriculum/{level}/validate:
+    post: { summary: "Validasi ketat file kurikulum satu level tanpa mengimpor (diaudit); khusus admin", responses: { '200': { description: valid + issues + counts + hash }, '403': { description: khusus admin }, '404': { description: file level tidak ada }, '422': { description: level bukan A1-C1 } } }
+  /v1/admin/curriculum/{level}/import:
+    post: { summary: "Impor idempoten file kurikulum satu level ke katalog (course/module/lesson/exercise server-graded/vocabulary/pronunciation/assessment per level; diaudit, konten terhapus diarsipkan); khusus admin", responses: { '200': { description: hasil impor + hitungan + hash }, '403': { description: khusus admin }, '404': { description: file level tidak ada }, '422': { description: "level bukan A1-C1 atau file gagal validasi (details.issues), tidak ada yang diimpor" } } }
   /v1/auth/verify-email:
     post: { summary: Verifikasi email dengan kode 6 digit sekali pakai, responses: { '200': { description: emailVerified }, '400': { description: INVALID_CODE } } }
   /v1/auth/verify-email/resend:

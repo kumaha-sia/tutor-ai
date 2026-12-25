@@ -197,6 +197,11 @@ var seedLessons = []lesson{
 
 // Seed is idempotent: running it twice yields identical catalog/plan rows
 // and never overwrites admin-changed provider configuration.
+// Seed bootstraps plans/providers and the starter course
+// english-a1-foundations (curriculum.SeedCourseSlug). Inserts are
+// ON CONFLICT DO NOTHING: once the real A1 curriculum import
+// archives the starter course, re-running Seed (every deploy)
+// never resurrects it into the learner catalog.
 func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 	tx, err := pool.Begin(ctx)
 	if err != nil {

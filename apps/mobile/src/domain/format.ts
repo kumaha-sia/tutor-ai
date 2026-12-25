@@ -958,3 +958,29 @@ export function writingDraftHint(
   if (status === 'saved') return `${words} words · Draft saved`;
   return `${words} words · Start typing — autosave is on`;
 }
+
+/* ---------- Curriculum integration display fallbacks (doc 44) ---------- */
+
+/** Imported curriculum courses have no authored outcome/prerequisites
+ *  (the authoring schema carries neither): display the authored
+ *  description as the outcome and state the empty prerequisite
+ *  plainly instead of rendering blanks. Authored values win. */
+export function courseDisplayCopy<T extends {
+  description: string; outcome: string; prerequisites: string;
+}>(course: T): T {
+  return {
+    ...course,
+    outcome: course.outcome?.trim() ? course.outcome : course.description,
+    prerequisites: course.prerequisites?.trim()
+      ? course.prerequisites
+      : 'No prerequisites — start at the first lesson.',
+  };
+}
+
+/** Imported vocabulary has an Indonesian meaning but no English
+ *  definition: the meaning is the definition shown, never a blank. */
+export function vocabularyDisplayDefinition(item: {
+  definition: string; translationId?: string;
+}): string {
+  return item.definition?.trim() ? item.definition : (item.translationId ?? '');
+}

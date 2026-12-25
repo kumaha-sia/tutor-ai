@@ -13,6 +13,12 @@ RUN apk add --no-cache ca-certificates wget \
  && addgroup -S lerivo && adduser -S -G lerivo lerivo
 COPY --from=build /out/api /usr/local/bin/api
 COPY --from=build /out/adminctl /usr/local/bin/adminctl
+# Kurikulum authoring ikut image (docs/bmad/44): endpoint admin
+# status/validate/import dan CLI `api curriculum import` membaca
+# file ini; CURRICULUM_DIR menunjuk persis ke salinannya.
+COPY content/curriculum/ /app/content/curriculum/
+ENV CURRICULUM_DIR=/app/content/curriculum
+WORKDIR /app
 USER lerivo
 EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \

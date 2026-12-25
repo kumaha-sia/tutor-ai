@@ -1,0 +1,1491 @@
+{
+  "level": "B2",
+  "course": {
+    "slug": "b2-upper-intermediate",
+    "title": "B2 Upper Intermediate English",
+    "description": "Original CEFR B2 course for learners aged 16+: work, media, travel, health and environment, with speaking, writing, listening, reading, grammar and vocabulary practice."
+  },
+  "modules": [
+    {
+      "slug": "b2-work-and-ambition",
+      "title": "Work and Ambition",
+      "lessons": [
+        {
+          "slug": "b2-job-interviews",
+          "title": "Speaking with Confidence in Job Interviews",
+          "kind": "speaking",
+          "skill": "speaking",
+          "body": "Speak with confidence and evidence in job interviews.\n\nA strong interview answer does more than list experience; it connects evidence to the needs of the role. Use the STAR pattern: describe the Situation, the Task you faced, the Action you personally took, and the Result. Keep each part brief so the listener can follow the story. Instead of saying 'I am a good team player', explain how you helped a colleague meet a deadline and what changed afterwards. Prepare examples for challenges, mistakes, and leadership, but avoid memorising whole speeches, which can sound unnatural. If a question is unclear, politely ask for clarification rather than guessing. At the end, ask thoughtful questions about priorities, training, and how success is measured. This shows curiosity and helps you decide whether the job genuinely suits your goals.",
+          "questions": [
+            {
+              "prompt": "What does the R in STAR stand for?",
+              "options": [
+                "Request",
+                "Reason",
+                "Role",
+                "Result"
+              ],
+              "correctIndex": 3,
+              "explanation": "STAR ends with the Result of your action."
+            },
+            {
+              "prompt": "Why is a specific example better than 'I am a good team player'?",
+              "options": [
+                "It is longer",
+                "It avoids details",
+                "It provides evidence",
+                "It sounds formal"
+              ],
+              "correctIndex": 2,
+              "explanation": "Evidence makes a claim believable."
+            },
+            {
+              "prompt": "Choose the best response to an unclear question.",
+              "options": [
+                "Stay silent",
+                "Could you clarify what you mean?",
+                "Change the topic",
+                "Guess quickly"
+              ],
+              "correctIndex": 1,
+              "explanation": "Asking for clarification is polite and professional."
+            },
+            {
+              "prompt": "Which question is most thoughtful at the end of an interview?",
+              "options": [
+                "How is success measured in this role?",
+                "How soon can I leave?",
+                "Do you like this office?",
+                "Is the work easy?"
+              ],
+              "correctIndex": 0,
+              "explanation": "It shows interest in expectations and performance."
+            },
+            {
+              "prompt": "Complete: 'I helped the team ___ the deadline.'",
+              "options": [
+                "meet",
+                "met to",
+                "to meeting",
+                "meets"
+              ],
+              "correctIndex": 0,
+              "explanation": "The collocation is 'meet a deadline'."
+            }
+          ]
+        },
+        {
+          "slug": "b2-workplace-email",
+          "title": "Writing Clear Workplace Emails",
+          "kind": "writing",
+          "skill": "writing",
+          "body": "Write clear, polite and direct workplace emails.\n\nEffective workplace email respects the reader's time. Begin with a subject line that states the purpose, such as 'Decision needed: venue for June workshop'. In the opening sentence, say why you are writing instead of hiding the request at the end. Short paragraphs and bullet points make actions, dates, and responsibilities easy to scan. Choose a tone that is polite but direct: 'Could you send the figures by Thursday?' is clearer than a long apology. Avoid writing in capital letters, which can look like shouting, and check names, attachments, and figures before sending. If the message involves disagreement, focus on facts and propose a next step rather than blaming a person. A final line such as 'Please let me know if this timing works' invites a useful reply and keeps the exchange moving.",
+          "questions": [
+            {
+              "prompt": "What should a subject line do?",
+              "options": [
+                "Use capital letters",
+                "Mention every detail",
+                "State the purpose clearly",
+                "Hide the purpose"
+              ],
+              "correctIndex": 2,
+              "explanation": "A clear subject helps the reader prioritise."
+            },
+            {
+              "prompt": "Where should the main request usually appear?",
+              "options": [
+                "Near the beginning",
+                "In the attachment",
+                "After several apologies",
+                "Only in a postscript"
+              ],
+              "correctIndex": 0,
+              "explanation": "Busy readers need the purpose early."
+            },
+            {
+              "prompt": "Which sentence is polite and direct?",
+              "options": [
+                "Could you send the figures by Thursday?",
+                "Sorry sorry sorry, maybe figures?",
+                "You never send figures.",
+                "SEND IT NOW"
+              ],
+              "correctIndex": 0,
+              "explanation": "It is courteous, specific, and clear."
+            },
+            {
+              "prompt": "Why avoid writing in capital letters?",
+              "options": [
+                "Readers cannot see it",
+                "It uses more ink",
+                "It is always ungrammatical",
+                "It can look like shouting"
+              ],
+              "correctIndex": 3,
+              "explanation": "All caps can feel aggressive online."
+            },
+            {
+              "prompt": "Complete: 'Please let me know if this timing ___.'",
+              "options": [
+                "work",
+                "working",
+                "works",
+                "working well"
+              ],
+              "correctIndex": 2,
+              "explanation": "'Works' agrees with 'timing' and means is suitable."
+            }
+          ]
+        },
+        {
+          "slug": "b2-career-choices",
+          "title": "Reading Career Choices and Trade-offs",
+          "kind": "reading",
+          "skill": "reading",
+          "body": "Weigh career trade-offs and choose a next step.\n\nChoosing a career is rarely a choice between a perfect job and a terrible one. Most options involve trade-offs: a higher salary may come with longer hours, while meaningful work may offer slower promotion. To compare options fairly, list what matters most to you now, such as income, learning, location, flexibility, and values. Then gather evidence rather than relying on job titles or other people's opinions. Talk to people doing the work, try a short project, or take a course before making a major change. Remember that priorities can shift over time; a decision that suits you at twenty-two may not suit you at thirty-five. The goal is not to predict the whole future, but to choose a next step that keeps useful doors open while building skills you can transfer elsewhere.",
+          "questions": [
+            {
+              "prompt": "What is a 'trade-off'?",
+              "options": [
+                "Giving up one thing to gain another",
+                "A job title",
+                "A free benefit",
+                "A type of salary"
+              ],
+              "correctIndex": 0,
+              "explanation": "A trade-off involves balancing gains and losses."
+            },
+            {
+              "prompt": "According to the text, what should you do before a major change?",
+              "options": [
+                "Gather evidence and try small steps",
+                "Choose the highest salary only",
+                "Wait forever",
+                "Copy a friend"
+              ],
+              "correctIndex": 0,
+              "explanation": "Evidence and small trials reduce risk."
+            },
+            {
+              "prompt": "Which is an example of a transferable skill?",
+              "options": [
+                "A company uniform",
+                "Knowing one office password",
+                "A local bus route",
+                "Clear communication"
+              ],
+              "correctIndex": 3,
+              "explanation": "Communication is useful in many roles."
+            },
+            {
+              "prompt": "Complete: 'Priorities can shift ___ time.'",
+              "options": [
+                "at",
+                "with",
+                "during",
+                "over"
+              ],
+              "correctIndex": 3,
+              "explanation": "The phrase is 'shift over time'."
+            },
+            {
+              "prompt": "What is the writer's main advice?",
+              "options": [
+                "Follow other people's opinions",
+                "Predict your whole future",
+                "Never change jobs",
+                "Choose a next step that keeps doors open"
+              ],
+              "correctIndex": 3,
+              "explanation": "The text recommends a flexible next step."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "b2-society-and-media",
+      "title": "Society and Media",
+      "lessons": [
+        {
+          "slug": "b2-news-and-bias",
+          "title": "Listening to News and Spotting Bias",
+          "kind": "listening",
+          "skill": "listening",
+          "body": "Spot framing, loaded language and bias in news.\n\nEvery news report selects some facts and leaves others out, so listeners need to ask how a story is being framed. Pay attention to loaded words: describing the same group as 'protesters', 'activists', or 'a mob' creates different feelings. Check who is quoted and who is missing; a report about a new transport plan should include passengers and residents, not only officials. Numbers also need context. A rise from two cases to four is a doubling, but it may still be a very small change. Compare at least two reliable sources, notice where they agree, and be cautious when a headline promises more certainty than the evidence supports. Bias does not always mean a report is false, but recognising perspective helps you judge how much trust a claim deserves.",
+          "questions": [
+            {
+              "prompt": "What does 'framing' mean here?",
+              "options": [
+                "Presenting a story from a particular angle",
+                "Removing all facts",
+                "Building a picture frame",
+                "Reading slowly"
+              ],
+              "correctIndex": 0,
+              "explanation": "Framing is the angle used to present information."
+            },
+            {
+              "prompt": "Which word is most loaded?",
+              "options": [
+                "residents",
+                "passengers",
+                "mob",
+                "officials"
+              ],
+              "correctIndex": 2,
+              "explanation": "'Mob' carries a strong negative feeling."
+            },
+            {
+              "prompt": "Why do numbers need context?",
+              "options": [
+                "To make them bigger",
+                "To avoid sources",
+                "A doubling may still be tiny",
+                "Numbers are always false"
+              ],
+              "correctIndex": 2,
+              "explanation": "Context shows whether a change matters."
+            },
+            {
+              "prompt": "What should a balanced report include?",
+              "options": [
+                "Only headlines",
+                "No quotations",
+                "Only officials",
+                "Different affected voices"
+              ],
+              "correctIndex": 3,
+              "explanation": "Missing voices can distort understanding."
+            },
+            {
+              "prompt": "Complete: 'Be cautious when a headline promises more certainty ___ the evidence supports.'",
+              "options": [
+                "as",
+                "to",
+                "then",
+                "than"
+              ],
+              "correctIndex": 3,
+              "explanation": "Comparisons use 'more ... than'."
+            }
+          ]
+        },
+        {
+          "slug": "b2-social-media-habits",
+          "title": "Grammar for Habits: Social Media and Time",
+          "kind": "grammar",
+          "skill": "grammar",
+          "body": "Talk precisely about habits, past and present.\n\nTo talk about habits, English offers several forms with different shades of meaning. The present simple describes routines: 'I check messages before breakfast.' The present continuous can describe a temporary pattern or an annoying repeated action: 'She is always checking her phone during meals.' For past habits that no longer happen, use 'used to': 'We used to write letters every week.' Compare that with 'would', which describes repeated past actions but not past states, so we say 'He would visit every summer' but not 'He would be shy'. When discussing screen time, precision matters. Saying 'I spend about an hour a day scrolling' is more useful than 'I am addicted', unless there is real harm. Accurate language helps people set realistic limits, protect sleep, and choose when technology genuinely adds value.",
+          "questions": [
+            {
+              "prompt": "Which sentence describes a routine?",
+              "options": [
+                "Check messages!",
+                "I check messages before breakfast.",
+                "I checked once yesterday.",
+                "I will check tomorrow only."
+              ],
+              "correctIndex": 1,
+              "explanation": "Present simple expresses routines."
+            },
+            {
+              "prompt": "Complete: 'We ___ write letters every week, but now we message.'",
+              "options": [
+                "used",
+                "would be",
+                "used to",
+                "are used"
+              ],
+              "correctIndex": 2,
+              "explanation": "'Used to' marks a past habit that ended."
+            },
+            {
+              "prompt": "Which is correct?",
+              "options": [
+                "He would visit every summer.",
+                "He would be shy as a child.",
+                "He would to visit.",
+                "He would visits."
+              ],
+              "correctIndex": 0,
+              "explanation": "'Would' works for repeated past actions, not states."
+            },
+            {
+              "prompt": "What does 'She is always checking her phone' suggest?",
+              "options": [
+                "Possible annoyance at repetition",
+                "A single past event",
+                "A future plan",
+                "A polite request"
+              ],
+              "correctIndex": 0,
+              "explanation": "Present continuous with 'always' can show irritation."
+            },
+            {
+              "prompt": "Complete: 'I spend about an hour a day ___.'",
+              "options": [
+                "scroll",
+                "for scrolling",
+                "scrolling",
+                "scrolls"
+              ],
+              "correctIndex": 2,
+              "explanation": "After 'spend time', use the -ing form."
+            }
+          ]
+        },
+        {
+          "slug": "b2-debating-issues",
+          "title": "Debating Issues Respectfully",
+          "kind": "speaking",
+          "skill": "speaking",
+          "body": "Debate issues respectfully and answer real points.\n\nA good debate is not a contest to speak loudest; it is a shared attempt to test ideas. Start by defining the issue and separating facts from opinions. State your position in one sentence, then support it with reasons and examples. Strong speakers also acknowledge the other side: 'I understand the concern about cost, but the long-term savings are significant.' This concession makes your argument sound fair rather than defensive. Listen for the real point behind an opponent's words and respond to that, not to a weaker version you invent. Ask questions that clarify evidence, such as 'What data supports that claim?' Finally, summarise areas of agreement before restating your conclusion. Respectful language keeps relationships intact and makes it more likely that listeners will seriously consider changing their minds.",
+          "questions": [
+            {
+              "prompt": "What is the purpose of a concession?",
+              "options": [
+                "To surrender completely",
+                "To acknowledge the other side fairly",
+                "To insult opponents",
+                "To avoid evidence"
+              ],
+              "correctIndex": 1,
+              "explanation": "A concession recognises a valid concern."
+            },
+            {
+              "prompt": "Which phrase introduces a concession?",
+              "options": [
+                "Obviously nobody...",
+                "I understand the concern, but...",
+                "Whatever.",
+                "You are wrong because..."
+              ],
+              "correctIndex": 1,
+              "explanation": "It acknowledges before responding."
+            },
+            {
+              "prompt": "What should you respond to?",
+              "options": [
+                "The opponent's real point",
+                "Only the last word",
+                "Their accent",
+                "A weaker invented version"
+              ],
+              "correctIndex": 0,
+              "explanation": "Responding fairly strengthens debate."
+            },
+            {
+              "prompt": "Complete: 'What data ___ that claim?'",
+              "options": [
+                "supporting",
+                "supports",
+                "support",
+                "supported"
+              ],
+              "correctIndex": 1,
+              "explanation": "'Data' here takes singular verb in this usage; 'supports' fits."
+            },
+            {
+              "prompt": "Why summarise agreement at the end?",
+              "options": [
+                "To waste time",
+                "To end friendships",
+                "To hide your view",
+                "To show shared ground"
+              ],
+              "correctIndex": 3,
+              "explanation": "Shared ground helps constructive conclusions."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "b2-travel-and-culture",
+      "title": "Travel and Culture",
+      "lessons": [
+        {
+          "slug": "b2-planning-journeys",
+          "title": "Planning Journeys That Actually Work",
+          "kind": "vocabulary",
+          "skill": "vocabulary",
+          "body": "Plan journeys that leave room for spontaneity.\n\nPlanning a journey well means balancing ambition with energy. Travellers often list every famous sight, then spend the trip rushing between queues. A better approach is to choose one main experience each day and leave space for wandering, rest, and unexpected discoveries. Check opening days, travel time between places, and whether tickets must be booked in advance. Keep essential documents, medication, and a change of clothes in hand luggage in case checked bags are delayed. A small emergency fund prevents a missed train or cancelled ferry from ruining the whole budget. Learn a few polite phrases in the local language; even imperfect attempts usually earn warmer responses. Finally, share your itinerary with someone you trust, especially when travelling alone. Good planning does not remove spontaneity — it protects it by reducing avoidable stress.",
+          "questions": [
+            {
+              "prompt": "What does the writer recommend each day?",
+              "options": [
+                "Every famous sight",
+                "No planning at all",
+                "Only queues",
+                "One main experience plus space"
+              ],
+              "correctIndex": 3,
+              "explanation": "One focus leaves room for discovery and rest."
+            },
+            {
+              "prompt": "Why keep medication in hand luggage?",
+              "options": [
+                "To save money",
+                "It is heavier",
+                "Airlines require photos",
+                "Checked bags may be delayed"
+              ],
+              "correctIndex": 3,
+              "explanation": "Essentials should stay accessible."
+            },
+            {
+              "prompt": "What is an 'itinerary'?",
+              "options": [
+                "A travel plan",
+                "A local dish",
+                "A type of ticket",
+                "A hotel room"
+              ],
+              "correctIndex": 0,
+              "explanation": "An itinerary lists travel arrangements."
+            },
+            {
+              "prompt": "Complete: 'Tickets must be booked in ___.'",
+              "options": [
+                "advancement",
+                "advanced",
+                "advancing",
+                "advance"
+              ],
+              "correctIndex": 3,
+              "explanation": "The phrase is 'in advance'."
+            },
+            {
+              "prompt": "How does good planning affect spontaneity?",
+              "options": [
+                "It makes it illegal",
+                "It removes it",
+                "It protects it by reducing stress",
+                "It replaces language"
+              ],
+              "correctIndex": 2,
+              "explanation": "Planning reduces avoidable stress."
+            }
+          ]
+        },
+        {
+          "slug": "b2-cultural-differences",
+          "title": "Understanding Cultural Differences",
+          "kind": "reading",
+          "skill": "reading",
+          "body": "Interpret cultural differences without stereotypes.\n\nCultural differences are easiest to notice in visible customs such as greetings, food, and clothing, but deeper values shape how people interpret time, authority, and disagreement. In some workplaces, directly challenging a manager in a meeting shows engagement; in others, concerns are raised privately to protect harmony. Neither approach is automatically rude or honest — context gives behaviour its meaning. Travellers and colleagues should observe before judging, ask respectful questions, and avoid treating one person as a spokesperson for an entire nation. Stereotypes may contain a grain of observed pattern, yet they fail when applied to individuals. The most useful skill is cultural humility: recognising that your own habits are learned, not universal. When misunderstanding occurs, describe what you observed, check your interpretation, and apologise for impact even if your intention was friendly.",
+          "questions": [
+            {
+              "prompt": "What shapes interpretation of disagreement?",
+              "options": [
+                "Only clothing",
+                "Ticket prices",
+                "Deeper cultural values",
+                "Weather"
+              ],
+              "correctIndex": 2,
+              "explanation": "Values influence behaviour's meaning."
+            },
+            {
+              "prompt": "Why avoid treating one person as a spokesperson?",
+              "options": [
+                "Nations have no culture",
+                "Questions are rude",
+                "Individuals differ within cultures",
+                "People never talk"
+              ],
+              "correctIndex": 2,
+              "explanation": "One person cannot represent everyone."
+            },
+            {
+              "prompt": "What is 'cultural humility'?",
+              "options": [
+                "Copying every custom",
+                "Recognising your habits are learned",
+                "Avoiding all contact",
+                "Thinking your habits are universal"
+              ],
+              "correctIndex": 1,
+              "explanation": "It means not assuming universality."
+            },
+            {
+              "prompt": "Complete: 'Stereotypes fail when applied ___ individuals.'",
+              "options": [
+                "to",
+                "on",
+                "with",
+                "by"
+              ],
+              "correctIndex": 0,
+              "explanation": "We apply something 'to' a person."
+            },
+            {
+              "prompt": "If misunderstanding occurs, you should...",
+              "options": [
+                "Blame intention only",
+                "Check interpretation and apologise for impact",
+                "Use a stereotype",
+                "Ignore it forever"
+              ],
+              "correctIndex": 1,
+              "explanation": "Impact matters as well as intention."
+            }
+          ]
+        },
+        {
+          "slug": "b2-travel-problems",
+          "title": "Solving Travel Problems Calmly",
+          "kind": "speaking",
+          "skill": "speaking",
+          "body": "Solve travel problems calmly and keep evidence.\n\nWhen travel goes wrong, clear communication can turn a crisis into an inconvenience. First, gather the key facts: booking reference, departure time, and what exactly has changed. Then explain the problem briefly and state what outcome you need, such as the next available train, a hotel for the night, or a refund. Polite firmness works better than shouting at staff who may not have caused the delay. Useful phrases include 'Could you check what alternatives are available?' and 'Please confirm that in writing.' Keep receipts for extra meals or transport, because compensation claims usually require evidence. If language is a barrier, show the relevant details on your phone and speak in short sentences. Finally, tell anyone waiting for you what is happening. People are generally more patient when they receive honest updates instead of silence.",
+          "questions": [
+            {
+              "prompt": "What should you gather first?",
+              "options": [
+                "Key facts and booking reference",
+                "A louder voice",
+                "Other passengers' opinions",
+                "Souvenirs"
+              ],
+              "correctIndex": 0,
+              "explanation": "Facts make help easier."
+            },
+            {
+              "prompt": "Which phrase is politely firm?",
+              "options": [
+                "Could you check what alternatives are available?",
+                "This is your fault.",
+                "Fix it now!",
+                "I give up."
+              ],
+              "correctIndex": 0,
+              "explanation": "It requests options clearly."
+            },
+            {
+              "prompt": "Why keep receipts?",
+              "options": [
+                "For decoration",
+                "Compensation claims need evidence",
+                "Staff collect them",
+                "To delay trains"
+              ],
+              "correctIndex": 1,
+              "explanation": "Evidence supports claims."
+            },
+            {
+              "prompt": "Complete: 'Please confirm that ___ writing.'",
+              "options": [
+                "for",
+                "in",
+                "by",
+                "on"
+              ],
+              "correctIndex": 1,
+              "explanation": "The phrase is 'in writing'."
+            },
+            {
+              "prompt": "Why update people waiting for you?",
+              "options": [
+                "To claim refund",
+                "They caused delay",
+                "Silence is polite",
+                "Honest updates build patience"
+              ],
+              "correctIndex": 3,
+              "explanation": "Updates reduce uncertainty."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "b2-health-and-environment",
+      "title": "Health and Environment",
+      "lessons": [
+        {
+          "slug": "b2-healthy-routines",
+          "title": "Building Healthy Routines That Last",
+          "kind": "listening",
+          "skill": "listening",
+          "body": "Build healthy routines that survive bad weeks.\n\nHealthy routines fail when they depend on motivation alone. A more reliable method is to attach a new habit to something you already do: stretch while the kettle boils, walk after lunch, or prepare tomorrow's bag before brushing your teeth. Start smaller than you think necessary, because consistency beats intensity in the early weeks. Sleep deserves special attention, since tired people find exercise, concentration, and sensible eating much harder. Regular movement does not require a gym; cycling to work, gardening, dancing, and climbing stairs all count. Track progress in a simple way and expect occasional lapses without treating them as total failure. If pain, persistent fatigue, or low mood continues, seek qualified medical advice rather than following random online remedies. Sustainable health is built from ordinary days repeated, not from one dramatic week.",
+          "questions": [
+            {
+              "prompt": "Why attach a habit to an existing routine?",
+              "options": [
+                "Kettles exercise",
+                "To avoid sleep",
+                "It makes habits invisible",
+                "Motivation is unreliable alone"
+              ],
+              "correctIndex": 3,
+              "explanation": "Cues make habits more reliable."
+            },
+            {
+              "prompt": "What beats intensity early on?",
+              "options": [
+                "Skipping days",
+                "Consistency",
+                "New equipment",
+                "Exhaustion"
+              ],
+              "correctIndex": 1,
+              "explanation": "Small repeated actions build routines."
+            },
+            {
+              "prompt": "Why is sleep important in the text?",
+              "options": [
+                "Only athletes need it",
+                "Tiredness makes other healthy choices harder",
+                "Sleep replaces exercise",
+                "It cures everything"
+              ],
+              "correctIndex": 1,
+              "explanation": "Sleep supports concentration and choices."
+            },
+            {
+              "prompt": "Complete: 'Expect occasional lapses without treating them ___ total failure.'",
+              "options": [
+                "into",
+                "for",
+                "with",
+                "as"
+              ],
+              "correctIndex": 3,
+              "explanation": "We treat something 'as' something."
+            },
+            {
+              "prompt": "What should you do about persistent fatigue?",
+              "options": [
+                "Follow random remedies",
+                "Ignore it",
+                "Exercise until collapse",
+                "Seek qualified medical advice"
+              ],
+              "correctIndex": 3,
+              "explanation": "Persistent symptoms need professional advice."
+            }
+          ]
+        },
+        {
+          "slug": "b2-climate-action",
+          "title": "Climate Action in Everyday Life",
+          "kind": "writing",
+          "skill": "writing",
+          "body": "Write about climate action beyond individual habits.\n\nClimate action works at several levels at once. Individuals can reduce waste, choose efficient appliances, eat more plant-based meals, and travel by public transport where it is practical. Yet personal choices alone cannot redesign energy systems, housing, or agriculture. Governments set standards, businesses invest in cleaner technology, and communities organise local solutions such as repair cafes and shared gardens. Effective writing about climate avoids both panic and complacency. It explains evidence, acknowledges costs, and shows who benefits from change. For example, insulating homes cuts emissions and lowers heating bills, particularly for low-income families. Writers should distinguish between reducing emissions and adapting to impacts already happening, like floods and heatwaves. Hope is most persuasive when it is attached to concrete steps, honest timelines, and examples of progress that readers can verify for themselves.",
+          "questions": [
+            {
+              "prompt": "What can individuals alone not do?",
+              "options": [
+                "Reduce waste",
+                "Eat plant-based meals",
+                "Use public transport",
+                "Redesign whole energy systems"
+              ],
+              "correctIndex": 3,
+              "explanation": "System change needs institutions too."
+            },
+            {
+              "prompt": "What does insulating homes do?",
+              "options": [
+                "Stops all climate change",
+                "Raises bills only",
+                "Causes floods",
+                "Cuts emissions and heating bills"
+              ],
+              "correctIndex": 3,
+              "explanation": "It has environmental and financial benefits."
+            },
+            {
+              "prompt": "What is the difference between mitigation and adaptation here?",
+              "options": [
+                "Writing vs speaking",
+                "Reducing emissions vs coping with impacts",
+                "They are identical",
+                "Hope vs panic"
+              ],
+              "correctIndex": 1,
+              "explanation": "The text distinguishes the two."
+            },
+            {
+              "prompt": "Complete: 'Hope is persuasive when attached ___ concrete steps.'",
+              "options": [
+                "with",
+                "to",
+                "on",
+                "by"
+              ],
+              "correctIndex": 1,
+              "explanation": "Attached 'to' something."
+            },
+            {
+              "prompt": "Effective climate writing avoids...",
+              "options": [
+                "Evidence",
+                "Costs",
+                "Examples",
+                "Panic and complacency"
+              ],
+              "correctIndex": 3,
+              "explanation": "Balance makes writing credible."
+            }
+          ]
+        },
+        {
+          "slug": "b2-future-cities",
+          "title": "Imagining Future Cities",
+          "kind": "grammar",
+          "skill": "grammar",
+          "body": "Imagine future cities and argue for better design.\n\nFuture cities will need to house more people without consuming endless land or energy. Urban planners are experimenting with compact neighbourhoods where homes, schools, shops, and workplaces sit within walking distance. If streets are designed for people rather than only cars, public space becomes safer and more social. Green roofs and street trees will not solve flooding by themselves, but they can cool districts and absorb some rainwater. Technology may help buses arrive exactly when needed, although data collection raises privacy questions that residents should debate openly. The key grammar here is conditionals: 'If rents keep rising, young workers will move away' describes a real possibility, while 'If I were mayor, I would protect parks' imagines a different present. Cities improve when technical plans are combined with democratic choices about fairness, beauty, and belonging.",
+          "questions": [
+            {
+              "prompt": "What is a compact neighbourhood?",
+              "options": [
+                "Only offices",
+                "Daily needs within walking distance",
+                "Homes far from everything",
+                "No public space"
+              ],
+              "correctIndex": 1,
+              "explanation": "Compact design reduces travel need."
+            },
+            {
+              "prompt": "What can street trees do?",
+              "options": [
+                "Collect data",
+                "Cool districts and absorb rainwater",
+                "Replace housing",
+                "Solve all flooding"
+              ],
+              "correctIndex": 1,
+              "explanation": "They help but are not complete solutions."
+            },
+            {
+              "prompt": "Which sentence is a real possibility conditional?",
+              "options": [
+                "If I had wings...",
+                "If yesterday were tomorrow...",
+                "If rents keep rising, workers will move away.",
+                "If I were mayor, I would protect parks."
+              ],
+              "correctIndex": 2,
+              "explanation": "First conditional: if + present, will."
+            },
+            {
+              "prompt": "Complete: 'If I ___ mayor, I would protect parks.'",
+              "options": [
+                "am",
+                "were",
+                "will be",
+                "was"
+              ],
+              "correctIndex": 1,
+              "explanation": "Second conditional uses 'were' for imagined present."
+            },
+            {
+              "prompt": "What concern does transport data raise?",
+              "options": [
+                "Beauty",
+                "Rainfall",
+                "Rents only",
+                "Privacy"
+              ],
+              "correctIndex": 3,
+              "explanation": "Data collection raises privacy questions."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "word": "ambition",
+      "phonetic": "/æmˈbɪʃn/",
+      "meaning_id": "ambisi",
+      "example": "Her ambition is to lead a design team."
+    },
+    {
+      "word": "workload",
+      "phonetic": "/ˈwɜːkləʊd/",
+      "meaning_id": "beban kerja",
+      "example": "Her workload doubled during the launch."
+    },
+    {
+      "word": "clarify",
+      "phonetic": "/ˈklærɪfaɪ/",
+      "meaning_id": "memperjelas",
+      "example": "Could you clarify the final requirement?"
+    },
+    {
+      "word": "hypothesis",
+      "phonetic": "/haɪˈpɒθəsɪs/",
+      "meaning_id": "hipotesis/dugaan awal",
+      "example": "Test the hypothesis with a small survey."
+    },
+    {
+      "word": "priority",
+      "phonetic": "/praɪˈɒrəti/",
+      "meaning_id": "prioritas",
+      "example": "Safety is our first priority."
+    },
+    {
+      "word": "adaptable",
+      "phonetic": "/əˈdæptəbl/",
+      "meaning_id": "mudah beradaptasi",
+      "example": "Adaptable teams handle change better."
+    },
+    {
+      "word": "income",
+      "phonetic": "/ˈɪnkʌm/",
+      "meaning_id": "penghasilan",
+      "example": "His income varies from month to month."
+    },
+    {
+      "word": "recruitment",
+      "phonetic": "/rɪˈkruːtmənt/",
+      "meaning_id": "perekrutan",
+      "example": "Recruitment starts after the budget is approved."
+    },
+    {
+      "word": "trade-off",
+      "phonetic": "/ˈtreɪd ɒf/",
+      "meaning_id": "kompromi untung-rugi",
+      "example": "Remote work involves a trade-off."
+    },
+    {
+      "word": "transferable",
+      "phonetic": "/trænsˈfɜːrəbl/",
+      "meaning_id": "dapat dialihkan",
+      "example": "Communication is a transferable skill."
+    },
+    {
+      "word": "bias",
+      "phonetic": "/ˈbaɪəs/",
+      "meaning_id": "bias; keberpihakan",
+      "example": "Every source may contain some bias."
+    },
+    {
+      "word": "coverage",
+      "phonetic": "/ˈkʌvərɪdʒ/",
+      "meaning_id": "liputan berita",
+      "example": "Coverage of the flood focused on the city centre."
+    },
+    {
+      "word": "consistent",
+      "phonetic": "/kənˈsɪstənt/",
+      "meaning_id": "konsisten",
+      "example": "Consistent practice beats occasional effort."
+    },
+    {
+      "word": "loaded",
+      "phonetic": "/ˈləʊdɪd/",
+      "meaning_id": "bermuatan emosi (kata)",
+      "example": "Loaded language influences readers."
+    },
+    {
+      "word": "perspective",
+      "phonetic": "/pəˈspektɪv/",
+      "meaning_id": "sudut pandang",
+      "example": "Try to see her perspective."
+    },
+    {
+      "word": "habit",
+      "phonetic": "/ˈhæbɪt/",
+      "meaning_id": "kebiasaan",
+      "example": "Reading is a useful habit."
+    },
+    {
+      "word": "routine",
+      "phonetic": "/ruːˈtiːn/",
+      "meaning_id": "rutinitas",
+      "example": "My morning routine starts with tea."
+    },
+    {
+      "word": "scroll",
+      "phonetic": "/skrəʊl/",
+      "meaning_id": "menggulir layar",
+      "example": "Do not scroll while crossing the road."
+    },
+    {
+      "word": "debate",
+      "phonetic": "/dɪˈbeɪt/",
+      "meaning_id": "debat",
+      "example": "The debate remained respectful."
+    },
+    {
+      "word": "concession",
+      "phonetic": "/kənˈseʃn/",
+      "meaning_id": "pengakuan atas poin lawan",
+      "example": "His concession made the argument fairer."
+    },
+    {
+      "word": "itinerary",
+      "phonetic": "/aɪˈtɪnərəri/",
+      "meaning_id": "rencana perjalanan",
+      "example": "Share your itinerary with a friend."
+    },
+    {
+      "word": "belongings",
+      "phonetic": "/bɪˈlɒŋɪŋz/",
+      "meaning_id": "barang bawaan",
+      "example": "Keep your belongings with you at all times."
+    },
+    {
+      "word": "delayed",
+      "phonetic": "/dɪˈleɪd/",
+      "meaning_id": "tertunda",
+      "example": "The ferry was delayed by fog."
+    },
+    {
+      "word": "reimbursement",
+      "phonetic": "/ˌriːɪmˈbɜːsmənt/",
+      "meaning_id": "penggantian biaya",
+      "example": "Reimbursement takes about two weeks."
+    },
+    {
+      "word": "settlement",
+      "phonetic": "/ˈsetlmənt/",
+      "meaning_id": "penyelesaian/kompensasi kesepakatan",
+      "example": "They reached a settlement with the airline."
+    },
+    {
+      "word": "norm",
+      "phonetic": "/nɔːm/",
+      "meaning_id": "norma kebiasaan",
+      "example": "Queuing is a strong social norm here."
+    },
+    {
+      "word": "stereotype",
+      "phonetic": "/ˈsteriətaɪp/",
+      "meaning_id": "stereotip",
+      "example": "Avoid applying stereotypes to individuals."
+    },
+    {
+      "word": "humility",
+      "phonetic": "/hjuːˈmɪləti/",
+      "meaning_id": "kerendahan hati",
+      "example": "Cultural humility prevents hasty judgement."
+    },
+    {
+      "word": "spokesperson",
+      "phonetic": "/ˈspəʊkspɜːsn/",
+      "meaning_id": "juru bicara",
+      "example": "She is not a spokesperson for everyone."
+    },
+    {
+      "word": "misunderstanding",
+      "phonetic": "/ˌmɪsʌndəˈstændɪŋ/",
+      "meaning_id": "kesalahpahaman",
+      "example": "A quick call cleared the misunderstanding."
+    },
+    {
+      "word": "consistency",
+      "phonetic": "/kənˈsɪstənsi/",
+      "meaning_id": "konsistensi",
+      "example": "Consistency matters more than intensity."
+    },
+    {
+      "word": "fatigue",
+      "phonetic": "/fəˈtiːɡ/",
+      "meaning_id": "kelelahan",
+      "example": "Persistent fatigue needs medical advice."
+    },
+    {
+      "word": "lapse",
+      "phonetic": "/læps/",
+      "meaning_id": "kekhilafan sesaat",
+      "example": "A lapse does not erase progress."
+    },
+    {
+      "word": "renewable",
+      "phonetic": "/rɪˈnjuːəbl/",
+      "meaning_id": "terbarukan",
+      "example": "Renewable energy is getting cheaper."
+    },
+    {
+      "word": "appliance",
+      "phonetic": "/əˈplaɪəns/",
+      "meaning_id": "peralatan rumah tangga",
+      "example": "Efficient appliances save energy."
+    },
+    {
+      "word": "emission",
+      "phonetic": "/ɪˈmɪʃn/",
+      "meaning_id": "emisi",
+      "example": "Insulation reduces emissions."
+    },
+    {
+      "word": "insulate",
+      "phonetic": "/ˈɪnsjuleɪt/",
+      "meaning_id": "mengisolasi (panas)",
+      "example": "Insulate the roof before winter."
+    },
+    {
+      "word": "adaptation",
+      "phonetic": "/ˌædæpˈteɪʃn/",
+      "meaning_id": "adaptasi",
+      "example": "Flood defence is climate adaptation."
+    },
+    {
+      "word": "complacency",
+      "phonetic": "/kəmˈpleɪsnsi/",
+      "meaning_id": "rasa puas diri berlebihan",
+      "example": "Complacency delays necessary action."
+    },
+    {
+      "word": "neighbourhood",
+      "phonetic": "/ˈneɪbəhʊd/",
+      "meaning_id": "lingkungan tempat tinggal",
+      "example": "Our neighbourhood has a shared garden."
+    },
+    {
+      "word": "urban",
+      "phonetic": "/ˈɜːbən/",
+      "meaning_id": "perkotaan",
+      "example": "Urban planners design public space."
+    },
+    {
+      "word": "resident",
+      "phonetic": "/ˈrezɪdənt/",
+      "meaning_id": "penduduk setempat",
+      "example": "Residents debated the new plan."
+    },
+    {
+      "word": "privacy",
+      "phonetic": "/ˈprɪvəsi/",
+      "meaning_id": "privasi",
+      "example": "Data collection raises privacy questions."
+    },
+    {
+      "word": "fairness",
+      "phonetic": "/ˈfeənəs/",
+      "meaning_id": "keadilan",
+      "example": "Fairness should guide city policy."
+    },
+    {
+      "word": "belonging",
+      "phonetic": "/bɪˈlɒŋɪŋ/",
+      "meaning_id": "rasa memiliki; diterima",
+      "example": "Belonging makes a city feel like home."
+    },
+    {
+      "word": "candidate",
+      "phonetic": "/ˈkændɪdət/",
+      "meaning_id": "kandidat",
+      "example": "Each candidate answered questions."
+    },
+    {
+      "word": "colleague",
+      "phonetic": "/ˈkɒliːɡ/",
+      "meaning_id": "rekan kerja",
+      "example": "My colleague checked the figures."
+    },
+    {
+      "word": "attachment",
+      "phonetic": "/əˈtætʃmənt/",
+      "meaning_id": "lampiran",
+      "example": "I forgot the email attachment."
+    },
+    {
+      "word": "ownership",
+      "phonetic": "/ˈəʊnəʃɪp/",
+      "meaning_id": "rasa memiliki tanggung jawab",
+      "example": "Ownership means fixing problems without being asked."
+    },
+    {
+      "word": "outcome",
+      "phonetic": "/ˈaʊtkʌm/",
+      "meaning_id": "hasil",
+      "example": "State the outcome you need."
+    },
+    {
+      "word": "alternative",
+      "phonetic": "/ɔːlˈtɜːnətɪv/",
+      "meaning_id": "alternatif",
+      "example": "What alternatives are available?"
+    },
+    {
+      "word": "receipt",
+      "phonetic": "/rɪˈsiːt/",
+      "meaning_id": "tanda terima",
+      "example": "Keep the receipt for your claim."
+    },
+    {
+      "word": "queue",
+      "phonetic": "/kjuː/",
+      "meaning_id": "antrean",
+      "example": "We waited in a long queue."
+    },
+    {
+      "word": "spontaneity",
+      "phonetic": "/ˌspɒntəˈneɪəti/",
+      "meaning_id": "spontanitas",
+      "example": "Good planning protects spontaneity."
+    },
+    {
+      "word": "authority",
+      "phonetic": "/ɔːˈθɒrəti/",
+      "meaning_id": "otoritas",
+      "example": "Attitudes to authority differ."
+    },
+    {
+      "word": "harmony",
+      "phonetic": "/ˈhɑːməni/",
+      "meaning_id": "keharmonisan",
+      "example": "Private feedback can protect harmony."
+    },
+    {
+      "word": "interpretation",
+      "phonetic": "/ɪnˌtɜːprɪˈteɪʃn/",
+      "meaning_id": "penafsiran",
+      "example": "Check your interpretation before judging."
+    },
+    {
+      "word": "apologise",
+      "phonetic": "/əˈpɒlədʒaɪz/",
+      "meaning_id": "meminta maaf",
+      "example": "Apologise for the impact caused."
+    },
+    {
+      "word": "verify",
+      "phonetic": "/ˈverɪfaɪ/",
+      "meaning_id": "memverifikasi",
+      "example": "Verify the claim before sharing it."
+    },
+    {
+      "word": "timeline",
+      "phonetic": "/ˈtaɪmlaɪn/",
+      "meaning_id": "garis waktu; jadwal",
+      "example": "Give an honest timeline for change."
+    }
+  ],
+  "pronunciation": [
+    {
+      "phrase": "Could you clarify what you mean?",
+      "focus": "Polite rising intonation in clarification questions"
+    },
+    {
+      "phrase": "I helped the team meet the deadline.",
+      "focus": "Stress on key information words: helped, team, deadline"
+    },
+    {
+      "phrase": "Please let me know if this timing works.",
+      "focus": "Weak form of 'please' and linking 'let me'"
+    },
+    {
+      "phrase": "What data supports that claim?",
+      "focus": "Clear final consonants in 'supports' and 'claim'"
+    },
+    {
+      "phrase": "I understand the concern, but the evidence is clear.",
+      "focus": "Pause after concession before 'but'"
+    },
+    {
+      "phrase": "We used to write letters every week.",
+      "focus": "'Used to' pronounced /juːst tə/"
+    },
+    {
+      "phrase": "She is always checking her phone.",
+      "focus": "Stress on 'always' to show repetition"
+    },
+    {
+      "phrase": "Tickets must be booked in advance.",
+      "focus": "Linking 'booked in advance'"
+    },
+    {
+      "phrase": "Could you check what alternatives are available?",
+      "focus": "Polite request intonation"
+    },
+    {
+      "phrase": "Please confirm that in writing.",
+      "focus": "Stress on 'confirm' and 'writing'"
+    },
+    {
+      "phrase": "Neither approach is automatically rude.",
+      "focus": "'Neither' with clear /ð/ sound"
+    },
+    {
+      "phrase": "Check your interpretation before judging.",
+      "focus": "Word stress: in-ter-pre-TA-tion"
+    },
+    {
+      "phrase": "Consistency beats intensity.",
+      "focus": "Contrastive stress on both nouns"
+    },
+    {
+      "phrase": "Persistent fatigue needs medical advice.",
+      "focus": "Stress: per-SIS-tent, fa-TIGUE"
+    },
+    {
+      "phrase": "Insulating homes lowers heating bills.",
+      "focus": "Linking 'homes lowers' without pause"
+    },
+    {
+      "phrase": "If rents keep rising, workers will move away.",
+      "focus": "Rising intonation in the if-clause"
+    },
+    {
+      "phrase": "If I were mayor, I would protect parks.",
+      "focus": "Weak 'were' and contracted rhythm"
+    },
+    {
+      "phrase": "Share your itinerary with someone you trust.",
+      "focus": "Stress: i-TIN-er-ary"
+    },
+    {
+      "phrase": "A lapse does not erase progress.",
+      "focus": "Clear /ps/ cluster in 'lapse'"
+    },
+    {
+      "phrase": "Honest updates build patience.",
+      "focus": "Linking 'honest updates'"
+    }
+  ],
+  "assessment": {
+    "title": "B2 Level Assessment",
+    "questions": [
+      {
+        "prompt": "Complete: 'Could you ___ the requirement?'",
+        "options": [
+          "clarifies",
+          "clarifying",
+          "clarify",
+          "clarified to"
+        ],
+        "correctIndex": 2,
+        "explanation": "After 'could you', use base verb 'clarify'.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Which sentence gives evidence?",
+        "options": [
+          "I trained three colleagues and errors fell by half.",
+          "I like teams.",
+          "I am great.",
+          "Trust me."
+        ],
+        "correctIndex": 0,
+        "explanation": "It gives a concrete result.",
+        "skill": "speaking"
+      },
+      {
+        "prompt": "Best subject line?",
+        "options": [
+          "Decision needed: workshop venue",
+          "URGENT!!!",
+          "Stuff",
+          "Hello"
+        ],
+        "correctIndex": 0,
+        "explanation": "It states purpose clearly.",
+        "skill": "writing"
+      },
+      {
+        "prompt": "A trade-off is...",
+        "options": [
+          "a free gain",
+          "a queue",
+          "balancing gain and loss",
+          "a salary"
+        ],
+        "correctIndex": 2,
+        "explanation": "Trade-offs involve both sides.",
+        "skill": "vocabulary"
+      },
+      {
+        "prompt": "Which word is most loaded?",
+        "options": [
+          "passengers",
+          "mob",
+          "residents",
+          "officials"
+        ],
+        "correctIndex": 1,
+        "explanation": "'Mob' is emotionally loaded.",
+        "skill": "listening"
+      },
+      {
+        "prompt": "Complete: 'We ___ live abroad, but now we do not.'",
+        "options": [
+          "are use",
+          "uses to",
+          "used to",
+          "would be"
+        ],
+        "correctIndex": 2,
+        "explanation": "Past habit ended: used to.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "A concession in debate...",
+        "options": [
+          "avoids facts",
+          "ends discussion",
+          "acknowledges the other side",
+          "insults opponents"
+        ],
+        "correctIndex": 2,
+        "explanation": "It shows fairness.",
+        "skill": "speaking"
+      },
+      {
+        "prompt": "Keep medication in hand luggage because...",
+        "options": [
+          "it is fashionable",
+          "hotels require it",
+          "queues are long",
+          "bags may be delayed"
+        ],
+        "correctIndex": 3,
+        "explanation": "Essentials must stay accessible.",
+        "skill": "reading"
+      },
+      {
+        "prompt": "Complete: 'Book tickets in ___.'",
+        "options": [
+          "advancing",
+          "advanced",
+          "advances",
+          "advance"
+        ],
+        "correctIndex": 3,
+        "explanation": "Phrase: in advance.",
+        "skill": "vocabulary"
+      },
+      {
+        "prompt": "Cultural humility means...",
+        "options": [
+          "copy everything",
+          "your habits are learned, not universal",
+          "avoid people",
+          "your habits are universal"
+        ],
+        "correctIndex": 1,
+        "explanation": "It rejects assumed universality.",
+        "skill": "reading"
+      },
+      {
+        "prompt": "Polite firm travel phrase:",
+        "options": [
+          "Fix it!",
+          "Your fault!",
+          "Never mind.",
+          "Could you check alternatives?"
+        ],
+        "correctIndex": 3,
+        "explanation": "Clear polite request.",
+        "skill": "speaking"
+      },
+      {
+        "prompt": "Why keep receipts?",
+        "options": [
+          "For queues",
+          "Decoration",
+          "Evidence for compensation",
+          "To delay travel"
+        ],
+        "correctIndex": 2,
+        "explanation": "Claims need evidence.",
+        "skill": "reading"
+      },
+      {
+        "prompt": "Habits last when attached to...",
+        "options": [
+          "motivation only",
+          "intense weeks",
+          "new equipment",
+          "existing routines"
+        ],
+        "correctIndex": 3,
+        "explanation": "Cues support consistency.",
+        "skill": "listening"
+      },
+      {
+        "prompt": "Complete: 'Treat a lapse ___ a small setback.'",
+        "options": [
+          "as",
+          "for",
+          "into",
+          "with"
+        ],
+        "correctIndex": 0,
+        "explanation": "Treat as.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Insulating homes...",
+        "options": [
+          "raises emissions",
+          "cuts emissions and bills",
+          "causes floods",
+          "stops adaptation"
+        ],
+        "correctIndex": 1,
+        "explanation": "Both benefits are stated.",
+        "skill": "reading"
+      },
+      {
+        "prompt": "Adaptation means...",
+        "options": [
+          "coping with impacts",
+          "panic",
+          "writing headlines",
+          "reducing emissions only"
+        ],
+        "correctIndex": 0,
+        "explanation": "Adaptation copes with impacts.",
+        "skill": "vocabulary"
+      },
+      {
+        "prompt": "First conditional:",
+        "options": [
+          "If rents rise, people will move.",
+          "If I were mayor...",
+          "If I had wings...",
+          "If I would be mayor..."
+        ],
+        "correctIndex": 0,
+        "explanation": "If + present, will.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Complete: 'If I ___ you, I would ask.'",
+        "options": [
+          "will be",
+          "were",
+          "am",
+          "was"
+        ],
+        "correctIndex": 1,
+        "explanation": "Imagined present uses were.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Reliable news practice:",
+        "options": [
+          "Trust one headline",
+          "Compare reliable sources",
+          "Share first",
+          "Ignore context"
+        ],
+        "correctIndex": 1,
+        "explanation": "Comparison improves judgement.",
+        "skill": "listening"
+      },
+      {
+        "prompt": "Best closing email line:",
+        "options": [
+          "SEND NOW",
+          "Whatever.",
+          "Sorry sorry.",
+          "Please let me know if this works."
+        ],
+        "correctIndex": 3,
+        "explanation": "Polite invitation to reply.",
+        "skill": "writing"
+      }
+    ]
+  }
+}

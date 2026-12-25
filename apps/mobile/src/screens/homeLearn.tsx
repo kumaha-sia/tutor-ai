@@ -753,11 +753,20 @@ export function CourseDetailScreen({ nav, courseId }: ScreenProps & { courseId: 
   const { state } = useApp();
   const course = useAsync(() => repository.getCourse(courseId), [courseId]);
   const lessons = useAsync(() => repository.listLessons(courseId), [courseId]);
+  // Curriculum integration (docs/bmad/44): the level's vocabulary,
+  // assessment bank and pronunciation set must be reachable from
+  // the course itself, not only via word-of-day / assessment center.
+  const vocab = useAsync(() => repository.listVocabulary(), []);
+  const assessmentTypes = useAsync(() => repository.listAssessmentTypes(), []);
   const isPro = state.subscription.planId !== 'free';
   if (course.loading || lessons.loading) return <Page><ScreenHeader title="Course" onBack={nav.goBack} /><LoadingList /></Page>;
   if (course.error || !course.data) return <Page><ScreenHeader title="Course" onBack={nav.goBack} /><ErrorState message={course.error ?? 'Course not found.'} onRetry={course.retry} /></Page>;
   const c = course.data;
   const locked = c.proOnly && !isPro;
+  const levelWords = (vocab.data ?? []).filter((v) => v.level === c.levelFrom);
+  const levelAssessment = (assessmentTypes.data ?? []).find(
+    (t) => t.id === `level-${c.levelFrom.toLowerCase()}`,
+  );
   const next = (lessons.data ?? []).find((l) => !state.progress.completedLessonIds.includes(l.id)) ?? lessons.data?.[0];
   return (
     <Page footer={locked ? (
@@ -779,6 +788,13 @@ export function CourseDetailScreen({ nav, courseId }: ScreenProps & { courseId: 
         </View>
         <AppText variant="caption" color="secondary">Before you start: {c.prerequisites}</AppText>
       </View>
+      {levelAssessment ? (
+        <Button title={`${c.levelFrom} assessment — ${levelAssessment.title}`} variant="secondary"
+          icon="clipboard-outline"
+          onPress={() => nav.navigate({ name: 'AssessmentInstructions', typeId: levelAssessment.id })} />
+      ) : null}
+      <Button title="Pronunciation practice" variant="secondary" icon="mic-outline"
+        onPress={() => nav.navigate({ name: 'Pronunciation' })} />
       <SectionHeader title="Lessons" />
       {(lessons.data ?? []).map((lesson) => {
         const done = state.progress.completedLessonIds.includes(lesson.id);
@@ -805,6 +821,17 @@ export function CourseDetailScreen({ nav, courseId }: ScreenProps & { courseId: 
           </Card>
         );
       })}
+      {levelWords.length ? (
+        <>
+          <SectionHeader title={`Words in this course (${levelWords.length})`} />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {levelWords.map((v) => (
+              <Chip key={v.id} label={v.word}
+                onPress={() => nav.navigate({ name: 'VocabularyDetail', vocabularyId: v.id })} />
+            ))}
+          </View>
+        </>
+      ) : null}
     </Page>
   );
 }
@@ -1272,7 +1299,7 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
         <Card onPress={() => nav.navigate({ name: 'VocabularyDetail', vocabularyId: vocabItem.id })}
           accessibilityLabel={`Word ${vocabItem.word}`}>
           <AppText variant="h3">{vocabItem.word}</AppText>
-          <AppText color="secondary">{vocabItem.partOfSpeech} · {vocabItem.phonetic}</AppText>
+          <AppText color="secondary">{vocabItem.partOfSpeech ? `${vocabItem.partOfSpeech} · ${vocabItem.phonetic}` : vocabItem.phonetic}</AppText>
           <AppText>{vocabItem.definition}</AppText>
           <AppText color="secondary">“{vocabItem.example}”</AppText>
           <AppText variant="caption" color="primary">Tap for full detail and saving</AppText>
@@ -1350,7 +1377,7 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
             .finally(() => setSavePending(false));
         }} />
     )}>
-      <ScreenHeader title={v.word} subtitle={`${v.level} · ${v.partOfSpeech}`} onBack={nav.goBack}
+      <ScreenHeader title={v.word} subtitle={v.partOfSpeech ? `${v.level} · ${v.partOfSpeech}` : v.level} onBack={nav.goBack}
         right={position >= 0 && (all.data?.length ?? 0) > 0 ? (
           <View style={{
             backgroundColor: theme.colors.surface, borderRadius: 999, paddingHorizontal: 13, paddingVertical: 8,
@@ -1379,7 +1406,7 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
             <AppText variant="display" style={{ flex: 1 }}>{v.word}</AppText>
             <Badge label={v.level} tone="coral" />
           </View>
-          <AppText color="secondary">{v.phonetic} · {v.partOfSpeech}</AppText>
+          <AppText color="secondary">{v.partOfSpeech ? `${v.phonetic} · ${v.partOfSpeech}` : v.phonetic}</AppText>
           <AppText variant="bodyLarge">{v.definition}</AppText>
           <Gradient colors={[theme.colors.lavenderSoft, theme.colors.pinkSoft]} direction="diagonal"
             style={{ borderRadius: 18, padding: 14, marginTop: 4 }}>

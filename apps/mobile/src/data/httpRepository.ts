@@ -11,6 +11,7 @@ import {
   Lesson, Milestone, Plan, Scenario, TutorMode, VocabularyItem,
 } from '../domain/types';
 import { conversationApi, stripQuestionKey, userApi } from './api';
+import { courseDisplayCopy, vocabularyDisplayDefinition } from '../domain/format';
 import { apiList, apiRequest, newIdempotencyKey } from './httpClient';
 import {
   LerivoRepository, PronunciationPhrase, RepositoryError, TutorReply,
@@ -30,13 +31,21 @@ function stripLessonKey(lesson: Lesson): Lesson {
 
 const LEGACY_SEED_DESCRIPTION = 'Seed course proving the catalog pipeline; not the final curriculum.';
 function honestCourseCopy(course: Course): Course {
-  if (course.description !== LEGACY_SEED_DESCRIPTION) return course;
-  return {
-    ...course,
-    description: 'Start from zero: greetings, introductions, numbers, family, daily routines, and ordering food — short lessons with instant feedback.',
-    prerequisites: course.prerequisites === 'None. Starter course.'
-      ? 'None — start here if you are new to English.' : course.prerequisites,
-  };
+  const legacy = course.description === LEGACY_SEED_DESCRIPTION;
+  const description = legacy
+    ? 'Start from zero: greetings, introductions, numbers, family, daily routines, and ordering food — short lessons with instant feedback.'
+    : course.description;
+  const prerequisites = course.prerequisites === 'None. Starter course.'
+    ? 'None — start here if you are new to English.'
+    : course.prerequisites;
+  return courseDisplayCopy({ ...course, description, prerequisites });
+}
+
+/** Imported vocabulary has an Indonesian meaning but no English
+ *  definition or part of speech (authoring schema): surface the
+ *  meaning as the definition instead of rendering blank cards. */
+function honestVocabulary(item: VocabularyItem): VocabularyItem {
+  return { ...item, definition: vocabularyDisplayDefinition(item) };
 }
 
 export class HttpRepository implements LerivoRepository {
@@ -59,11 +68,13 @@ export class HttpRepository implements LerivoRepository {
   async getLesson(id: string): Promise<Lesson> {
     return stripLessonKey(await apiRequest<Lesson>(`/lessons/${encodeURIComponent(id)}`));
   }
-  listVocabulary(): Promise<VocabularyItem[]> {
-    return apiList<VocabularyItem>('/vocabulary');
+  async listVocabulary(): Promise<VocabularyItem[]> {
+    return (await apiList<VocabularyItem>('/vocabulary')).map(honestVocabulary);
   }
-  getVocabulary(id: string): Promise<VocabularyItem> {
-    return apiRequest<VocabularyItem>(`/vocabulary/${encodeURIComponent(id)}`);
+  async getVocabulary(id: string): Promise<VocabularyItem> {
+    return honestVocabulary(
+      await apiRequest<VocabularyItem>(`/vocabulary/${encodeURIComponent(id)}`),
+    );
   }
   listTutorModes(): Promise<TutorMode[]> {
     return apiList<TutorMode>('/tutor/modes');

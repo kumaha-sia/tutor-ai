@@ -18,7 +18,7 @@ Alasan singkat:
 - **Anti-XSS bawaan** — teks dari API dirender lewat JSX (escaping
   otomatis React); tidak ada `dangerouslySetInnerHTML` di aplikasi ini.
 
-Halaman: **Login admin, Dashboard, Users, AI Providers, Audit Log, Support.**
+Halaman: **Login admin, Dashboard, Users, AI Providers, Curriculum, Audit Log, Support.**
 Semua angka dan daftar berasal dari API nyata; tidak ada data contoh/karangan.
 KPI keempat adalah **Premium aktif, bukan pendapatan**. Kelima provider
 termasuk `gemini_text` ditampilkan; OpenAI/Azure/Cartesia dilabeli jujur
@@ -37,13 +37,14 @@ apps/admin/
     app/                      shell: App.tsx (routing hash + topbar),
                               Sidebar.tsx (menu pill gradien + profil admin)
     domain/                   model murni, tanpa fetch/DOM
-      types.ts                kontrak API (overview/users/providers/audit/support)
+      types.ts                kontrak API (overview/users/providers/curriculum/audit/support)
       providers.ts            label + status jujur provider, flatten
+      curriculum.ts           keadaan level + hitungan file vs DB (murni)
     infrastructure/api/       client HTTP + endpoint per fitur
       client.ts               fetch, token sessionStorage, refresh rotasi
                               single-flight; apiBase.ts resolusi API base
                               (produksi same-origin, override dev saja)
-      auth.ts  overview.ts  providers.ts  users.ts  audit.ts  support.ts
+      auth.ts  overview.ts  providers.ts  curriculum.ts  users.ts  audit.ts  support.ts
     features/                 modul per fitur: hook (logika) + page + komponen
       auth/       useAuth.ts, LoginPage.tsx
       overview/   useOverview.ts, overviewModel.ts (pemetaan murni),
@@ -51,6 +52,9 @@ apps/admin/
                   components/KpiCard.tsx, components/VoiceChart.tsx
       providers/  useProviders.ts, ProvidersPage.tsx,
                   components/ProviderCard.tsx, components/ProviderHealthList.tsx
+      curriculum/ useCurriculum.ts, CurriculumPage.tsx,
+                  components/LevelCard.tsx (status/validate/import
+                  kurikulum A1–C1, docs/bmad/43-44)
       users/      useUsers.ts, UsersPage.tsx
       audit/      useAuditLog.ts, AuditPage.tsx
       support/    useSupportMessages.ts, SupportPage.tsx
@@ -138,6 +142,8 @@ Routing hash-based (`#/dashboard`, `#/users`, `#/providers`, `#/audit`,
 | Set API key | `PUT /v1/admin/providers/{capability}/{providerKey}/api-key` |
 | Daftar pengguna | `GET /v1/admin/users?q=&plan=&limit=&offset=` |
 | Grant / revoke Premium | `POST /v1/admin/users/{id}/grant-plan` `{planId, until, reason}`, `POST .../revoke-plan` `{reason}` |
+| Status kurikulum | `GET /v1/admin/curriculum/status` |
+| Validate / import kurikulum | `POST /v1/admin/curriculum/{level}/validate`, `POST /v1/admin/curriculum/{level}/import` (422 + `details.issues` bila invalid) |
 | Audit log | `GET /v1/admin/audit-log?limit=&cursor=` |
 | Pesan support | `GET /v1/admin/support/messages?limit=&cursor=` |
 

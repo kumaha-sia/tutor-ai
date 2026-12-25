@@ -1,0 +1,1491 @@
+{
+  "level": "B1",
+  "course": {
+    "slug": "b1-independent-english",
+    "title": "B1 Independent English",
+    "description": "An intermediate course for learners aged 16 and above, developing independent opinions, media literacy, career language, narrative storytelling, environmental writing, wellbeing vocabulary and balanced debate."
+  },
+  "modules": [
+    {
+      "slug": "b1-opinions-ideas",
+      "title": "Opinions and Ideas",
+      "lessons": [
+        {
+          "slug": "b1-expressing-opinions",
+          "title": "Expressing and Supporting Opinions",
+          "kind": "speaking",
+          "skill": "speaking",
+          "body": "Express, support and soften opinions.\n\nAt B1 level, stating an opinion is only the beginning; you should support it with reasons and examples. Useful frames include 'In my opinion,' 'I believe that,' and 'From my point of view.' Follow with because or for example: 'Online learning is effective because students can review lessons, and for example, recordings help before exams.' Acknowledge other views politely with 'I see your point, but' or 'That is true; however.' Avoid sounding absolute by using may, might, and tend to. End by summarising: 'Overall, the benefits outweigh the drawbacks.' This structure makes discussions clearer, more balanced, and more persuasive for listeners.",
+          "questions": [
+            {
+              "prompt": "Which phrase introduces an opinion?",
+              "options": [
+                "For instance yesterday",
+                "In my opinion",
+                "As a result of rain",
+                "Yesterday at noon"
+              ],
+              "correctIndex": 1,
+              "explanation": "In my opinion introduces a viewpoint."
+            },
+            {
+              "prompt": "How can you support an opinion?",
+              "options": [
+                "Repeat it louder",
+                "Give reasons and examples",
+                "Change the topic",
+                "Use only adjectives"
+              ],
+              "correctIndex": 1,
+              "explanation": "Reasons and examples support opinions."
+            },
+            {
+              "prompt": "Which phrase politely disagrees?",
+              "options": [
+                "You are completely wrong",
+                "Whatever you say",
+                "That is stupid",
+                "I see your point, but..."
+              ],
+              "correctIndex": 3,
+              "explanation": "This acknowledges the other view politely."
+            },
+            {
+              "prompt": "Which word makes a claim less absolute?",
+              "options": [
+                "Always",
+                "May",
+                "Certainly",
+                "Never"
+              ],
+              "correctIndex": 1,
+              "explanation": "May shows possibility, not certainty."
+            },
+            {
+              "prompt": "'Overall, the benefits outweigh the drawbacks' is used to:",
+              "options": [
+                "Summarise a conclusion",
+                "Open a story",
+                "Describe weather",
+                "Ask a question"
+              ],
+              "correctIndex": 0,
+              "explanation": "It summarises the final judgement."
+            }
+          ]
+        },
+        {
+          "slug": "b1-news-media",
+          "title": "Understanding News and Media",
+          "kind": "reading",
+          "skill": "reading",
+          "body": "Read news critically and spot misleading headlines.\n\nReading news critically means separating facts from opinions. A headline is designed to attract attention, so it may exaggerate or leave out important details. Check who wrote the article, when it was published, and whether other reliable sources report the same information. Facts can be verified, such as dates, numbers, and direct quotations, while opinions use judgement words like terrible, wonderful, or obviously. Photographs and short video clips can also mislead when they are taken out of context. Before sharing a story, ask three questions: Who is the source? What evidence is given? Who benefits if I believe this? These habits protect you from misinformation.",
+          "questions": [
+            {
+              "prompt": "Why can headlines mislead?",
+              "options": [
+                "They may exaggerate to attract attention",
+                "They contain no words",
+                "They are always false",
+                "They are written by readers"
+              ],
+              "correctIndex": 0,
+              "explanation": "Headlines may exaggerate for attention."
+            },
+            {
+              "prompt": "Which is a fact rather than an opinion?",
+              "options": [
+                "Obviously everyone agrees",
+                "The meeting happened on Tuesday",
+                "The plan is wonderful",
+                "The policy is terrible"
+              ],
+              "correctIndex": 1,
+              "explanation": "A date can be verified."
+            },
+            {
+              "prompt": "What should you check about an article?",
+              "options": [
+                "Only the headline colour",
+                "The writer's favourite food",
+                "Author, date and other sources",
+                "Number of advertisements"
+              ],
+              "correctIndex": 2,
+              "explanation": "Source, date and corroboration matter."
+            },
+            {
+              "prompt": "What does 'out of context' mean for a photo?",
+              "options": [
+                "Shared online",
+                "Shown without its full background",
+                "Taken by a professional",
+                "Printed in colour"
+              ],
+              "correctIndex": 1,
+              "explanation": "Context is the surrounding background."
+            },
+            {
+              "prompt": "Before sharing a story, ask:",
+              "options": [
+                "Do my friends like it?",
+                "Is the headline exciting?",
+                "Who benefits if I believe this?",
+                "How fast can I share it?"
+              ],
+              "correctIndex": 2,
+              "explanation": "This question reveals possible motives."
+            }
+          ]
+        },
+        {
+          "slug": "b1-first-conditional",
+          "title": "Real Conditions: First Conditional",
+          "kind": "grammar",
+          "skill": "grammar",
+          "body": "Talk about real future conditions and results.\n\nThe first conditional describes a real possible future situation and its result. The structure is if plus present simple, then will plus base verb: 'If it rains tomorrow, we will stay at home.' The if clause can come second without a comma: 'We will stay at home if it rains.' Use unless to mean if not: 'Unless you hurry, you will miss the bus.' For advice and warnings, the result clause may use an imperative or modal: 'If you feel dizzy, sit down' or 'If the price rises, we might buy less.' Do not use will in the if clause for future conditions; say 'If he comes,' not 'If he will come.'",
+          "questions": [
+            {
+              "prompt": "Choose the correct sentence.",
+              "options": [
+                "If it will rain, we stay home",
+                "If it rains, we will stay home",
+                "If it rained tomorrow, we will stay",
+                "If it rains, we stayed home"
+              ],
+              "correctIndex": 1,
+              "explanation": "If plus present simple, will plus verb."
+            },
+            {
+              "prompt": "Unless means:",
+              "options": [
+                "If not",
+                "Because",
+                "Although",
+                "After"
+              ],
+              "correctIndex": 0,
+              "explanation": "Unless means if not."
+            },
+            {
+              "prompt": "Choose the correct sentence.",
+              "options": [
+                "Unless you hurried tomorrow, we miss",
+                "We will miss the bus unless you hurry",
+                "Unless hurry you, bus miss",
+                "We will miss the bus unless you will hurry"
+              ],
+              "correctIndex": 1,
+              "explanation": "Unless takes present simple here."
+            },
+            {
+              "prompt": "Which result clause gives advice?",
+              "options": [
+                "If you will feel dizzy, sit",
+                "If you feel dizzy, sit down",
+                "Dizzy if sit you",
+                "If you feel dizzy, you sat down"
+              ],
+              "correctIndex": 1,
+              "explanation": "Imperative gives advice in the result."
+            },
+            {
+              "prompt": "Do not use ___ in the if clause for future conditions.",
+              "options": [
+                "A subject",
+                "A verb",
+                "Will",
+                "Present simple"
+              ],
+              "correctIndex": 2,
+              "explanation": "Will belongs in the result clause."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "b1-career-future",
+      "title": "Career and Future",
+      "lessons": [
+        {
+          "slug": "b1-career-choices",
+          "title": "Career Choices and the World of Work",
+          "kind": "vocabulary",
+          "skill": "vocabulary",
+          "body": "Talk about careers, skills and workplace benefits.\n\nChoosing a career involves more than salary. Consider your interests, strengths, values, and the lifestyle you want. Some people prefer a stable full-time position with benefits such as health insurance and paid leave, while others value flexibility and choose freelance or remote work. A career path may include promotion to senior roles, retraining for a new field, or starting a business. Employers increasingly look for transferable skills: communication, problem-solving, teamwork, and digital literacy. When researching a job, read the responsibilities carefully, check required qualifications, and talk to people already doing the work. A realistic plan includes short-term steps and long-term goals.",
+          "questions": [
+            {
+              "prompt": "What does 'freelance' work usually mean?",
+              "options": [
+                "Having no skills",
+                "Working for yourself for different clients",
+                "Working only at night",
+                "Working without pay"
+              ],
+              "correctIndex": 1,
+              "explanation": "Freelancers work independently for clients."
+            },
+            {
+              "prompt": "Which is a workplace benefit?",
+              "options": [
+                "More homework",
+                "Longer traffic",
+                "Health insurance",
+                "Higher rent"
+              ],
+              "correctIndex": 2,
+              "explanation": "Health insurance is an employee benefit."
+            },
+            {
+              "prompt": "Transferable skills are skills that:",
+              "options": [
+                "Can be used in many jobs",
+                "Cannot be learned",
+                "Only work in one job",
+                "Are only physical"
+              ],
+              "correctIndex": 0,
+              "explanation": "They transfer between roles."
+            },
+            {
+              "prompt": "Promotion means:",
+              "options": [
+                "Leaving a job",
+                "Changing office chairs",
+                "Moving to a higher position",
+                "A salary cut"
+              ],
+              "correctIndex": 2,
+              "explanation": "Promotion is advancement."
+            },
+            {
+              "prompt": "A realistic career plan includes:",
+              "options": [
+                "No research",
+                "Only dreams",
+                "Short-term steps and long-term goals",
+                "Ignoring qualifications"
+              ],
+              "correctIndex": 2,
+              "explanation": "Both steps and goals are needed."
+            }
+          ]
+        },
+        {
+          "slug": "b1-present-perfect",
+          "title": "Present Perfect vs Past Simple",
+          "kind": "grammar",
+          "skill": "grammar",
+          "body": "Choose between present perfect and past simple.\n\nThe present perfect connects the past with the present. Use have or has plus the past participle: 'I have worked here since 2021' and 'She has just finished the report.' Use since with a starting point and for with a duration: since Monday, for three years. The past simple describes a finished time with no present connection: 'I worked in Surabaya in 2019.' Time expressions guide your choice: already, yet, ever, and never often appear with the present perfect, while yesterday, last week, and ago require the past simple. Ask 'Have you ever tried sushi?' for life experience, but 'When did you try it?' for a specific past moment.",
+          "questions": [
+            {
+              "prompt": "Choose the correct sentence.",
+              "options": [
+                "I has worked here since 2021",
+                "I have work here since 2021",
+                "I have worked here since 2021",
+                "I worked here since 2021 ago"
+              ],
+              "correctIndex": 2,
+              "explanation": "Have plus past participle with since."
+            },
+            {
+              "prompt": "Use 'for' with:",
+              "options": [
+                "A starting point",
+                "A duration",
+                "A specific date only",
+                "Yesterday"
+              ],
+              "correctIndex": 1,
+              "explanation": "For three years shows duration."
+            },
+            {
+              "prompt": "Which sentence uses past simple correctly?",
+              "options": [
+                "I has visited Bali last year",
+                "I visited Bali last year",
+                "I have visited Bali last year",
+                "I visit Bali last year"
+              ],
+              "correctIndex": 1,
+              "explanation": "Last year requires past simple."
+            },
+            {
+              "prompt": "Have you ___ tried sushi?",
+              "options": [
+                "ago",
+                "last",
+                "yesterday",
+                "ever"
+              ],
+              "correctIndex": 3,
+              "explanation": "Ever asks about life experience."
+            },
+            {
+              "prompt": "She has just ___ the report.",
+              "options": [
+                "finishing",
+                "finishes",
+                "finished",
+                "finish"
+              ],
+              "correctIndex": 2,
+              "explanation": "Past participle finished is required."
+            }
+          ]
+        },
+        {
+          "slug": "b1-formal-emails",
+          "title": "Writing Formal Emails",
+          "kind": "writing",
+          "skill": "writing",
+          "body": "Write formal emails with a clear purpose.\n\nFormal emails require a clear purpose, respectful tone, and careful structure. Use a specific subject such as 'Request for Internship Information' rather than 'Hello.' Address the reader appropriately: 'Dear Professor Hartono' or 'Dear Hiring Manager.' In the opening paragraph, introduce yourself and state why you are writing. Keep the body focused, with one main point per paragraph and polite request forms such as 'I would be grateful if you could send the details' instead of direct commands. Avoid contractions, slang, and excessive exclamation marks. Close with 'Yours sincerely' or 'Kind regards,' followed by your full name and contact information. Proofread before sending.",
+          "questions": [
+            {
+              "prompt": "Which subject line is most formal and specific?",
+              "options": [
+                "Hello",
+                "Hi there",
+                "Request for Internship Information",
+                "Quick question!!!"
+              ],
+              "correctIndex": 2,
+              "explanation": "It states the purpose specifically."
+            },
+            {
+              "prompt": "Which request is polite and formal?",
+              "options": [
+                "Send me the details now",
+                "You must reply",
+                "I would be grateful if you could send the details",
+                "Details please asap"
+              ],
+              "correctIndex": 2,
+              "explanation": "This is a polite formal request."
+            },
+            {
+              "prompt": "What should formal emails avoid?",
+              "options": [
+                "A greeting",
+                "Clear paragraphs",
+                "Slang and excessive exclamation marks",
+                "Proofreading"
+              ],
+              "correctIndex": 2,
+              "explanation": "Slang is inappropriate formally."
+            },
+            {
+              "prompt": "Which closing suits a formal email?",
+              "options": [
+                "Cheers",
+                "Bye bye",
+                "See ya",
+                "Yours sincerely"
+              ],
+              "correctIndex": 3,
+              "explanation": "Yours sincerely is formal."
+            },
+            {
+              "prompt": "The opening paragraph should:",
+              "options": [
+                "Tell your life story",
+                "Ask for money",
+                "State why you are writing",
+                "End the email"
+              ],
+              "correctIndex": 2,
+              "explanation": "Purpose belongs in the opening."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "b1-culture-travel",
+      "title": "Culture and Travel",
+      "lessons": [
+        {
+          "slug": "b1-travel-problems",
+          "title": "Dealing with Travel Problems",
+          "kind": "listening",
+          "skill": "listening",
+          "body": "Deal with travel problems politely and firmly.\n\nTravel problems are easier to solve when you stay calm and explain clearly. At an airport, listen for announcements about delays, gate changes, and boarding times. If your flight is cancelled, ask 'What are my options?' and 'Will the airline provide a hotel?' For lost luggage, describe the bag's colour, size, and any distinctive features, and keep the baggage tag. In a hotel, report problems politely but firmly: 'The air conditioning is not working, and I reported it yesterday. Could someone fix it today?' Always note names, times, and reference numbers. Clear records help staff help you and support a refund or compensation claim later.",
+          "questions": [
+            {
+              "prompt": "If a flight is cancelled, a useful question is:",
+              "options": [
+                "Why is the sky blue?",
+                "Where is my house?",
+                "Who is the pilot's friend?",
+                "What are my options?"
+              ],
+              "correctIndex": 3,
+              "explanation": "This asks about alternatives."
+            },
+            {
+              "prompt": "For lost luggage, you should describe:",
+              "options": [
+                "The weather at home",
+                "Colour, size and distinctive features",
+                "Your favourite film",
+                "Other passengers"
+              ],
+              "correctIndex": 1,
+              "explanation": "Detailed description helps find the bag."
+            },
+            {
+              "prompt": "Why keep the baggage tag?",
+              "options": [
+                "It helps identify your luggage",
+                "It gives free food",
+                "It replaces a passport",
+                "It is a souvenir only"
+              ],
+              "correctIndex": 0,
+              "explanation": "The tag identifies the bag."
+            },
+            {
+              "prompt": "A polite but firm hotel complaint includes:",
+              "options": [
+                "Shouting at staff",
+                "Leaving silently",
+                "Refusing to pay everything",
+                "What is wrong and when you reported it"
+              ],
+              "correctIndex": 3,
+              "explanation": "Facts and timing make complaints effective."
+            },
+            {
+              "prompt": "Why note reference numbers?",
+              "options": [
+                "They support later claims",
+                "They replace tickets",
+                "Staff require decoration",
+                "They are lucky numbers"
+              ],
+              "correctIndex": 0,
+              "explanation": "Records support refunds or compensation."
+            }
+          ]
+        },
+        {
+          "slug": "b1-cultural-differences",
+          "title": "Cultural Differences and Respect",
+          "kind": "reading",
+          "skill": "reading",
+          "body": "Understand cultural differences with respect.\n\nCulture shapes everyday behaviour, from greetings and meals to attitudes about time and personal space. In some places, arriving exactly on time shows respect, while elsewhere a relaxed schedule is normal for social events. Direct communication is valued in some workplaces, but in others people prefer indirect language to avoid embarrassment. Neither approach is automatically better; understanding the context matters. Travellers and colleagues can avoid misunderstandings by observing first, asking respectful questions, and not assuming their own habits are universal. Learning a few local phrases, accepting hospitality graciously, and apologising sincerely when mistakes happen all build trust across cultural differences.",
+          "questions": [
+            {
+              "prompt": "What is the main idea?",
+              "options": [
+                "Understanding context prevents misunderstandings",
+                "One culture is best",
+                "Time never matters",
+                "Direct speech is always rude"
+              ],
+              "correctIndex": 0,
+              "explanation": "Context and respect are central."
+            },
+            {
+              "prompt": "In some workplaces, indirect language is used to:",
+              "options": [
+                "Avoid embarrassment",
+                "Waste time",
+                "Show anger",
+                "Hide all facts"
+              ],
+              "correctIndex": 0,
+              "explanation": "Indirectness can protect feelings."
+            },
+            {
+              "prompt": "What should travellers do first?",
+              "options": [
+                "Assume habits are universal",
+                "Refuse hospitality",
+                "Observe and ask respectful questions",
+                "Correct local customs"
+              ],
+              "correctIndex": 2,
+              "explanation": "Observing first avoids mistakes."
+            },
+            {
+              "prompt": "Which action builds trust?",
+              "options": [
+                "Learning a few local phrases",
+                "Ignoring apologies",
+                "Mocking accents",
+                "Demanding special treatment"
+              ],
+              "correctIndex": 0,
+              "explanation": "Local phrases show respect."
+            },
+            {
+              "prompt": "Attitudes about time:",
+              "options": [
+                "Are identical everywhere",
+                "Vary between cultures",
+                "Never affect respect",
+                "Only matter at airports"
+              ],
+              "correctIndex": 1,
+              "explanation": "Time attitudes differ by culture."
+            }
+          ]
+        },
+        {
+          "slug": "b1-storytelling",
+          "title": "Storytelling with Narrative Tenses",
+          "kind": "speaking",
+          "skill": "speaking",
+          "body": "Tell stories with narrative tenses.\n\nGood stories combine background, events, and a result. Use the past continuous for actions in progress: 'It was raining when we left the station.' Use the past simple for main events: 'Suddenly, the lights went out.' The past perfect shows an earlier action: 'We realised we had left the tickets at home.' Time linkers guide listeners: while, when, suddenly, meanwhile, and eventually. Add sensory details and feelings to make scenes vivid, but avoid listing every minor action. A strong ending explains why the story matters: 'That day taught me to check my bag twice.' Practise telling a two-minute story with a clear beginning, problem, and resolution.",
+          "questions": [
+            {
+              "prompt": "Which tense describes background in progress?",
+              "options": [
+                "Past continuous",
+                "Future will",
+                "Present simple",
+                "Present perfect only"
+              ],
+              "correctIndex": 0,
+              "explanation": "Past continuous sets the scene."
+            },
+            {
+              "prompt": "'We had left the tickets at home' shows:",
+              "options": [
+                "A command",
+                "An earlier past action",
+                "A habit",
+                "A future plan"
+              ],
+              "correctIndex": 1,
+              "explanation": "Past perfect shows earlier action."
+            },
+            {
+              "prompt": "Which linker introduces a sudden event?",
+              "options": [
+                "Meanwhile always",
+                "Because of",
+                "Suddenly",
+                "Eventually only"
+              ],
+              "correctIndex": 2,
+              "explanation": "Suddenly signals an unexpected event."
+            },
+            {
+              "prompt": "A strong story ending should:",
+              "options": [
+                "Repeat the title",
+                "Explain why the story matters",
+                "Stop mid-sentence",
+                "List every minor action"
+              ],
+              "correctIndex": 1,
+              "explanation": "Meaning gives the story purpose."
+            },
+            {
+              "prompt": "Choose the correct sentence.",
+              "options": [
+                "It is raining when we left yesterday",
+                "It was raining when we left",
+                "It was rain when we leaves",
+                "It rains when we had leave"
+              ],
+              "correctIndex": 1,
+              "explanation": "Past continuous plus past simple is correct."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "b1-challenges",
+      "title": "Challenges and Solutions",
+      "lessons": [
+        {
+          "slug": "b1-environment-solutions",
+          "title": "Environmental Problems and Solutions",
+          "kind": "writing",
+          "skill": "writing",
+          "body": "Write about environmental problems and solutions.\n\nWriting about environmental problems requires a clear structure: describe the problem, explain its causes and effects, then propose realistic solutions. For example, plastic waste pollutes rivers because single-use packaging is cheap and recycling facilities are limited. As a result, wildlife is harmed and flooding worsens when drains are blocked. Solutions can operate at different levels: individuals can carry reusable bottles, businesses can redesign packaging, and governments can invest in collection systems. Use linking words such as therefore, however, and in addition to connect ideas. Support claims with evidence where possible, and end with a practical conclusion rather than only repeating the problem.",
+          "questions": [
+            {
+              "prompt": "What structure does the lesson recommend?",
+              "options": [
+                "List of words",
+                "Story, poem, song",
+                "Problem, causes/effects, solutions",
+                "Only opinions"
+              ],
+              "correctIndex": 2,
+              "explanation": "This structure organises the essay."
+            },
+            {
+              "prompt": "Why does plastic pollute rivers according to the text?",
+              "options": [
+                "Fish produce plastic",
+                "Rain creates bottles",
+                "Rivers attract plastic",
+                "Packaging is cheap and recycling is limited"
+              ],
+              "correctIndex": 3,
+              "explanation": "Both causes are stated."
+            },
+            {
+              "prompt": "Which is a government-level solution?",
+              "options": [
+                "Redesigning one package",
+                "Carrying a bottle",
+                "Planting one flower",
+                "Investing in collection systems"
+              ],
+              "correctIndex": 3,
+              "explanation": "Governments invest in systems."
+            },
+            {
+              "prompt": "Which linking word shows result?",
+              "options": [
+                "For example",
+                "In addition",
+                "However",
+                "Therefore"
+              ],
+              "correctIndex": 3,
+              "explanation": "Therefore introduces a result."
+            },
+            {
+              "prompt": "A good conclusion should:",
+              "options": [
+                "Ask the reader's age",
+                "Introduce unrelated ideas",
+                "Offer a practical closing judgement",
+                "Only repeat the problem"
+              ],
+              "correctIndex": 2,
+              "explanation": "Practical conclusions complete the argument."
+            }
+          ]
+        },
+        {
+          "slug": "b1-health-stress",
+          "title": "Health, Stress and Wellbeing",
+          "kind": "listening",
+          "skill": "listening",
+          "body": "Understand stress, warning signs and wellbeing advice.\n\nStress is a normal response to pressure, but long-term stress can affect sleep, concentration, appetite, and the immune system. In a health talk, listen for warning signs such as constant tiredness, headaches, irritability, and difficulty making decisions. Speakers often recommend regular exercise, consistent sleep, limiting caffeine, and scheduling breaks during demanding work. Social support matters too; talking to trusted friends or a counsellor can reduce isolation. Mindfulness techniques, including slow breathing and focusing on present sensations, help some people manage anxiety. If symptoms persist or worsen, professional medical advice is important. Understanding stress early makes it easier to choose effective coping strategies.",
+          "questions": [
+            {
+              "prompt": "Long-term stress can affect:",
+              "options": [
+                "Sleep and concentration",
+                "Eyesight colour",
+                "Nothing at all",
+                "Only hair"
+              ],
+              "correctIndex": 0,
+              "explanation": "Both effects are mentioned."
+            },
+            {
+              "prompt": "Which is a warning sign of stress?",
+              "options": [
+                "Better decisions always",
+                "Perfect sleep",
+                "Constant tiredness",
+                "Increased patience"
+              ],
+              "correctIndex": 2,
+              "explanation": "Constant tiredness is a sign."
+            },
+            {
+              "prompt": "What does the talk recommend during demanding work?",
+              "options": [
+                "Working all night",
+                "Skipping all breaks",
+                "More caffeine",
+                "Scheduling breaks"
+              ],
+              "correctIndex": 3,
+              "explanation": "Breaks help manage pressure."
+            },
+            {
+              "prompt": "Mindfulness involves:",
+              "options": [
+                "Ignoring breathing",
+                "Avoiding all people",
+                "Watching news constantly",
+                "Focusing on present sensations"
+              ],
+              "correctIndex": 3,
+              "explanation": "Present-focused attention is key."
+            },
+            {
+              "prompt": "If symptoms persist, you should:",
+              "options": [
+                "Ignore them forever",
+                "Drink more caffeine",
+                "Seek professional medical advice",
+                "Stop sleeping"
+              ],
+              "correctIndex": 2,
+              "explanation": "Professional advice is recommended."
+            }
+          ]
+        },
+        {
+          "slug": "b1-debate-pros-cons",
+          "title": "Debating Pros and Cons",
+          "kind": "speaking",
+          "skill": "speaking",
+          "body": "Debate pros and cons in a balanced way.\n\nA balanced debate examines advantages and disadvantages before reaching a conclusion. Begin by defining the issue: 'Today we are discussing whether remote work should become permanent.' Present benefits with evidence, such as saved commuting time and wider job access, then address drawbacks like isolation and weaker teamwork. Use concession language: 'Although remote work offers flexibility, it can reduce spontaneous collaboration.' Respond to opponents respectfully by summarising their point before answering it. Signpost your speech with firstly, secondly, on the other hand, and in conclusion so listeners can follow. The strongest debaters do not merely win points; they show they have considered complexity and trade-offs honestly.",
+          "questions": [
+            {
+              "prompt": "What should a debate begin with?",
+              "options": [
+                "Defining the issue",
+                "Unrelated jokes",
+                "Insulting opponents",
+                "A conclusion only"
+              ],
+              "correctIndex": 0,
+              "explanation": "Definition frames the debate."
+            },
+            {
+              "prompt": "Which phrase shows concession?",
+              "options": [
+                "For example",
+                "In conclusion",
+                "Firstly, secondly",
+                "Although it offers flexibility, it can isolate workers"
+              ],
+              "correctIndex": 3,
+              "explanation": "Although concedes a point."
+            },
+            {
+              "prompt": "How should you respond to opponents?",
+              "options": [
+                "Interrupt constantly",
+                "Summarise their point, then answer",
+                "Ignore them",
+                "Mock their accent"
+              ],
+              "correctIndex": 1,
+              "explanation": "Summarising shows respectful listening."
+            },
+            {
+              "prompt": "Signposting helps listeners to:",
+              "options": [
+                "Fall asleep",
+                "Forget the topic",
+                "Follow the structure",
+                "Avoid evidence"
+              ],
+              "correctIndex": 2,
+              "explanation": "Signposts show organisation."
+            },
+            {
+              "prompt": "A trade-off means:",
+              "options": [
+                "Free shopping",
+                "A benefit gained while accepting a drawback",
+                "A type of contract only",
+                "Winning without evidence"
+              ],
+              "correctIndex": 1,
+              "explanation": "Trade-offs involve gains and costs."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "word": "opinion",
+      "phonetic": "/əˈpɪnjən/",
+      "meaning_id": "pendapat",
+      "example": "In my opinion, practice matters most."
+    },
+    {
+      "word": "evidence",
+      "phonetic": "/ˈevɪdəns/",
+      "meaning_id": "bukti",
+      "example": "The evidence supports the claim."
+    },
+    {
+      "word": "advantage",
+      "phonetic": "/ədˈvɑːntɪdʒ/",
+      "meaning_id": "keuntungan/kelebihan",
+      "example": "Flexibility is an advantage of remote work."
+    },
+    {
+      "word": "disadvantage",
+      "phonetic": "/ˌdɪsədˈvɑːntɪdʒ/",
+      "meaning_id": "kerugian/kekurangan",
+      "example": "Isolation is a disadvantage."
+    },
+    {
+      "word": "benefit",
+      "phonetic": "/ˈbenɪfɪt/",
+      "meaning_id": "manfaat",
+      "example": "Exercise has many benefits."
+    },
+    {
+      "word": "drawback",
+      "phonetic": "/ˈdrɔːbæk/",
+      "meaning_id": "kelemahan",
+      "example": "Cost is the main drawback."
+    },
+    {
+      "word": "issue",
+      "phonetic": "/ˈɪʃuː/",
+      "meaning_id": "isu/masalah",
+      "example": "Climate change is a global issue."
+    },
+    {
+      "word": "solution",
+      "phonetic": "/səˈluːʃn/",
+      "meaning_id": "solusi",
+      "example": "We need a practical solution."
+    },
+    {
+      "word": "cause",
+      "phonetic": "/kɔːz/",
+      "meaning_id": "penyebab",
+      "example": "Smoking is a cause of disease."
+    },
+    {
+      "word": "effect",
+      "phonetic": "/ɪˈfekt/",
+      "meaning_id": "dampak/efek",
+      "example": "The effect was immediate."
+    },
+    {
+      "word": "media",
+      "phonetic": "/ˈmiːdiə/",
+      "meaning_id": "media",
+      "example": "Social media spreads news quickly."
+    },
+    {
+      "word": "headline",
+      "phonetic": "/ˈhedlaɪn/",
+      "meaning_id": "judul berita",
+      "example": "The headline was misleading."
+    },
+    {
+      "word": "source",
+      "phonetic": "/sɔːs/",
+      "meaning_id": "sumber",
+      "example": "Check the source of the story."
+    },
+    {
+      "word": "reliable",
+      "phonetic": "/rɪˈlaɪəbl/",
+      "meaning_id": "dapat dipercaya",
+      "example": "Use reliable sources."
+    },
+    {
+      "word": "misinformation",
+      "phonetic": "/ˌmɪsɪnfəˈmeɪʃn/",
+      "meaning_id": "informasi keliru",
+      "example": "Misinformation spreads online."
+    },
+    {
+      "word": "career",
+      "phonetic": "/kəˈrɪə/",
+      "meaning_id": "karier",
+      "example": "She chose a career in medicine."
+    },
+    {
+      "word": "qualification",
+      "phonetic": "/ˌkwɒlɪfɪˈkeɪʃn/",
+      "meaning_id": "kualifikasi",
+      "example": "The job requires a degree qualification."
+    },
+    {
+      "word": "responsibility",
+      "phonetic": "/rɪˌspɒnsəˈbɪləti/",
+      "meaning_id": "tanggung jawab",
+      "example": "Safety is everyone's responsibility."
+    },
+    {
+      "word": "promotion",
+      "phonetic": "/prəˈməʊʃn/",
+      "meaning_id": "promosi jabatan",
+      "example": "He earned a promotion last year."
+    },
+    {
+      "word": "flexible",
+      "phonetic": "/ˈfleksəbl/",
+      "meaning_id": "fleksibel",
+      "example": "Flexible hours help parents."
+    },
+    {
+      "word": "remote",
+      "phonetic": "/rɪˈməʊt/",
+      "meaning_id": "jarak jauh/terpencil",
+      "example": "Remote work is now common."
+    },
+    {
+      "word": "deadline-driven",
+      "phonetic": "/ˈdedlaɪn ˈdrɪvn/",
+      "meaning_id": "berorientasi tenggat",
+      "example": "The role is deadline-driven."
+    },
+    {
+      "word": "teamwork",
+      "phonetic": "/ˈtiːmwɜːk/",
+      "meaning_id": "kerja tim",
+      "example": "Teamwork improves results."
+    },
+    {
+      "word": "leadership",
+      "phonetic": "/ˈliːdəʃɪp/",
+      "meaning_id": "kepemimpinan",
+      "example": "Leadership requires listening."
+    },
+    {
+      "word": "goal",
+      "phonetic": "/ɡəʊl/",
+      "meaning_id": "tujuan",
+      "example": "Set a clear goal."
+    },
+    {
+      "word": "achievement",
+      "phonetic": "/əˈtʃiːvmənt/",
+      "meaning_id": "pencapaian",
+      "example": "Graduation was a great achievement."
+    },
+    {
+      "word": "challenge",
+      "phonetic": "/ˈtʃælɪndʒ/",
+      "meaning_id": "tantangan",
+      "example": "Learning a language is a challenge."
+    },
+    {
+      "word": "opportunity",
+      "phonetic": "/ˌɒpəˈtjuːnəti/",
+      "meaning_id": "kesempatan",
+      "example": "Travel is an opportunity to learn."
+    },
+    {
+      "word": "culture",
+      "phonetic": "/ˈkʌltʃə/",
+      "meaning_id": "budaya",
+      "example": "Culture shapes daily habits."
+    },
+    {
+      "word": "tradition",
+      "phonetic": "/trəˈdɪʃn/",
+      "meaning_id": "tradisi",
+      "example": "The festival is an old tradition."
+    },
+    {
+      "word": "custom",
+      "phonetic": "/ˈkʌstəm/",
+      "meaning_id": "adat/kebiasaan",
+      "example": "It is a local custom to remove shoes."
+    },
+    {
+      "word": "respect",
+      "phonetic": "/rɪˈspekt/",
+      "meaning_id": "rasa hormat/menghormati",
+      "example": "Respect different opinions."
+    },
+    {
+      "word": "hospitality",
+      "phonetic": "/ˌhɒspɪˈtæləti/",
+      "meaning_id": "keramahan menjamu tamu",
+      "example": "Their hospitality was warm."
+    },
+    {
+      "word": "delay",
+      "phonetic": "/dɪˈleɪ/",
+      "meaning_id": "keterlambatan/penundaan",
+      "example": "The flight delay lasted two hours."
+    },
+    {
+      "word": "cancel",
+      "phonetic": "/ˈkænsl/",
+      "meaning_id": "membatalkan",
+      "example": "They cancelled the meeting."
+    },
+    {
+      "word": "refund",
+      "phonetic": "/ˈriːfʌnd/",
+      "meaning_id": "pengembalian uang",
+      "example": "Ask for a refund politely."
+    },
+    {
+      "word": "compensation",
+      "phonetic": "/ˌkɒmpenˈseɪʃn/",
+      "meaning_id": "kompensasi",
+      "example": "Passengers may claim compensation."
+    },
+    {
+      "word": "announcement",
+      "phonetic": "/əˈnaʊnsmənt/",
+      "meaning_id": "pengumuman",
+      "example": "Listen to the announcement."
+    },
+    {
+      "word": "stress",
+      "phonetic": "/stres/",
+      "meaning_id": "stres/tekanan",
+      "example": "Stress affects sleep."
+    },
+    {
+      "word": "anxiety",
+      "phonetic": "/æŋˈzaɪəti/",
+      "meaning_id": "kecemasan",
+      "example": "Breathing exercises reduce anxiety."
+    },
+    {
+      "word": "wellbeing",
+      "phonetic": "/ˈwelbiːɪŋ/",
+      "meaning_id": "kesejahteraan",
+      "example": "Wellbeing includes mental health."
+    },
+    {
+      "word": "counsellor",
+      "phonetic": "/ˈkaʊnsələ/",
+      "meaning_id": "konselor",
+      "example": "A counsellor can offer support."
+    },
+    {
+      "word": "mindfulness",
+      "phonetic": "/ˈmaɪndflnəs/",
+      "meaning_id": "kesadaran penuh",
+      "example": "Mindfulness helps some people relax."
+    },
+    {
+      "word": "environmental",
+      "phonetic": "/ɪnˌvaɪrənˈmentl/",
+      "meaning_id": "berkaitan lingkungan",
+      "example": "Environmental damage is increasing."
+    },
+    {
+      "word": "sustainable",
+      "phonetic": "/səˈsteɪnəbl/",
+      "meaning_id": "berkelanjutan",
+      "example": "Choose sustainable products."
+    },
+    {
+      "word": "conservation",
+      "phonetic": "/ˌkɒnsəˈveɪʃn/",
+      "meaning_id": "konservasi",
+      "example": "Forest conservation protects wildlife."
+    },
+    {
+      "word": "wildlife",
+      "phonetic": "/ˈwaɪldlaɪf/",
+      "meaning_id": "satwa liar",
+      "example": "Wildlife needs safe habitats."
+    },
+    {
+      "word": "habitat",
+      "phonetic": "/ˈhæbɪtæt/",
+      "meaning_id": "habitat",
+      "example": "Wetlands are bird habitats."
+    },
+    {
+      "word": "government",
+      "phonetic": "/ˈɡʌvənmənt/",
+      "meaning_id": "pemerintah",
+      "example": "The government invested in recycling."
+    },
+    {
+      "word": "policy",
+      "phonetic": "/ˈpɒləsi/",
+      "meaning_id": "kebijakan",
+      "example": "The new policy starts in January."
+    },
+    {
+      "word": "argue",
+      "phonetic": "/ˈɑːɡjuː/",
+      "meaning_id": "berargumen",
+      "example": "Debaters argue with evidence."
+    },
+    {
+      "word": "persuade",
+      "phonetic": "/pəˈsweɪd/",
+      "meaning_id": "membujuk/meyakinkan",
+      "example": "Examples persuade listeners."
+    },
+    {
+      "word": "conclude",
+      "phonetic": "/kənˈkluːd/",
+      "meaning_id": "menyimpulkan",
+      "example": "We conclude that balance matters."
+    },
+    {
+      "word": "consider",
+      "phonetic": "/kənˈsɪdə/",
+      "meaning_id": "mempertimbangkan",
+      "example": "Consider both sides carefully."
+    },
+    {
+      "word": "avoid",
+      "phonetic": "/əˈvɔɪd/",
+      "meaning_id": "menghindari",
+      "example": "Avoid sharing verification codes."
+    },
+    {
+      "word": "prevent",
+      "phonetic": "/prɪˈvent/",
+      "meaning_id": "mencegah",
+      "example": "Seatbelts prevent injuries."
+    },
+    {
+      "word": "reduce",
+      "phonetic": "/rɪˈdjuːs/",
+      "meaning_id": "mengurangi",
+      "example": "Reduce plastic waste."
+    },
+    {
+      "word": "increase",
+      "phonetic": "/ɪnˈkriːs/",
+      "meaning_id": "meningkatkan/bertambah",
+      "example": "Prices may increase."
+    },
+    {
+      "word": "support",
+      "phonetic": "/səˈpɔːt/",
+      "meaning_id": "mendukung",
+      "example": "Evidence supports the theory."
+    },
+    {
+      "word": "compare",
+      "phonetic": "/kəmˈpeə/",
+      "meaning_id": "membandingkan",
+      "example": "Compare the two options."
+    }
+  ],
+  "pronunciation": [
+    {
+      "phrase": "In my opinion, the benefits outweigh the drawbacks.",
+      "focus": "Sentence stress on 'benefits' and 'drawbacks'"
+    },
+    {
+      "phrase": "I see your point, but I disagree.",
+      "focus": "Polite falling-rising intonation"
+    },
+    {
+      "phrase": "Check the source before you share the story.",
+      "focus": "Stress on 'source' and 'share'"
+    },
+    {
+      "phrase": "If it rains tomorrow, we will stay at home.",
+      "focus": "Pause after the if clause"
+    },
+    {
+      "phrase": "Unless you hurry, you will miss the bus.",
+      "focus": "Stress on 'hurry' and 'miss'"
+    },
+    {
+      "phrase": "Transferable skills matter in many careers.",
+      "focus": "Stress on trans-FER-able"
+    },
+    {
+      "phrase": "I have worked here since twenty twenty-one.",
+      "focus": "Weak form of 'have'"
+    },
+    {
+      "phrase": "Have you ever tried sushi?",
+      "focus": "Linking 'have you'"
+    },
+    {
+      "phrase": "I would be grateful if you could reply.",
+      "focus": "Polite soft intonation"
+    },
+    {
+      "phrase": "Dear Professor Hartono, I am writing to ask...",
+      "focus": "Clear title and name stress"
+    },
+    {
+      "phrase": "What are my options if the flight is cancelled?",
+      "focus": "Stress on 'options' and 'cancelled'"
+    },
+    {
+      "phrase": "Could someone fix it today, please?",
+      "focus": "Polite but firm stress on 'today'"
+    },
+    {
+      "phrase": "Neither approach is automatically better.",
+      "focus": "The /aɪ/ sound in 'neither'"
+    },
+    {
+      "phrase": "It was raining when we left the station.",
+      "focus": "Weak 'was' in past continuous"
+    },
+    {
+      "phrase": "Suddenly, the lights went out.",
+      "focus": "Pause after 'suddenly' for effect"
+    },
+    {
+      "phrase": "Plastic waste pollutes rivers and harms wildlife.",
+      "focus": "Stress on 'pollutes' and 'harms'"
+    },
+    {
+      "phrase": "Therefore, governments should invest in recycling.",
+      "focus": "Stress on 'therefore' as a signpost"
+    },
+    {
+      "phrase": "Long-term stress can affect concentration.",
+      "focus": "Stress on con-cen-TRA-tion"
+    },
+    {
+      "phrase": "Although remote work offers flexibility, it can isolate people.",
+      "focus": "Contrast stress on 'flexibility' and 'isolate'"
+    },
+    {
+      "phrase": "On the other hand, teamwork may suffer.",
+      "focus": "Signpost intonation on 'on the other hand'"
+    }
+  ],
+  "assessment": {
+    "title": "B1 Final Assessment",
+    "questions": [
+      {
+        "prompt": "Choose the correct first conditional.",
+        "options": [
+          "If she studies, she will pass",
+          "If she will study, she passes",
+          "If she studies, she passed",
+          "If she studied tomorrow, she will pass"
+        ],
+        "correctIndex": 0,
+        "explanation": "If plus present, will plus verb.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Which word means proof supporting a claim?",
+        "options": [
+          "Opinion",
+          "Headline",
+          "Custom",
+          "Evidence"
+        ],
+        "correctIndex": 3,
+        "explanation": "Evidence supports claims.",
+        "skill": "vocabulary"
+      },
+      {
+        "prompt": "Listen: 'The flight is delayed by two hours.' What happened?",
+        "options": [
+          "It left early",
+          "It was cancelled forever",
+          "It changed colour",
+          "It will leave later"
+        ],
+        "correctIndex": 3,
+        "explanation": "Delayed means later than planned.",
+        "skill": "listening"
+      },
+      {
+        "prompt": "Read: 'Headlines may exaggerate to attract attention.' Why check articles carefully?",
+        "options": [
+          "Headlines can mislead",
+          "Articles have no authors",
+          "Photos are illegal",
+          "News is always false"
+        ],
+        "correctIndex": 0,
+        "explanation": "Exaggeration can mislead readers.",
+        "skill": "reading"
+      },
+      {
+        "prompt": "How do you politely disagree?",
+        "options": [
+          "You are stupid",
+          "Whatever",
+          "Never speak again",
+          "I see your point, but..."
+        ],
+        "correctIndex": 3,
+        "explanation": "This is respectful disagreement.",
+        "skill": "speaking"
+      },
+      {
+        "prompt": "Choose the formal email opening.",
+        "options": [
+          "Dear Hiring Manager, I am writing to apply...",
+          "Hey boss, job please",
+          "Hello hello hello",
+          "Yo, hire me"
+        ],
+        "correctIndex": 0,
+        "explanation": "It is formal and purposeful.",
+        "skill": "writing"
+      },
+      {
+        "prompt": "I have lived here ___ 2020.",
+        "options": [
+          "last",
+          "for",
+          "ago",
+          "since"
+        ],
+        "correctIndex": 3,
+        "explanation": "Since takes a starting point.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Which word means a drawback?",
+        "options": [
+          "Opportunity",
+          "Disadvantage",
+          "Advantage",
+          "Benefit"
+        ],
+        "correctIndex": 1,
+        "explanation": "Disadvantage is a drawback.",
+        "skill": "vocabulary"
+      },
+      {
+        "prompt": "Listen: 'Warning signs include constant tiredness and headaches.' These are signs of:",
+        "options": [
+          "Stress",
+          "Good sleep",
+          "Happiness",
+          "Hunger only"
+        ],
+        "correctIndex": 0,
+        "explanation": "They are stress warning signs.",
+        "skill": "listening"
+      },
+      {
+        "prompt": "Read: 'Neither approach is automatically better; context matters.' The writer believes:",
+        "options": [
+          "Customs never matter",
+          "Context should guide judgement",
+          "Directness is always rude",
+          "One culture always wins"
+        ],
+        "correctIndex": 1,
+        "explanation": "Context matters in judgement.",
+        "skill": "reading"
+      },
+      {
+        "prompt": "In a debate, concession language is used to:",
+        "options": [
+          "End immediately",
+          "Acknowledge a point before responding",
+          "Insult opponents",
+          "Avoid evidence"
+        ],
+        "correctIndex": 1,
+        "explanation": "Concession acknowledges complexity.",
+        "skill": "speaking"
+      },
+      {
+        "prompt": "Which linking word shows contrast?",
+        "options": [
+          "Therefore",
+          "However",
+          "For example",
+          "In addition"
+        ],
+        "correctIndex": 1,
+        "explanation": "However signals contrast.",
+        "skill": "writing"
+      },
+      {
+        "prompt": "She ___ just finished the report.",
+        "options": [
+          "is finish",
+          "did finishes",
+          "has",
+          "have"
+        ],
+        "correctIndex": 2,
+        "explanation": "Has plus past participle.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Sustainable products are:",
+        "options": [
+          "Designed to last without damaging resources",
+          "Made of plastic only",
+          "Always expensive",
+          "Harmful to the future"
+        ],
+        "correctIndex": 0,
+        "explanation": "Sustainable means resource-responsible.",
+        "skill": "vocabulary"
+      },
+      {
+        "prompt": "Listen: 'We had left the tickets at home.' When did they leave them?",
+        "options": [
+          "After realising",
+          "Never",
+          "Before realising",
+          "Tomorrow"
+        ],
+        "correctIndex": 2,
+        "explanation": "Past perfect shows earlier action.",
+        "skill": "listening"
+      },
+      {
+        "prompt": "Read: 'Businesses can redesign packaging; governments can invest in collection.' Solutions exist at:",
+        "options": [
+          "No level",
+          "Different levels of society",
+          "Only abroad",
+          "Only individual level"
+        ],
+        "correctIndex": 1,
+        "explanation": "Multiple levels are mentioned.",
+        "skill": "reading"
+      },
+      {
+        "prompt": "How do you summarise an opinion?",
+        "options": [
+          "For example, rain",
+          "What time is it?",
+          "Overall, the benefits outweigh the drawbacks",
+          "In my yesterday opinion"
+        ],
+        "correctIndex": 2,
+        "explanation": "Overall signals a summary.",
+        "skill": "speaking"
+      },
+      {
+        "prompt": "Choose the correct sentence.",
+        "options": [
+          "Unless you will hurry, you are late",
+          "Unless hurry, late you will",
+          "Unless you hurry, you will be late",
+          "Unless you hurried tomorrow, you will late"
+        ],
+        "correctIndex": 2,
+        "explanation": "Unless plus present simple.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Which skill is transferable?",
+        "options": [
+          "One office's layout",
+          "Only one machine's button",
+          "A specific password",
+          "Communication"
+        ],
+        "correctIndex": 3,
+        "explanation": "Communication works across jobs.",
+        "skill": "vocabulary"
+      },
+      {
+        "prompt": "Choose the best essay conclusion.",
+        "options": [
+          "The problem exists.",
+          "My favourite colour is blue.",
+          "In conclusion, practical steps at every level can reduce plastic waste.",
+          "Plastic plastic plastic."
+        ],
+        "correctIndex": 2,
+        "explanation": "It concludes with a practical judgement.",
+        "skill": "writing"
+      }
+    ]
+  }
+}

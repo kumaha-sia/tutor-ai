@@ -48,6 +48,9 @@ services:
       # bucket rate-limit IP nginx dan streamUrl voice jadi ws://.
       # TRUSTED_PROXIES di .env = proxy TLS DI DEPAN nginx (ditambahkan).
       TRUSTED_PROXIES: "172.28.0.10${TRUSTED_PROXIES:+,$TRUSTED_PROXIES}"
+      # File kurikulum di dalam image api (Dockerfile.api menyalin
+      # content/curriculum/); deploy.sh mengimpornya setelah seed.
+      CURRICULUM_DIR: /app/content/curriculum
       VOICE_MAX_CONCURRENT: ${VOICE_MAX_CONCURRENT:-20}
       EMAIL_DELIVERY: ${EMAIL_DELIVERY:-none}
       SMTP_HOST: ${SMTP_HOST:-}

@@ -17,7 +17,7 @@
     "dev": "vite",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/apiBase.test.ts"
+    "test": "node --test tests/apiBase.test.ts tests/curriculumModel.test.ts"
   },
   "type": "module",
   "version": "0.1.0"

@@ -1,0 +1,1491 @@
+{
+  "level": "C1",
+  "course": {
+    "slug": "c1-advanced",
+    "title": "C1 Advanced English",
+    "description": "Original CEFR C1 course for learners aged 16+: academic argument, professional influence, culture and identity, and global futures at advanced level."
+  },
+  "modules": [
+    {
+      "slug": "c1-academic-thinking",
+      "title": "Academic Thinking",
+      "lessons": [
+        {
+          "slug": "c1-arguing-with-evidence",
+          "title": "Arguing with Evidence, Not Volume",
+          "kind": "writing",
+          "skill": "writing",
+          "body": "Argue with evidence, warrants and honest qualification.\n\nAdvanced argument begins by distinguishing a claim from the grounds offered for it. A claim answers 'what do you believe?', while evidence answers 'why should anyone else believe it?' Strong writers make the warrant explicit: they explain why a statistic, example, or expert view actually supports the conclusion, rather than assuming the connection is obvious. They also qualify claims where evidence is limited, using language such as 'suggests', 'tends to', or 'in this context', instead of overstating certainty. Counterarguments are treated as material to engage with, not obstacles to hide. If a critic raises a valid limitation, acknowledge it and show whether it weakens the whole position or only narrows its scope. Precision about scope is a sign of intellectual confidence. Readers trust writers who can say exactly what they know, what they infer, and what remains uncertain.",
+          "questions": [
+            {
+              "prompt": "What is a 'warrant' in argument?",
+              "options": [
+                "A quotation",
+                "The reasoning linking evidence to claim",
+                "A conclusion only",
+                "A legal document"
+              ],
+              "correctIndex": 1,
+              "explanation": "The warrant explains why evidence supports the claim."
+            },
+            {
+              "prompt": "Why qualify a claim?",
+              "options": [
+                "To hide opinion",
+                "To match certainty to evidence",
+                "To lengthen text",
+                "To sound weak"
+              ],
+              "correctIndex": 1,
+              "explanation": "Qualification avoids overstating."
+            },
+            {
+              "prompt": "Which verb is appropriately cautious?",
+              "options": [
+                "guarantees",
+                "proves absolutely",
+                "suggests",
+                "destroys"
+              ],
+              "correctIndex": 2,
+              "explanation": "'Suggests' signals limited certainty."
+            },
+            {
+              "prompt": "How should counterarguments be treated?",
+              "options": [
+                "Hidden",
+                "Ignored",
+                "Mocked",
+                "Engaged with honestly"
+              ],
+              "correctIndex": 3,
+              "explanation": "Engagement strengthens credibility."
+            },
+            {
+              "prompt": "Complete: 'This limitation narrows the ___ of the claim.'",
+              "options": [
+                "scoped out",
+                "scoped",
+                "scope",
+                "scoping"
+              ],
+              "correctIndex": 2,
+              "explanation": "Scope means range of application."
+            }
+          ]
+        },
+        {
+          "slug": "c1-research-and-sources",
+          "title": "Evaluating Research and Sources",
+          "kind": "reading",
+          "skill": "reading",
+          "body": "Evaluate research, samples and sources critically.\n\nEvaluating research requires more than checking whether a source looks professional. Ask who produced it, what method was used, and whether the sample can support the conclusion drawn. A survey of fifty university students cannot by itself describe an entire country's behaviour. Look for peer review, transparent data, and funding that might create a conflict of interest. Correlation deserves particular caution: ice-cream sales and sunburn rise together in summer, but neither causes the other; a third factor, hot weather, explains both. Reputable researchers report limitations and invite replication, whereas sensational claims often rely on a single dramatic study. When sources disagree, compare their methods and dates rather than choosing the conclusion you prefer. Critical reading is not cynicism. It is the disciplined habit of granting belief in proportion to the quality of evidence available.",
+          "questions": [
+            {
+              "prompt": "Why is sample important?",
+              "options": [
+                "Samples are always biased",
+                "It replaces method",
+                "Bigger fonts matter",
+                "It determines who conclusions can describe"
+              ],
+              "correctIndex": 3,
+              "explanation": "Sample limits generalisation."
+            },
+            {
+              "prompt": "Ice-cream and sunburn example shows...",
+              "options": [
+                "direct causation",
+                "peer review",
+                "correlation with a third factor",
+                "replication"
+              ],
+              "correctIndex": 2,
+              "explanation": "Hot weather explains both."
+            },
+            {
+              "prompt": "What is a conflict of interest?",
+              "options": [
+                "Funding that may influence results",
+                "A limitation section",
+                "Disagreement",
+                "A large sample"
+              ],
+              "correctIndex": 0,
+              "explanation": "Funding can bias incentives."
+            },
+            {
+              "prompt": "Complete: 'Grant belief in proportion ___ the evidence.'",
+              "options": [
+                "with",
+                "to",
+                "by",
+                "from"
+              ],
+              "correctIndex": 1,
+              "explanation": "In proportion to."
+            },
+            {
+              "prompt": "Critical reading is best described as...",
+              "options": [
+                "rejecting everything",
+                "cynicism",
+                "disciplined evaluation",
+                "preferring conclusions"
+              ],
+              "correctIndex": 2,
+              "explanation": "It weighs evidence quality."
+            }
+          ]
+        },
+        {
+          "slug": "c1-abstract-ideas",
+          "title": "Discussing Abstract Ideas Precisely",
+          "kind": "speaking",
+          "skill": "speaking",
+          "body": "Discuss abstract ideas precisely and fairly.\n\nAbstract discussion becomes productive when speakers define terms instead of assuming shared meanings. Words such as freedom, fairness, and success can carry several interpretations in one conversation. A useful move is to offer a working definition: 'By fairness, I mean equal access to opportunity, not identical outcomes.' Examples then test the definition; if a case feels unfair under your rule, the definition may need revision. Thought experiments can expose hidden assumptions, provided they remain connected to real consequences. Hedging language also matters. Saying 'It could be argued that...' invites exploration, while 'Obviously...' often closes it. Advanced speakers summarise another person's position accurately before disagreeing, a practice sometimes called steelmanning. The aim is not to win by definition, but to discover where genuine disagreement lies and what evidence or values would change each participant's mind.",
+          "questions": [
+            {
+              "prompt": "Why define abstract terms?",
+              "options": [
+                "Meanings may differ between speakers",
+                "Definitions are unnecessary",
+                "To sound academic only",
+                "To end discussion"
+              ],
+              "correctIndex": 0,
+              "explanation": "Shared definitions prevent confusion."
+            },
+            {
+              "prompt": "What does a thought experiment expose?",
+              "options": [
+                "Funding",
+                "Samples",
+                "Hidden assumptions",
+                "Pronunciation"
+              ],
+              "correctIndex": 2,
+              "explanation": "It tests assumptions through imagined cases."
+            },
+            {
+              "prompt": "Which phrase invites exploration?",
+              "options": [
+                "End of discussion.",
+                "It could be argued that...",
+                "Obviously...",
+                "Everyone knows..."
+              ],
+              "correctIndex": 1,
+              "explanation": "Hedging opens discussion."
+            },
+            {
+              "prompt": "Steelmanning means...",
+              "options": [
+                "attacking weakly",
+                "summarising the strongest version of another view",
+                "refusing to listen",
+                "using metal metaphors"
+              ],
+              "correctIndex": 1,
+              "explanation": "It represents opponents fairly and strongly."
+            },
+            {
+              "prompt": "Complete: 'By fairness, I ___ equal access.'",
+              "options": [
+                "meaning",
+                "meant",
+                "mean",
+                "means"
+              ],
+              "correctIndex": 2,
+              "explanation": "Present simple for definition."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "c1-professional-influence",
+      "title": "Professional Influence",
+      "lessons": [
+        {
+          "slug": "c1-negotiating-outcomes",
+          "title": "Negotiating Outcomes Beyond Win-Lose",
+          "kind": "speaking",
+          "skill": "speaking",
+          "body": "Negotiate durable outcomes beyond win-lose.\n\nSkilled negotiation separates positions from interests. A position is what someone demands, such as a lower price; an interest is the reason behind it, perhaps protecting a tight budget or reducing risk. Once interests are visible, creative options emerge: phased payments, a longer contract, training, or a trial period may satisfy both sides better than a simple discount. Prepare by identifying your best alternative if no agreement is reached, because that alternative determines how much pressure you should accept. During discussion, ask diagnostic questions and summarise frequently to prevent false agreement. Avoid ultimatums unless you genuinely intend to walk away, since empty threats damage credibility. When agreement is reached, record responsibilities, dates, and review points in writing. A durable deal is not one where the other side feels defeated; it is one both parties can implement without resentment or hidden costs.",
+          "questions": [
+            {
+              "prompt": "What is an 'interest' in negotiation?",
+              "options": [
+                "A discount",
+                "A threat",
+                "A demand",
+                "The reason behind a demand"
+              ],
+              "correctIndex": 3,
+              "explanation": "Interests explain positions."
+            },
+            {
+              "prompt": "Why know your best alternative?",
+              "options": [
+                "It sets how much pressure to accept",
+                "It avoids writing",
+                "It guarantees victory",
+                "It replaces listening"
+              ],
+              "correctIndex": 0,
+              "explanation": "Alternatives define walk-away power."
+            },
+            {
+              "prompt": "Which is a creative option beyond discount?",
+              "options": [
+                "Ultimatum",
+                "Silence",
+                "Blame",
+                "Phased payments"
+              ],
+              "correctIndex": 3,
+              "explanation": "Phasing can meet budget interests."
+            },
+            {
+              "prompt": "Complete: 'Record responsibilities and review points ___ writing.'",
+              "options": [
+                "in",
+                "by",
+                "through",
+                "on"
+              ],
+              "correctIndex": 0,
+              "explanation": "In writing."
+            },
+            {
+              "prompt": "A durable deal is one that...",
+              "options": [
+                "humiliates the other side",
+                "has hidden costs",
+                "avoids dates",
+                "both sides can implement"
+              ],
+              "correctIndex": 3,
+              "explanation": "Implementation without resentment matters."
+            }
+          ]
+        },
+        {
+          "slug": "c1-leading-meetings",
+          "title": "Leading Meetings That Decide",
+          "kind": "listening",
+          "skill": "listening",
+          "body": "Lead meetings that end in clear decisions.\n\nA meeting earns its time when participants leave knowing what was decided, who owns each action, and when progress will be reviewed. Leaders should circulate an agenda and relevant material beforehand, distinguishing items for information, discussion, and decision. During the meeting, invite quieter voices explicitly, because the first confident speaker can anchor the whole group. Summarising at intervals — 'So we agree on the goal but differ on timing' — prevents people talking past each other. If discussion circles, name the unresolved question and propose a way to settle it, such as a small test or a decision deadline. Dissent should be recorded respectfully rather than smoothed away; it may contain the warning the group most needs. End five minutes early with actions read aloud. Follow-up notes sent promptly turn conversation into accountability, while vague goodwill evaporates by the next morning.",
+          "questions": [
+            {
+              "prompt": "What should participants know when leaving?",
+              "options": [
+                "Who spoke loudest",
+                "Only opinions",
+                "Nothing",
+                "Decisions, owners, review dates"
+              ],
+              "correctIndex": 3,
+              "explanation": "Clarity creates accountability."
+            },
+            {
+              "prompt": "Why invite quieter voices?",
+              "options": [
+                "Agendas require it",
+                "To waste time",
+                "First speaker can anchor the group",
+                "Silence is agreement"
+              ],
+              "correctIndex": 2,
+              "explanation": "Anchoring narrows discussion."
+            },
+            {
+              "prompt": "What does summarising prevent?",
+              "options": [
+                "Talking past each other",
+                "Dissent",
+                "Decisions",
+                "Agendas"
+              ],
+              "correctIndex": 0,
+              "explanation": "Summaries align understanding."
+            },
+            {
+              "prompt": "Complete: 'Distinguish items for information, discussion, and ___.'",
+              "options": [
+                "decision",
+                "deciding",
+                "decides",
+                "decisive"
+              ],
+              "correctIndex": 0,
+              "explanation": "Parallel nouns."
+            },
+            {
+              "prompt": "Why record dissent?",
+              "options": [
+                "It may contain an important warning",
+                "To avoid actions",
+                "It is polite decoration",
+                "To punish people"
+              ],
+              "correctIndex": 0,
+              "explanation": "Dissent can reveal risk."
+            }
+          ]
+        },
+        {
+          "slug": "c1-persuasive-writing",
+          "title": "Persuasive Writing for Professional Readers",
+          "kind": "writing",
+          "skill": "writing",
+          "body": "Write persuasively for busy professional readers.\n\nProfessional persuasion respects a reader who is busy, sceptical, and responsible for consequences. Open with the decision or benefit, not with background the reader already knows. Then present evidence in the order the reader cares about: impact first, method second, detail last. Anticipate objections and answer them before they harden into rejection, especially objections about cost, risk, and implementation effort. Concrete language persuades more than adjectives; 'cuts processing time from three days to four hours' beats 'dramatically improves efficiency'. A clear call to action should name the person, action, and date: 'Please approve the pilot by Friday so recruitment can begin.' Tone matters too. Confidence without arrogance signals competence, while excessive hedging makes even strong proposals sound doubtful. The best persuasive documents make saying yes feel like the reasonable, well-supported choice.",
+          "questions": [
+            {
+              "prompt": "Where should benefit appear?",
+              "options": [
+                "Nowhere",
+                "At the end only",
+                "Near the opening",
+                "In footnotes"
+              ],
+              "correctIndex": 2,
+              "explanation": "Busy readers need impact early."
+            },
+            {
+              "prompt": "Which is most concrete?",
+              "options": [
+                "Very good system",
+                "Dramatically improves efficiency",
+                "Cuts time from three days to four hours",
+                "Amazing results"
+              ],
+              "correctIndex": 2,
+              "explanation": "Specific numbers persuade."
+            },
+            {
+              "prompt": "A clear call to action names...",
+              "options": [
+                "only feelings",
+                "person, action, date",
+                "background",
+                "adjectives"
+              ],
+              "correctIndex": 1,
+              "explanation": "Specificity enables action."
+            },
+            {
+              "prompt": "Complete: 'Anticipate objections before they harden ___ rejection.'",
+              "options": [
+                "with",
+                "into",
+                "from",
+                "by"
+              ],
+              "correctIndex": 1,
+              "explanation": "Harden into."
+            },
+            {
+              "prompt": "Excessive hedging can make proposals sound...",
+              "options": [
+                "brief",
+                "concrete",
+                "confident",
+                "doubtful"
+              ],
+              "correctIndex": 3,
+              "explanation": "Too much caution weakens confidence."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "c1-culture-and-identity",
+      "title": "Culture and Identity",
+      "lessons": [
+        {
+          "slug": "c1-language-and-identity",
+          "title": "Language, Identity, and Belonging",
+          "kind": "reading",
+          "skill": "reading",
+          "body": "Explore how language signals identity and belonging.\n\nLanguage does far more than transfer information; it signals belonging. Accent, vocabulary, and even humour can mark someone as an insider or outsider within seconds. For multilingual people, switching languages may also mean shifting persona: more formal in one, more playful in another, closer to family in a third. This flexibility is an asset, yet institutions sometimes treat a standard accent as a proxy for intelligence, penalising speakers whose knowledge is identical but whose voice differs. Debates about language policy therefore involve power as well as communication. Preserving a minority language can protect stories, ecological knowledge, and ways of categorising the world that translation only partly captures. At the same time, learning a widely spoken language can widen access to education and work. A mature view holds both truths together: linguistic diversity is valuable, and shared languages can be bridges rather than threats.",
+          "questions": [
+            {
+              "prompt": "Besides information, language signals...",
+              "options": [
+                "weather",
+                "price",
+                "belonging",
+                "age only"
+              ],
+              "correctIndex": 2,
+              "explanation": "Language marks identity."
+            },
+            {
+              "prompt": "What is code-switching effect described?",
+              "options": [
+                "Speaking louder",
+                "Shifting persona by language",
+                "Losing memory",
+                "Formal writing only"
+              ],
+              "correctIndex": 1,
+              "explanation": "Persona can shift across languages."
+            },
+            {
+              "prompt": "Treating standard accent as intelligence is...",
+              "options": [
+                "peer review",
+                "a biased proxy",
+                "fair measurement",
+                "translation"
+              ],
+              "correctIndex": 1,
+              "explanation": "Accent is not knowledge."
+            },
+            {
+              "prompt": "Complete: 'Shared languages can be bridges rather ___ threats.'",
+              "options": [
+                "as",
+                "than",
+                "to",
+                "then"
+              ],
+              "correctIndex": 1,
+              "explanation": "Rather than."
+            },
+            {
+              "prompt": "Preserving minority language protects...",
+              "options": [
+                "institutions",
+                "standard accents",
+                "stories and knowledge",
+                "only grammar"
+              ],
+              "correctIndex": 2,
+              "explanation": "It preserves cultural knowledge."
+            }
+          ]
+        },
+        {
+          "slug": "c1-art-and-interpretation",
+          "title": "Interpreting Art Without Reducing It",
+          "kind": "vocabulary",
+          "skill": "vocabulary",
+          "body": "Interpret art without reducing it to one message.\n\nInterpreting a work of art involves balancing observation, context, and personal response. Begin with what is actually present: colour, composition, sound, structure, or language. Then consider context — when the work was made, for whom, and against which conventions it may have been reacting. Only then articulate your interpretation, distinguishing 'the painting shows' from 'the painting suggests to me'. Ambiguity is not a failure in art; a poem or film may deliberately sustain several readings, and forcing one message can flatten its power. Critics earn trust by pointing to specific details that support their reading and by acknowledging details that complicate it. Personal taste also deserves honesty: disliking a celebrated work is permissible, but 'I dislike it' and 'it is badly made' are different claims requiring different kinds of justification from the speaker.",
+          "questions": [
+            {
+              "prompt": "What should interpretation begin with?",
+              "options": [
+                "Observation of what is present",
+                "One forced message",
+                "Artist gossip",
+                "Personal taste only"
+              ],
+              "correctIndex": 0,
+              "explanation": "Observation grounds interpretation."
+            },
+            {
+              "prompt": "Ambiguity in art is...",
+              "options": [
+                "context",
+                "always failure",
+                "possibly deliberate and powerful",
+                "bad grammar"
+              ],
+              "correctIndex": 2,
+              "explanation": "Multiple readings can be intended."
+            },
+            {
+              "prompt": "Distinguish 'shows' from...",
+              "options": [
+                "structure",
+                "colour",
+                "context",
+                "'suggests to me'"
+              ],
+              "correctIndex": 3,
+              "explanation": "Observation vs interpretation."
+            },
+            {
+              "prompt": "Complete: 'Forcing one message can flatten its ___.'",
+              "options": [
+                "powers",
+                "powering",
+                "power",
+                "powerfully"
+              ],
+              "correctIndex": 2,
+              "explanation": "Noun needed after its."
+            },
+            {
+              "prompt": "'I dislike it' differs from 'it is badly made' because...",
+              "options": [
+                "critics decide taste",
+                "neither needs reasons",
+                "both are taste only",
+                "they need different justification"
+              ],
+              "correctIndex": 3,
+              "explanation": "Evaluation needs criteria."
+            }
+          ]
+        },
+        {
+          "slug": "c1-ethics-in-society",
+          "title": "Ethics in Everyday Decisions",
+          "kind": "grammar",
+          "skill": "grammar",
+          "body": "Reason about ethics in everyday decisions.\n\nEthical reasoning becomes clearer when we separate consequences, duties, and character. A consequentialist asks which action produces the best overall outcome; a duty-based view asks whether anyone's rights are being violated, even for a good result; virtue ethics asks what kind of person the action helps you become. Real dilemmas often pull these lenses apart. Telling a painful truth may respect autonomy while causing distress, whereas a kind lie may protect feelings but undermine trust if discovered. Grammar supports precision here: modal verbs calibrate obligation, from 'must' through 'should' to 'might consider'. Conditional sentences test principles: 'If everyone did this, would the practice still work?' That question exposes free-riding, where one person benefits only because others follow the rule. Ethics is not merely abstract theory; it shapes promises, privacy, fairness at work, and how we treat strangers.",
+          "questions": [
+            {
+              "prompt": "Consequentialism focuses on...",
+              "options": [
+                "overall outcome",
+                "grammar",
+                "duties only",
+                "character only"
+              ],
+              "correctIndex": 0,
+              "explanation": "Consequences define the view."
+            },
+            {
+              "prompt": "Duty-based ethics asks about...",
+              "options": [
+                "habits",
+                "rights violations",
+                "taste",
+                "best outcome only"
+              ],
+              "correctIndex": 1,
+              "explanation": "Rights constrain action."
+            },
+            {
+              "prompt": "Which modal is strongest obligation?",
+              "options": [
+                "could",
+                "must",
+                "should",
+                "might consider"
+              ],
+              "correctIndex": 1,
+              "explanation": "Must is strongest."
+            },
+            {
+              "prompt": "Complete: 'If everyone did this, ___ the practice still work?'",
+              "options": [
+                "will",
+                "is",
+                "does",
+                "would"
+              ],
+              "correctIndex": 3,
+              "explanation": "Hypothetical conditional uses would."
+            },
+            {
+              "prompt": "Free-riding means...",
+              "options": [
+                "benefiting because others follow rules",
+                "virtue",
+                "riding free transport",
+                "telling truth"
+              ],
+              "correctIndex": 0,
+              "explanation": "It exploits others' compliance."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "c1-global-futures",
+      "title": "Global Futures",
+      "lessons": [
+        {
+          "slug": "c1-technology-and-work",
+          "title": "Technology and the Changing Nature of Work",
+          "kind": "listening",
+          "skill": "listening",
+          "body": "Analyse how technology reshapes work.\n\nAutomation rarely replaces whole occupations at once; more often it reshapes tasks within them. Software may draft routine documents while humans handle judgement, relationships, and exceptions. This distinction matters because policy should target task change, not only job titles. Workers need opportunities to reskill before displacement, not sympathy afterwards. Employers who introduce technology transparently, consult staff, and share productivity gains tend to maintain trust better than those who present change as a surprise. New tools also create new forms of oversight: who checks an algorithm's recommendation, and who is accountable when it errs? Listening carefully to workers on the ground reveals practical knowledge that dashboards miss. The future of work will be negotiated through technology, labour law, education, and bargaining power together, not determined by invention alone in a laboratory somewhere far away.",
+          "questions": [
+            {
+              "prompt": "Automation usually...",
+              "options": [
+                "ends policy",
+                "reshapes tasks within occupations",
+                "replaces whole occupations instantly",
+                "removes judgement"
+              ],
+              "correctIndex": 1,
+              "explanation": "Task change is central."
+            },
+            {
+              "prompt": "Reskilling should happen...",
+              "options": [
+                "after displacement only",
+                "before displacement",
+                "only for managers",
+                "never"
+              ],
+              "correctIndex": 1,
+              "explanation": "Early reskilling prevents harm."
+            },
+            {
+              "prompt": "Who is accountable when algorithm errs is a question of...",
+              "options": [
+                "weather",
+                "pronunciation",
+                "oversight",
+                "taste"
+              ],
+              "correctIndex": 2,
+              "explanation": "Oversight and accountability."
+            },
+            {
+              "prompt": "Complete: 'Employers who consult staff tend ___ maintain trust.'",
+              "options": [
+                "for",
+                "to",
+                "from",
+                "with"
+              ],
+              "correctIndex": 1,
+              "explanation": "Tend to."
+            },
+            {
+              "prompt": "Future of work is determined by...",
+              "options": [
+                "invention alone",
+                "dashboards",
+                "technology, law, education, bargaining together",
+                "laboratories only"
+              ],
+              "correctIndex": 2,
+              "explanation": "Multiple forces shape it."
+            }
+          ]
+        },
+        {
+          "slug": "c1-global-economy",
+          "title": "Reading the Global Economy Critically",
+          "kind": "reading",
+          "skill": "reading",
+          "body": "Read the global economy critically and in context.\n\nEconomic headlines often compress complex systems into a single number, so critical readers ask what the number excludes. Gross domestic product measures market output, but says little about unpaid care, environmental damage, or how income is distributed. Inflation affects households differently: a renter facing higher housing costs experiences a different economy from a homeowner with a fixed mortgage. Exchange rates can help exporters while raising import prices for consumers. Even unemployment figures depend on definitions, such as whether discouraged workers who stopped searching are counted. None of this makes statistics useless; it makes definitions and context essential. Compare indicators over time, look at who gains and who loses, and beware explanations that credit or blame a single leader for global forces. Economic literacy means holding several measures in view before reaching a confident conclusion.",
+          "questions": [
+            {
+              "prompt": "GDP says little about...",
+              "options": [
+                "production",
+                "unpaid care and distribution",
+                "market output",
+                "spending"
+              ],
+              "correctIndex": 1,
+              "explanation": "GDP excludes important welfare aspects."
+            },
+            {
+              "prompt": "Inflation affects households...",
+              "options": [
+                "never homeowners",
+                "only renters",
+                "identically",
+                "differently by circumstances"
+              ],
+              "correctIndex": 3,
+              "explanation": "Exposure varies."
+            },
+            {
+              "prompt": "A weaker currency may...",
+              "options": [
+                "lower all prices",
+                "help everyone equally",
+                "help exporters, raise import prices",
+                "end inflation"
+              ],
+              "correctIndex": 2,
+              "explanation": "Effects differ by group."
+            },
+            {
+              "prompt": "Complete: 'Beware explanations that blame a single leader ___ global forces.'",
+              "options": [
+                "from",
+                "for",
+                "with",
+                "on"
+              ],
+              "correctIndex": 1,
+              "explanation": "Blame someone for something."
+            },
+            {
+              "prompt": "Economic literacy requires...",
+              "options": [
+                "headlines only",
+                "one number",
+                "certainty",
+                "several measures and context"
+              ],
+              "correctIndex": 3,
+              "explanation": "Multiple indicators improve judgement."
+            }
+          ]
+        },
+        {
+          "slug": "c1-sustainable-futures",
+          "title": "Designing Sustainable Futures",
+          "kind": "speaking",
+          "skill": "speaking",
+          "body": "Design sustainable futures with systems thinking.\n\nSustainable futures require systems thinking, because solutions in one area create effects elsewhere. Electric vehicles reduce tailpipe emissions, yet they still demand minerals, electricity, road space, and safe recycling. A city that prioritises walking, cycling, and reliable transit may cut emissions more equitably than one where only wealthy drivers can afford cleaner cars. Similarly, renewable energy succeeds when grids, storage, land use, and community consent are planned together rather than treated as afterthoughts. Speakers advocating change should name trade-offs honestly and identify who bears transition costs, since workers and regions dependent on older industries deserve support, not dismissal. Long-term thinking also means designing for repair and reuse instead of disposable convenience. The persuasive core is not sacrifice for its own sake, but a better quality of life: cleaner air, quieter streets, resilient food systems, and time returned from congestion.",
+          "questions": [
+            {
+              "prompt": "Systems thinking means...",
+              "options": [
+                "ignoring side effects",
+                "sacrifice only",
+                "seeing effects across areas",
+                "only technology"
+              ],
+              "correctIndex": 2,
+              "explanation": "Solutions interact."
+            },
+            {
+              "prompt": "Electric vehicles still demand...",
+              "options": [
+                "no energy",
+                "nothing",
+                "only roads",
+                "minerals, electricity, recycling"
+              ],
+              "correctIndex": 3,
+              "explanation": "EVs have system requirements."
+            },
+            {
+              "prompt": "Transit priority may be more equitable because...",
+              "options": [
+                "emissions rise",
+                "cars disappear",
+                "access is broader than private cars",
+                "only wealthy benefit"
+              ],
+              "correctIndex": 2,
+              "explanation": "Public options widen access."
+            },
+            {
+              "prompt": "Complete: 'Workers deserve support, not ___.'",
+              "options": [
+                "dismissal",
+                "dismiss",
+                "dismissing",
+                "dismissed"
+              ],
+              "correctIndex": 0,
+              "explanation": "Parallel noun after not."
+            },
+            {
+              "prompt": "Persuasive core described is...",
+              "options": [
+                "disposable convenience",
+                "better quality of life",
+                "sacrifice for itself",
+                "congestion"
+              ],
+              "correctIndex": 1,
+              "explanation": "Benefits frame sustainability."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "word": "claim",
+      "phonetic": "/kleɪm/",
+      "meaning_id": "klaim; pernyataan",
+      "example": "State your claim in one sentence."
+    },
+    {
+      "word": "warrant",
+      "phonetic": "/ˈwɒrənt/",
+      "meaning_id": "penalaran penghubung bukti-klaim",
+      "example": "Make the warrant explicit."
+    },
+    {
+      "word": "qualify",
+      "phonetic": "/ˈkwɒlɪfaɪ/",
+      "meaning_id": "memberi batasan pada pernyataan",
+      "example": "Qualify claims where evidence is limited."
+    },
+    {
+      "word": "counterargument",
+      "phonetic": "/ˈkaʊntərˌɑːɡjumənt/",
+      "meaning_id": "argumen tandingan",
+      "example": "Engage with the counterargument."
+    },
+    {
+      "word": "scope",
+      "phonetic": "/skəʊp/",
+      "meaning_id": "ruang lingkup",
+      "example": "The limitation narrows the scope."
+    },
+    {
+      "word": "sample",
+      "phonetic": "/ˈsɑːmpl/",
+      "meaning_id": "sampel penelitian",
+      "example": "The sample was too small to generalise."
+    },
+    {
+      "word": "correlation",
+      "phonetic": "/ˌkɒrəˈleɪʃn/",
+      "meaning_id": "korelasi",
+      "example": "Correlation does not prove causation."
+    },
+    {
+      "word": "causation",
+      "phonetic": "/kɔːˈzeɪʃn/",
+      "meaning_id": "hubungan sebab-akibat",
+      "example": "Establishing causation requires stronger design."
+    },
+    {
+      "word": "replication",
+      "phonetic": "/ˌreplɪˈkeɪʃn/",
+      "meaning_id": "replikasi penelitian",
+      "example": "Replication tests whether findings hold."
+    },
+    {
+      "word": "cynicism",
+      "phonetic": "/ˈsɪnɪsɪzəm/",
+      "meaning_id": "sinisme",
+      "example": "Critical reading is not cynicism."
+    },
+    {
+      "word": "abstract",
+      "phonetic": "/ˈæbstrækt/",
+      "meaning_id": "abstrak",
+      "example": "Define abstract terms carefully."
+    },
+    {
+      "word": "assumption",
+      "phonetic": "/əˈsʌmpʃn/",
+      "meaning_id": "asumsi",
+      "example": "Thought experiments expose assumptions."
+    },
+    {
+      "word": "hedging",
+      "phonetic": "/ˈhedʒɪŋ/",
+      "meaning_id": "bahasa berhati-hati",
+      "example": "Hedging invites exploration."
+    },
+    {
+      "word": "negotiation",
+      "phonetic": "/nɪˌɡəʊʃiˈeɪʃn/",
+      "meaning_id": "negosiasi",
+      "example": "Negotiation separates positions from interests."
+    },
+    {
+      "word": "ultimatum",
+      "phonetic": "/ˌʌltɪˈmeɪtəm/",
+      "meaning_id": "ultimatum",
+      "example": "Avoid ultimatums you will not enforce."
+    },
+    {
+      "word": "credibility",
+      "phonetic": "/ˌkredəˈbɪləti/",
+      "meaning_id": "kredibilitas",
+      "example": "Empty threats damage credibility."
+    },
+    {
+      "word": "agenda",
+      "phonetic": "/əˈdʒendə/",
+      "meaning_id": "agenda rapat",
+      "example": "Circulate the agenda beforehand."
+    },
+    {
+      "word": "anchor",
+      "phonetic": "/ˈæŋkə/",
+      "meaning_id": "mengunci arah diskusi (bias)",
+      "example": "The first speaker can anchor the group."
+    },
+    {
+      "word": "dissent",
+      "phonetic": "/dɪˈsent/",
+      "meaning_id": "perbedaan pendapat",
+      "example": "Record dissent respectfully."
+    },
+    {
+      "word": "accountability",
+      "phonetic": "/əˌkaʊntəˈbɪləti/",
+      "meaning_id": "akuntabilitas",
+      "example": "Notes turn talk into accountability."
+    },
+    {
+      "word": "sceptical",
+      "phonetic": "/ˈskeptɪkl/",
+      "meaning_id": "skeptis",
+      "example": "Professional readers are often sceptical."
+    },
+    {
+      "word": "objection",
+      "phonetic": "/əbˈdʒekʃn/",
+      "meaning_id": "keberatan",
+      "example": "Anticipate objections about cost."
+    },
+    {
+      "word": "arrogance",
+      "phonetic": "/ˈærəɡəns/",
+      "meaning_id": "kesombongan",
+      "example": "Confidence without arrogance persuades."
+    },
+    {
+      "word": "affiliation",
+      "phonetic": "/əˌfɪliˈeɪʃn/",
+      "meaning_id": "afiliasi/rasa keterikatan kelompok",
+      "example": "Affiliation shapes how people speak at work."
+    },
+    {
+      "word": "multilingual",
+      "phonetic": "/ˌmʌltiˈlɪŋɡwəl/",
+      "meaning_id": "multibahasa",
+      "example": "Multilingual speakers shift persona."
+    },
+    {
+      "word": "proxy",
+      "phonetic": "/ˈprɒksi/",
+      "meaning_id": "pengganti tidak langsung",
+      "example": "Accent is a poor proxy for intelligence."
+    },
+    {
+      "word": "minority",
+      "phonetic": "/maɪˈnɒrəti/",
+      "meaning_id": "minoritas",
+      "example": "Preserving a minority language matters."
+    },
+    {
+      "word": "diversity",
+      "phonetic": "/daɪˈvɜːsəti/",
+      "meaning_id": "keberagaman",
+      "example": "Linguistic diversity is valuable."
+    },
+    {
+      "word": "composition",
+      "phonetic": "/ˌkɒmpəˈzɪʃn/",
+      "meaning_id": "komposisi karya",
+      "example": "Observe colour and composition first."
+    },
+    {
+      "word": "ambiguity",
+      "phonetic": "/ˌæmbɪˈɡjuːəti/",
+      "meaning_id": "ambiguitas",
+      "example": "Ambiguity can sustain several readings."
+    },
+    {
+      "word": "reading",
+      "phonetic": "/ˈriːdɪŋ/",
+      "meaning_id": "pembacaan/penafsiran karya",
+      "example": "Her reading of the poem emphasises loss."
+    },
+    {
+      "word": "consequentialist",
+      "phonetic": "/ˌkɒnsɪˈkwenʃəlɪst/",
+      "meaning_id": "konsekuensialis",
+      "example": "A consequentialist weighs outcomes."
+    },
+    {
+      "word": "autonomy",
+      "phonetic": "/ɔːˈtɒnəmi/",
+      "meaning_id": "otonomi; kemandirian",
+      "example": "Truth-telling respects autonomy."
+    },
+    {
+      "word": "obligation",
+      "phonetic": "/ˌɒblɪˈɡeɪʃn/",
+      "meaning_id": "kewajiban",
+      "example": "Modal verbs calibrate obligation."
+    },
+    {
+      "word": "free-riding",
+      "phonetic": "/friː ˈraɪdɪŋ/",
+      "meaning_id": "menumpang gratis pada aturan orang lain",
+      "example": "Free-riding exploits others' compliance."
+    },
+    {
+      "word": "automation",
+      "phonetic": "/ˌɔːtəˈmeɪʃn/",
+      "meaning_id": "otomatisasi",
+      "example": "Automation reshapes tasks."
+    },
+    {
+      "word": "displacement",
+      "phonetic": "/dɪsˈpleɪsmənt/",
+      "meaning_id": "tergesernya pekerja",
+      "example": "Reskill before displacement occurs."
+    },
+    {
+      "word": "transparently",
+      "phonetic": "/trænsˈpærəntli/",
+      "meaning_id": "secara transparan",
+      "example": "Introduce change transparently."
+    },
+    {
+      "word": "oversight",
+      "phonetic": "/ˈəʊvəsaɪt/",
+      "meaning_id": "pengawasan",
+      "example": "Algorithms need human oversight."
+    },
+    {
+      "word": "bargaining",
+      "phonetic": "/ˈbɑːɡɪnɪŋ/",
+      "meaning_id": "tawar-menawar; perundingan",
+      "example": "Bargaining power shapes work's future."
+    },
+    {
+      "word": "inflation",
+      "phonetic": "/ɪnˈfleɪʃn/",
+      "meaning_id": "inflasi",
+      "example": "Inflation affects households differently."
+    },
+    {
+      "word": "mortgage",
+      "phonetic": "/ˈmɔːɡɪdʒ/",
+      "meaning_id": "kredit rumah; hipotek",
+      "example": "A fixed mortgage changes exposure."
+    },
+    {
+      "word": "exporter",
+      "phonetic": "/ɪkˈspɔːtə/",
+      "meaning_id": "eksportir",
+      "example": "A weaker currency helps exporters."
+    },
+    {
+      "word": "unemployment",
+      "phonetic": "/ˌʌnɪmˈplɔɪmənt/",
+      "meaning_id": "pengangguran",
+      "example": "Unemployment figures depend on definitions."
+    },
+    {
+      "word": "indicator",
+      "phonetic": "/ˈɪndɪkeɪtə/",
+      "meaning_id": "indikator",
+      "example": "Compare several indicators over time."
+    },
+    {
+      "word": "equitably",
+      "phonetic": "/ˈekwɪtəbli/",
+      "meaning_id": "secara adil merata",
+      "example": "Transit cuts emissions more equitably."
+    },
+    {
+      "word": "resilient",
+      "phonetic": "/rɪˈzɪliənt/",
+      "meaning_id": "tangguh; tahan guncangan",
+      "example": "Resilient food systems matter."
+    },
+    {
+      "word": "congestion",
+      "phonetic": "/kənˈdʒestʃən/",
+      "meaning_id": "kemacetan",
+      "example": "Time is lost to congestion."
+    },
+    {
+      "word": "transition",
+      "phonetic": "/trænˈzɪʃn/",
+      "meaning_id": "transisi",
+      "example": "Name who bears transition costs."
+    },
+    {
+      "word": "disposable",
+      "phonetic": "/dɪˈspəʊzəbl/",
+      "meaning_id": "sekali pakai",
+      "example": "Design against disposable convenience."
+    },
+    {
+      "word": "nuance",
+      "phonetic": "/ˈnjuːɑːns/",
+      "meaning_id": "nuansa",
+      "example": "Nuance distinguishes strong arguments."
+    },
+    {
+      "word": "rigorous",
+      "phonetic": "/ˈrɪɡərəs/",
+      "meaning_id": "ketat; teliti",
+      "example": "Rigorous methods earn trust."
+    },
+    {
+      "word": "generalise",
+      "phonetic": "/ˈdʒenrəlaɪz/",
+      "meaning_id": "menggeneralisasi",
+      "example": "Do not generalise from a tiny sample."
+    },
+    {
+      "word": "explicit",
+      "phonetic": "/ɪkˈsplɪsɪt/",
+      "meaning_id": "eksplisit; terang",
+      "example": "Make assumptions explicit."
+    },
+    {
+      "word": "implicit",
+      "phonetic": "/ɪmˈplɪsɪt/",
+      "meaning_id": "implisit; tersirat",
+      "example": "Implicit premises need examination."
+    },
+    {
+      "word": "premise",
+      "phonetic": "/ˈpremɪs/",
+      "meaning_id": "premis",
+      "example": "Check each premise of the argument."
+    },
+    {
+      "word": "inference",
+      "phonetic": "/ˈɪnfərəns/",
+      "meaning_id": "kesimpulan turunan",
+      "example": "Distinguish fact from inference."
+    },
+    {
+      "word": "coherent",
+      "phonetic": "/kəʊˈhɪərənt/",
+      "meaning_id": "koheren; runtut",
+      "example": "A coherent case links every step."
+    },
+    {
+      "word": "plausible",
+      "phonetic": "/ˈplɔːzəbl/",
+      "meaning_id": "masuk akal",
+      "example": "A plausible explanation fits evidence."
+    },
+    {
+      "word": "scrutiny",
+      "phonetic": "/ˈskruːtəni/",
+      "meaning_id": "pemeriksaan teliti",
+      "example": "Claims should withstand scrutiny."
+    }
+  ],
+  "pronunciation": [
+    {
+      "phrase": "The evidence suggests, rather than proves, the claim.",
+      "focus": "Hedging stress on 'suggests'"
+    },
+    {
+      "phrase": "Make the warrant explicit.",
+      "focus": "Stress: WAR-rant, ex-PLI-cit"
+    },
+    {
+      "phrase": "Correlation does not establish causation.",
+      "focus": "Parallel stress: cor-re-LA-tion, cau-SA-tion"
+    },
+    {
+      "phrase": "By fairness, I mean equal access to opportunity.",
+      "focus": "Pause after definition phrase"
+    },
+    {
+      "phrase": "It could be argued that the policy needs revision.",
+      "focus": "Weak forms in 'could be'"
+    },
+    {
+      "phrase": "Separate positions from interests.",
+      "focus": "Contrastive stress on both nouns"
+    },
+    {
+      "phrase": "Record responsibilities, dates, and review points in writing.",
+      "focus": "List intonation rising then falling"
+    },
+    {
+      "phrase": "So we agree on the goal but differ on timing.",
+      "focus": "Stress contrast: goal vs timing"
+    },
+    {
+      "phrase": "Please approve the pilot by Friday.",
+      "focus": "Clear deadline stress on 'Friday'"
+    },
+    {
+      "phrase": "Confidence without arrogance signals competence.",
+      "focus": "Stress: CON-fidence, AR-rogance, COM-petence"
+    },
+    {
+      "phrase": "Language signals belonging.",
+      "focus": "Linking 'signals belonging'"
+    },
+    {
+      "phrase": "Accent is a poor proxy for intelligence.",
+      "focus": "Stress on 'proxy' and 'intelligence'"
+    },
+    {
+      "phrase": "The painting suggests to me a sense of loss.",
+      "focus": "Hedging phrase rhythm"
+    },
+    {
+      "phrase": "Ambiguity can sustain several readings.",
+      "focus": "Stress: am-bi-GU-i-ty"
+    },
+    {
+      "phrase": "If everyone did this, would the practice still work?",
+      "focus": "Hypothetical conditional intonation"
+    },
+    {
+      "phrase": "Automation reshapes tasks within occupations.",
+      "focus": "Stress: au-to-MA-tion, oc-cu-PA-tions"
+    },
+    {
+      "phrase": "Who is accountable when the algorithm errs?",
+      "focus": "Stress: ac-COUNT-able, AL-go-rithm"
+    },
+    {
+      "phrase": "Inflation affects households differently.",
+      "focus": "Stress: in-FLA-tion, DIFF-er-ently"
+    },
+    {
+      "phrase": "Compare several indicators over time.",
+      "focus": "Stress: IN-di-ca-tors"
+    },
+    {
+      "phrase": "Name the trade-offs honestly.",
+      "focus": "Clear /fs/ cluster in 'trade-offs'"
+    }
+  ],
+  "assessment": {
+    "title": "C1 Level Assessment",
+    "questions": [
+      {
+        "prompt": "A warrant links...",
+        "options": [
+          "sample to font",
+          "claim to volume",
+          "evidence to claim",
+          "title to author"
+        ],
+        "correctIndex": 2,
+        "explanation": "Warrant explains the link.",
+        "skill": "writing"
+      },
+      {
+        "prompt": "Appropriate hedging:",
+        "options": [
+          "suggests",
+          "guarantees",
+          "obviously",
+          "proves absolutely"
+        ],
+        "correctIndex": 0,
+        "explanation": "Suggests matches limited evidence.",
+        "skill": "writing"
+      },
+      {
+        "prompt": "Small student sample cannot...",
+        "options": [
+          "be studied",
+          "describe a whole country alone",
+          "be reported",
+          "have method"
+        ],
+        "correctIndex": 1,
+        "explanation": "Sample limits generalisation.",
+        "skill": "reading"
+      },
+      {
+        "prompt": "Correlation example shows...",
+        "options": [
+          "third factor",
+          "replication",
+          "causation",
+          "funding"
+        ],
+        "correctIndex": 0,
+        "explanation": "Hot weather explains both.",
+        "skill": "reading"
+      },
+      {
+        "prompt": "Define abstract terms to...",
+        "options": [
+          "hide values",
+          "avoid shared-meaning assumptions",
+          "end debate",
+          "sound long"
+        ],
+        "correctIndex": 1,
+        "explanation": "Definitions prevent confusion.",
+        "skill": "speaking"
+      },
+      {
+        "prompt": "Negotiation interests are...",
+        "options": [
+          "discounts",
+          "reasons behind demands",
+          "demands",
+          "threats"
+        ],
+        "correctIndex": 1,
+        "explanation": "Interests explain positions.",
+        "skill": "speaking"
+      },
+      {
+        "prompt": "Best alternative determines...",
+        "options": [
+          "accent",
+          "agenda",
+          "pressure you should accept",
+          "sample"
+        ],
+        "correctIndex": 2,
+        "explanation": "It defines walk-away power.",
+        "skill": "speaking"
+      },
+      {
+        "prompt": "Meetings should end with...",
+        "options": [
+          "no notes",
+          "decisions, owners, dates",
+          "vague goodwill",
+          "dissent erased"
+        ],
+        "correctIndex": 1,
+        "explanation": "Clarity creates accountability.",
+        "skill": "listening"
+      },
+      {
+        "prompt": "Concrete persuasive language:",
+        "options": [
+          "dramatically improves",
+          "amazing",
+          "very efficient",
+          "cuts time from three days to four hours"
+        ],
+        "correctIndex": 3,
+        "explanation": "Specifics persuade.",
+        "skill": "writing"
+      },
+      {
+        "prompt": "Accent as intelligence proxy is...",
+        "options": [
+          "rigorous",
+          "explicit",
+          "biased",
+          "valid"
+        ],
+        "correctIndex": 2,
+        "explanation": "Accent does not measure knowledge.",
+        "skill": "reading"
+      },
+      {
+        "prompt": "Art interpretation begins with...",
+        "options": [
+          "gossip",
+          "forced message",
+          "taste",
+          "observation"
+        ],
+        "correctIndex": 3,
+        "explanation": "Observation grounds reading.",
+        "skill": "reading"
+      },
+      {
+        "prompt": "Ambiguity in art may be...",
+        "options": [
+          "deliberate",
+          "funding",
+          "always failure",
+          "bad grammar"
+        ],
+        "correctIndex": 0,
+        "explanation": "Multiple readings can be intended.",
+        "skill": "vocabulary"
+      },
+      {
+        "prompt": "Strongest obligation modal:",
+        "options": [
+          "could consider",
+          "should",
+          "might",
+          "must"
+        ],
+        "correctIndex": 3,
+        "explanation": "Must is strongest.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Free-riding exploits...",
+        "options": [
+          "others following rules",
+          "truth",
+          "autonomy",
+          "virtue"
+        ],
+        "correctIndex": 0,
+        "explanation": "It benefits from others' compliance.",
+        "skill": "reading"
+      },
+      {
+        "prompt": "Automation mainly reshapes...",
+        "options": [
+          "all occupations instantly",
+          "judgement away",
+          "policy away",
+          "tasks"
+        ],
+        "correctIndex": 3,
+        "explanation": "Task change is key.",
+        "skill": "listening"
+      },
+      {
+        "prompt": "GDP excludes much about...",
+        "options": [
+          "spending",
+          "output",
+          "unpaid care and distribution",
+          "markets"
+        ],
+        "correctIndex": 2,
+        "explanation": "Welfare aspects are missing.",
+        "skill": "reading"
+      },
+      {
+        "prompt": "Weaker currency may help...",
+        "options": [
+          "everyone equally",
+          "renters always",
+          "import consumers only",
+          "exporters"
+        ],
+        "correctIndex": 3,
+        "explanation": "Exporters gain competitiveness.",
+        "skill": "reading"
+      },
+      {
+        "prompt": "Systems thinking considers...",
+        "options": [
+          "one area only",
+          "disposal",
+          "side effects across areas",
+          "sacrifice"
+        ],
+        "correctIndex": 2,
+        "explanation": "Solutions interact.",
+        "skill": "speaking"
+      },
+      {
+        "prompt": "Complete: 'Tend ___ maintain trust.'",
+        "options": [
+          "to",
+          "from",
+          "for",
+          "at"
+        ],
+        "correctIndex": 0,
+        "explanation": "Tend to.",
+        "skill": "grammar"
+      },
+      {
+        "prompt": "Complete: 'In proportion ___ evidence.'",
+        "options": [
+          "with",
+          "to",
+          "from",
+          "by"
+        ],
+        "correctIndex": 1,
+        "explanation": "In proportion to.",
+        "skill": "grammar"
+      }
+    ]
+  }
+}

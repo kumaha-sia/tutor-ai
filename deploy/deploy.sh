@@ -44,6 +44,12 @@ log "migrate..."
 compose run --rm api migrate
 log "seed (idempoten)..."
 compose run --rm api seed
+# Kurikulum nyata A1-C1 dari file di image (docs/bmad/44): impor
+# idempoten + tervalidasi; file invalid menggagalkan deploy sebelum
+# stack naik, bukan menerbitkan konten rusak. Impor A1 sekaligus
+# mengarsipkan course starter dari katalog learner.
+log "curriculum import (A1-C1, idempoten)..."
+compose run --rm api curriculum import
 compose up -d
 healthcheck 30
 

@@ -5,6 +5,7 @@ import type { Overview } from "../domain/types";
 import { LoginPage } from "../features/auth/LoginPage";
 import { useAuth } from "../features/auth/useAuth";
 import { AuditPage } from "../features/audit/AuditPage";
+import { CurriculumPage } from "../features/curriculum/CurriculumPage";
 import { DashboardPage } from "../features/overview/DashboardPage";
 import { exportOverviewReport } from "../features/overview/exportReport";
 import { ProvidersPage } from "../features/providers/ProvidersPage";
@@ -127,6 +128,8 @@ function Shell() {
           <UsersPage initialQuery={usersQuery} />
         ) : page === "providers" ? (
           <ProvidersPage />
+        ) : page === "curriculum" ? (
+          <CurriculumPage />
         ) : page === "audit" ? (
           <AuditPage />
         ) : (

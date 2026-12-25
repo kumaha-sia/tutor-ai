@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/kumaha-sia/tutor-ai/services/api/internal/curriculum"
 	"github.com/kumaha-sia/tutor-ai/services/api/internal/platform"
 	"github.com/kumaha-sia/tutor-ai/services/api/internal/voiceprovider"
 )
@@ -42,6 +43,10 @@ type Server struct {
 	// override via cfg; production default in text_tutor.go).
 	textBaseURL string
 	textHTTP    *http.Client
+	// curriculumDir holds the authored level files
+	// (content/curriculum/<level>.json); tests point it at a
+	// temp dir.
+	curriculumDir string
 	// Voice tunables (production defaults in New; tests shrink them).
 	minSessionSecs int
 	streamTokenTTL time.Duration
@@ -54,10 +59,11 @@ type Server struct {
 func New(cfg *platform.Config, pool *pgxpool.Pool) *Server {
 	return &Server{
 		cfg: cfg, pool: pool, log: slog.Default(), now: time.Now, rl: newRateLimiter(),
-		adapters:    voiceprovider.NewRegistry(voiceprovider.NewGemini(cfg.GeminiLiveWSURL)),
-		live:        newLiveRegistry(cfg.VoiceMaxConcurrent),
-		textBaseURL: cfg.GeminiTextBaseURL,
-		textHTTP:    &http.Client{Timeout: 30 * time.Second},
+		adapters:      voiceprovider.NewRegistry(voiceprovider.NewGemini(cfg.GeminiLiveWSURL)),
+		live:          newLiveRegistry(cfg.VoiceMaxConcurrent),
+		textBaseURL:   cfg.GeminiTextBaseURL,
+		textHTTP:      &http.Client{Timeout: 30 * time.Second},
+		curriculumDir: curriculum.ResolveDir(cfg.CurriculumDir),
 		// docs/bmad/08 §4: min session 60s, stream token 60s single-use,
 		// wrap_up at <=60s left, internal heartbeat 15s (TTL 90s),
 		// idle warning 60s / polite end 90s.
@@ -135,6 +141,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/admin/users/{id}/grant-plan", s.admin(s.grantPlan))
 	mux.HandleFunc("POST /v1/admin/users/{id}/revoke-plan", s.admin(s.revokePlan))
 	mux.HandleFunc("GET /v1/admin/audit-log", s.admin(s.auditLog))
+	mux.HandleFunc("GET /v1/admin/curriculum/status", s.admin(s.curriculumStatus))
+	mux.HandleFunc("POST /v1/admin/curriculum/{level}/validate", s.admin(s.validateCurriculum))
+	mux.HandleFunc("POST /v1/admin/curriculum/{level}/import", s.admin(s.importCurriculum))
 	mux.HandleFunc("POST /v1/auth/verify-email", s.auth(s.verifyEmail))
 	mux.HandleFunc("POST /v1/auth/verify-email/resend", s.auth(s.resendVerification))
 	mux.HandleFunc("POST /v1/auth/forgot-password", s.forgotPassword)
