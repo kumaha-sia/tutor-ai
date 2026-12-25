@@ -35,8 +35,8 @@ import {
 import { ConversationMessage, ConversationSetup } from '../domain/types';
 import { formatDate, formatDurationMinutes, ScreenProps } from './shared';
 import {
-  defaultTutorDifficulty, markMessageFailed, markMessageStatus,
-  pronunciationTypedCopy, replaceRegeneratedReply, tutorReportTarget,
+  defaultTutorDifficulty, markMessageFailed, markMessageStatus, pronunciationSet,
+  pronunciationTypedCopy, replaceRegeneratedReply, tutorReportTarget, typedPhraseScore,
 } from '../domain/format';
 import { useTheme } from '../theme/ThemeContext';
 
@@ -78,7 +78,7 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
               onPress={() => locked
                 ? nav.navigate({ name: 'PlanOverview' })
                 : mode.id === 'pronunciation'
-                  ? nav.navigate({ name: 'Pronunciation' })
+                  ? nav.navigate({ name: 'Pronunciation', level: state.user.estimatedLevel })
                   : nav.navigate({ name: 'ConversationSetup', modeId: mode.id })}
               accessibilityLabel={`${mode.title}${locked ? ', Pro' : ''}`}>
               <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
@@ -108,14 +108,16 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
               })
               : conv.scenarioId
                 ? nav.navigate({ name: 'Roleplay', scenarioId: conv.scenarioId })
-                : undefined}
+                : nav.navigate({ name: 'ConversationSetup', modeId: conv.modeId || 'free-talk' })}
             accessibilityLabel={`Conversation ${conv.title}`}>
             <AppText variant="bodyMedium">{conv.title}</AppText>
             <AppText variant="caption" color="secondary">
               {isText ? 'Text' : 'Voice'} · {formatDate(conv.startedAt)} · {formatDurationMinutes(conv.durationMinutes)} · {conv.messages.length} {conv.messages.length === 1 ? 'message' : 'messages'}
               {conv.status === 'active' ? ' · in progress — tap to continue' : ''}
             </AppText>
-            {conv.summary ? <AppText variant="caption" color="tertiary">{conv.summary}</AppText> : null}
+            <AppText variant="caption" color="tertiary">
+              {conv.summary || (conv.status === 'ended' ? 'Ended — no summary was recorded for this session.' : 'Tap to open.')}
+            </AppText>
           </Card>
         );
       })}
@@ -132,7 +134,7 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
 
 /* ---------------- D2 Conversation setup ---------------- */
 export function ConversationSetupScreen({ nav, modeId }: ScreenProps & { modeId: string }) {
-  const { state } = useApp();
+  const { state, actions } = useApp();
   const modes = useAsync(() => repository.listTutorModes(), []);
   const scenarios = useAsync(() => repository.listScenarios(modeId), [modeId]);
   const mode = (modes.data ?? []).find((m) => m.id === modeId);
@@ -191,7 +193,16 @@ export function ConversationSetupScreen({ nav, modeId }: ScreenProps & { modeId:
         selected={setup.style === 'guided'} onPress={() => setSetup((s) => ({ ...s, style: 'guided' }))} />
       <ChoiceRow title="Free-flow" icon="paper-plane-outline" subtitle="You lead; tutor follows your topics."
         selected={setup.style === 'free-flow'} onPress={() => setSetup((s) => ({ ...s, style: 'free-flow' }))} />
-      <SectionHeader title="Voice and accent" />
+      {state.onboarding.microphoneChoice === 'text-only' ? (
+        <Banner tone="info" icon="mic-off-outline" title="You chose text-only learning"
+          body="Voice sessions use your microphone. Keep text chat, or change your choice to allow voice."
+          actionLabel="Allow voice practice"
+          onAction={() => actions.setOnboarding({ microphoneChoice: 'allowed' })} />
+      ) : null}
+      <SectionHeader title="Tutor persona and accent" />
+      <AppText variant="caption" color="secondary">
+        Warm / Calm / Energetic change the tutor's persona and wording — the spoken voice itself is the same for now.
+      </AppText>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {['Warm', 'Calm', 'Energetic'].map((voice) => (
           <Chip key={voice} label={voice} selected={setup.voice === voice}
@@ -209,7 +220,8 @@ export function ConversationSetupScreen({ nav, modeId }: ScreenProps & { modeId:
           subtitle={style === 'gentle' ? 'Only the most important fix.' : style === 'balanced' ? 'Fix plus short explanation.' : 'Fix, explanation, and alternatives.'}
           selected={setup.correction === style} onPress={() => setSetup((s) => ({ ...s, correction: style }))} />
       ))}
-      <SectionHeader title="Session length" />
+      <SectionHeader title="Voice session length" />
+      <AppText variant="caption" color="secondary">Applies to voice sessions; text chat has no time limit.</AppText>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {[3, 5, 10].map((minutes) => (
           <Chip key={minutes} label={`${minutes} min`} selected={setup.durationMinutes === minutes}
@@ -279,7 +291,7 @@ export function TextConversationScreen({ nav, setup, conversationId }:
           nav.replace({ name: 'TextConversation', setup, conversationId: conv.id });
         }
         setMessages((conv.messages.length ? conv.messages : [{
-          id: uid('m'), speaker: 'tutor' as const, text: scenario.data!.openingLine,
+          id: 'opening-local', speaker: 'tutor' as const, text: scenario.data!.openingLine,
           at: new Date().toISOString(),
         }]).map((m) => ({ ...m, status: 'sent' as const })));
         if (conv.status === 'ended') {
@@ -393,7 +405,12 @@ export function TextConversationScreen({ nav, setup, conversationId }:
   };
 
   const grantConsentAndRetry = async () => {
-    await actions.setAiProcessingConsent(true);
+    try {
+      await actions.setAiProcessingConsent(true);
+    } catch {
+      // Consent was NOT saved: keep the banner, do not retry blind.
+      return;
+    }
     setConsentNeeded(false);
     const failed = failedMessages[0];
     if (failed) void send(failed.text, false, failed.id);
@@ -511,7 +528,7 @@ export function TextConversationScreen({ nav, setup, conversationId }:
       ) : null}
       {ended ? (
         <Banner tone="success" icon="checkmark-circle-outline" title="Conversation ended"
-          body={`${ended.summary}${ended.xpEarned > 0 ? ` +${ended.xpEarned} XP awarded by the server.` : ''}`} />
+          body={`${ended.summary || 'No summary was recorded for this session.'}${ended.xpEarned > 0 ? ` +${ended.xpEarned} XP awarded by the server.` : ''}`} />
       ) : null}
       {scenario.loading ? <LoadingList count={2} />
         : scenario.error ? <ErrorState message={scenario.error} onRetry={scenario.retry} />
@@ -610,14 +627,25 @@ export function TextConversationScreen({ nav, setup, conversationId }:
         body={`Reason: ${reportReason}. The response is flagged for review; your conversation is not changed.`}
         confirmLabel="Report" cancelLabel="Cancel"
         onConfirm={() => {
-          if (serverIdRef.current && reportTarget && !DEMO_MODE) {
-            // PF09: send the chosen reason and the exact message,
-            // not a generic report against the whole conversation.
-            actions.reportContent(tutorReportTarget(serverIdRef.current, reportTarget), reportReason);
-          }
-          setMessages((m) => m.map((x) => (x.id === reportTarget ? { ...x, reported: true } : x)));
+          const target = reportTarget;
           setReportTarget(null);
-          actions.showToast('Response reported for review.', 'info');
+          if (!target) return;
+          if (DEMO_MODE) {
+            setMessages((m) => m.map((x) => (x.id === target ? { ...x, reported: true } : x)));
+            actions.showToast('Response reported for review (preview).', 'info');
+            return;
+          }
+          if (!serverIdRef.current || target.startsWith('opening') || target.startsWith('local')) {
+            actions.showToast('This opening message is not stored on the server, so it cannot be reported.', 'info');
+            return;
+          }
+          // M16: toast only after the server confirms the report.
+          void actions.reportContent(tutorReportTarget(serverIdRef.current, target), reportReason)
+            .then((ok) => {
+              if (!ok) return;
+              setMessages((m) => m.map((x) => (x.id === target ? { ...x, reported: true } : x)));
+              actions.showToast('Response reported for review.', 'info');
+            });
         }}
         onCancel={() => setReportTarget(null)}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
@@ -1830,18 +1858,16 @@ export function RoleplayScreen({ nav, scenarioId }: ScreenProps & { scenarioId: 
 }
 
 /* ---------------- D9 Pronunciation ---------------- */
-export function PronunciationScreen({ nav, phrase: vocabPhrase, focus: vocabFocus }: ScreenProps & { phrase?: string; focus?: string }) {
+export function PronunciationScreen({ nav, phrase: vocabPhrase, focus: vocabFocus, level }: ScreenProps & { phrase?: string; focus?: string; level?: string }) {
   const { state, actions } = useApp();
   const [index, setIndex] = useState(0);
   const [attempt, setAttempt] = useState('');
   const [result, setResult] = useState<{ score: number; note: string } | null>(null);
   const remotePhrases = useAsync(() => repository.listPronunciationPhrases(), []);
-  const sortedRemote = [...(remotePhrases.data ?? [])].sort((a, b) => {
-    const order = ['Pre-A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
-    const target = order.indexOf(state.user.estimatedLevel);
-    return Math.abs(order.indexOf(a.level ?? 'A1') - target)
-      - Math.abs(order.indexOf(b.level ?? 'A1') - target);
-  });
+  // M1: a bounded set at the requested level (course/estimated),
+  // not the whole 100+ phrase bank.
+  const setLevel = level ?? state.user.estimatedLevel;
+  const sortedRemote = pronunciationSet(remotePhrases.data ?? [], setLevel, 20);
   // PF11: arriving from a vocabulary word practises THAT sentence
   // first, not an unrelated phrase.
   const phrases = vocabPhrase
@@ -1850,12 +1876,8 @@ export function PronunciationScreen({ nav, phrase: vocabPhrase, focus: vocabFocu
     : sortedRemote;
   const phrase = phrases[Math.min(index, Math.max(0, phrases.length - 1))];
   const check = () => {
-    const normalize = (t: string) => t.toLowerCase().replace(/[^a-z\s]/g, '').split(/\s+/).filter(Boolean);
-    const target = normalize(phrase.phrase);
-    const got = normalize(attempt);
-    if (got.length === 0) { actions.showToast('Type the phrase as you would say it first.', 'error'); return; }
-    const matched = target.filter((w) => got.includes(w)).length;
-    const score = Math.round((matched / target.length) * 100);
+    if (!attempt.trim()) { actions.showToast('Type the phrase as you would say it first.', 'error'); return; }
+    const score = typedPhraseScore(phrase.phrase, attempt);
     setResult({ score, note: pronunciationTypedCopy(score, phrase.focus).note });
     if (score >= 60) { actions.bumpSkill('pronunciation', 1); actions.addXp(5, 1); }
   };
@@ -1877,13 +1899,13 @@ export function PronunciationScreen({ nav, phrase: vocabPhrase, focus: vocabFocu
           onPress={() => { setIndex((i) => i - 1); setResult(null); setAttempt(''); }} />
         <Button title={index === phrases.length - 1 ? 'Finish' : 'Next phrase'} style={{ flex: 1 }}
           onPress={() => {
-            if (index === phrases.length - 1) { actions.showToast('Pronunciation set complete.'); nav.goBack(); }
+            if (index === phrases.length - 1) { actions.showToast('Typed pronunciation set complete.'); nav.goBack(); }
             else { setIndex((i) => i + 1); setResult(null); setAttempt(''); }
           }} />
       </View>
     )}>
       <ScreenHeader title="Pronunciation practice"
-        subtitle={`Phrase ${index + 1} of ${phrases.length}${phrase.level ? ` · ${phrase.level}` : ''} · clarity, not accent`}
+        subtitle={`Phrase ${index + 1} of ${phrases.length}${phrase.level ? ` · ${phrase.level}` : ''} · typed word match`}
         onBack={nav.goBack} />
       <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 18 }}>
         <LeriVoiceHero size={160} active={!!result} />
@@ -1897,13 +1919,13 @@ export function PronunciationScreen({ nav, phrase: vocabPhrase, focus: vocabFocu
         body="Microphone scoring is not connected yet, so type the phrase exactly as you would say it. This check matches words — it is not a pronunciation score." />
       <Field label="Your attempt (typed)" value={attempt} onChangeText={setAttempt}
         placeholder="Type the phrase…" multiline />
-      <Button title="Check clarity" icon="mic-outline" disabled={!attempt.trim()} onPress={check} />
+      <Button title="Check word match" icon="text-outline" disabled={!attempt.trim()} onPress={check} />
       {result ? (
         <Card>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-            <CircularProgress value={result.score} size={96} label={`${result.score}`} sublabel="clarity" />
+            <CircularProgress value={result.score} size={96} label={`${result.score}`} sublabel="word match" />
             <View style={{ flex: 1, gap: 4 }}>
-              <AppText variant="h4">Intelligibility</AppText>
+              <AppText variant="h4">Word match</AppText>
               <AppText color="secondary">{pronunciationTypedCopy(result.score, phrase.focus).headline}</AppText>
             </View>
             <Illustration variant="celebrate" width={84} height={64} radius={18} />
