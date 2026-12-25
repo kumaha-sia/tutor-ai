@@ -1,14 +1,24 @@
 /* Kartu konfigurasi satu provider. Form state lokal; simpan/key lewat
    callback props dari hook (tidak ada fetch di komponen ini).
    Kill switch (enabled -> off) wajib konfirmasi modal.
+   Form sinkron ke props server sesudah reload bila tidak ada edit
+   lokal; edit lokal tidak ditimpa — peringatan tampil bila server
+   berubah di belakang form (audit 47 M9).
    API key write-only: field password, dikosongkan setelah kirim
    (sukses maupun gagal), yang tampil hanya masked dari API. */
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Provider, UpdateProviderBody } from "../../../domain/types";
-import { providerLabel, providerStatus } from "../../../domain/providers";
+import {
+  providerFormEqual,
+  providerFormFrom,
+  providerFormSyncDecision,
+  providerLabel,
+  providerStatus,
+  type ProviderFormState,
+} from "../../../domain/providers";
 import { Icon } from "../../../shared/components/Icon";
 import { Field, Modal } from "../../../shared/components/ui";
-import { errMessage, fmtUsdFromMicro, microToUsdInput } from "../../../shared/lib/format";
+import { errMessage, fmtUsdFromMicro } from "../../../shared/lib/format";
 
 export function ProviderCard({
   capability, provider: p, onSave, onSetApiKey,
@@ -20,13 +30,49 @@ export function ProviderCard({
 }) {
   const st = providerStatus(capability, p);
   const isText = capability === "text_generation";
-  const [model, setModel] = useState(p.model || "");
-  const [voice, setVoice] = useState(p.voice || "");
-  const [priority, setPriority] = useState(String(p.priority ?? 1));
-  const [cost, setCost] = useState(microToUsdInput(p.costPerMinuteMicroUsd));
-  const [budget, setBudget] = useState(microToUsdInput(p.dailyBudgetMicroUsd));
-  const [onBudget, setOnBudget] = useState(p.onBudgetExceeded === "reject" ? "reject" : "fallback");
-  const [enabled, setEnabled] = useState(p.enabled !== false);
+  const [baseline, setBaseline] = useState<ProviderFormState>(() => providerFormFrom(p));
+  const [model, setModel] = useState(baseline.model);
+  const [voice, setVoice] = useState(baseline.voice);
+  const [priority, setPriority] = useState(baseline.priority);
+  const [cost, setCost] = useState(baseline.cost);
+  const [budget, setBudget] = useState(baseline.budget);
+  const [onBudget, setOnBudget] = useState(baseline.onBudget);
+  const [enabled, setEnabled] = useState(baseline.enabled);
+  const [serverChanged, setServerChanged] = useState(false);
+  const current: ProviderFormState = { model, voice, priority, cost, budget, onBudget, enabled };
+  const currentRef = useRef(current);
+  currentRef.current = current;
+  const baselineRef = useRef(baseline);
+  baselineRef.current = baseline;
+  const dirty = !providerFormEqual(current, baseline);
+
+  const applyServer = (server: ProviderFormState) => {
+    setBaseline(server);
+    setModel(server.model);
+    setVoice(server.voice);
+    setPriority(server.priority);
+    setCost(server.cost);
+    setBudget(server.budget);
+    setOnBudget(server.onBudget);
+    setEnabled(server.enabled);
+    setServerChanged(false);
+  };
+
+  // Props berubah sesudah reload/simpan/admin lain: sinkronkan form
+  // kecuali ada edit lokal yang belum disimpan (jangan ditimpa).
+  const serverForm = providerFormFrom(p);
+  const serverKey = JSON.stringify(serverForm);
+  useEffect(() => {
+    const server = JSON.parse(serverKey) as ProviderFormState;
+    const decision = providerFormSyncDecision({
+      baseline: baselineRef.current,
+      current: currentRef.current,
+      server,
+    });
+    if (decision === "sync") applyServer(server);
+    else if (decision === "keep-dirty-server-changed") setServerChanged(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverKey]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmKill, setConfirmKill] = useState(false);
@@ -77,6 +123,12 @@ export function ProviderCard({
     setError("");
     const turningOff = p.enabled !== false && !enabled;
     if (turningOff) {
+      try {
+        buildBody();
+      } catch (err) {
+        setError(errMessage(err));
+        return;
+      }
       setConfirmKill(true);
       return;
     }
@@ -150,6 +202,21 @@ export function ProviderCard({
           />
         </div>
       </div>
+
+      {serverChanged ? (
+        <div className="warn-strip" role="alert">
+          <Icon name="warn" />
+          <span>
+            Konfigurasi di server berubah sejak form ini dimuat, dan ada edit lokal belum
+            disimpan. Menyimpan akan menimpa perubahan server itu.{" "}
+            <button type="button" className="btn btn-sm" onClick={() => applyServer(serverForm)}>
+              Buang edit, muat nilai server
+            </button>
+          </span>
+        </div>
+      ) : dirty ? (
+        <p className="small muted">Ada perubahan belum disimpan.</p>
+      ) : null}
 
       <form className="form-grid" noValidate onSubmit={submit}>
         <Field label="Model">

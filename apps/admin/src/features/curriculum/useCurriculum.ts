@@ -113,6 +113,9 @@ export function useCurriculum() {
         }
         toast(errMessage(err), "err");
         await load();
+        // Lempar ulang agar modal konfirmasi import tetap terbuka
+        // saat impor gagal (tidak menutup seolah berhasil).
+        throw err;
       } finally {
         setBusyFor(level, null);
       }

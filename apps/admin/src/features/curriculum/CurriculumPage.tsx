@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { summarize } from "../../domain/curriculum";
-import type { CurriculumLevelStatus } from "../../domain/types";
+import { shortHash, summarize } from "../../domain/curriculum";
 import { Icon } from "../../shared/components/Icon";
 import { EmptyView, ErrorView, LoadingView, Modal } from "../../shared/components/ui";
 import { fmtNum } from "../../shared/lib/format";
@@ -12,7 +11,10 @@ export function CurriculumPage() {
     dir, levels, loading, error, busy, resultByLevel, issuesFor,
     refresh, validate, importLevel,
   } = useCurriculum();
-  const [confirming, setConfirming] = useState<CurriculumLevelStatus | null>(null);
+  // Simpan level saja; status konfirmasi selalu diambil segar dari
+  // levels terakhir, bukan snapshot saat tombol diklik.
+  const [confirmingLevel, setConfirmingLevel] = useState<string | null>(null);
+  const confirming = levels.find((st) => st.level === confirmingLevel) ?? null;
   const summary = summarize(levels);
   const anyBusy = Object.keys(busy).length > 0;
 
@@ -65,7 +67,7 @@ export function CurriculumPage() {
                 result={resultByLevel[st.level]}
                 busyAction={busy[st.level]}
                 onValidate={() => void validate(st.level)}
-                onImport={() => setConfirming(st)}
+                onImport={() => setConfirmingLevel(st.level)}
               />
             ))}
           </div>
@@ -76,16 +78,20 @@ export function CurriculumPage() {
         <Modal
           title={`Import kurikulum ${confirming.level}?`}
           bodyText={
-            `File ${confirming.file.name ?? confirming.level} diterbitkan ke katalog learner ` +
+            `File ${confirming.file.name ?? confirming.level} (hash ${shortHash(confirming.file.hash)}) ` +
+            `diterbitkan ke katalog learner ` +
             `(${fmtNum(confirming.file.counts?.lessons ?? 0)} lesson, ` +
             `${fmtNum(confirming.file.counts?.assessmentQuestions ?? 0)} soal assessment). ` +
             "Konten lama level ini yang tidak ada lagi di file diarsipkan." +
             (confirming.level === "A1"
               ? " Course starter english-a1-foundations juga diarsipkan dari katalog learner."
-              : "")
+              : "") +
+            (confirming.file.valid
+              ? ""
+              : " Perhatian: status terakhir file ini tidak valid; server akan menolak impor.")
           }
           submitLabel={`Import ${confirming.level}`}
-          onClose={() => setConfirming(null)}
+          onClose={() => setConfirmingLevel(null)}
           onSubmit={async () => {
             await importLevel(confirming.level);
           }}

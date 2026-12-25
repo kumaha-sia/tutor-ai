@@ -48,3 +48,56 @@ export function flattenProviders(data: ProvidersResponse | null | undefined): Fl
     for (const p of c.providers ?? []) out.push({ capability: c.capability, ...p });
   return out;
 }
+
+/* ---------- sinkronisasi form provider (audit 47 M9) ----------
+   Form ProviderCard tidak boleh basi sesudah reload, tapi juga tidak
+   boleh menimpa edit lokal yang belum disimpan. Keputusan murni di
+   sini agar teruji tanpa render (tests/timeout.test.ts). */
+
+export interface ProviderFormState {
+  model: string;
+  voice: string;
+  priority: string;
+  cost: string;
+  budget: string;
+  onBudget: string;
+  enabled: boolean;
+}
+
+const microToUsd = (micro: unknown): string => {
+  const n = Number(micro || 0) / 1e6;
+  return String(Math.round(n * 1e6) / 1e6);
+};
+
+export function providerFormFrom(p: Provider): ProviderFormState {
+  return {
+    model: p.model || "",
+    voice: p.voice || "",
+    priority: String(p.priority ?? 1),
+    cost: microToUsd(p.costPerMinuteMicroUsd),
+    budget: microToUsd(p.dailyBudgetMicroUsd),
+    onBudget: p.onBudgetExceeded === "reject" ? "reject" : "fallback",
+    enabled: p.enabled !== false,
+  };
+}
+
+export const providerFormEqual = (a: ProviderFormState, b: ProviderFormState): boolean =>
+  a.model === b.model && a.voice === b.voice && a.priority === b.priority &&
+  a.cost === b.cost && a.budget === b.budget && a.onBudget === b.onBudget &&
+  a.enabled === b.enabled;
+
+/** sync = ambil nilai server jadi form+baseline baru.
+ *  keep-dirty-server-changed = pertahankan edit lokal, tampilkan
+ *  peringatan bahwa server berubah di belakang form.
+ *  keep = server tidak berubah dari baseline, tidak ada yang dilakukan. */
+export function providerFormSyncDecision(args: {
+  baseline: ProviderFormState;
+  current: ProviderFormState;
+  server: ProviderFormState;
+}): "sync" | "keep-dirty-server-changed" | "keep" {
+  const { baseline, current, server } = args;
+  if (providerFormEqual(server, baseline)) return "keep";
+  if (providerFormEqual(current, baseline)) return "sync";
+  if (providerFormEqual(current, server)) return "sync";
+  return "keep-dirty-server-changed";
+}

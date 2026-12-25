@@ -1,0 +1,15 @@
+# Hasil tes lokal + screenshot QA (audit 50 L-2): ratusan MB untracked
+# mengotori status dan berisiko ikut `git add .`. File yang sudah
+# tracked tetap tracked; pola ini hanya menahan file baru.
+.test-out/
+apps/mobile/docs/screenshots/
+docs/bmad/screenshots-*/
+# Artefak build lokal (Dockerfile membangun dari source).
+apps/admin/dist/
+apps/mobile/dist-web/
+**/node_modules/
+*.apk
+# Secret/state deploy (juga di deploy/.gitignore bila ada).
+deploy/.env
+deploy/.state/
+deploy/backups/
