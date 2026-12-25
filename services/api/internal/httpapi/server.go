@@ -78,8 +78,8 @@ func New(cfg *platform.Config, pool *pgxpool.Pool) *Server {
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /v1/health", s.health)
-	mux.HandleFunc("GET /healthz", s.liveness)
+	mux.HandleFunc("GET /v1/health", s.rateLimitedIP("health", 300, s.health))
+	mux.HandleFunc("GET /healthz", s.rateLimitedIP("health", 300, s.liveness))
 	mux.HandleFunc("POST /v1/auth/register", s.register)
 	mux.HandleFunc("POST /v1/auth/login", s.login)
 	mux.HandleFunc("POST /v1/auth/refresh", s.refresh)
@@ -95,7 +95,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/lessons/{slug}/attempts", s.auth(s.startAttempt))
 	mux.HandleFunc("POST /v1/attempts/{id}/submit", s.auth(s.submitAttempt))
 	mux.HandleFunc("GET /v1/me/progress", s.auth(s.getProgress))
-	mux.HandleFunc("GET /v1/plans", s.listPlans)
+	mux.HandleFunc("GET /v1/plans", s.rateLimitedIP("public", 120, s.listPlans))
 	mux.HandleFunc("GET /v1/me/subscription", s.auth(s.getSubscription))
 	mux.HandleFunc("GET /v1/me/quota/ledger", s.auth(s.quotaLedger))
 	mux.HandleFunc("GET /v1/tutor/modes", s.auth(s.listTutorModes))
@@ -132,7 +132,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/voice/reservations", s.auth(s.createReservation))
 	mux.HandleFunc("POST /v1/voice/reservations/{id}/heartbeat", s.auth(s.heartbeat))
 	mux.HandleFunc("POST /v1/voice/reservations/{id}/settle", s.auth(s.settleReservation))
-	mux.HandleFunc("POST /v1/webhooks/voice/{providerKey}", s.voiceWebhook)
+	mux.HandleFunc("POST /v1/webhooks/voice/{providerKey}", s.rateLimitedIP("webhook", 60, s.voiceWebhook))
 	mux.HandleFunc("GET /v1/admin/overview", s.admin(s.adminOverview))
 	mux.HandleFunc("GET /v1/admin/users", s.admin(s.adminListUsers))
 	mux.HandleFunc("GET /v1/admin/providers", s.admin(s.listProviders))
@@ -153,8 +153,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /v1/me", s.auth(s.deleteMe))
 	mux.HandleFunc("GET /v1/milestones", s.auth(s.listMilestones))
 	mux.HandleFunc("GET /v1/me/milestones", s.auth(s.listMyMilestones))
-	mux.HandleFunc("GET /v1/faqs", s.listFaqs)
-	mux.HandleFunc("GET /v1/legal/{doc}", s.getLegal)
+	mux.HandleFunc("GET /v1/faqs", s.rateLimitedIP("public", 120, s.listFaqs))
+	mux.HandleFunc("GET /v1/legal/{doc}", s.rateLimitedIP("public", 120, s.getLegal))
 	mux.HandleFunc("GET /v1/pronunciation/phrases", s.auth(s.listPronunciationPhrases))
 	mux.HandleFunc("POST /v1/conversations", s.auth(s.createConversation))
 	mux.HandleFunc("GET /v1/conversations/{id}", s.auth(s.getConversation))
@@ -388,6 +388,8 @@ type ctxKey int
 const (
 	ctxRequestID ctxKey = iota
 	ctxClaims
+	ctxClientIP
+	ctxUserAgent
 )
 
 func requestID(r *http.Request) string {
@@ -422,6 +424,13 @@ func (s *Server) withRequestID(next http.Handler) http.Handler {
 		}
 		w.Header().Set("X-Request-Id", id)
 		ctx := context.WithValue(r.Context(), ctxRequestID, id)
+		// Audit rows record who acted from where (audit 47 M2).
+		ctx = context.WithValue(ctx, ctxClientIP, s.clientIP(r))
+		ua := r.UserAgent()
+		if len(ua) > 512 {
+			ua = ua[:512]
+		}
+		ctx = context.WithValue(ctx, ctxUserAgent, ua)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -460,8 +469,29 @@ func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc {
 			writeErr(w, r, http.StatusForbidden, "FORBIDDEN", "Admin only", nil)
 			return
 		}
+		// Admin mutations/reads were unlimited (audit 47 M1).
+		if !s.rl.allow("admin:"+claims(r).Subject, 120, time.Minute, s.now()) ||
+			!s.rl.allow("admin-ip:"+s.clientIP(r), 300, time.Minute, s.now()) {
+			w.Header().Set("Retry-After", "60")
+			writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many admin requests", nil)
+			return
+		}
 		next(w, r)
 	})
+}
+
+// rateLimitedIP bounds unauthenticated surfaces per client IP:
+// public catalog/legal endpoints and the voice webhook
+// (audit 47 M1/M10).
+func (s *Server) rateLimitedIP(scope string, max int, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.rl.allow(scope+":"+s.clientIP(r), max, time.Minute, s.now()) {
+			w.Header().Set("Retry-After", "60")
+			writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many requests", nil)
+			return
+		}
+		next(w, r)
+	}
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
@@ -635,8 +665,11 @@ func audit(ctx context.Context, tx pgx.Tx, actorID, action, target string, detai
 	if actorID != "" {
 		actor = actorID
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO audit_log(id,actor_id,action,target,detail) VALUES($1,$2,$3,$4,$5)`,
-		platform.NewUUID(), actor, action, target, raw)
+	ip, _ := ctx.Value(ctxClientIP).(string)
+	ua, _ := ctx.Value(ctxUserAgent).(string)
+	_, err := tx.Exec(ctx, `INSERT INTO audit_log(id,actor_id,action,target,detail,ip_address,user_agent)
+		VALUES($1,$2,$3,$4,$5,$6,$7)`,
+		platform.NewUUID(), actor, action, target, raw, ip, ua)
 	return err
 }
 

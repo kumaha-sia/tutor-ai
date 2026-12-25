@@ -103,6 +103,12 @@ func (s *Server) reserveTextBudget(ctx context.Context, tx pgx.Tx) (*textProvide
 	today := s.now().UTC().Truncate(24 * time.Hour)
 	budgetBlocked := false
 	for _, p := range provs {
+		// Only the Gemini text adapter is compiled in (audit 47 H7):
+		// a non-Gemini row's key must never be sent to the Gemini
+		// endpoint. Unknown provider keys are skipped, not routed.
+		if p.key != "gemini_text" {
+			continue
+		}
 		if !p.enabled || p.model == "" || p.budget <= 0 || p.cost <= 0 {
 			continue // zero cost/budget is misconfiguration, not free/unlimited
 		}
