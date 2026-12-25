@@ -5,12 +5,12 @@ import {
   AppText, Banner, Button, Card, Chip, ChoiceRow, HeroCard, IconTile, LogoMark,
   Illustration, LeriVoiceHero, Page, Screen, ScreenHeader, SpeechBubble, StepDots, Tagline, Waveform, Wordmark,
 } from '../components/ui';
-import { useApp } from '../state/AppContext';
+import { useApp, useStrings } from '../state/AppContext';
 import { onboardingOptions } from '../data/seed';
 import { API_BASE_URL, DEMO_MODE } from '../data/index';
 import { BOOT_GATE_TIMEOUT_MS } from '../data/startupGate';
 import { ScreenProps } from './shared';
-import { firstMissingOnboardingStep, onboardingReminderCopy } from '../domain/format';
+import { firstMissingOnboardingStep, onboardingReminderCopy, REMINDER_TIMES } from '../domain/format';
 
 export function SplashScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
@@ -80,14 +80,23 @@ export function SplashScreen({ nav }: ScreenProps) {
 
 export function WelcomeScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
+  const t = useStrings();
   return (
     <Page footer={(
       <>
-        <Button title="Get started" onPress={() => nav.navigate({ name: 'OnboardingGoal' })} />
-        <Button title="I already have an account" variant="secondary" onPress={() => nav.navigate({ name: 'SignIn' })} />
+        <Button title={t('getStarted')} onPress={() => nav.navigate({ name: 'OnboardingGoal' })} />
+        <Button title={t('haveAccount')} variant="secondary" onPress={() => nav.navigate({ name: 'SignIn' })} />
       </>
     )}>
-      <LogoMark size={46} wordmark />
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <LogoMark size={46} wordmark />
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Chip label="EN" selected={state.accessibility.appLanguage === 'en'}
+            onPress={() => actions.setAccessibility({ appLanguage: 'en' })} />
+          <Chip label="ID" selected={state.accessibility.appLanguage === 'id'}
+            onPress={() => actions.setAccessibility({ appLanguage: 'id' })} />
+        </View>
+      </View>
       {state.onboardingRestored && !state.session.signedIn && (state.onboarding.goals.length > 0 || state.onboarding.experience || state.onboarding.interests.length > 0) ? (
         <Banner tone="info" icon="refresh-outline" title="Your onboarding answers were restored"
           body="We kept your choices from before the refresh on this device. Continue where you left off, or start over."
@@ -103,10 +112,10 @@ export function WelcomeScreen({ nav }: ScreenProps) {
         <Illustration variant="welcome" height={228} radius={36} style={{ width: '100%' }} />
       </View>
       <View style={{ gap: 6 }}>
-        <AppText variant="label" color="coral">AI ENGLISH SPEAKING COMPANION</AppText>
-        <AppText variant="display">Speak English with confidence.</AppText>
+        <AppText variant="label" color="coral">{t('welcomeEyebrow')}</AppText>
+        <AppText variant="display">{t('welcomeTitle')}</AppText>
         <AppText variant="bodyLarge" color="secondary">
-          Build real-world English skills with Leri, your personal AI learning companion.
+          {t('welcomeBody')}
         </AppText>
       </View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -223,7 +232,7 @@ export function OnboardingInterestsScreen({ nav }: ScreenProps) {
   });
   return (
     <OnboardingShell step={3} title="What topics interest you?"
-      subtitle="Saved with your plan so practice can match your interests." onBack={nav.goBack}
+      subtitle="Saved with your plan — they rank course recommendations in the catalog. Change them any time." onBack={nav.goBack}
       footer={<Button title="Continue" disabled={selected.length === 0}
         onPress={() => nav.navigate({ name: 'OnboardingPlan' })} />}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
@@ -240,8 +249,8 @@ export function OnboardingInterestsScreen({ nav }: ScreenProps) {
           </View>
         </View>
         <SpeechBubble text={selected.length
-          ? `“Let’s talk about ${selected[0].toLowerCase()} — what happened this week?”`
-          : '“Pick a topic and your first dialogue will sound like you.”'} />
+          ? `“Courses about ${selected[0].toLowerCase()} will rank higher in your catalog.”`
+          : '“Pick topics and matching courses will rank higher in your catalog.”'} />
       </Card>
     </OnboardingShell>
   );
@@ -292,11 +301,13 @@ export function OnboardingPlanScreen({ nav }: ScreenProps) {
           <View style={{ flex: 1, gap: 4 }}>
             <AppText variant="label" color="coral">FIRST STEPS</AppText>
             <AppText variant="h4">Start with your first lesson</AppText>
-            <AppText variant="caption" color="secondary">Then a short Free Talk with Leri</AppText>
+            <AppText variant="caption" color="secondary">After creating your account, Home points you to the lesson for your level. Voice practice is there when you want it.</AppText>
           </View>
         </View>
         <AppText variant="caption" color="tertiary">Interests: {state.onboarding.interests.join(', ') || 'none selected'}</AppText>
       </Card>
+      <Banner tone="info" icon="shield-checkmark-outline" title="Ages 16+"
+        body="LERIVO accounts are for ages 16 and over. You will confirm your date of birth when you create your account." />
     </OnboardingShell>
   );
 }
@@ -323,7 +334,7 @@ export function OnboardingNotificationsScreen({ nav }: ScreenProps) {
       <Card>
         <AppText variant="h4">Remind me at</AppText>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {['07:00', '08:00', '12:30', '19:00', '21:00'].map((time) => (
+          {REMINDER_TIMES.map((time) => (
             <Chip key={time} label={time} selected={state.notificationPrefs.reminderTime === time}
               onPress={() => actions.setNotificationPrefs({ reminderTime: time })} />
           ))}
@@ -366,7 +377,7 @@ export function OnboardingMicrophoneScreen({ nav }: ScreenProps) {
       <Banner tone="info" title="Please note"
         body={DEMO_MODE
           ? 'Voice sessions here use typed turns with the same feedback flow.'
-          : 'Voice sessions are live with Leri; your microphone is only used during a session you start, after you agree to recording consent. Your choice is saved with your onboarding.'} />
+          : 'Voice sessions are live with Leri; your microphone is only used during a session you start, after you agree to recording consent. Choosing text-only keeps voice behind a reminder you can change in AI Tutor.'} />
     </OnboardingShell>
   );
 }

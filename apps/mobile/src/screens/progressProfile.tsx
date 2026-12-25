@@ -19,7 +19,7 @@ import { Platform, Share } from 'react-native';
 const formatWhen = (value: string) => formatDateTime(value) || value;
 import { useTheme } from '../theme/ThemeContext';
 import { emailError, formatDate, formatDateTime, formatDurationMinutes, formatTime, lessonRoute, ScreenProps, skillLabel } from './shared';
-import { appearancePreview, avatarInitials, capProfileNameInput, deleteAccountErrorCopy, exportContentsLabel, formatBytes, goalCountLabel, inboxLabel, levelDisplayLabel, plural, PROFILE_NAME_MAX, profileFieldErrors, profileNameError, SUPPORT_MESSAGE_MAX, SUPPORT_SENT_BODY_API, SUPPORT_SENT_BODY_DEMO, supportMessageError } from '../domain/format';
+import { appearancePreview, avatarInitials, capProfileNameInput, deleteAccountErrorCopy, exportContentsLabel, formatBytes, goalCountLabel, inboxLabel, levelDisplayLabel, plural, PROFILE_NAME_MAX, profileFieldErrors, profileNameError, REMINDER_TIMES, SUPPORT_MESSAGE_MAX, SUPPORT_SENT_BODY_API, SUPPORT_SENT_BODY_DEMO, supportMessageError } from '../domain/format';
 
 /* ---------------- G1 Progress overview ---------------- */
 export function ProgressOverviewScreen({ nav }: ScreenProps) {
@@ -76,7 +76,7 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
           </AppText>
         )}
         <AppText variant="caption" color="tertiary">
-          Level {levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource)} (not certification) · {state.progress.xp.toLocaleString()} XP · {state.progress.streakDays}-day streak
+          Level {levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource)} (not certification) · {state.progress.xp.toLocaleString()} XP · {state.progress.streakDays}-day streak · {state.progress.completedLessonIds.length} lessons done
         </AppText>
       </Card>
 
@@ -161,11 +161,6 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
           onPress={() => nav.switchTab('tutor')} />
       </Gradient>
 
-      <View style={{ flexDirection: 'row', gap: 12 }}>
-        <StatCard icon="flame" value={`${state.progress.streakDays}`} label="Day streak" />
-        <StatCard icon="book" value={`${state.progress.completedLessonIds.length}`} label="Lessons done" />
-        <StatCard icon="trophy" value={`${state.progress.milestonesEarned}`} label="Milestones" />
-      </View>
       <SegmentedControl value={period} onChange={setPeriod} options={DEMO_MODE
         ? [
           { value: 'week', label: 'Weekly' }, { value: 'month', label: 'Monthly' },
@@ -538,7 +533,7 @@ export function LearningPreferencesScreen({ nav }: ScreenProps) {
   const topics = ['Daily life', 'Career', 'Technology', 'Travel', 'Culture', 'Study', 'Hobbies', 'Business', 'Entertainment'];
   return (
     <Page>
-      <ScreenHeader title="Learning preferences" subtitle="Applied to your path and tutor immediately." onBack={nav.goBack} />
+      <ScreenHeader title="Learning preferences" subtitle="Topics rank catalog recommendations; accent, corrections and difficulty set your tutor defaults." onBack={nav.goBack} />
       <HeroCard variant="soft" illustration="reading" minHeight={112}
         title={`${prefs.dailyGoalMinutes} minutes a day`}
         subtitle={`${prefs.topics.length} topic${prefs.topics.length === 1 ? '' : 's'} · ${prefs.targetAccent} accent · ${prefs.correctionStyle} corrections`} />
@@ -550,6 +545,7 @@ export function LearningPreferencesScreen({ nav }: ScreenProps) {
         ))}
       </View>
       <SectionHeader title="Preferred topics" />
+      <AppText variant="caption" color="secondary">Matching courses rank higher under Recommended in the catalog.</AppText>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {topics.map((topic) => (
           <Chip key={topic} label={topic} selected={prefs.topics.includes(topic)}
@@ -649,6 +645,7 @@ export function AppearanceScreen({ nav }: ScreenProps) {
 /* ---------------- G9 Language & accessibility ---------------- */
 export function LanguageAccessibilityScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
+  const t = useStrings();
   const a11y = state.accessibility;
   return (
     <Page>
@@ -657,10 +654,10 @@ export function LanguageAccessibilityScreen({ nav }: ScreenProps) {
         <Illustration variant="cloud" width={78} height={58} radius={18} bubble="Your way" />
         <AppText color="secondary" style={{ flex: 1 }}>Big text, captions, calm motion — learning should fit you, not the other way round.</AppText>
       </Card>
-      <SectionHeader title="App language" />
-      <ChoiceRow title="English" subtitle="Full UI language." selected={a11y.appLanguage === 'en'}
+      <SectionHeader title={t('appLanguage')} />
+      <ChoiceRow title="English" subtitle="Main screens and settings in English." selected={a11y.appLanguage === 'en'}
         onPress={() => actions.setAccessibility({ appLanguage: 'en' })} />
-      <ChoiceRow title="Bahasa Indonesia" subtitle="Tab labels in Bahasa Indonesia; the rest of the UI stays English for now."
+      <ChoiceRow title="Bahasa Indonesia" subtitle={t('languageCoverage')}
         selected={a11y.appLanguage === 'id'}
         onPress={() => actions.setAccessibility({ appLanguage: 'id' })} />
       <SectionHeader title="Learning language" />
@@ -678,22 +675,13 @@ export function LanguageAccessibilityScreen({ nav }: ScreenProps) {
         <AppText color="secondary">This paragraph scales with your setting across the app.</AppText>
       </Card>
       <Card>
-        <SwitchRow title="Subtitles" subtitle="Show subtitles on learning media."
-          value={a11y.subtitles} onValueChange={(v) => actions.setAccessibility({ subtitles: v })} />
-        <Divider />
-        <SwitchRow title="Captions and transcripts" subtitle="Show transcripts by default in listening and voice."
-          value={a11y.captions} onValueChange={(v) => actions.setAccessibility({ captions: v })} />
+        <SwitchRow title="Captions, subtitles and transcripts" subtitle="Show transcripts by default in listening and voice."
+          value={a11y.captions}
+          onValueChange={(v) => actions.setAccessibility({ captions: v, subtitles: v })} />
         <Divider />
         <SwitchRow title="Reduced motion" subtitle="Calm waveform and loading animations."
           value={a11y.reducedMotion} onValueChange={(v) => actions.setAccessibility({ reducedMotion: v })} />
       </Card>
-      <SectionHeader title="Audio playback speed" />
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        {[0.75, 1, 1.25].map((speed) => (
-          <Chip key={speed} label={`${speed}×`} selected={a11y.audioSpeed === speed}
-            onPress={() => actions.setAccessibility({ audioSpeed: speed })} />
-        ))}
-      </View>
       <Banner tone="info" title="Accessibility baseline"
         body="44dp minimum touch targets, labelled controls, status never by colour alone, and dynamic text scaling." />
     </Page>
@@ -738,18 +726,16 @@ export function NotificationsScreen({ nav }: ScreenProps) {
           <SwitchRow title="Learning reminders" subtitle="Daily goal nudges."
             value={prefs.reminders} onValueChange={(v) => actions.setNotificationPrefs({ reminders: v })} />
           <Divider />
-          <SwitchRow title="Lesson recommendations" subtitle="When new content matches your goals."
-            value={prefs.recommendations} onValueChange={(v) => actions.setNotificationPrefs({ recommendations: v })} />
-          <Divider />
-          <SwitchRow title="Subscription notices" subtitle="Renewals, receipts, quota warnings."
-            value={prefs.subscription} onValueChange={(v) => actions.setNotificationPrefs({ subscription: v })} />
+          <AppText variant="caption" color="secondary">
+            Recommendation and subscription notices are not sent yet, so there is no toggle for them here.
+          </AppText>
           <Divider />
           <SwitchRow title="Product updates (marketing)" subtitle="Separate opt-in. Off by default."
             value={prefs.productUpdates} onValueChange={(v) => void actions.setConsent('marketing', v)} />
           <Divider />
           <AppText variant="bodyMedium">Reminder time</AppText>
           <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-            {['07:00', '08:00', '12:30', '19:00', '20:30'].map((time) => (
+            {REMINDER_TIMES.map((time) => (
               <Chip key={time} label={time} selected={prefs.reminderTime === time}
                 onPress={() => actions.setNotificationPrefs({ reminderTime: time })} />
             ))}
@@ -807,7 +793,7 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
       <Card>
         <SwitchRow title="AI processing consent" subtitle="Allow AI feedback on your practice (required for tutor text and writing feedback)."
           value={privacy.aiProcessingConsent}
-          onValueChange={(v) => void actions.setAiProcessingConsent(v)} />
+          onValueChange={(v) => { void actions.setAiProcessingConsent(v).catch(() => undefined); }} />
         <Divider />
         <SwitchRow title="Analytics consent" subtitle="Anonymous usage analytics. Off by default."
           value={privacy.analyticsConsent}
