@@ -15,7 +15,7 @@
           "title": "Speaking with Confidence in Job Interviews",
           "kind": "speaking",
           "skill": "speaking",
-          "body": "Speak with confidence and evidence in job interviews.\n\nA strong interview answer does more than list experience; it connects evidence to the needs of the role. Use the STAR pattern: describe the Situation, the Task you faced, the Action you personally took, and the Result. Keep each part brief so the listener can follow the story. Instead of saying 'I am a good team player', explain how you helped a colleague meet a deadline and what changed afterwards. Prepare examples for challenges, mistakes, and leadership, but avoid memorising whole speeches, which can sound unnatural. If a question is unclear, politely ask for clarification rather than guessing. At the end, ask thoughtful questions about priorities, training, and how success is measured. This shows curiosity and helps you decide whether the job genuinely suits your goals.",
+          "body": "Speak with confidence and evidence in job interviews.\n\nA strong interview answer does more than list experience; it connects evidence to the needs of the role. Use the STAR pattern: describe the Situation, the Task you faced, the Action you personally took, and the Result. Keep each part brief so the listener can follow the story. Instead of saying 'I am a good team player', explain how you helped a colleague meet a deadline and what changed afterwards. Prepare examples for challenges, mistakes, and leadership, but avoid memorising whole speeches, which can sound unnatural. If a question is unclear, politely ask for clarification rather than guessing. At the end, ask thoughtful questions about priorities, training, and how success is measured. This shows curiosity and helps you decide whether the job genuinely suits your goals. A strong candidate shows they are adaptable, can manage a heavy workload, and can set a clear priority when several tasks compete; recruitment teams look for exactly this evidence.",
           "questions": [
             {
               "prompt": "What does the R in STAR stand for?",
@@ -42,10 +42,10 @@
             {
               "prompt": "Choose the best response to an unclear question.",
               "options": [
-                "Stay silent",
+                "Stay silent until the interviewer moves on",
                 "Could you clarify what you mean?",
-                "Change the topic",
-                "Guess quickly"
+                "Change the topic to something you know well",
+                "Guess quickly and hope the answer is right"
               ],
               "correctIndex": 1,
               "explanation": "Asking for clarification is polite and professional."
@@ -54,9 +54,9 @@
               "prompt": "Which question is most thoughtful at the end of an interview?",
               "options": [
                 "How is success measured in this role?",
-                "How soon can I leave?",
-                "Do you like this office?",
-                "Is the work easy?"
+                "How soon can I take my first long holiday?",
+                "Do you personally like working in this office?",
+                "Is the work in this role usually easy?"
               ],
               "correctIndex": 0,
               "explanation": "It shows interest in expectations and performance."
@@ -107,9 +107,9 @@
               "prompt": "Which sentence is polite and direct?",
               "options": [
                 "Could you send the figures by Thursday?",
-                "Sorry sorry sorry, maybe figures?",
-                "You never send figures.",
-                "SEND IT NOW"
+                "Sorry to bother you, but could I possibly see the figures sometime?",
+                "You never send the figures when I ask for them.",
+                "Please send the figures to me immediately today."
               ],
               "correctIndex": 0,
               "explanation": "It is courteous, specific, and clear."
@@ -149,9 +149,9 @@
               "prompt": "What is a 'trade-off'?",
               "options": [
                 "Giving up one thing to gain another",
-                "A job title",
-                "A free benefit",
-                "A type of salary"
+                "A senior job title in a large company",
+                "A benefit you receive without any cost",
+                "A type of salary paid every month"
               ],
               "correctIndex": 0,
               "explanation": "A trade-off involves balancing gains and losses."
@@ -192,9 +192,9 @@
             {
               "prompt": "What is the writer's main advice?",
               "options": [
-                "Follow other people's opinions",
-                "Predict your whole future",
-                "Never change jobs",
+                "Follow other people's opinions about your career",
+                "Try to predict your whole future in detail",
+                "Never change jobs once you have started one",
                 "Choose a next step that keeps doors open"
               ],
               "correctIndex": 3,
@@ -213,15 +213,15 @@
           "title": "Listening to News and Spotting Bias",
           "kind": "listening",
           "skill": "listening",
-          "body": "Spot framing, loaded language and bias in news.\n\nEvery news report selects some facts and leaves others out, so listeners need to ask how a story is being framed. Pay attention to loaded words: describing the same group as 'protesters', 'activists', or 'a mob' creates different feelings. Check who is quoted and who is missing; a report about a new transport plan should include passengers and residents, not only officials. Numbers also need context. A rise from two cases to four is a doubling, but it may still be a very small change. Compare at least two reliable sources, notice where they agree, and be cautious when a headline promises more certainty than the evidence supports. Bias does not always mean a report is false, but recognising perspective helps you judge how much trust a claim deserves.",
+          "body": "Spot framing, loaded language and bias in news.\n\nEvery news report selects some facts and leaves others out, so listeners need to ask how a story is being framed. Pay attention to loaded words: describing the same group as 'protesters', 'activists', or 'a mob' creates different feelings. Check who is quoted and who is missing; a report about a new transport plan should include passengers and residents, not only officials. Numbers also need context. A rise from two cases to four is a doubling, but it may still be a very small change. Compare at least two reliable sources, notice where they agree, and be cautious when a headline promises more certainty than the evidence supports. Bias does not always mean a report is false, but recognising perspective helps you judge how much trust a claim deserves. Coverage of an issue should be consistent with the evidence, and a hypothesis about causes needs testing, not just repetition.",
           "questions": [
             {
               "prompt": "What does 'framing' mean here?",
               "options": [
                 "Presenting a story from a particular angle",
-                "Removing all facts",
-                "Building a picture frame",
-                "Reading slowly"
+                "Removing all the facts that readers dislike",
+                "Building a wooden frame around a photograph",
+                "Reading a story slowly from beginning to end"
               ],
               "correctIndex": 0,
               "explanation": "Framing is the angle used to present information."
@@ -251,9 +251,9 @@
             {
               "prompt": "What should a balanced report include?",
               "options": [
-                "Only headlines",
-                "No quotations",
-                "Only officials",
+                "Only the headline and the opening paragraph",
+                "No quotations from people in the story",
+                "Only officials from the government department",
                 "Different affected voices"
               ],
               "correctIndex": 3,
@@ -346,10 +346,10 @@
             {
               "prompt": "What is the purpose of a concession?",
               "options": [
-                "To surrender completely",
+                "To surrender your position completely",
                 "To acknowledge the other side fairly",
-                "To insult opponents",
-                "To avoid evidence"
+                "To insult opponents in front of the audience",
+                "To avoid presenting evidence for your claim"
               ],
               "correctIndex": 1,
               "explanation": "A concession recognises a valid concern."
@@ -357,10 +357,10 @@
             {
               "prompt": "Which phrase introduces a concession?",
               "options": [
-                "Obviously nobody...",
+                "Obviously, nobody could disagree with this...",
                 "I understand the concern, but...",
-                "Whatever.",
-                "You are wrong because..."
+                "Whatever the other side says, I disagree.",
+                "You are wrong because you have not thought about it..."
               ],
               "correctIndex": 1,
               "explanation": "It acknowledges before responding."
@@ -377,7 +377,7 @@
               "explanation": "Responding fairly strengthens debate."
             },
             {
-              "prompt": "Complete: 'What data ___ that claim?'",
+              "prompt": "Complete: 'What piece of data ___ that claim?'",
               "options": [
                 "supporting",
                 "supports",
@@ -385,7 +385,7 @@
                 "supported"
               ],
               "correctIndex": 1,
-              "explanation": "'Data' here takes singular verb in this usage; 'supports' fits."
+              "explanation": "'Piece of data' is singular, so 'supports'. Note: 'data' alone can take a plural verb in academic usage ('the data support...')."
             },
             {
               "prompt": "Why summarise agreement at the end?",
@@ -416,9 +416,9 @@
             {
               "prompt": "What does the writer recommend each day?",
               "options": [
-                "Every famous sight",
-                "No planning at all",
-                "Only queues",
+                "Every famous sight in the city each day",
+                "No planning at all before you travel",
+                "Only the longest queues at popular places",
                 "One main experience plus space"
               ],
               "correctIndex": 3,
@@ -460,10 +460,10 @@
             {
               "prompt": "How does good planning affect spontaneity?",
               "options": [
-                "It makes it illegal",
-                "It removes it",
+                "It makes spontaneous choices against the rules",
+                "It removes every chance to change your plans",
                 "It protects it by reducing stress",
-                "It replaces language"
+                "It replaces the need to learn any language"
               ],
               "correctIndex": 2,
               "explanation": "Planning reduces avoidable stress."
@@ -475,15 +475,15 @@
           "title": "Understanding Cultural Differences",
           "kind": "reading",
           "skill": "reading",
-          "body": "Interpret cultural differences without stereotypes.\n\nCultural differences are easiest to notice in visible customs such as greetings, food, and clothing, but deeper values shape how people interpret time, authority, and disagreement. In some workplaces, directly challenging a manager in a meeting shows engagement; in others, concerns are raised privately to protect harmony. Neither approach is automatically rude or honest — context gives behaviour its meaning. Travellers and colleagues should observe before judging, ask respectful questions, and avoid treating one person as a spokesperson for an entire nation. Stereotypes may contain a grain of observed pattern, yet they fail when applied to individuals. The most useful skill is cultural humility: recognising that your own habits are learned, not universal. When misunderstanding occurs, describe what you observed, check your interpretation, and apologise for impact even if your intention was friendly.",
+          "body": "Interpret cultural differences without stereotypes.\n\nCultural differences are easiest to notice in visible customs such as greetings, food, and clothing, but deeper values shape how people interpret time, authority, and disagreement. In some workplaces, directly challenging a manager in a meeting shows engagement; in others, concerns are raised privately to protect harmony. Neither approach is automatically rude or honest — context gives behaviour its meaning. Travellers and colleagues should observe before judging, ask respectful questions, and avoid treating one person as a spokesperson for an entire nation. Stereotypes may contain a grain of observed pattern, yet they fail when applied to individuals. The most useful skill is cultural humility: recognising that your own habits are learned, not universal. When misunderstanding occurs, describe what you observed, check your interpretation, and apologise for impact even if your intention was friendly. Every group has a norm for greeting or disagreeing, and the norm can differ between generations.",
           "questions": [
             {
               "prompt": "What shapes interpretation of disagreement?",
               "options": [
-                "Only clothing",
-                "Ticket prices",
+                "Only the clothes people choose to wear",
+                "Ticket prices and the cost of travel",
                 "Deeper cultural values",
-                "Weather"
+                "The weather on the day of the meeting"
               ],
               "correctIndex": 2,
               "explanation": "Values influence behaviour's meaning."
@@ -524,10 +524,10 @@
             {
               "prompt": "If misunderstanding occurs, you should...",
               "options": [
-                "Blame intention only",
+                "Blame your intention and refuse to discuss it",
                 "Check interpretation and apologise for impact",
-                "Use a stereotype",
-                "Ignore it forever"
+                "Use a stereotype to explain their behaviour",
+                "Ignore it and hope everyone forgets about it"
               ],
               "correctIndex": 1,
               "explanation": "Impact matters as well as intention."
@@ -539,7 +539,7 @@
           "title": "Solving Travel Problems Calmly",
           "kind": "speaking",
           "skill": "speaking",
-          "body": "Solve travel problems calmly and keep evidence.\n\nWhen travel goes wrong, clear communication can turn a crisis into an inconvenience. First, gather the key facts: booking reference, departure time, and what exactly has changed. Then explain the problem briefly and state what outcome you need, such as the next available train, a hotel for the night, or a refund. Polite firmness works better than shouting at staff who may not have caused the delay. Useful phrases include 'Could you check what alternatives are available?' and 'Please confirm that in writing.' Keep receipts for extra meals or transport, because compensation claims usually require evidence. If language is a barrier, show the relevant details on your phone and speak in short sentences. Finally, tell anyone waiting for you what is happening. People are generally more patient when they receive honest updates instead of silence.",
+          "body": "Solve travel problems calmly and keep evidence.\n\nWhen travel goes wrong, clear communication can turn a crisis into an inconvenience. First, gather the key facts: booking reference, departure time, and what exactly has changed. Then explain the problem briefly and state what outcome you need, such as the next available train, a hotel for the night, or a refund. Polite firmness works better than shouting at staff who may not have caused the delay. Useful phrases include 'Could you check what alternatives are available?' and 'Please confirm that in writing.' Keep receipts for extra meals or transport, because compensation claims usually require evidence. If language is a barrier, show the relevant details on your phone and speak in short sentences. Finally, tell anyone waiting for you what is happening. People are generally more patient when they receive honest updates instead of silence. Keep your belongings with you, save receipts for any reimbursement claim, and ask how a settlement will be paid if the company accepts responsibility.",
           "questions": [
             {
               "prompt": "What should you gather first?",
@@ -556,9 +556,9 @@
               "prompt": "Which phrase is politely firm?",
               "options": [
                 "Could you check what alternatives are available?",
-                "This is your fault.",
-                "Fix it now!",
-                "I give up."
+                "This delay is entirely your fault, so fix it.",
+                "Fix this problem for me right now, please!",
+                "I give up, there is nothing anyone can do."
               ],
               "correctIndex": 0,
               "explanation": "It requests options clearly."
@@ -566,10 +566,10 @@
             {
               "prompt": "Why keep receipts?",
               "options": [
-                "For decoration",
+                "They decorate the inside of your suitcase",
                 "Compensation claims need evidence",
-                "Staff collect them",
-                "To delay trains"
+                "Staff collect them at the end of the journey",
+                "They delay trains and other public transport"
               ],
               "correctIndex": 1,
               "explanation": "Evidence supports claims."
@@ -636,10 +636,10 @@
             {
               "prompt": "Why is sleep important in the text?",
               "options": [
-                "Only athletes need it",
+                "Only professional athletes need regular sleep",
                 "Tiredness makes other healthy choices harder",
-                "Sleep replaces exercise",
-                "It cures everything"
+                "Sleep can replace exercise and healthy food",
+                "It cures every health problem on its own"
               ],
               "correctIndex": 1,
               "explanation": "Sleep supports concentration and choices."
@@ -673,14 +673,14 @@
           "title": "Climate Action in Everyday Life",
           "kind": "writing",
           "skill": "writing",
-          "body": "Write about climate action beyond individual habits.\n\nClimate action works at several levels at once. Individuals can reduce waste, choose efficient appliances, eat more plant-based meals, and travel by public transport where it is practical. Yet personal choices alone cannot redesign energy systems, housing, or agriculture. Governments set standards, businesses invest in cleaner technology, and communities organise local solutions such as repair cafes and shared gardens. Effective writing about climate avoids both panic and complacency. It explains evidence, acknowledges costs, and shows who benefits from change. For example, insulating homes cuts emissions and lowers heating bills, particularly for low-income families. Writers should distinguish between reducing emissions and adapting to impacts already happening, like floods and heatwaves. Hope is most persuasive when it is attached to concrete steps, honest timelines, and examples of progress that readers can verify for themselves.",
+          "body": "Write about climate action beyond individual habits.\n\nClimate action works at several levels at once. Individuals can reduce waste, choose efficient appliances, eat more plant-based meals, and travel by public transport where it is practical. Yet personal choices alone cannot redesign energy systems, housing, or agriculture. Governments set standards, businesses invest in cleaner technology, and communities organise local solutions such as repair cafes and shared gardens. Effective writing about climate avoids both panic and complacency. It explains evidence, acknowledges costs, and shows who benefits from change. For example, insulating homes cuts emissions and lowers heating bills, particularly for low-income families. Writers should distinguish between reducing emissions and adapting to impacts already happening, like floods and heatwaves. Hope is most persuasive when it is attached to concrete steps, honest timelines, and examples of progress that readers can verify for themselves. Renewable energy works best when homes also insulate walls and roofs, so less heat escapes in winter.",
           "questions": [
             {
               "prompt": "What can individuals alone not do?",
               "options": [
-                "Reduce waste",
-                "Eat plant-based meals",
-                "Use public transport",
+                "Reduce the waste their household produces",
+                "Eat more plant-based meals each week",
+                "Use public transport instead of driving",
                 "Redesign whole energy systems"
               ],
               "correctIndex": 3,
@@ -700,10 +700,10 @@
             {
               "prompt": "What is the difference between mitigation and adaptation here?",
               "options": [
-                "Writing vs speaking",
+                "Writing reports vs speaking at conferences",
                 "Reducing emissions vs coping with impacts",
-                "They are identical",
-                "Hope vs panic"
+                "They mean exactly the same thing in practice",
+                "Hoping for change vs panicking about the future"
               ],
               "correctIndex": 1,
               "explanation": "The text distinguishes the two."
@@ -722,9 +722,9 @@
             {
               "prompt": "Effective climate writing avoids...",
               "options": [
-                "Evidence",
-                "Costs",
-                "Examples",
+                "Evidence from scientists and local communities",
+                "Costs for governments, businesses and families",
+                "Examples of action in other towns and countries",
                 "Panic and complacency"
               ],
               "correctIndex": 3,
@@ -737,15 +737,15 @@
           "title": "Imagining Future Cities",
           "kind": "grammar",
           "skill": "grammar",
-          "body": "Imagine future cities and argue for better design.\n\nFuture cities will need to house more people without consuming endless land or energy. Urban planners are experimenting with compact neighbourhoods where homes, schools, shops, and workplaces sit within walking distance. If streets are designed for people rather than only cars, public space becomes safer and more social. Green roofs and street trees will not solve flooding by themselves, but they can cool districts and absorb some rainwater. Technology may help buses arrive exactly when needed, although data collection raises privacy questions that residents should debate openly. The key grammar here is conditionals: 'If rents keep rising, young workers will move away' describes a real possibility, while 'If I were mayor, I would protect parks' imagines a different present. Cities improve when technical plans are combined with democratic choices about fairness, beauty, and belonging.",
+          "body": "Imagine future cities and argue for better design.\n\nFuture cities will need to house more people without consuming endless land or energy. Urban planners are experimenting with compact neighbourhoods where homes, schools, shops, and workplaces sit within walking distance. If streets are designed for people rather than only cars, public space becomes safer and more social. Green roofs and street trees will not solve flooding by themselves, but they can cool districts and absorb some rainwater. Technology may help buses arrive exactly when needed, although data collection raises privacy questions that residents should debate openly. The key grammar here is conditionals: 'If rents keep rising, young workers will move away' describes a real possibility, while 'If I were mayor, I would protect parks' imagines a different present. Cities improve when technical plans are combined with democratic choices about fairness, beauty, and belonging. Ownership of a home is only one option; secure renting can also give families stability near work and schools.",
           "questions": [
             {
               "prompt": "What is a compact neighbourhood?",
               "options": [
-                "Only offices",
+                "Only offices and large shopping centres",
                 "Daily needs within walking distance",
-                "Homes far from everything",
-                "No public space"
+                "Homes far from shops, schools and services",
+                "No public space for people to meet outside"
               ],
               "correctIndex": 1,
               "explanation": "Compact design reduces travel need."
@@ -753,10 +753,10 @@
             {
               "prompt": "What can street trees do?",
               "options": [
-                "Collect data",
+                "Collect data about traffic in the district",
                 "Cool districts and absorb rainwater",
-                "Replace housing",
-                "Solve all flooding"
+                "Replace the need for housing in the area",
+                "Solve all flooding problems in the city"
               ],
               "correctIndex": 1,
               "explanation": "They help but are not complete solutions."
@@ -773,7 +773,7 @@
               "explanation": "First conditional: if + present, will."
             },
             {
-              "prompt": "Complete: 'If I ___ mayor, I would protect parks.'",
+              "prompt": "Complete (formal English): 'If I ___ mayor, I would protect parks.'",
               "options": [
                 "am",
                 "were",
@@ -781,7 +781,7 @@
                 "was"
               ],
               "correctIndex": 1,
-              "explanation": "Second conditional uses 'were' for imagined present."
+              "explanation": "In formal English the second conditional uses 'were' for an imagined present. 'Was' is common in informal speech, but 'were' is the formal choice."
             },
             {
               "prompt": "What concern does transport data raise?",
@@ -1172,7 +1172,7 @@
     },
     {
       "phrase": "Please let me know if this timing works.",
-      "focus": "Weak form of 'please' and linking 'let me'"
+      "focus": "Polite falling intonation on 'works' and linking 'let me'"
     },
     {
       "phrase": "What data supports that claim?",
@@ -1262,9 +1262,9 @@
         "prompt": "Which sentence gives evidence?",
         "options": [
           "I trained three colleagues and errors fell by half.",
-          "I like teams.",
-          "I am great.",
-          "Trust me."
+          "I like working in a team with other people.",
+          "I am great at my job and everyone knows it.",
+          "Trust me, I have always been a good team player."
         ],
         "correctIndex": 0,
         "explanation": "It gives a concrete result.",
@@ -1274,9 +1274,9 @@
         "prompt": "Best subject line?",
         "options": [
           "Decision needed: workshop venue",
-          "URGENT!!!",
-          "Stuff",
-          "Hello"
+          "Urgent: please read this message today",
+          "Stuff about the workshop next week",
+          "Hello everyone, a quick question for you"
         ],
         "correctIndex": 0,
         "explanation": "It states purpose clearly.",
@@ -1369,9 +1369,9 @@
       {
         "prompt": "Polite firm travel phrase:",
         "options": [
-          "Fix it!",
-          "Your fault!",
-          "Never mind.",
+          "Fix this problem for me right now!",
+          "This delay is completely your fault!",
+          "Never mind, I will just wait here.",
           "Could you check alternatives?"
         ],
         "correctIndex": 3,
@@ -1381,10 +1381,10 @@
       {
         "prompt": "Why keep receipts?",
         "options": [
-          "For queues",
-          "Decoration",
+          "For standing in queues at the station",
+          "Decoration for the inside of your bag",
           "Evidence for compensation",
-          "To delay travel"
+          "To delay travel for other passengers"
         ],
         "correctIndex": 2,
         "explanation": "Claims need evidence.",
@@ -1451,7 +1451,7 @@
         "skill": "grammar"
       },
       {
-        "prompt": "Complete: 'If I ___ you, I would ask.'",
+        "prompt": "Complete (formal English): 'If I ___ you, I would ask.'",
         "options": [
           "will be",
           "were",
@@ -1459,16 +1459,16 @@
           "was"
         ],
         "correctIndex": 1,
-        "explanation": "Imagined present uses were.",
+        "explanation": "In formal English an imagined present uses 'were'. 'Was' occurs in informal speech, but 'were' is the formal choice.",
         "skill": "grammar"
       },
       {
         "prompt": "Reliable news practice:",
         "options": [
-          "Trust one headline",
+          "Trust the first headline you see online",
           "Compare reliable sources",
-          "Share first",
-          "Ignore context"
+          "Share the story before checking the facts",
+          "Ignore the context of the numbers given"
         ],
         "correctIndex": 1,
         "explanation": "Comparison improves judgement.",
@@ -1477,9 +1477,9 @@
       {
         "prompt": "Best closing email line:",
         "options": [
-          "SEND NOW",
-          "Whatever.",
-          "Sorry sorry.",
+          "Please send this to everyone immediately.",
+          "Whatever you decide is fine with me.",
+          "Sorry for the delay in replying to you.",
           "Please let me know if this works."
         ],
         "correctIndex": 3,
