@@ -23,10 +23,12 @@ import { formatDate, formatDateTime, ScreenProps, skillLabel } from './shared';
 import { assessmentDraftKey, clearDraft, readDraft, writeDraft } from '../data/localDrafts';
 import {
   ABANDON_DIALOG_BODY, ASSESSMENT_PAUSE_BODY_API, ASSESSMENT_PAUSE_BODY_DEMO,
-  ASSESSMENT_TIMED_RULE, answerCompleteness, assessmentExpired,
-  assessmentPauseExpired, assessmentResumeIndex, levelDisplayLabel,
-  mergeServerAnswers, parseAssessmentDraft, restoredBannerVisible,
+  answerCompleteness, assessmentDescriptionCopy, assessmentExpired,
+  assessmentPauseExpired, assessmentResultView, assessmentResumeIndex, assessmentRuleLines,
+  assessmentTypeLabel, levelDisplayLabel,
+  mergeServerAnswers, nextLessonCourseAware, parseAssessmentDraft, restoredBannerVisible,
 } from '../domain/format';
+import { useTheme } from '../theme/ThemeContext';
 
 interface Session {
   /** Server attempt id (API mode); undefined in demo mode. */
@@ -193,7 +195,7 @@ export function AssessmentCenterScreen({ nav }: ScreenProps) {
               <IconTile icon={type.id === 'placement' ? 'compass' : type.id === 'skill-check' ? 'checkmark-circle' : type.id === 'lesson-quiz' ? 'book' : 'refresh-circle'} size={50} toneKey={type.title} />
               <AppText variant="h4" style={{ flex: 1 }}>{type.title}</AppText>
             </View>
-            <AppText color="secondary">{type.description}</AppText>
+            <AppText color="secondary">{assessmentDescriptionCopy(type)}</AppText>
             {type.activeAttempt ? (
               <Banner tone="warning" icon="refresh-outline" title="Assessment in progress"
                 body={`${type.activeAttempt.answeredCount} of ${type.activeAttempt.questionCount} answered on the server. Tap to resume — your answers are kept.${type.activeAttempt.deadlineAt ? ` Deadline ${formatDateTime(type.activeAttempt.deadlineAt)}; pausing does not stop it.` : ''}`} />
@@ -218,8 +220,8 @@ export function AssessmentCenterScreen({ nav }: ScreenProps) {
       ) : state.assessmentResults.map((result) => (
         <Card key={result.id} onPress={() => nav.navigate({ name: 'AssessmentResult', resultId: result.id })}
           accessibilityLabel={`Result ${result.scorePercent} percent`}>
-          <AppText variant="bodyMedium">{result.typeId.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())} · {result.scorePercent}/100</AppText>
-          <AppText variant="caption" color="secondary">{formatDate(result.completedAt)} · Estimated level {result.estimatedLevel}</AppText>
+          <AppText variant="bodyMedium">{assessmentTypeLabel(result.typeId)} · {result.scorePercent}/100</AppText>
+          <AppText variant="caption" color="secondary">{formatDate(result.completedAt)} · {assessmentResultView(result).pastLabel}</AppText>
         </Card>
       ))}
     </Page>
@@ -325,7 +327,7 @@ export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { ty
       <Button title={cooldownUntil ? `Retake from ${formatDate(cooldownUntil)}` : hasResumable ? `Resume assessment (${resumableCount} answered)` : 'I understand — start'}
         loading={starting} disabled={!type || Boolean(cooldownUntil)} onPress={start} />
     )}>
-      <ScreenHeader title={type?.title ?? 'Assessment'} subtitle="Read this before the timer starts." onBack={nav.goBack} eyebrow="BEFORE YOU BEGIN" />
+      <ScreenHeader title={type?.title ?? 'Assessment'} subtitle={type?.timed ? 'Read this before the timer starts.' : 'Read this before you start — this one is untimed.'} onBack={nav.goBack} eyebrow="BEFORE YOU BEGIN" />
       {type ? (
         <HeroCard variant="soft" illustration="cloud" minHeight={112}
           title="Breathe. You’ve prepared for this."
@@ -335,23 +337,21 @@ export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { ty
         <>
           <Card>
             <AppText variant="h4">Format</AppText>
-            <AppText color="secondary">{type.description}</AppText>
+            <AppText color="secondary">{assessmentDescriptionCopy(type)}</AppText>
             <AppText color="secondary">Skills: {type.skills.map(skillLabel).join(', ')}. About {type.durationMinutes} minutes.</AppText>
           </Card>
           <Card>
             <AppText variant="h4">Rules</AppText>
-            <AppText color="secondary">• {type.timed ? ASSESSMENT_TIMED_RULE : 'Untimed — take as long as you need.'}</AppText>
             <AppText color="secondary">• {DEMO_MODE ? 'Answers are kept on this device in this preview; in the real app they autosave to the server.' : 'Answers autosave to the server as you go, so you can resume on another device.'}</AppText>
-            <AppText color="secondary">• You can go back and change answers before submitting.</AppText>
-            <AppText color="secondary">• {type.retakePolicy}</AppText>
-            <AppText color="secondary">• Listening questions show a transcript (no lesson audio yet); spoken/written answers are typed and rubric-scored, labelled as such.</AppText>
-            <AppText color="secondary">• {type.affectsPath ? 'Your result updates your estimated level and learning path.' : 'Practice only — your path does not change.'}</AppText>
+            {assessmentRuleLines(type).map((line) => (
+              <AppText key={line} color="secondary">• {line}</AppText>
+            ))}
           </Card>
           {state.offline ? <Banner tone="warning" icon="cloud-offline-outline" title="You are offline"
             body="Questions cannot load until you reconnect. Nothing is lost." /> : null}
           {cooldownUntil ? (
             <Banner tone="warning" icon="time-outline" title="Retake cooldown"
-              body={`You submitted this recently, so the 14-day retake cooldown applies. It opens again on ${formatDateTime(cooldownUntil)} so the result stays meaningful. (Abandoning an attempt before submitting never starts this cooldown.)`} />
+              body={`You submitted this recently, so the retake cooldown for this assessment applies. It opens again on ${formatDateTime(cooldownUntil)} so the result stays meaningful. (Abandoning an attempt before submitting never starts this cooldown.)`} />
           ) : null}
           {hasResumable ? <Banner tone="info" icon="refresh-outline" title="Assessment in progress"
             body={`You have ${resumableCount} saved answer${resumableCount === 1 ? '' : 's'} from before${activeAttempt ? ` (${activeAttempt.answeredCount} of ${activeAttempt.questionCount} on the server)` : ''}. Resuming keeps them${activeAttempt?.deadlineAt ? ` and the original deadline (${formatDateTime(activeAttempt.deadlineAt)}), which keeps running while paused` : ' and the original deadline'}.`} /> : null}
@@ -365,6 +365,7 @@ export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { ty
 /* ---------------- E3 Question screens ---------------- */
 export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId: AssessmentTypeId }) {
   const { state, actions } = useApp();
+  const { theme } = useTheme();
   const [, force] = useState(0);
   const [submitConfirm, setSubmitConfirm] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -399,7 +400,7 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
         if (session?.typeId === typeId) session = null;
         if (alive) {
           setExpiredNotice(
-            `Your previous ${typeId.replace(/-/g, ' ')} attempt ran out of time `
+            `Your previous ${assessmentTypeLabel(typeId)} attempt ran out of time `
             + `(${Object.values(draft.answers).filter((v) => v.trim()).length} answered). `
             + 'It was closed without a score, so your level did not change, '
             + 'and no retake cooldown applies — you can start again right away '
@@ -596,7 +597,7 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
       <Card>
         <AppText variant="h4">{question.prompt}</AppText>
         {question.passage ? (
-          <View style={{ backgroundColor: '#F1EBFF', borderRadius: 18, padding: 16 }}>
+          <View style={{ backgroundColor: theme.colors.lavenderSoft, borderRadius: 18, padding: 16 }}>
             <AppText>{question.passage}</AppText>
           </View>
         ) : null}
@@ -768,6 +769,8 @@ export function AssessmentResultScreen({ nav, resultId }: ScreenProps & { result
     () => (DEMO_MODE ? repository.getAssessmentQuestions(result?.typeId ?? 'placement') : Promise.resolve([])),
     [result?.typeId],
   );
+  const lessons = useAsync(() => repository.listLessons(), []);
+  const courses = useAsync(() => repository.listCourses(), []);
   if (!result) {
     return (
       <Page footer={<Button title="Assessment center" onPress={() => nav.replace({ name: 'AssessmentCenter' })} />}>
@@ -784,7 +787,11 @@ export function AssessmentResultScreen({ nav, resultId }: ScreenProps & { result
   const labelize = (items: string[]) => items.map((item) => (
     /^[a-z-]+$/.test(item) ? skillLabel(item) : item
   ));
-  const nextLessonId = state.progress.inProgressLessonId ?? (DEMO_MODE ? 'l-grammar-1' : null);
+  const view = assessmentResultView(result);
+  const nextLesson = nextLessonCourseAware(lessons.data ?? [], courses.data ?? [],
+    state.progress.completedLessonIds,
+    { inProgressLessonId: state.progress.inProgressLessonId, estimatedLevel: state.user.estimatedLevel });
+  const nextLessonId = nextLesson?.id ?? (DEMO_MODE ? 'l-grammar-1' : null);
   return (
     <Page footer={(
       <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -795,11 +802,12 @@ export function AssessmentResultScreen({ nav, resultId }: ScreenProps & { result
         <Button title="Review answers" style={{ flex: 1.2 }} onPress={() => nav.navigate({ name: 'AnswerReview', resultId })} />
       </View>
     )}>
-      <ScreenHeader title="Your result" subtitle={`${result.typeId.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase())} · ${formatDate(result.completedAt)}`} onBack={nav.goBack} />
-      <Confetti />
-      <HeroCard variant="compact" illustration="celebrate" gradient="sunset" bubble="Well done!" minHeight={132}
-        title={`Level ${result.estimatedLevel} · ${result.scorePercent}/100`}
-        subtitle={`A learning estimate from ${result.answers.length} questions — not official CEFR certification.`} />
+      <ScreenHeader title="Your result" subtitle={`${assessmentTypeLabel(result.typeId)} · ${formatDate(result.completedAt)}`} onBack={nav.goBack} />
+      {view.celebrate ? <Confetti /> : null}
+      <HeroCard variant="compact" illustration="celebrate" gradient="sunset"
+        bubble={view.celebrate ? 'Well done!' : 'Keep going'} minHeight={132}
+        title={view.headline}
+        subtitle={`${view.subline} (${result.answers.length} questions.)`} />
       {result.submittedLate ? (
         <Banner tone="warning" icon="timer-outline" title="Submitted after the deadline"
           body="Your answers were scored as they were when time ran out." />
@@ -829,7 +837,7 @@ export function AssessmentResultScreen({ nav, resultId }: ScreenProps & { result
         <AppText variant="caption" color="tertiary">
           {DEMO_MODE
             ? (questions.data ? `${questions.data.length} questions scored locally ` : '')
-            : `${result.answers.length} questions scored by the server.${result.xpEarned ? ` +${result.xpEarned} XP.` : ' No XP this time — assessment XP is once per type per day, and unanswered attempts earn none.'}${result.scoringNote ? ` ${result.scoringNote}` : ''}`}
+            : `${result.answers.length} questions scored by the server.${result.xpEarned ? ` +${result.xpEarned} XP.` : ' No XP this time — assessment XP is once per type per day, and unanswered attempts earn none.'}${view.scoringNote ? ` ${view.scoringNote}` : ''}`}
         </AppText>
       </Card>
     </Page>
@@ -895,7 +903,7 @@ export function AnswerReviewScreen({ nav, resultId }: ScreenProps & { resultId: 
       <Button title="Retry this assessment"
         onPress={() => nav.replace({ name: 'AssessmentInstructions', typeId: effectiveResult.typeId })} />
     )}>
-      <ScreenHeader title="Answer review" subtitle={`${effectiveResult.scorePercent}/100 · estimated ${effectiveResult.estimatedLevel}`} onBack={nav.goBack} eyebrow="LEARN FROM EACH ONE" />
+      <ScreenHeader title="Answer review" subtitle={`${effectiveResult.scorePercent}/100 · ${assessmentResultView(effectiveResult).pastLabel}`} onBack={nav.goBack} eyebrow="LEARN FROM EACH ONE" />
       <Card tone="peach" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="cloud" width={92} height={68} radius={20} />
         <AppText color="secondary" style={{ flex: 1 }}>

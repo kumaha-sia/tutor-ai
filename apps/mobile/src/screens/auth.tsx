@@ -8,12 +8,12 @@ import {
   AppText, Banner, Button, Card, Dialog, Field, HeroCard, ListRow, LogoMark,
   IconTile, Illustration, Page, ProgressBar, ScreenHeader, SwitchRow,
 } from '../components/ui';
-import { useApp } from '../state/AppContext';
+import { useApp, useStrings } from '../state/AppContext';
 import { emailError, formatDateTime, passwordError, passwordStrength, ScreenProps } from './shared';
 import { DEMO_MODE } from '../data/index';
 import { AuthSession, authApi, errorMessage, fieldErrors, userApi } from '../data/api';
 import { RepositoryError } from '../data/repository';
-import { capProfileNameInput, parseRegisterDraft, serializeRegisterDraft } from '../domain/format';
+import { capProfileNameInput, dateOfBirthError, formatDateOfBirthInput, parseRegisterDraft, serializeRegisterDraft } from '../domain/format';
 import { clearDraft, readDraftSync, registerDraftKey, writeDraft } from '../data/localDrafts';
 
 /** Session awaiting email verification (register/login response). */
@@ -48,6 +48,7 @@ function AuthShell({ title, subtitle, onBack, children, footer }: React.PropsWit
 
 export function SignInScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
+  const t = useStrings();
   const [email, setEmail] = useState(DEMO_MODE ? 'alex@example.com' : '');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<{ email?: string; password?: string; form?: string }>({});
@@ -124,10 +125,10 @@ export function SignInScreen({ nav }: ScreenProps) {
         </View>
       </Card>
       {errors.form ? <Banner tone="danger" icon="alert-circle-outline" title="Sign-in problem" body={errors.form} /> : null}
-      <Field label="Email address" value={email} onChangeText={setEmail} error={errors.email}
+      <Field label={t('emailAddress')} value={email} onChangeText={setEmail} error={errors.email}
         keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="you@example.com"
         returnKeyType="go" onSubmitEditing={submit} />
-      <Field label="Password" value={password} onChangeText={setPassword} error={errors.password}
+      <Field label={t('passwordLabel')} value={password} onChangeText={setPassword} error={errors.password}
         secure autoComplete="password" placeholder="Your password"
         returnKeyType="go" onSubmitEditing={submit} />
       <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -149,6 +150,9 @@ export function SignInScreen({ nav }: ScreenProps) {
 
 export function CreateAccountScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
+  const t = useStrings();
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
   // QA29 S6: name/email survive a refresh (password never stored).
   const [draft] = useState(() => parseRegisterDraft(readDraftSync(registerDraftKey)));
   const [name, setName] = useState(draft?.name ?? '');
@@ -169,6 +173,8 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
       email: emailError(email),
       password: passwordError(password),
       confirm: confirm !== password ? 'Passwords do not match.' : undefined,
+      dateOfBirth: dateOfBirthError(dateOfBirth),
+      age: ageConfirmed ? undefined : 'Confirm you are 16 or older to create an account.',
       form: DEMO_MODE && accounts.has(email.trim().toLowerCase()) ? 'An account with this email already exists. Sign in instead.' : undefined,
     };
     setErrors(next);
@@ -178,7 +184,7 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
     if (!DEMO_MODE) {
       void (async () => {
         try {
-          const session = await authApi.register(name.trim(), email.trim().toLowerCase(), password);
+          const session = await authApi.register(name.trim(), email.trim().toLowerCase(), password, dateOfBirth.trim());
           clearDraft(registerDraftKey);
           pendingSession = session;
           if (marketing) {
@@ -222,8 +228,8 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
   };
 
   return (
-    <AuthShell title="Create your account" subtitle="Your plan, progress, and tutor stay in sync." onBack={nav.goBack}
-      footer={<Button title="Create account" loading={loading} onPress={submit} />}>
+    <AuthShell title={t('createAccount')} subtitle="Your plan, progress, and tutor stay in sync. LERIVO is for ages 16+." onBack={nav.goBack}
+      footer={<Button title={t('createAccountButton')} loading={loading} onPress={submit} />}>
       {errors.form ? <Banner tone="danger" icon="alert-circle-outline" title="Could not create account" body={errors.form} /> : null}
       {state.onboardingRestored && state.onboarding.completed ? (
         <Banner tone="info" icon="refresh-outline" title="Your plan was restored"
@@ -233,12 +239,17 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
           body="Some onboarding answers were restored, but the plan is not complete yet. Go back to finish it so your level and goal are set correctly."
           actionLabel="Finish onboarding" onAction={() => nav.navigate({ name: 'OnboardingGoal' })} />
       ) : null}
-      <Field label="Full name" value={name} onChangeText={(v) => setName(capProfileNameInput(v))} error={errors.name} autoComplete="name" placeholder="Your name"
+      <Field label={t('fullName')} value={name} onChangeText={(v) => setName(capProfileNameInput(v))} error={errors.name} autoComplete="name" placeholder="Your name"
         returnKeyType="go" onSubmitEditing={submit} />
-      <Field label="Email address" value={email} onChangeText={setEmail} error={errors.email}
+      <Field label={t('emailAddress')} value={email} onChangeText={setEmail} error={errors.email}
         keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="you@example.com"
         returnKeyType="go" onSubmitEditing={submit} />
-      <Field label="Password" value={password} onChangeText={setPassword} error={errors.password}
+      <Field label={t('dateOfBirth')} value={dateOfBirth}
+        onChangeText={(v) => setDateOfBirth(formatDateOfBirthInput(v))} error={errors.dateOfBirth}
+        keyboardType="number-pad" autoComplete="birthdate-full" placeholder="2008-05-17"
+        hint="Used only to check you are 16 or older."
+        returnKeyType="go" onSubmitEditing={submit} />
+      <Field label={t('passwordLabel')} value={password} onChangeText={setPassword} error={errors.password}
         secure autoComplete="new-password" placeholder="At least 10 characters"
         returnKeyType="go" onSubmitEditing={submit} />
       {password ? (
@@ -247,9 +258,11 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
           <AppText variant="caption" color="secondary">Password strength: {strength.label}</AppText>
         </View>
       ) : null}
-      <Field label="Confirm password" value={confirm} onChangeText={setConfirm} error={errors.confirm}
+      <Field label={t('confirmPassword')} value={confirm} onChangeText={setConfirm} error={errors.confirm}
         secure autoComplete="new-password" placeholder="Repeat your password"
         returnKeyType="go" onSubmitEditing={submit} />
+      <SwitchRow title={t('ageAttestation')} subtitle={errors.age ?? 'Required — accounts under 16 cannot be created.'}
+        value={ageConfirmed} onValueChange={setAgeConfirmed} />
       <SwitchRow title="Product updates by email" subtitle="Optional marketing. Off unless you turn it on."
         value={marketing} onValueChange={setMarketing} />
       <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -288,9 +301,13 @@ export function VerifyEmailScreen({ nav, email }: ScreenProps & { email: string 
       setVerifying(true); setError(undefined);
       void (async () => {
         try {
+          // M3: after a refresh pendingSession is gone but the
+          // refresh token survives — restore before verifying so
+          // the access token exists, then adopt that session.
+          if (!pendingSession) pendingSession = await authApi.restore().catch(() => null);
           await authApi.verifyEmail(code.trim());
           if (!pendingSession) {
-            setError('Your session is no longer available. Sign in again to continue.');
+            setError('Email verified. Sign in again to continue.');
             return;
           }
           await actions.completeSignIn({ ...pendingSession, emailVerified: true });
@@ -341,7 +358,8 @@ export function VerifyEmailScreen({ nav, email }: ScreenProps & { email: string 
         disabled={seconds > 0}
         onPress={() => {
           if (!DEMO_MODE) {
-            authApi.resendVerification()
+            (pendingSession ? Promise.resolve() : authApi.restore().then((s) => { pendingSession = s; }).catch(() => undefined))
+              .then(() => authApi.resendVerification())
               .then(() => { setSeconds(60); setError(undefined); actions.showToast('A new code was sent.', 'info'); })
               .catch((e) => setError(errorMessage(e, 'Could not resend the code.')));
             return;
@@ -433,10 +451,6 @@ export function ForgotPasswordScreen({ nav }: ScreenProps) {
           <Illustration variant="cloud" width={92} height={68} radius={20} bubble="No worries" />
           <AppText color="secondary" style={{ flex: 1 }}>It happens to everyone. We will get you back to practising in a minute.</AppText>
         </Card>
-        {!DEMO_MODE ? (
-          <Banner tone="warning" icon="mail-outline" title="Email delivery is not set up yet"
-            body="We cannot email you a code right now. Enter your email, then ask the LERIVO operator for a manual recovery code and enter it on the next screen." />
-        ) : null}
         <Field label="Email address" value={email} onChangeText={setEmail} error={error}
           keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="you@example.com"
           hint="For privacy, we do not confirm whether an account exists."
@@ -444,7 +458,7 @@ export function ForgotPasswordScreen({ nav }: ScreenProps) {
         <Card>
           <AppText variant="h4">How resetting works</AppText>
           {([
-            ['mail-outline', DEMO_MODE ? 'We send a 6-digit code to your email.' : 'The operator gives you a 6-digit recovery code (email is not set up yet).'],
+            ['mail-outline', 'We email a 6-digit code if delivery is configured; otherwise the operator can give you a manual code.'],
             ['key-outline', 'You choose a new password with that code.'],
             ['flame-outline', 'Your streak, XP and saved words stay exactly as they are.'],
           ] as const).map(([icon, text], i) => (
@@ -608,7 +622,7 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
         try {
           await authApi.reauth(password);
           setReauth(false); setConfirmed(true); setPassword(''); setReauthError(undefined);
-          actions.showToast('Identity confirmed for sensitive actions.');
+          actions.showToast('Password confirmed.');
         } catch (e) {
           setReauthError(errorMessage(e, 'Password does not match.'));
         }
@@ -617,7 +631,7 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
     }
     if (account && password !== account.password) { setReauthError('Password does not match.'); return; }
     setReauth(false); setConfirmed(true); setPassword('');
-    actions.showToast('Identity confirmed for sensitive actions.');
+    actions.showToast('Password confirmed.');
   };
   const changePassword = () => {
     const err = passwordError(newPw)
@@ -662,19 +676,20 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
             subtitle={`Last active: ${DEMO_MODE ? device.lastActive : formatWhen(device.lastActive)}`}
             right={device.current ? <IconTile icon="checkmark" size={30} toneKey="this-device" /> : (
               <Button title="Revoke" size="small" variant="secondary"
-                onPress={() => { void actions.revokeDevice(device.id).then(() => actions.showToast('Device session revoked.', 'info')); }} />
+                onPress={() => { void actions.revokeDevice(device.id).then((ok) => { if (ok) actions.showToast('Device session revoked.', 'info'); }); }} />
             )} />
         ))}
-        {state.session.devices.length === 1 ? <AppText variant="caption" color="tertiary">No other devices.</AppText> : (
+        {state.session.devices.length === 0 ? <AppText variant="caption" color="tertiary">No devices listed.</AppText>
+        : state.session.devices.length === 1 ? <AppText variant="caption" color="tertiary">No other devices.</AppText> : (
           <Button title="Sign out all other devices" variant="secondary" size="medium"
             onPress={() => { void actions.revokeAllDevices(); }} />
         )}
       </Card>
       <Card>
         <AppText variant="h4">Sensitive actions</AppText>
-        <AppText color="secondary">Changing email, deleting the account, or exporting data asks for your password again.</AppText>
-        {confirmed ? <Banner tone="success" title="Identity confirmed" body="Sensitive actions are unlocked for this session." />
-          : <Button title="Confirm identity" variant="secondary" onPress={() => setReauth(true)} />}
+        <AppText color="secondary">Deleting the account or exporting data asks for your password again at that moment. Confirming here only checks your password — it does not unlock anything.</AppText>
+        {confirmed ? <Banner tone="success" title="Password confirmed" body="Your password is correct. Sensitive actions will still ask again when you use them." />
+          : <Button title="Check my password" variant="secondary" onPress={() => setReauth(true)} />}
       </Card>
       <Card>
         <AppText variant="h4">Password</AppText>
