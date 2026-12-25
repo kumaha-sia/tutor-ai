@@ -786,6 +786,17 @@ export function checkoutPreviewTotalMinor(amountMinor: number): number {
   return amountMinor;
 }
 
+/** QA51: format plan money by currency. IDR minor units are whole
+ *  rupiah grouped Indonesian-style (Rp49.000), matching the API
+ *  priceLabel; other currencies keep minor/100 with two decimals. */
+export function formatPlanMoney(currency: string, amountMinor: number): string {
+  if (currency === 'IDR') {
+    const grouped = String(Math.trunc(Math.abs(amountMinor))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return `${amountMinor < 0 ? '-' : ''}Rp${grouped}`;
+  }
+  return `$${(amountMinor / 100).toFixed(2)}`;
+}
+
 /* ---------- QA34 putaran-3 helpers ---------- */
 
 /** Q34-S1: the server attempt is the cross-context source of truth.
@@ -966,15 +977,19 @@ export function writingDraftHint(
  *  description as the outcome and state the empty prerequisite
  *  plainly instead of rendering blanks. Authored values win. */
 export function courseDisplayCopy<T extends {
-  description: string; outcome: string; prerequisites: string;
+  description: string; outcome: string; prerequisites: string; levelFrom?: string;
 }>(course: T): T {
-  return {
-    ...course,
-    outcome: course.outcome?.trim() ? course.outcome : course.description,
-    prerequisites: course.prerequisites?.trim()
-      ? course.prerequisites
-      : 'No prerequisites — start at the first lesson.',
-  };
+  // H5: never duplicate the description as the outcome, and never
+  // claim "no prerequisites" for B1–C1 courses.
+  const outcome = course.outcome?.trim() && course.outcome.trim() !== course.description.trim()
+    ? course.outcome : '';
+  const prev = course.levelFrom ? CEFR_ORDER[cefrIndex(course.levelFrom) - 1] : undefined;
+  const prerequisites = course.prerequisites?.trim()
+    ? course.prerequisites
+    : !prev || prev === 'Pre-A1'
+      ? 'No prerequisites — start at the first lesson.'
+      : `Finish ${prev} first, or take the placement test to start at ${course.levelFrom}.`;
+  return { ...course, outcome, prerequisites };
 }
 
 /** Imported vocabulary has an Indonesian meaning but no English
@@ -983,4 +998,344 @@ export function vocabularyDisplayDefinition(item: {
   definition: string; translationId?: string;
 }): string {
   return item.definition?.trim() ? item.definition : (item.translationId ?? '');
+}
+
+/* ---------- Audit 46/48/49 learner fixes (pure, testable) ---------- */
+
+/** Age gate 16+ (keputusan terkunci): strict YYYY-MM-DD, real
+ *  calendar date, age computed on `now`. Server enforces the same;
+ *  this only stops a doomed/under-age submit early and honestly. */
+export const MINIMUM_AGE_YEARS = 16;
+export function ageOnDate(dateOfBirth: string, now = new Date()): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateOfBirth.trim());
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const birth = new Date(Date.UTC(y, mo - 1, d));
+  if (birth.getUTCFullYear() !== y || birth.getUTCMonth() !== mo - 1 || birth.getUTCDate() !== d) return null;
+  let age = now.getFullYear() - y;
+  const beforeBirthday = now.getMonth() + 1 < mo || (now.getMonth() + 1 === mo && now.getDate() < d);
+  if (beforeBirthday) age -= 1;
+  return age;
+}
+export function dateOfBirthError(dateOfBirth: string, now = new Date()): string | undefined {
+  if (!dateOfBirth.trim()) return 'Enter your date of birth (YYYY-MM-DD). LERIVO is for ages 16 and over.';
+  const age = ageOnDate(dateOfBirth, now);
+  if (age === null) return 'Use a real date in YYYY-MM-DD format, for example 2008-05-17.';
+  if (age < MINIMUM_AGE_YEARS) return 'LERIVO is for ages 16 and over, so this account cannot be created yet.';
+  if (age > 120) return 'Check the year — that date of birth looks incorrect.';
+  return undefined;
+}
+/** Auto-format typed digits to YYYY-MM-DD while typing. */
+export function formatDateOfBirthInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 8);
+  if (digits.length <= 4) return digits;
+  if (digits.length <= 6) return `${digits.slice(0, 4)}-${digits.slice(4)}`;
+  return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6)}`;
+}
+
+/** H2/K-01: a level-* bank proves that level only — never a generic
+ *  CEFR estimate from the raw score. */
+export function levelAssessmentLevel(typeId: string): string | null {
+  const m = /^level-([a-c][12])$/i.exec(typeId.trim());
+  return m ? m[1].toUpperCase() : null;
+}
+export function assessmentTypeLabel(typeId: string): string {
+  const level = levelAssessmentLevel(typeId);
+  if (level) return `${level} assessment`;
+  return typeId.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
+}
+export function assessmentResultView(result: {
+  typeId: string; scorePercent: number; estimatedLevel: string; scoringNote?: string;
+}): { headline: string; subline: string; pastLabel: string; celebrate: boolean; scoringNote?: string } {
+  const level = levelAssessmentLevel(result.typeId);
+  const celebrate = result.scorePercent >= 70;
+  if (level) {
+    const reached = result.scorePercent >= 70;
+    return {
+      headline: `${level} assessment · ${result.scorePercent}/100`,
+      subline: reached
+        ? `You reached the ${level} check mark. This practice result does not change your estimated level.`
+        : `Not at the ${level} check mark yet (70/100). This practice result does not change your estimated level.`,
+      pastLabel: `${level} check ${reached ? 'reached' : 'not reached yet'}`,
+      celebrate,
+      // Level banks are MCQ-only: a rubric/open-answer note is wrong.
+      scoringNote: undefined,
+    };
+  }
+  const updates = result.typeId === 'placement' || result.typeId === 'periodic-review';
+  return {
+    headline: updates
+      ? `Level ${result.estimatedLevel} · ${result.scorePercent}/100`
+      : `${assessmentTypeLabel(result.typeId)} · ${result.scorePercent}/100`,
+    subline: updates
+      ? 'A learning estimate — not official CEFR certification.'
+      : 'A practice score — it does not change your estimated level.',
+    pastLabel: updates ? `Estimated level ${result.estimatedLevel}` : 'Practice score',
+    celebrate,
+    scoringNote: result.scoringNote,
+  };
+}
+/** M14: instruction rules that match the actual type. */
+export function assessmentRuleLines(type: {
+  id: string; timed: boolean; affectsPath: boolean; retakePolicy: string; skills: string[];
+}): string[] {
+  const level = levelAssessmentLevel(type.id);
+  const lines = [
+    type.timed ? ASSESSMENT_TIMED_RULE : 'Untimed — take as long as you need.',
+    'You can go back and change answers before submitting.',
+  ];
+  if (type.retakePolicy?.trim()) lines.push(type.retakePolicy.trim());
+  if (level) {
+    lines.push(`Multiple-choice questions for the ${level} course material. The result says whether ${level} is reached; it does not set a new estimated level.`);
+  } else {
+    if (type.skills.includes('listening')) lines.push('Listening questions show a transcript (no lesson audio yet).');
+    if (type.skills.includes('speaking') || type.skills.includes('writing')) {
+      lines.push('Spoken/written answers are typed and rubric-scored, labelled as such.');
+    }
+    lines.push(type.affectsPath
+      ? 'Your result updates your estimated level and learning path.'
+      : 'Practice only — your path does not change.');
+  }
+  return lines;
+}
+/** M14: honest description overrides for seeded types whose server
+ *  copy promises something the bank is not. */
+export function assessmentDescriptionCopy(type: { id: string; description: string }): string {
+  if (type.id === 'lesson-quiz') return 'Review questions from the lesson material — a fixed practice set, not your personal recent lessons.';
+  if (type.id === 'skill-check') return 'A short check of grammar and vocabulary.';
+  const level = levelAssessmentLevel(type.id);
+  if (level) return `Check the ${level} course material: score 70/100 or more to reach the ${level} mark.`;
+  return type.description;
+}
+
+/** H1/M9: the active course follows the in-progress lesson, else the
+ *  course at (or nearest below) the estimated level with open
+ *  lessons, else the first course with open lessons. */
+export interface CourseLike { id: string; levelFrom: string; levelTo?: string; lessonIds: string[] }
+export interface LessonLike { id: string; courseId: string; level: string }
+export function pickActiveCourse<T extends CourseLike>(
+  courses: T[], completedIds: string[], inProgressLessonId: string | null | undefined,
+  estimatedLevel: string,
+): T | undefined {
+  if (!courses.length) return undefined;
+  const inProgress = inProgressLessonId
+    ? courses.find((c) => c.lessonIds.includes(inProgressLessonId)) : undefined;
+  if (inProgress) return inProgress;
+  const open = courses.filter((c) => c.lessonIds.some((id) => !completedIds.includes(id)));
+  const pool = open.length ? open : courses;
+  const target = cefrIndex(estimatedLevel);
+  return [...pool].sort((a, b) => {
+    const da = Math.abs(cefrIndex(a.levelFrom) - target) + (cefrIndex(a.levelFrom) > target ? 0.5 : 0);
+    const db = Math.abs(cefrIndex(b.levelFrom) - target) + (cefrIndex(b.levelFrom) > target ? 0.5 : 0);
+    return da - db;
+  })[0];
+}
+/** Next open lesson: after `afterLessonId` in its own course first,
+ *  then the active course in order, then level-nearest. Never jumps
+ *  back to A1 lesson 1 for a B2 learner with an active B2 course. */
+export function nextLessonCourseAware<L extends LessonLike, C extends CourseLike>(
+  lessons: L[], courses: C[], completedIds: string[],
+  opts: { inProgressLessonId?: string | null; estimatedLevel: string; afterLessonId?: string | null },
+): L | undefined {
+  const byId = new Map(lessons.map((l) => [l.id, l]));
+  const openIn = (course?: C, fromIndex = 0): L | undefined => {
+    if (!course) return undefined;
+    for (let i = fromIndex; i < course.lessonIds.length; i += 1) {
+      const lesson = byId.get(course.lessonIds[i]);
+      if (lesson && !completedIds.includes(lesson.id) && lesson.id !== opts.afterLessonId) return lesson;
+    }
+    return undefined;
+  };
+  if (opts.afterLessonId) {
+    const course = courses.find((c) => c.lessonIds.includes(opts.afterLessonId as string));
+    const idx = course ? course.lessonIds.indexOf(opts.afterLessonId) : -1;
+    const after = openIn(course, idx + 1);
+    if (after) return after;
+    // Course finished: continue at the next course in catalog order.
+    if (course) {
+      const ci = courses.indexOf(course);
+      for (let i = ci + 1; i < courses.length; i += 1) {
+        const next = openIn(courses[i]);
+        if (next) return next;
+      }
+    }
+  }
+  const inProgress = opts.inProgressLessonId ? byId.get(opts.inProgressLessonId) : undefined;
+  if (inProgress && !completedIds.includes(inProgress.id)) return inProgress;
+  const active = pickActiveCourse(courses, completedIds, opts.inProgressLessonId, opts.estimatedLevel);
+  return openIn(active) ?? nextLessonForLevel(lessons, completedIds, opts.estimatedLevel);
+}
+export function nextLevelLabel(level: string): string | null {
+  const i = (CEFR_ORDER as readonly string[]).indexOf(level);
+  if (i < 0 || i >= CEFR_ORDER.length - 1) return null;
+  return CEFR_ORDER[i + 1];
+}
+
+/** H5: distinct icon per level when the importer left the generic one. */
+export function courseIconForLevel(levelFrom: string, icon?: string): string {
+  if (icon && icon !== 'book-outline') return icon;
+  const icons: Record<string, string> = {
+    'Pre-A1': 'leaf-outline', A1: 'sparkles-outline', A2: 'chatbubbles-outline',
+    B1: 'compass-outline', B2: 'briefcase-outline', C1: 'trophy-outline', C2: 'ribbon-outline',
+  };
+  return icons[levelFrom] ?? 'book-outline';
+}
+/** H5/M10: a filter row only earns its place when it can actually
+ *  distinguish courses. */
+export function catalogFilterVisibility(courses: { topics: string[]; skills: string[] }[]):
+  { showTopics: boolean; showSkills: boolean } {
+  const skillSets = new Set(courses.map((c) => [...c.skills].sort().join(',')));
+  return {
+    showTopics: courses.some((c) => c.topics.length > 0),
+    showSkills: skillSets.size > 1,
+  };
+}
+/** M10/M2: Recommended = level distance first, preferred-topic match
+ *  as the tiebreak (topics finally do something real). */
+export function recommendedCourseRank(
+  course: { levelFrom: string; topics: string[]; title: string },
+  estimatedLevel: string, preferredTopics: string[],
+): number {
+  const dist = Math.abs(cefrIndex(course.levelFrom) - cefrIndex(estimatedLevel))
+    + (cefrIndex(course.levelFrom) > cefrIndex(estimatedLevel) ? 0.5 : 0);
+  const topicHit = course.topics.some((t) => preferredTopics.includes(t)) ? -0.25 : 0;
+  return dist + topicHit;
+}
+
+/** H6: when the "definition" IS the Indonesian meaning, show it once
+ *  with an honest label and no guess-then-reveal card. */
+export function vocabularyDetailView(item: {
+  definition: string; translationId?: string; related?: string[];
+}): { definitionLabel: string; definitionIsTranslation: boolean; showGuessCard: boolean; showRelated: boolean } {
+  const def = item.definition?.trim() ?? '';
+  const tr = item.translationId?.trim() ?? '';
+  const isTranslation = Boolean(tr) && (!def || def === tr);
+  return {
+    definitionLabel: isTranslation ? 'Arti (Bahasa Indonesia)' : 'Definition',
+    definitionIsTranslation: isTranslation,
+    showGuessCard: !isTranslation && Boolean(tr),
+    showRelated: Boolean(item.related?.length),
+  };
+}
+
+/** H3: honest practice label when an imported lesson's kind promises
+ *  a skill its blocks do not practise. Null when blocks match kind. */
+export function lessonKindHonesty(lesson: {
+  kind: string; blocks?: { kind: string }[]; transcript?: string; article?: string; vocabularyIds?: string[];
+}): { title: string; body: string } | null {
+  const kinds = new Set((lesson.blocks ?? []).map((b) => b.kind));
+  switch (lesson.kind) {
+    case 'listening':
+      if (lesson.transcript || kinds.has('audio') || kinds.has('dialogue')) return null;
+      return { title: 'Transcript practice', body: 'This listening lesson has no audio yet — you read the text and answer questions. It is reading practice until audio arrives, and your score is labelled that way here.' };
+    case 'speaking':
+      if (kinds.has('speaking')) return null;
+      return { title: 'Speaking topic, typed practice', body: 'This lesson has no speaking block yet — you read and answer questions about the topic. For spoken practice, use a live voice session in AI Tutor.' };
+    case 'vocabulary':
+      if (kinds.has('vocabulary') || (lesson.vocabularyIds?.length ?? 0) > 0) return null;
+      return { title: 'Words in context', body: 'This vocabulary lesson teaches words inside the text and questions; there is no separate word list for it yet. Words at this level are on the course page.' };
+    case 'reading':
+      if (lesson.article) return null;
+      return { title: 'Short reading', body: 'This reading lesson is a short text with questions — there is no full article for it yet.' };
+    default:
+      return null;
+  }
+}
+/** M15: writing prompt = authored prompt/objective, never the whole
+ *  ~600-char explanation body dumped as the prompt. */
+export function writingPromptView(lesson: {
+  writingPrompt?: string; objective: string; blocks?: { kind: string; body: string }[];
+}): string {
+  if (lesson.writingPrompt?.trim()) return lesson.writingPrompt.trim();
+  const block = (lesson.blocks ?? []).find((b) => b.kind === 'writing');
+  if (block && block.body.trim().length <= 220) return block.body.trim();
+  return lesson.objective;
+}
+/** M15: submit gate — 10 words of gibberish/repetition is not writing. */
+export function writingSubmitGate(text: string): string | null {
+  const words = text.trim().toLowerCase().split(/[^a-z']+/).filter(Boolean);
+  if (words.length < 10) return `Write at least 10 words to submit (${words.length}/10).`;
+  const unique = new Set(words).size;
+  if (unique < 7) return 'Use more different words — repeated words do not count as a finished piece of writing.';
+  if (!/[.!?]/.test(text)) return 'Write full sentences ending with . ! or ? before submitting.';
+  return null;
+}
+
+/** M1: pronunciation set bound to one level (20 phrases), falling
+ *  back to nearest levels only when that level has too few. */
+export function pronunciationSet<T extends { level?: string }>(
+  phrases: T[], level: string | undefined, limit = 20,
+): T[] {
+  if (!level) return phrases.slice(0, limit);
+  const exact = phrases.filter((p) => p.level === level);
+  if (exact.length >= Math.min(limit, 5)) return exact.slice(0, limit);
+  const target = cefrIndex(level);
+  return [...phrases]
+    .sort((a, b) => Math.abs(cefrIndex(a.level ?? 'A1') - target) - Math.abs(cefrIndex(b.level ?? 'A1') - target))
+    .slice(0, limit);
+}
+/** M1: typed word match that respects word ORDER (LCS), not just
+ *  presence — a scrambled phrase no longer scores 100. */
+export function typedPhraseScore(phrase: string, attempt: string): number {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s']/g, '').split(/\s+/).filter(Boolean);
+  const target = norm(phrase);
+  const typed = norm(attempt);
+  if (!target.length) return 0;
+  const dp: number[] = new Array(typed.length + 1).fill(0);
+  for (const w of target) {
+    let prev = 0;
+    for (let j = 0; j < typed.length; j += 1) {
+      const keep = dp[j + 1];
+      dp[j + 1] = w === typed[j] ? prev + 1 : Math.max(dp[j + 1], dp[j]);
+      prev = keep;
+    }
+  }
+  return Math.round((dp[typed.length] / target.length) * 100);
+}
+
+/** M7: plan benefit copy must match what is actually enforced —
+ *  every A1–C1 course is open on Free; Premium differs in limits. */
+export function honestPlanBenefits(benefits: string[], planId: string): string[] {
+  const mapped = benefits.map((b) => {
+    const low = b.toLowerCase();
+    if (low.includes('core a1') || low.includes('core courses') || low.includes('starter')) {
+      return 'All A1–C1 courses';
+    }
+    if (low.trim() === 'all courses' || low.includes('all courses unlocked')) {
+      return 'Higher voice, text tutor and writing limits';
+    }
+    return b;
+  });
+  const deduped = [...new Set(mapped)];
+  if (planId === 'free' && !deduped.some((b) => b.includes('A1–C1'))) deduped.unshift('All A1–C1 courses');
+  return deduped;
+}
+
+/** M8: credit measured active seconds, capped at twice the estimate
+ *  (idle tab) and floored so a real finish still counts a little. */
+export function lessonActiveSeconds(startedAtMs: number, nowMs: number, estimatedMinutes: number): number {
+  const elapsed = Math.max(0, Math.round((nowMs - startedAtMs) / 1000));
+  const cap = Math.max(120, Math.round(estimatedMinutes) * 120);
+  return Math.min(cap, Math.max(30, elapsed));
+}
+
+/** L4: one reminder-time list everywhere (onboarding + settings). */
+export const REMINDER_TIMES = ['07:00', '08:00', '12:30', '19:00', '20:30', '21:00'] as const;
+
+/** M11: group a 12-lesson course into its 4 modules of 3 (catalog
+ *  order); smaller courses stay one unlabelled group. */
+export function lessonModuleGroups<T>(lessons: T[]): { label: string | null; lessons: T[] }[] {
+  if (lessons.length < 6) return [{ label: null, lessons }];
+  const per = Math.ceil(lessons.length / 4);
+  const groups: { label: string | null; lessons: T[] }[] = [];
+  for (let i = 0; i < lessons.length; i += per) {
+    groups.push({ label: `Module ${groups.length + 1}`, lessons: lessons.slice(i, i + per) });
+  }
+  return groups;
+}
+
+/** L8: step label can never read N > M after a re-import shrinks blocks. */
+export function clampedStep(step: number, blockCount: number): number {
+  if (blockCount <= 0) return 0;
+  return Math.max(0, Math.min(step, blockCount - 1));
 }

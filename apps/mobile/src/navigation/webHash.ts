@@ -85,9 +85,11 @@ export function routeToHash(phase: 'auth' | 'main', tab: TabId, route: Route): s
     return AUTH_ROUTES.has(route.name) ? `#/auth/${route.name}` : '#/auth/Welcome';
   }
   const base = `#/main/${tab}/${route.name}`;
-  if (route.name === 'Pronunciation' && route.phrase) {
-    const q = new URLSearchParams({ phrase: route.phrase.slice(0, 200) });
+  if (route.name === 'Pronunciation' && (route.phrase || route.level)) {
+    const q = new URLSearchParams();
+    if (route.phrase) q.set('phrase', route.phrase.slice(0, 200));
     if (route.focus) q.set('focus', route.focus.slice(0, 80));
+    if (route.level) q.set('level', route.level.slice(0, 8));
     return `${base}?${q.toString()}`;
   }
   if (SIMPLE_MAIN.has(route.name)) return base;
@@ -140,7 +142,8 @@ export function hashToRoute(hash: string): HashLocation | null {
   if (name === 'Pronunciation') {
     const phrase = q.get('phrase')?.slice(0, 200) || undefined;
     const focus = q.get('focus')?.slice(0, 80) || undefined;
-    return { phase: 'main', tab, route: { name, phrase, focus } };
+    const level = q.get('level')?.slice(0, 8) || undefined;
+    return { phase: 'main', tab, route: { name, phrase, focus, level } };
   }
   if (SIMPLE_MAIN.has(name)) return { phase: 'main', tab, route: { name } as Route };
   const idKey = ID_ROUTES[name];
