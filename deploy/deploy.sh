@@ -19,12 +19,22 @@ case "$POSTGRES_USER$POSTGRES_DB" in
   *[!A-Za-z0-9_]*|'') die "POSTGRES_USER/POSTGRES_DB hanya boleh [A-Za-z0-9_]" ;;
 esac
 
+# Dirty dihitung dari input build saja, TERMASUK file untracked yang
+# ikut build context (audit 50 M-5: --untracked-files=no membuat tag
+# mengaku persis commit padahal isinya tidak). File ter-ignore
+# (screenshot QA, .test-out) tidak dihitung git status.
+dirty_build_inputs() {
+  git -C "$REPO_DIR" status --porcelain -- \
+    apps/admin apps/mobile content deploy services/api .dockerignore 2>/dev/null
+}
 if [ -z "${IMAGE_TAG:-}" ]; then
   IMAGE_TAG="$(git -C "$REPO_DIR" rev-parse --short HEAD 2>/dev/null || echo manual-$(date -u +%Y%m%d%H%M%S))"
-  if [ -n "$(git -C "$REPO_DIR" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+  if [ -n "$(dirty_build_inputs)" ]; then
     IMAGE_TAG="$IMAGE_TAG-dirty"
-    log "PERINGATAN: working tree kotor; tag image $IMAGE_TAG tidak persis commit mana pun"
+    log "PERINGATAN: input build kotor/untracked; tag image $IMAGE_TAG tidak persis commit mana pun"
   fi
+elif [ -n "$(dirty_build_inputs)" ]; then
+  log "PERINGATAN: IMAGE_TAG manual '$IMAGE_TAG' dipakai padahal input build kotor/untracked; tag ini tidak membuktikan isi image = commit mana pun"
 fi
 export IMAGE_TAG
 mkdir -p "$STATE_DIR"

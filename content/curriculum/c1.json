@@ -15,15 +15,15 @@
           "title": "Arguing with Evidence, Not Volume",
           "kind": "writing",
           "skill": "writing",
-          "body": "Argue with evidence, warrants and honest qualification.\n\nAdvanced argument begins by distinguishing a claim from the grounds offered for it. A claim answers 'what do you believe?', while evidence answers 'why should anyone else believe it?' Strong writers make the warrant explicit: they explain why a statistic, example, or expert view actually supports the conclusion, rather than assuming the connection is obvious. They also qualify claims where evidence is limited, using language such as 'suggests', 'tends to', or 'in this context', instead of overstating certainty. Counterarguments are treated as material to engage with, not obstacles to hide. If a critic raises a valid limitation, acknowledge it and show whether it weakens the whole position or only narrows its scope. Precision about scope is a sign of intellectual confidence. Readers trust writers who can say exactly what they know, what they infer, and what remains uncertain.",
+          "body": "Argue with evidence, warrants and honest qualification.\n\nAdvanced argument begins by distinguishing a claim from the grounds offered for it. A claim answers 'what do you believe?', while evidence answers 'why should anyone else believe it?' Strong writers make the warrant explicit: they explain why a statistic, example, or expert view actually supports the conclusion, rather than assuming the connection is obvious. They also qualify claims where evidence is limited, using language such as 'suggests', 'tends to', or 'in this context', instead of overstating certainty. Counterarguments are treated as material to engage with, not obstacles to hide. If a critic raises a valid limitation, acknowledge it and show whether it weakens the whole position or only narrows its scope. Precision about scope is a sign of intellectual confidence. Readers trust writers who can say exactly what they know, what they infer, and what remains uncertain. A coherent argument states its premise clearly, so the inference from evidence to claim is plausible rather than a leap; close scrutiny should still leave it standing.",
           "questions": [
             {
               "prompt": "What is a 'warrant' in argument?",
               "options": [
-                "A quotation",
+                "A quotation taken from a reliable source",
                 "The reasoning linking evidence to claim",
-                "A conclusion only",
-                "A legal document"
+                "The conclusion at the end of an argument",
+                "A legal document that allows an arrest"
               ],
               "correctIndex": 1,
               "explanation": "The warrant explains why evidence supports the claim."
@@ -53,9 +53,9 @@
             {
               "prompt": "How should counterarguments be treated?",
               "options": [
-                "Hidden",
-                "Ignored",
-                "Mocked",
+                "Hidden from the reader completely",
+                "Ignored until the final paragraph",
+                "Mocked to make them look foolish",
                 "Engaged with honestly"
               ],
               "correctIndex": 3,
@@ -79,14 +79,14 @@
           "title": "Evaluating Research and Sources",
           "kind": "reading",
           "skill": "reading",
-          "body": "Evaluate research, samples and sources critically.\n\nEvaluating research requires more than checking whether a source looks professional. Ask who produced it, what method was used, and whether the sample can support the conclusion drawn. A survey of fifty university students cannot by itself describe an entire country's behaviour. Look for peer review, transparent data, and funding that might create a conflict of interest. Correlation deserves particular caution: ice-cream sales and sunburn rise together in summer, but neither causes the other; a third factor, hot weather, explains both. Reputable researchers report limitations and invite replication, whereas sensational claims often rely on a single dramatic study. When sources disagree, compare their methods and dates rather than choosing the conclusion you prefer. Critical reading is not cynicism. It is the disciplined habit of granting belief in proportion to the quality of evidence available.",
+          "body": "Evaluate research, samples and sources critically.\n\nEvaluating research requires more than checking whether a source looks professional. Ask who produced it, what method was used, and whether the sample can support the conclusion drawn. A survey of fifty university students cannot by itself describe an entire country's behaviour. Look for peer review, transparent data, and funding that might create a conflict of interest. Correlation deserves particular caution: ice-cream sales and sunburn rise together in summer, but neither causes the other; a third factor, hot weather, explains both. Reputable researchers report limitations and invite replication, whereas sensational claims often rely on a single dramatic study. When sources disagree, compare their methods and dates rather than choosing the conclusion you prefer. Critical reading is not cynicism. It is the disciplined habit of granting belief in proportion to the quality of evidence available. An implicit assumption can distort results, so researchers should not generalise beyond their sample without further evidence.",
           "questions": [
             {
               "prompt": "Why is sample important?",
               "options": [
-                "Samples are always biased",
-                "It replaces method",
-                "Bigger fonts matter",
+                "Samples are always biased in every study",
+                "It replaces the need for a clear method",
+                "Bigger fonts make results look more important",
                 "It determines who conclusions can describe"
               ],
               "correctIndex": 3,
@@ -107,9 +107,9 @@
               "prompt": "What is a conflict of interest?",
               "options": [
                 "Funding that may influence results",
-                "A limitation section",
-                "Disagreement",
-                "A large sample"
+                "A limitation section at the end of a paper",
+                "Disagreement between two groups of researchers",
+                "A very large sample of participants in a study"
               ],
               "correctIndex": 0,
               "explanation": "Funding can bias incentives."
@@ -143,15 +143,15 @@
           "title": "Discussing Abstract Ideas Precisely",
           "kind": "speaking",
           "skill": "speaking",
-          "body": "Discuss abstract ideas precisely and fairly.\n\nAbstract discussion becomes productive when speakers define terms instead of assuming shared meanings. Words such as freedom, fairness, and success can carry several interpretations in one conversation. A useful move is to offer a working definition: 'By fairness, I mean equal access to opportunity, not identical outcomes.' Examples then test the definition; if a case feels unfair under your rule, the definition may need revision. Thought experiments can expose hidden assumptions, provided they remain connected to real consequences. Hedging language also matters. Saying 'It could be argued that...' invites exploration, while 'Obviously...' often closes it. Advanced speakers summarise another person's position accurately before disagreeing, a practice sometimes called steelmanning. The aim is not to win by definition, but to discover where genuine disagreement lies and what evidence or values would change each participant's mind.",
+          "body": "Discuss abstract ideas precisely and fairly.\n\nAbstract discussion becomes productive when speakers define terms instead of assuming shared meanings. Words such as freedom, fairness, and success can carry several interpretations in one conversation. A useful move is to offer a working definition: 'By fairness, I mean equal access to opportunity, not identical outcomes.' Examples then test the definition; if a case feels unfair under your rule, the definition may need revision. Thought experiments can expose hidden assumptions, provided they remain connected to real consequences. Hedging language also matters. Saying 'It could be argued that...' invites exploration, while 'Obviously...' often closes it. Advanced speakers summarise another person's position accurately before disagreeing, a practice sometimes called steelmanning. The aim is not to win by definition, but to discover where genuine disagreement lies and what evidence or values would change each participant's mind. A small nuance in wording can change what a speaker is really committing to.",
           "questions": [
             {
               "prompt": "Why define abstract terms?",
               "options": [
                 "Meanings may differ between speakers",
-                "Definitions are unnecessary",
-                "To sound academic only",
-                "To end discussion"
+                "Definitions are unnecessary for abstract terms",
+                "To sound academic in front of other people",
+                "To end the discussion before it really starts"
               ],
               "correctIndex": 0,
               "explanation": "Shared definitions prevent confusion."
@@ -181,10 +181,10 @@
             {
               "prompt": "Steelmanning means...",
               "options": [
-                "attacking weakly",
+                "attacking the weakest version of another view",
                 "summarising the strongest version of another view",
-                "refusing to listen",
-                "using metal metaphors"
+                "refusing to listen to any opposing argument",
+                "using metal metaphors to describe an argument"
               ],
               "correctIndex": 1,
               "explanation": "It represents opponents fairly and strongly."
@@ -218,8 +218,8 @@
             {
               "prompt": "What is an 'interest' in negotiation?",
               "options": [
-                "A discount",
-                "A threat",
+                "A discount offered at the end of talks",
+                "A threat to walk away from the table",
                 "A demand",
                 "The reason behind a demand"
               ],
@@ -230,9 +230,9 @@
               "prompt": "Why know your best alternative?",
               "options": [
                 "It sets how much pressure to accept",
-                "It avoids writing",
-                "It guarantees victory",
-                "It replaces listening"
+                "It avoids the need to write anything down",
+                "It guarantees that you will win the negotiation",
+                "It replaces listening to the other side carefully"
               ],
               "correctIndex": 0,
               "explanation": "Alternatives define walk-away power."
@@ -282,9 +282,9 @@
             {
               "prompt": "What should participants know when leaving?",
               "options": [
-                "Who spoke loudest",
-                "Only opinions",
-                "Nothing",
+                "Who spoke loudest during the discussion",
+                "Only the opinions people expressed at the start",
+                "Nothing, because minutes will be sent later",
                 "Decisions, owners, review dates"
               ],
               "correctIndex": 3,
@@ -305,8 +305,8 @@
               "prompt": "What does summarising prevent?",
               "options": [
                 "Talking past each other",
-                "Dissent",
-                "Decisions",
+                "Disagreement about the final decision",
+                "Decisions being recorded in the minutes",
                 "Agendas"
               ],
               "correctIndex": 0,
@@ -327,9 +327,9 @@
               "prompt": "Why record dissent?",
               "options": [
                 "It may contain an important warning",
-                "To avoid actions",
-                "It is polite decoration",
-                "To punish people"
+                "To avoid taking any action after the meeting",
+                "It is polite decoration for the meeting record",
+                "To punish people who disagree with the group"
               ],
               "correctIndex": 0,
               "explanation": "Dissent can reveal risk."
@@ -357,10 +357,10 @@
             {
               "prompt": "Which is most concrete?",
               "options": [
-                "Very good system",
-                "Dramatically improves efficiency",
+                "A very good system for modern businesses",
+                "Dramatically improves efficiency across the whole organisation",
                 "Cuts time from three days to four hours",
-                "Amazing results"
+                "Amazing results for every team that uses it"
               ],
               "correctIndex": 2,
               "explanation": "Specific numbers persuade."
@@ -411,7 +411,7 @@
           "title": "Language, Identity, and Belonging",
           "kind": "reading",
           "skill": "reading",
-          "body": "Explore how language signals identity and belonging.\n\nLanguage does far more than transfer information; it signals belonging. Accent, vocabulary, and even humour can mark someone as an insider or outsider within seconds. For multilingual people, switching languages may also mean shifting persona: more formal in one, more playful in another, closer to family in a third. This flexibility is an asset, yet institutions sometimes treat a standard accent as a proxy for intelligence, penalising speakers whose knowledge is identical but whose voice differs. Debates about language policy therefore involve power as well as communication. Preserving a minority language can protect stories, ecological knowledge, and ways of categorising the world that translation only partly captures. At the same time, learning a widely spoken language can widen access to education and work. A mature view holds both truths together: linguistic diversity is valuable, and shared languages can be bridges rather than threats.",
+          "body": "Explore how language signals identity and belonging.\n\nLanguage does far more than transfer information; it signals belonging. Accent, vocabulary, and even humour can mark someone as an insider or outsider within seconds. For multilingual people, switching languages may also mean shifting persona: more formal in one, more playful in another, closer to family in a third. This flexibility is an asset, yet institutions sometimes treat a standard accent as a proxy for intelligence, penalising speakers whose knowledge is identical but whose voice differs. Debates about language policy therefore involve power as well as communication. Preserving a minority language can protect stories, ecological knowledge, and ways of categorising the world that translation only partly captures. At the same time, learning a widely spoken language can widen access to education and work. A mature view holds both truths together: linguistic diversity is valuable, and shared languages can be bridges rather than threats. An affiliation with a place or community can be signalled by accent, vocabulary, and choice of language.",
           "questions": [
             {
               "prompt": "Besides information, language signals...",
@@ -491,10 +491,10 @@
             {
               "prompt": "Ambiguity in art is...",
               "options": [
-                "context",
-                "always failure",
+                "a sign that the work has no meaning",
+                "always a failure of the artist's technique",
                 "possibly deliberate and powerful",
-                "bad grammar"
+                "a result of poor grammar in the title"
               ],
               "correctIndex": 2,
               "explanation": "Multiple readings can be intended."
@@ -524,9 +524,9 @@
             {
               "prompt": "'I dislike it' differs from 'it is badly made' because...",
               "options": [
-                "critics decide taste",
-                "neither needs reasons",
-                "both are taste only",
+                "critics alone decide what good taste is",
+                "neither statement needs any reasons at all",
+                "both are only matters of personal taste",
                 "they need different justification"
               ],
               "correctIndex": 3,
@@ -589,9 +589,9 @@
               "prompt": "Free-riding means...",
               "options": [
                 "benefiting because others follow rules",
-                "virtue",
-                "riding free transport",
-                "telling truth"
+                "showing virtue by helping other people",
+                "riding on public transport without paying",
+                "telling the truth even when it is difficult"
               ],
               "correctIndex": 0,
               "explanation": "It exploits others' compliance."
@@ -658,10 +658,10 @@
             {
               "prompt": "Future of work is determined by...",
               "options": [
-                "invention alone",
-                "dashboards",
+                "a single invention that changes everything alone",
+                "dashboards that measure workers' performance",
                 "technology, law, education, bargaining together",
-                "laboratories only"
+                "laboratories where new machines are developed"
               ],
               "correctIndex": 2,
               "explanation": "Multiple forces shape it."
@@ -678,10 +678,10 @@
             {
               "prompt": "GDP says little about...",
               "options": [
-                "production",
+                "total production of goods and services",
                 "unpaid care and distribution",
                 "market output",
-                "spending"
+                "government spending on public services"
               ],
               "correctIndex": 1,
               "explanation": "GDP excludes important welfare aspects."
@@ -700,10 +700,10 @@
             {
               "prompt": "A weaker currency may...",
               "options": [
-                "lower all prices",
-                "help everyone equally",
+                "lower the price of everything people buy",
+                "help everyone in the country equally well",
                 "help exporters, raise import prices",
-                "end inflation"
+                "end inflation and make borrowing cheaper"
               ],
               "correctIndex": 2,
               "explanation": "Effects differ by group."
@@ -722,9 +722,9 @@
             {
               "prompt": "Economic literacy requires...",
               "options": [
-                "headlines only",
-                "one number",
-                "certainty",
+                "headlines from newspapers and social media",
+                "one number that summarises the whole economy",
+                "certainty about what will happen next year",
                 "several measures and context"
               ],
               "correctIndex": 3,
@@ -753,9 +753,9 @@
             {
               "prompt": "Electric vehicles still demand...",
               "options": [
-                "no energy",
-                "nothing",
-                "only roads",
+                "no energy from the electricity grid at all",
+                "nothing beyond the roads they drive on",
+                "only roads, bridges and parking spaces",
                 "minerals, electricity, recycling"
               ],
               "correctIndex": 3,
@@ -764,10 +764,10 @@
             {
               "prompt": "Transit priority may be more equitable because...",
               "options": [
-                "emissions rise",
-                "cars disappear",
+                "emissions from buses rise very quickly",
+                "private cars disappear from city streets",
                 "access is broader than private cars",
-                "only wealthy benefit"
+                "only wealthy residents benefit from the change"
               ],
               "correctIndex": 2,
               "explanation": "Public options widen access."
@@ -1273,10 +1273,10 @@
       {
         "prompt": "Small student sample cannot...",
         "options": [
-          "be studied",
+          "be studied by researchers at a university",
           "describe a whole country alone",
-          "be reported",
-          "have method"
+          "be reported in an academic journal article",
+          "have a clear method and research question"
         ],
         "correctIndex": 1,
         "explanation": "Sample limits generalisation.",
@@ -1297,10 +1297,10 @@
       {
         "prompt": "Define abstract terms to...",
         "options": [
-          "hide values",
+          "hide your values from other speakers",
           "avoid shared-meaning assumptions",
-          "end debate",
-          "sound long"
+          "end debate before anyone can disagree",
+          "sound long and impressive to listeners"
         ],
         "correctIndex": 1,
         "explanation": "Definitions prevent confusion.",
@@ -1321,10 +1321,10 @@
       {
         "prompt": "Best alternative determines...",
         "options": [
-          "accent",
-          "agenda",
+          "the accent you use when negotiating",
+          "the agenda for the next formal meeting",
           "pressure you should accept",
-          "sample"
+          "the sample size in a research study"
         ],
         "correctIndex": 2,
         "explanation": "It defines walk-away power.",
@@ -1345,9 +1345,9 @@
       {
         "prompt": "Concrete persuasive language:",
         "options": [
-          "dramatically improves",
-          "amazing",
-          "very efficient",
+          "dramatically improves efficiency in every department",
+          "amazing results for teams of every size",
+          "very efficient for modern growing businesses",
           "cuts time from three days to four hours"
         ],
         "correctIndex": 3,
@@ -1382,9 +1382,9 @@
         "prompt": "Ambiguity in art may be...",
         "options": [
           "deliberate",
-          "funding",
-          "always failure",
-          "bad grammar"
+          "a result of funding for the artwork",
+          "always a failure of artistic technique",
+          "a sign of poor grammar in the title"
         ],
         "correctIndex": 0,
         "explanation": "Multiple readings can be intended.",
@@ -1406,8 +1406,8 @@
         "prompt": "Free-riding exploits...",
         "options": [
           "others following rules",
-          "truth",
-          "autonomy",
+          "people telling the truth in public",
+          "the autonomy of individual citizens",
           "virtue"
         ],
         "correctIndex": 0,
@@ -1429,10 +1429,10 @@
       {
         "prompt": "GDP excludes much about...",
         "options": [
-          "spending",
+          "government spending on public services",
           "output",
           "unpaid care and distribution",
-          "markets"
+          "the size of financial markets overall"
         ],
         "correctIndex": 2,
         "explanation": "Welfare aspects are missing.",
@@ -1453,10 +1453,10 @@
       {
         "prompt": "Systems thinking considers...",
         "options": [
-          "one area only",
-          "disposal",
+          "one area only, in complete isolation",
+          "disposal of waste after production ends",
           "side effects across areas",
-          "sacrifice"
+          "sacrifice by individuals in daily life"
         ],
         "correctIndex": 2,
         "explanation": "Solutions interact.",

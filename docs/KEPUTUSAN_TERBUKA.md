@@ -28,6 +28,8 @@ dipindah ke bagian Terkunci.
 | Bahasa UI | **Dua bahasa, Indonesia dan Inggris, bisa diganti pengguna**. UI sekarang Inggris penuh; i18n harus lengkap untuk kedua bahasa di mobile/web (dan copy legal selaras), bukan ±13 key seperti sekarang | 25 Des 2026 |
 | Rumah produksi | **VPS sendiri + domain, nanti saat rilis — bukan sekarang**. Selama tahap develop tetap memakai **InstaBox** sebagai rumah tes (koreksi Juragan 26 Des 2026); InstaBox pause idle dan mesin bersama, jadi bukan produksi. Menjelang rilis publik baru pindah ke VPS dengan domain, TLS, backup terjadwal + restore drill, dan deploy reproduksibel dari repo | 25–26 Des 2026 |
 
+| Quota voice di tengah sesi (#5, selesai) | **Selesai terimplementasi** (dicatat 26 Des 2026, audit doc 49): reservasi quota + budget provider sebelum sesi, heartbeat, cutoff saat quota/budget habis, settle dari durasi server untuk sesi live, kill switch admin memutus sesi aktif. Angka quota seed sesuai keputusan (free ±10 mnt, Premium ±300 mnt/bulan); yang masih menunggu bukan mekanismenya melainkan pengukuran biaya token nyata untuk mengunci quota final terhadap harga Rp49 ribu (Tahap 2 doc 41) | 26 Des 2026 |
+
 ## Terbuka
 
 Item #4 (ekonomi voice), #8 (harga paket), dan #9 (provider voice) dipindah ke Terkunci 23 Des 2026. Sesi keputusan 25–26 Des 2026 memindah #1 (segmen/usia 16+), #2 (lengkap production ready, bukan MVP), scope CEFR #3 (A1–C1 lengkap), dan #7 (UI dua bahasa) ke Terkunci, serta mengunci pembayaran gateway lokal Rp49 ribu/bulan dan rumah produksi VPS + domain. Penomoran item lain dipertahankan agar rujukan lama tetap valid.
@@ -35,9 +37,18 @@ Item #4 (ekonomi voice), #8 (harga paket), dan #9 (provider voice) dipindah ke T
 | # | Keputusan | Penanda | Konteks / risiko | Keputusan Juragan |
 |---|---|---|---|---|
 | 3 | Konten: jumlah lesson per level A1–C1, siapa menulis/memvalidasi, lisensi materi/audio, biaya produksi | `[NEEDS CLARIFICATION]` | Scope CEFR sudah terkunci A1–C1 lengkap (25 Des 2026); yang belum: jalur produksi konten (authoring/review/publish), penulis/validator, lisensi, dan budget — pekerjaan terbesar yang belum direncanakan | |
-| 5 | Quota voice di tengah sesi: mekanisme reservasi usage, heartbeat, cutoff saat quota habis | `[NEEDS CLARIFICATION]` | Prinsipnya sudah diputuskan 23 Des 2026 (cek quota di Go sebelum sesi, potong dari usage/webhook saat sesi berjalan, pagar biaya admin); yang masih terbuka entitas reservasi, heartbeat, dan cutoff persisnya — sesi tak berakhir = tagihan provider berjalan | |
 | 6 | Peran AI orchestration saat voice live: siapa menginjeksi persona/konteks/memory ke provider, kepemilikan prompt/memory/routing | `[NEEDS CLARIFICATION]` | Bila provider speech-to-speech, jalur orchestration bisa ter-bypass di fitur utama; mekanismenya belum dispesifikasikan | |
 | 10 | Retensi audio/transkrip dan consent perekaman | `[NEEDS CLARIFICATION]` | Segmen sudah terkunci 16+ (25 Des 2026); yang belum: berapa lama audio/transkrip disimpan, default simpan, dan bunyi consent final untuk legal 16+ | |
 | 11 | Service Python/FastAPI benar-benar perlu, atau orkestrasi cukup dari Go | `[ASSUMPTION]` | Asumsi kerja: belum dibangun sampai ada workload yang membuktikan perlu; audit menilai terkunci sebelum bukti | |
 | 12 | Queue provider, router/DI Go, akses SQL (sqlc/pgx), deployment + secrets | `[ASSUMPTION]` | Asumsi kerja mengikuti preferensi dokumen (sqlc, modular monolith); diputuskan saat slice backend dimulai | |
 | 13 | Matriks device/OS minimum untuk MVP | `[ASSUMPTION]` | Asumsi kerja: mengikuti dukungan Expo SDK 52 saat ini; dikonfirmasi sebelum rilis | |
+
+## Catatan penomoran tahap (drift, dicatat 26 Des 2026)
+
+Rencana production-ready doc 41 adalah **Tahap 0–11** (12 tahap),
+bukan 1–12. Doc 42 berjudul "Tahap 1" tetapi isinya gabungan
+Tahap 0/1 doc 41, dan urutan nyata melompat ke Tahap 4 (kurikulum,
+doc 43–45) sebelum Tahap 0 tuntas di mesin yang hidup (audit doc 49
+T-4/T-12). Rujukan tahap berikutnya wajib menyebut nomor doc 41
+secara eksplisit ("Tahap 3 doc 41") agar tidak ambigu; dokumen lama
+tidak ditulis ulang.
