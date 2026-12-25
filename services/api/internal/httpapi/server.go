@@ -127,6 +127,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/voice/reservations/{id}/heartbeat", s.auth(s.heartbeat))
 	mux.HandleFunc("POST /v1/voice/reservations/{id}/settle", s.auth(s.settleReservation))
 	mux.HandleFunc("POST /v1/webhooks/voice/{providerKey}", s.voiceWebhook)
+	mux.HandleFunc("GET /v1/admin/overview", s.admin(s.adminOverview))
+	mux.HandleFunc("GET /v1/admin/users", s.admin(s.adminListUsers))
 	mux.HandleFunc("GET /v1/admin/providers", s.admin(s.listProviders))
 	mux.HandleFunc("PUT /v1/admin/providers/{capability}/{providerKey}", s.admin(s.putProvider))
 	mux.HandleFunc("PUT /v1/admin/providers/{capability}/{providerKey}/api-key", s.admin(s.putProviderKey))
