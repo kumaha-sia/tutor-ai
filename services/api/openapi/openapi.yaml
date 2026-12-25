@@ -21,7 +21,7 @@ paths:
   /v1/health:
     get: { summary: Readiness (ping DB), security: [], responses: { '200': { description: ok }, '503': { description: DB tidak siap } } }
   /v1/auth/register:
-    post: { summary: Register learner (profil + entitlement free + grant quota), security: [], responses: { '201': { description: sesi }, '409': { description: email duplikat }, '422': { description: validasi } } }
+    post: { summary: Register learner (wajib dateOfBirth YYYY-MM-DD, age gate 16+; profil + entitlement free + grant quota), security: [], responses: { '201': { description: sesi }, '409': { description: email duplikat }, '422': { description: validasi } } }
   /v1/auth/login:
     post: { summary: Login, security: [], responses: { '200': { description: sesi }, '401': { description: INVALID_CREDENTIALS }, '429': { description: rate limited } } }
   /v1/auth/refresh:
@@ -207,6 +207,7 @@ paths:
     delete: { summary: Hapus kosakata tersimpan, responses: { '200': { description: saved false } } }
   /v1/auth/sessions:
     get: { summary: Sesi/device aktif, responses: { '200': { description: items } } }
+    delete: { summary: Cabut semua sesi lain (sesi ini tetap), responses: { '200': { description: revoked } } }
   /v1/auth/sessions/{id}:
     delete: { summary: Cabut sesi lain, responses: { '200': { description: revoked }, '404': { description: tidak ada } } }
   /v1/reports:

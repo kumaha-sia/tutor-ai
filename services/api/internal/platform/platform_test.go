@@ -87,3 +87,23 @@ func TestProductionConfigGuards(t *testing.T) {
 		t.Fatal("production harus menolak DATABASE_URL dev")
 	}
 }
+
+// Audit 47 H8: unknown APP_ENV and ARGON_FAST in production fail
+// closed instead of silently running in dev mode.
+func TestLoadConfigFailClosed(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x@localhost/db")
+	t.Setenv("APP_ENV", "prod")
+	if _, err := LoadConfig(); err == nil {
+		t.Fatal("APP_ENV=prod (typo) harus ditolak")
+	}
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("ARGON_FAST", "1")
+	if _, err := LoadConfig(); err == nil {
+		t.Fatal("ARGON_FAST di production harus ditolak")
+	}
+	t.Setenv("ARGON_FAST", "")
+	t.Setenv("WEBHOOK_SECRET", "pendek")
+	if _, err := LoadConfig(); err == nil {
+		t.Fatal("WEBHOOK_SECRET pendek di production harus ditolak")
+	}
+}

@@ -208,18 +208,20 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	// IDR pricing (audit 47 H6): Rp49.000/month, Rp399.000/year.
+	// price_minor for IDR is whole rupiah (no sen).
 	plans := []struct {
 		slug, name, interval string
 		seconds              int
 		price                int64
 	}{
 		{"free", "Free", "free", 600, 0},
-		{"premium", "Premium Monthly", "month", 18000, 499},
-		{"premium-annual", "Premium Annual", "year", 18000, 3999},
+		{"premium", "Premium Monthly", "month", 18000, 49000},
+		{"premium-annual", "Premium Annual", "year", 18000, 399000},
 	}
 	for _, p := range plans {
-		if _, err := tx.Exec(ctx, `INSERT INTO plans(slug,name,voice_seconds,price_minor,billing_interval)
-			VALUES($1,$2,$3,$4,$5) ON CONFLICT (slug) DO NOTHING`,
+		if _, err := tx.Exec(ctx, `INSERT INTO plans(slug,name,voice_seconds,price_minor,currency,billing_interval)
+			VALUES($1,$2,$3,$4,'IDR',$5) ON CONFLICT (slug) DO NOTHING`,
 			p.slug, p.name, p.seconds, p.price, p.interval); err != nil {
 			return err
 		}
@@ -227,24 +229,29 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 	// Gemini model/voice are the proven Live values (spike evidence,
 	// docs/bmad/08 §8). Seed never overwrites admin configuration, so an
 	// existing install still needs the model/voice set via the admin API.
+	// Providers without a compiled adapter seed disabled
+	// (audit 47 H7/M16): enabled rows would reserve budget/quota
+	// for services that cannot run. Admin enables them only once
+	// an adapter ships.
 	providers := []struct {
 		cap, key, model, voice string
 		prio                   int
 		cost, budget           int64
 		onBudget               string
+		enabled                bool
 	}{
-		{"realtime_conversation", "gemini_live", "gemini-2.5-flash-native-audio-latest", "Kore", 1, 13000, 50000000, "fallback"},
-		{"realtime_conversation", "openai_realtime_mini", "gpt-realtime-mini", "", 2, 35000, 20000000, "reject"},
-		{"pronunciation_assessment", "azure_pronunciation", "azure-pronunciation", "", 1, 22000, 10000000, "reject"},
-		{"tts_material", "cartesia_tts", "cartesia-sonic", "", 1, 30000, 10000000, "reject"},
+		{"realtime_conversation", "gemini_live", "gemini-2.5-flash-native-audio-latest", "Kore", 1, 13000, 50000000, "fallback", true},
+		{"realtime_conversation", "openai_realtime_mini", "gpt-realtime-mini", "", 2, 35000, 20000000, "reject", false},
+		{"pronunciation_assessment", "azure_pronunciation", "azure-pronunciation", "", 1, 22000, 10000000, "reject", false},
+		{"tts_material", "cartesia_tts", "cartesia-sonic", "", 1, 30000, 10000000, "reject", false},
 		// text_generation: cost is the per-request estimate (ADR-5).
-		{"text_generation", "gemini_text", "gemini-2.5-flash", "", 1, 2000, 5000000, "reject"},
+		{"text_generation", "gemini_text", "gemini-2.5-flash", "", 1, 2000, 5000000, "reject", true},
 	}
 	for _, p := range providers {
 		if _, err := tx.Exec(ctx, `INSERT INTO provider_configs
-			(capability,provider_key,priority,model,voice,cost_per_minute_micro_usd,daily_budget_micro_usd,on_budget_exceeded)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`,
-			p.cap, p.key, p.prio, p.model, p.voice, p.cost, p.budget, p.onBudget); err != nil {
+			(capability,provider_key,priority,model,voice,cost_per_minute_micro_usd,daily_budget_micro_usd,on_budget_exceeded,enabled)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`,
+			p.cap, p.key, p.prio, p.model, p.voice, p.cost, p.budget, p.onBudget, p.enabled); err != nil {
 			return err
 		}
 	}
