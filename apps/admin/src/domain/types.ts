@@ -1,0 +1,187 @@
+/* Kontrak API LERIVO yang dikonsumsi admin dashboard.
+   Field opsional/alias dipertahankan toleran seperti versi vanilla:
+   backend boleh menambah field tanpa memecah UI. */
+
+export interface AuthSession {
+  accessToken: string;
+  refreshToken?: string;
+  [key: string]: unknown;
+}
+
+export interface Me {
+  id?: string;
+  name?: string;
+  email?: string;
+  role?: string;
+  [key: string]: unknown;
+}
+
+/* ---------- overview ---------- */
+
+export interface OverviewDailyRaw {
+  date?: string;
+  day?: string;
+  spendDate?: string;
+  voiceMinutes?: number;
+  voice_minutes?: number;
+  voiceSeconds?: number;
+  activeUsers?: number;
+  active_users?: number;
+  users?: number;
+  estimatedCostMicroUsd?: number;
+  estCostMicroUsd?: number;
+  costMicroUsd?: number;
+  estimatedApiCostMicroUsd?: number;
+  [key: string]: unknown;
+}
+
+export interface AdminUser {
+  id: string;
+  name?: string;
+  displayName?: string;
+  email?: string;
+  plan?: string;
+  planSlug?: string;
+  planId?: string;
+  role?: string;
+  voiceMinutesTotal?: number;
+  voiceMinutes?: number;
+  lastActiveAt?: string;
+  joinedAt?: string;
+  createdAt?: string;
+  [key: string]: unknown;
+}
+
+/** Respons GET /v1/admin/overview — KPI boleh di root/totals/kpis/summary. */
+export interface Overview {
+  totals?: Record<string, unknown>;
+  kpis?: Record<string, unknown>;
+  summary?: Record<string, unknown>;
+  overview?: Record<string, unknown>;
+  stats?: Record<string, unknown>;
+  daily?: OverviewDailyRaw[];
+  series?: OverviewDailyRaw[];
+  days?: OverviewDailyRaw[];
+  recentUsers?: AdminUser[];
+  latestUsers?: AdminUser[];
+  [key: string]: unknown;
+}
+
+export interface DailyPoint {
+  date: string;
+  voiceMinutes: number;
+  activeUsers: number;
+  costMicro: number | undefined;
+}
+
+/* ---------- users ---------- */
+
+export interface UsersResponse {
+  items?: AdminUser[];
+  users?: AdminUser[];
+  results?: AdminUser[];
+  total?: number;
+  totalCount?: number;
+  count?: number;
+  [key: string]: unknown;
+}
+
+export interface GrantPlanResponse {
+  until?: string;
+  grantedSeconds?: number;
+  [key: string]: unknown;
+}
+
+export interface RevokePlanResponse {
+  revoked?: number;
+  [key: string]: unknown;
+}
+
+/* ---------- providers ---------- */
+
+export interface Provider {
+  providerKey: string;
+  priority: number;
+  enabled: boolean;
+  model?: string;
+  voice?: string;
+  costPerMinuteMicroUsd?: number;
+  dailyBudgetMicroUsd?: number;
+  onBudgetExceeded?: string;
+  ready?: boolean;
+  readyForLive?: boolean;
+  adapterRegistered?: boolean;
+  apiKeyConfigured?: boolean;
+  apiKeyMasked?: string;
+  spentTodayMicroUsd?: number;
+  reservedTodayMicroUsd?: number;
+  budgetWarning?: boolean;
+  [key: string]: unknown;
+}
+
+export interface CapabilityGroup {
+  capability: string;
+  providers: Provider[];
+  [key: string]: unknown;
+}
+
+export interface ProvidersResponse {
+  capabilities?: CapabilityGroup[];
+  [key: string]: unknown;
+}
+
+export interface FlatProvider extends Provider {
+  capability: string;
+}
+
+export interface UpdateProviderBody {
+  priority: number;
+  enabled: boolean;
+  model: string;
+  voice: string;
+  costPerMinuteMicroUsd: number;
+  dailyBudgetMicroUsd: number;
+  onBudgetExceeded: string;
+}
+
+export interface UpdateProviderResponse {
+  killedActiveSessions?: number;
+  [key: string]: unknown;
+}
+
+export interface SetApiKeyResponse {
+  apiKeyMasked?: string;
+  [key: string]: unknown;
+}
+
+/* ---------- audit & support (cursor pagination) ---------- */
+
+export interface AuditItem {
+  createdAt?: string;
+  actorId?: string;
+  action?: string;
+  target?: string;
+  detail?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface AuditResponse {
+  items?: AuditItem[];
+  nextCursor?: string;
+  [key: string]: unknown;
+}
+
+export interface SupportMessage {
+  email?: string;
+  userId?: string;
+  status?: string;
+  createdAt?: string;
+  message?: string;
+  [key: string]: unknown;
+}
+
+export interface SupportResponse {
+  items?: SupportMessage[];
+  nextCursor?: string;
+  [key: string]: unknown;
+}
