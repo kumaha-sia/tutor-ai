@@ -31,10 +31,10 @@
             {
               "prompt": "How can you support an opinion?",
               "options": [
-                "Repeat it louder",
+                "Repeat the same point more loudly",
                 "Give reasons and examples",
-                "Change the topic",
-                "Use only adjectives"
+                "Change to a completely different topic",
+                "Use stronger adjectives without any evidence"
               ],
               "correctIndex": 1,
               "explanation": "Reasons and examples support opinions."
@@ -42,9 +42,9 @@
             {
               "prompt": "Which phrase politely disagrees?",
               "options": [
-                "You are completely wrong",
-                "Whatever you say",
-                "That is stupid",
+                "You are completely wrong about everything",
+                "Whatever you say is fine with me",
+                "That idea makes no sense at all",
                 "I see your point, but..."
               ],
               "correctIndex": 3,
@@ -85,9 +85,9 @@
               "prompt": "Why can headlines mislead?",
               "options": [
                 "They may exaggerate to attract attention",
-                "They contain no words",
-                "They are always false",
-                "They are written by readers"
+                "They are written before the event happens",
+                "They always report every fact incorrectly",
+                "They are chosen by readers, not editors"
               ],
               "correctIndex": 0,
               "explanation": "Headlines may exaggerate for attention."
@@ -106,10 +106,10 @@
             {
               "prompt": "What should you check about an article?",
               "options": [
-                "Only the headline colour",
-                "The writer's favourite food",
+                "Only the size and colour of the headline",
+                "The writer's favourite food and hobbies",
                 "Author, date and other sources",
-                "Number of advertisements"
+                "The number of advertisements on the page"
               ],
               "correctIndex": 2,
               "explanation": "Source, date and corroboration matter."
@@ -128,10 +128,10 @@
             {
               "prompt": "Before sharing a story, ask:",
               "options": [
-                "Do my friends like it?",
-                "Is the headline exciting?",
+                "Do most of my friends agree with it?",
+                "Is the headline exciting enough to share?",
                 "Who benefits if I believe this?",
-                "How fast can I share it?"
+                "How quickly can I share it with everyone?"
               ],
               "correctIndex": 2,
               "explanation": "This question reveals possible motives."
@@ -213,15 +213,15 @@
           "title": "Career Choices and the World of Work",
           "kind": "vocabulary",
           "skill": "vocabulary",
-          "body": "Talk about careers, skills and workplace benefits.\n\nChoosing a career involves more than salary. Consider your interests, strengths, values, and the lifestyle you want. Some people prefer a stable full-time position with benefits such as health insurance and paid leave, while others value flexibility and choose freelance or remote work. A career path may include promotion to senior roles, retraining for a new field, or starting a business. Employers increasingly look for transferable skills: communication, problem-solving, teamwork, and digital literacy. When researching a job, read the responsibilities carefully, check required qualifications, and talk to people already doing the work. A realistic plan includes short-term steps and long-term goals.",
+          "body": "Talk about careers, skills and workplace benefits.\n\nChoosing a career involves more than salary. Consider your interests, strengths, values, and the lifestyle you want. Some people prefer a stable full-time position with benefits such as health insurance and paid leave, while others value flexibility and choose freelance or remote work. A career path may include promotion to senior roles, retraining for a new field, or starting a business. Employers increasingly look for transferable skills: communication, problem-solving, teamwork, and digital literacy. When researching a job, read the responsibilities carefully, check required qualifications, and talk to people already doing the work. A realistic plan includes short-term steps and long-term goals. Employers value responsibility and leadership, a flexible attitude to new tasks, and a deadline-driven way of working; every achievement and every challenge you handled is evidence you can describe.",
           "questions": [
             {
               "prompt": "What does 'freelance' work usually mean?",
               "options": [
-                "Having no skills",
+                "Working without any training or qualifications",
                 "Working for yourself for different clients",
-                "Working only at night",
-                "Working without pay"
+                "Working only at night for one company",
+                "Working for a company without a salary"
               ],
               "correctIndex": 1,
               "explanation": "Freelancers work independently for clients."
@@ -251,10 +251,10 @@
             {
               "prompt": "Promotion means:",
               "options": [
-                "Leaving a job",
-                "Changing office chairs",
+                "Leaving a job to look for another one",
+                "Changing to a different office or desk",
                 "Moving to a higher position",
-                "A salary cut"
+                "Receiving a lower salary for the same work"
               ],
               "correctIndex": 2,
               "explanation": "Promotion is advancement."
@@ -262,10 +262,10 @@
             {
               "prompt": "A realistic career plan includes:",
               "options": [
-                "No research",
-                "Only dreams",
+                "No research into jobs or qualifications",
+                "Only dreams about a perfect future job",
                 "Short-term steps and long-term goals",
-                "Ignoring qualifications"
+                "Ignoring the qualifications employers ask for"
               ],
               "correctIndex": 2,
               "explanation": "Both steps and goals are needed."
@@ -346,8 +346,8 @@
             {
               "prompt": "Which subject line is most formal and specific?",
               "options": [
-                "Hello",
-                "Hi there",
+                "Hello, a question about your internship programme",
+                "Hi there, about the internship next month",
                 "Request for Internship Information",
                 "Quick question!!!"
               ],
@@ -357,10 +357,10 @@
             {
               "prompt": "Which request is polite and formal?",
               "options": [
-                "Send me the details now",
-                "You must reply",
+                "Send me all the details now, please, without delay",
+                "You must reply to this message immediately today",
                 "I would be grateful if you could send the details",
-                "Details please asap"
+                "Please send the details as soon as possible, thanks"
               ],
               "correctIndex": 2,
               "explanation": "This is a polite formal request."
@@ -368,10 +368,10 @@
             {
               "prompt": "What should formal emails avoid?",
               "options": [
-                "A greeting",
-                "Clear paragraphs",
+                "A polite greeting at the beginning",
+                "Clear paragraphs with one main idea each",
                 "Slang and excessive exclamation marks",
-                "Proofreading"
+                "Proofreading the message before sending it"
               ],
               "correctIndex": 2,
               "explanation": "Slang is inappropriate formally."
@@ -427,10 +427,10 @@
             {
               "prompt": "For lost luggage, you should describe:",
               "options": [
-                "The weather at home",
+                "The weather in the city you left yesterday",
                 "Colour, size and distinctive features",
-                "Your favourite film",
-                "Other passengers"
+                "Your favourite film to watch on the flight",
+                "The names of the other passengers nearby"
               ],
               "correctIndex": 1,
               "explanation": "Detailed description helps find the bag."
@@ -439,9 +439,9 @@
               "prompt": "Why keep the baggage tag?",
               "options": [
                 "It helps identify your luggage",
-                "It gives free food",
-                "It replaces a passport",
-                "It is a souvenir only"
+                "It gives you free food at the airport",
+                "It replaces your passport at border control",
+                "It proves you bought a ticket for the flight"
               ],
               "correctIndex": 0,
               "explanation": "The tag identifies the bag."
@@ -449,9 +449,9 @@
             {
               "prompt": "A polite but firm hotel complaint includes:",
               "options": [
-                "Shouting at staff",
-                "Leaving silently",
-                "Refusing to pay everything",
+                "Shouting at the staff until they agree",
+                "Leaving the hotel without saying anything",
+                "Refusing to pay for anything at all",
                 "What is wrong and when you reported it"
               ],
               "correctIndex": 3,
@@ -461,9 +461,9 @@
               "prompt": "Why note reference numbers?",
               "options": [
                 "They support later claims",
-                "They replace tickets",
-                "Staff require decoration",
-                "They are lucky numbers"
+                "They replace the tickets you have lost",
+                "Staff need them to decorate the office",
+                "They are only useful during the journey itself"
               ],
               "correctIndex": 0,
               "explanation": "Records support refunds or compensation."
@@ -475,15 +475,15 @@
           "title": "Cultural Differences and Respect",
           "kind": "reading",
           "skill": "reading",
-          "body": "Understand cultural differences with respect.\n\nCulture shapes everyday behaviour, from greetings and meals to attitudes about time and personal space. In some places, arriving exactly on time shows respect, while elsewhere a relaxed schedule is normal for social events. Direct communication is valued in some workplaces, but in others people prefer indirect language to avoid embarrassment. Neither approach is automatically better; understanding the context matters. Travellers and colleagues can avoid misunderstandings by observing first, asking respectful questions, and not assuming their own habits are universal. Learning a few local phrases, accepting hospitality graciously, and apologising sincerely when mistakes happen all build trust across cultural differences.",
+          "body": "Understand cultural differences with respect.\n\nCulture shapes everyday behaviour, from greetings and meals to attitudes about time and personal space. In some places, arriving exactly on time shows respect, while elsewhere a relaxed schedule is normal for social events. Direct communication is valued in some workplaces, but in others people prefer indirect language to avoid embarrassment. Neither approach is automatically better; understanding the context matters. Travellers and colleagues can avoid misunderstandings by observing first, asking respectful questions, and not assuming their own habits are universal. Learning a few local phrases, accepting hospitality graciously, and apologising sincerely when mistakes happen all build trust across cultural differences. A local tradition may look strange at first, so ask what it means before you judge it; compare it with a custom from your own country.",
           "questions": [
             {
               "prompt": "What is the main idea?",
               "options": [
                 "Understanding context prevents misunderstandings",
-                "One culture is best",
-                "Time never matters",
-                "Direct speech is always rude"
+                "One culture's habits are best for everyone",
+                "Time and punctuality never really matter",
+                "Direct speech is always rude in every culture"
               ],
               "correctIndex": 0,
               "explanation": "Context and respect are central."
@@ -502,10 +502,10 @@
             {
               "prompt": "What should travellers do first?",
               "options": [
-                "Assume habits are universal",
-                "Refuse hospitality",
+                "Assume your habits are universal everywhere",
+                "Refuse local hospitality to stay independent",
                 "Observe and ask respectful questions",
-                "Correct local customs"
+                "Correct local customs that seem inefficient"
               ],
               "correctIndex": 2,
               "explanation": "Observing first avoids mistakes."
@@ -609,15 +609,15 @@
           "title": "Environmental Problems and Solutions",
           "kind": "writing",
           "skill": "writing",
-          "body": "Write about environmental problems and solutions.\n\nWriting about environmental problems requires a clear structure: describe the problem, explain its causes and effects, then propose realistic solutions. For example, plastic waste pollutes rivers because single-use packaging is cheap and recycling facilities are limited. As a result, wildlife is harmed and flooding worsens when drains are blocked. Solutions can operate at different levels: individuals can carry reusable bottles, businesses can redesign packaging, and governments can invest in collection systems. Use linking words such as therefore, however, and in addition to connect ideas. Support claims with evidence where possible, and end with a practical conclusion rather than only repeating the problem.",
+          "body": "Write about environmental problems and solutions.\n\nWriting about environmental problems requires a clear structure: describe the problem, explain its causes and effects, then propose realistic solutions. For example, plastic waste pollutes rivers because single-use packaging is cheap and recycling facilities are limited. As a result, wildlife is harmed and flooding worsens when drains are blocked. Solutions can operate at different levels: individuals can carry reusable bottles, businesses can redesign packaging, and governments can invest in collection systems. Use linking words such as therefore, however, and in addition to connect ideas. Support claims with evidence where possible, and end with a practical conclusion rather than only repeating the problem. Protecting a habitat through conservation work keeps wildlife safe and rivers clean.",
           "questions": [
             {
               "prompt": "What structure does the lesson recommend?",
               "options": [
-                "List of words",
+                "A list of key words and definitions",
                 "Story, poem, song",
                 "Problem, causes/effects, solutions",
-                "Only opinions"
+                "Only opinions from people in the community"
               ],
               "correctIndex": 2,
               "explanation": "This structure organises the essay."
@@ -625,9 +625,9 @@
             {
               "prompt": "Why does plastic pollute rivers according to the text?",
               "options": [
-                "Fish produce plastic",
-                "Rain creates bottles",
-                "Rivers attract plastic",
+                "Fish and other animals produce plastic waste",
+                "Rain washes bottles into rivers from the sea",
+                "Rivers naturally attract plastic from the land",
                 "Packaging is cheap and recycling is limited"
               ],
               "correctIndex": 3,
@@ -658,10 +658,10 @@
             {
               "prompt": "A good conclusion should:",
               "options": [
-                "Ask the reader's age",
-                "Introduce unrelated ideas",
+                "Ask the reader about their age and job",
+                "Introduce a completely unrelated new idea",
                 "Offer a practical closing judgement",
-                "Only repeat the problem"
+                "Only repeat the problem in different words"
               ],
               "correctIndex": 2,
               "explanation": "Practical conclusions complete the argument."
@@ -679,9 +679,9 @@
               "prompt": "Long-term stress can affect:",
               "options": [
                 "Sleep and concentration",
-                "Eyesight colour",
-                "Nothing at all",
-                "Only hair"
+                "Eyesight and the colour of your eyes",
+                "Nothing, if you keep working harder",
+                "Hair growth and the condition of your skin"
               ],
               "correctIndex": 0,
               "explanation": "Both effects are mentioned."
@@ -722,10 +722,10 @@
             {
               "prompt": "If symptoms persist, you should:",
               "options": [
-                "Ignore them forever",
-                "Drink more caffeine",
+                "Ignore them and hope they disappear soon",
+                "Drink more coffee to stay awake longer",
                 "Seek professional medical advice",
-                "Stop sleeping"
+                "Stop sleeping until the work is finished"
               ],
               "correctIndex": 2,
               "explanation": "Professional advice is recommended."
@@ -737,7 +737,7 @@
           "title": "Debating Pros and Cons",
           "kind": "speaking",
           "skill": "speaking",
-          "body": "Debate pros and cons in a balanced way.\n\nA balanced debate examines advantages and disadvantages before reaching a conclusion. Begin by defining the issue: 'Today we are discussing whether remote work should become permanent.' Present benefits with evidence, such as saved commuting time and wider job access, then address drawbacks like isolation and weaker teamwork. Use concession language: 'Although remote work offers flexibility, it can reduce spontaneous collaboration.' Respond to opponents respectfully by summarising their point before answering it. Signpost your speech with firstly, secondly, on the other hand, and in conclusion so listeners can follow. The strongest debaters do not merely win points; they show they have considered complexity and trade-offs honestly.",
+          "body": "Debate pros and cons in a balanced way.\n\nA balanced debate examines advantages and disadvantages before reaching a conclusion. Begin by defining the issue: 'Today we are discussing whether remote work should become permanent.' Present benefits with evidence, such as saved commuting time and wider job access, then address drawbacks like isolation and weaker teamwork. Use concession language: 'Although remote work offers flexibility, it can reduce spontaneous collaboration.' Respond to opponents respectfully by summarising their point before answering it. Signpost your speech with firstly, secondly, on the other hand, and in conclusion so listeners can follow. The strongest debaters do not merely win points; they show they have considered complexity and trade-offs honestly. When you argue a point, use evidence to persuade listeners, then conclude by restating your main idea clearly.",
           "questions": [
             {
               "prompt": "What should a debate begin with?",
@@ -753,9 +753,9 @@
             {
               "prompt": "Which phrase shows concession?",
               "options": [
-                "For example",
-                "In conclusion",
-                "Firstly, secondly",
+                "For example, many people now work from home",
+                "In conclusion, the advantages are clearly greater",
+                "Firstly, I will describe the background to this issue",
                 "Although it offers flexibility, it can isolate workers"
               ],
               "correctIndex": 3,
@@ -764,10 +764,10 @@
             {
               "prompt": "How should you respond to opponents?",
               "options": [
-                "Interrupt constantly",
+                "Interrupt constantly so they cannot finish",
                 "Summarise their point, then answer",
-                "Ignore them",
-                "Mock their accent"
+                "Ignore them and repeat your first argument",
+                "Make fun of their accent or pronunciation"
               ],
               "correctIndex": 1,
               "explanation": "Summarising shows respectful listening."
@@ -786,10 +786,10 @@
             {
               "prompt": "A trade-off means:",
               "options": [
-                "Free shopping",
+                "Buying and selling goods between two countries",
                 "A benefit gained while accepting a drawback",
-                "A type of contract only",
-                "Winning without evidence"
+                "A type of contract between two companies",
+                "Winning an argument without using any evidence"
               ],
               "correctIndex": 1,
               "explanation": "Trade-offs involve gains and costs."
@@ -1273,9 +1273,9 @@
       {
         "prompt": "Listen: 'The flight is delayed by two hours.' What happened?",
         "options": [
-          "It left early",
-          "It was cancelled forever",
-          "It changed colour",
+          "It left earlier than planned",
+          "It was cancelled and will not depart today",
+          "It changed to a different departure gate",
           "It will leave later"
         ],
         "correctIndex": 3,
@@ -1297,9 +1297,9 @@
       {
         "prompt": "How do you politely disagree?",
         "options": [
-          "You are stupid",
-          "Whatever",
-          "Never speak again",
+          "You are completely wrong about that",
+          "Whatever you think is fine with me",
+          "I will never speak to you about this again",
           "I see your point, but..."
         ],
         "correctIndex": 3,
@@ -1310,9 +1310,9 @@
         "prompt": "Choose the formal email opening.",
         "options": [
           "Dear Hiring Manager, I am writing to apply...",
-          "Hey boss, job please",
-          "Hello hello hello",
-          "Yo, hire me"
+          "Hello, I am writing about the job you advertised",
+          "Good morning, please consider me for this position",
+          "Dear Sir, I want to apply for a job with you"
         ],
         "correctIndex": 0,
         "explanation": "It is formal and purposeful.",
@@ -1369,10 +1369,10 @@
       {
         "prompt": "In a debate, concession language is used to:",
         "options": [
-          "End immediately",
+          "End the debate immediately without answering",
           "Acknowledge a point before responding",
-          "Insult opponents",
-          "Avoid evidence"
+          "Insult opponents so the audience supports you",
+          "Avoid evidence and rely on strong opinions"
         ],
         "correctIndex": 1,
         "explanation": "Concession acknowledges complexity.",
@@ -1406,9 +1406,9 @@
         "prompt": "Sustainable products are:",
         "options": [
           "Designed to last without damaging resources",
-          "Made of plastic only",
-          "Always expensive",
-          "Harmful to the future"
+          "Made mostly of plastic and other cheap materials",
+          "Always much more expensive than ordinary products",
+          "Harmful to the environment in the long term"
         ],
         "correctIndex": 0,
         "explanation": "Sustainable means resource-responsible.",
@@ -1441,10 +1441,10 @@
       {
         "prompt": "How do you summarise an opinion?",
         "options": [
-          "For example, rain",
-          "What time is it?",
+          "For example, the rain caused serious flooding",
+          "What time does the meeting start tomorrow?",
           "Overall, the benefits outweigh the drawbacks",
-          "In my yesterday opinion"
+          "In my opinion yesterday, this was a good idea"
         ],
         "correctIndex": 2,
         "explanation": "Overall signals a summary.",
@@ -1477,10 +1477,10 @@
       {
         "prompt": "Choose the best essay conclusion.",
         "options": [
-          "The problem exists.",
-          "My favourite colour is blue.",
+          "The problem exists in many towns and cities today.",
+          "In conclusion, plastic waste is a serious problem for our rivers.",
           "In conclusion, practical steps at every level can reduce plastic waste.",
-          "Plastic plastic plastic."
+          "Plastic waste is a problem that affects rivers everywhere."
         ],
         "correctIndex": 2,
         "explanation": "It concludes with a practical judgement.",
