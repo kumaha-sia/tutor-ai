@@ -80,6 +80,10 @@ paths:
     post: { summary: Settle usage aktual, sisa di-release (ditolak 403 untuk sesi live — settle dari durasi aktif server), responses: { '200': { description: reservasi tertutup }, '403': { description: sesi live } } }
   /v1/webhooks/voice/{providerKey}:
     post: { summary: Webhook usage provider (HMAC X-Signature, idempoten), security: [], responses: { '200': { description: ok }, '401': { description: tanda tangan salah } } }
+  /v1/admin/overview:
+    get: { summary: "Agregat dashboard admin (?days=1..90 default 14): totals (pengguna, aktif hari ini/7 hari, premium aktif, menit+sesi voice settle realtime, biaya estimasi provider), deret harian UTC zero-filled, 10 pengguna terbaru; khusus admin", responses: { '200': { description: generatedAt + days + totals + daily + recentUsers }, '403': { description: khusus admin }, '422': { description: days tidak valid } } }
+  /v1/admin/users:
+    get: { summary: "Daftar/cari pengguna admin (?q= substring email/displayName case-insensitive, ?plan=all|free|premium, ?limit=1..100 default 25, ?offset>=0; urut createdAt desc, plan ternormalisasi free/premium, voiceMinutesTotal settle realtime); khusus admin", responses: { '200': { description: users + total + limit + offset }, '403': { description: khusus admin }, '422': { description: plan/limit/offset tidak valid } } }
   /v1/admin/providers:
     get: { summary: Konfigurasi provider per kemampuan (key ter-mask, belanja hari ini, peringatan 80%), responses: { '200': { description: capabilities }, '403': { description: khusus admin } } }
   /v1/admin/providers/{capability}/{providerKey}:
