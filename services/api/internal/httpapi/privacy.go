@@ -371,6 +371,43 @@ func (s *Server) purgeRetainedTranscripts(ctx context.Context) {
 	}
 }
 
+// purgeRetention is the basic retention sweep (audit 47 M5).
+// Conservative windows; anything user-visible or needed for
+// dispute/reuse detection is kept well past its useful life:
+//   - auth codes / reauth tokens: 7 days past expiry
+//   - sent/failed email outbox rows: 30 days (payloads already
+//     nulled on send; failed payloads die with the row)
+//   - webhook events: 90 days (idempotency horizon)
+//   - refresh tokens: 30 days past expiry (reuse detection)
+//   - revoked auth sessions: 90 days
+//   - read notifications: 180 days
+//   - stored AI responses (idempotent replay): nulled after 30
+//     days; usage/cost rows themselves are kept
+//
+// Audit log rows are deliberately not purged here — retention for
+// the audit trail is a policy decision, not a cleanup default.
+func (s *Server) purgeRetention(ctx context.Context) {
+	now := s.now()
+	stmts := []struct {
+		sql string
+		arg time.Time
+	}{
+		{`DELETE FROM auth_codes WHERE expires_at < $1`, now.AddDate(0, 0, -7)},
+		{`DELETE FROM reauth_tokens WHERE expires_at < $1`, now.AddDate(0, 0, -7)},
+		{`DELETE FROM email_outbox WHERE status IN ('sent','failed') AND created_at < $1`, now.AddDate(0, 0, -30)},
+		{`DELETE FROM webhook_events WHERE created_at < $1`, now.AddDate(0, 0, -90)},
+		{`DELETE FROM refresh_tokens WHERE expires_at < $1`, now.AddDate(0, 0, -30)},
+		{`DELETE FROM auth_sessions WHERE revoked_at IS NOT NULL AND revoked_at < $1`, now.AddDate(0, 0, -90)},
+		{`DELETE FROM notifications WHERE read_at IS NOT NULL AND read_at < $1`, now.AddDate(0, 0, -180)},
+		{`UPDATE ai_usage_events SET response=NULL WHERE response IS NOT NULL AND created_at < $1`, now.AddDate(0, 0, -30)},
+	}
+	for _, st := range stmts {
+		if _, err := s.pool.Exec(ctx, st.sql, st.arg); err != nil {
+			s.log.Error("retention purge", "err", err.Error())
+		}
+	}
+}
+
 // deleteMe: hard delete after password/reauth + confirm. All user
 // tables cascade; the audit tombstone carries only a hash of the id.
 func (s *Server) deleteMe(w http.ResponseWriter, r *http.Request) {

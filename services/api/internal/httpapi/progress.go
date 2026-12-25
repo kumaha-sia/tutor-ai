@@ -38,12 +38,37 @@ func streakDays(activity map[string]bool, now time.Time, loc *time.Location) int
 
 var allSkills = []string{"speaking", "listening", "reading", "writing", "vocabulary", "grammar", "pronunciation"}
 
-func priceLabel(currency string, priceCents int64) string {
-	symbol := map[string]string{"USD": "$", "IDR": "Rp", "EUR": "€", "GBP": "£"}[currency]
-	if symbol == "" {
-		return fmt.Sprintf("%s %.2f", currency, float64(priceCents)/100)
+// priceLabel formats amountMinor for display. IDR minor units are
+// whole rupiah (no sen), grouped Indonesian-style: Rp49.000.
+// Other currencies keep cents: $4.99.
+func priceLabel(currency string, amountMinor int64) string {
+	if currency == "IDR" {
+		return "Rp" + groupThousands(amountMinor)
 	}
-	return fmt.Sprintf("%s%.2f", symbol, float64(priceCents)/100)
+	symbol := map[string]string{"USD": "$", "EUR": "€", "GBP": "£"}[currency]
+	if symbol == "" {
+		return fmt.Sprintf("%s %.2f", currency, float64(amountMinor)/100)
+	}
+	return fmt.Sprintf("%s%.2f", symbol, float64(amountMinor)/100)
+}
+
+func groupThousands(n int64) string {
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	digits := fmt.Sprintf("%d", n)
+	var out []byte
+	for i, c := range []byte(digits) {
+		if i > 0 && (len(digits)-i)%3 == 0 {
+			out = append(out, '.')
+		}
+		out = append(out, c)
+	}
+	if neg {
+		return "-" + string(out)
+	}
+	return string(out)
 }
 
 func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
@@ -560,15 +585,23 @@ func (s *Server) subscriptionJSON(ctx context.Context, tx pgx.Tx, userID string,
 			status = "cancelled"
 		}
 	}
-	var renewal any
-	if premium && ent.CancelledAt == nil {
+	// Honest renewal (audit 47 H6): only store-billed entitlements
+	// auto-renew. A manual grant simply ends — renewalDate stays
+	// null and accessUntil/autoRenew say so plainly.
+	autoRenew := premium && ent.CancelledAt == nil &&
+		(ent.Source == "app_store" || ent.Source == "google_play")
+	var renewal, accessUntil any
+	if autoRenew {
 		renewal = ent.EndsAt.UTC().Format("2006-01-02")
+	}
+	if premium {
+		accessUntil = iso(ent.EndsAt)
 	}
 	// PF13: annual usage is this month's settled seconds against the
 	// monthly limit; the cumulative total would exceed the limit by
 	// month two and contradict the advertised 300/month.
 	settled := q.Settled
-	if ent.Interval == "year" {
+	if monthlyRefill(ent) {
 		monthStart := time.Date(s.now().UTC().Year(), s.now().UTC().Month(), 1, 0, 0, 0, 0, time.UTC)
 		if err := tx.QueryRow(ctx, `SELECT COALESCE(SUM(seconds),0) FROM quota_ledger
 			WHERE entitlement_id=$1 AND kind='settle' AND created_at>=$2`,
@@ -591,7 +624,8 @@ func (s *Server) subscriptionJSON(ctx context.Context, tx pgx.Tx, userID string,
 		"planId": ent.PlanSlug, "planName": ent.PlanName, "status": status,
 		"source": ent.Source, "billingSource": billingSourceLabel(ent.Source, ent.PlanSlug),
 		"periodStart": periodStart, "periodEnd": periodEnd,
-		"renewalDate": renewal,
+		"renewalDate": renewal, "autoRenew": autoRenew,
+		"accessUntil": accessUntil,
 		"resetDate":   voiceResetDate(ent, s.now()),
 		"usage": map[string]any{
 			// tutorMinutes* now carry the real text-tutor daily usage
@@ -606,7 +640,8 @@ func (s *Server) subscriptionJSON(ctx context.Context, tx pgx.Tx, userID string,
 			"writingFeedbackUsedToday": writingToday, "writingFeedbackLimitPerDay": writingLimit,
 			"resetDate": voiceResetDate(ent, s.now()),
 		},
-		"invoices": []any{},
+		"invoices":     []any{},
+		"invoicesNote": "No invoices yet: premium is currently granted manually and there is no automatic billing.",
 		"quota": map[string]any{
 			"limitSeconds": ent.PlanSecs, "grantedSeconds": q.Granted,
 			"settledSeconds": q.Settled, "reservedSeconds": q.ReservedActive,

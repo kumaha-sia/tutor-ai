@@ -33,12 +33,21 @@ type entitlement struct {
 	CancelledAt *time.Time
 }
 
+// monthlyRefill reports whether an entitlement refills voice
+// seconds every calendar month: annual plans, and any manual grant
+// longer than a single period (audit 47 H5 — a 365-day grant of the
+// monthly plan must not strand the learner after month one).
+func monthlyRefill(ent *entitlement) bool {
+	return ent.Interval == "year" ||
+		(ent.PlanSlug != "free" && ent.EndsAt.Sub(ent.StartsAt) > 35*24*time.Hour)
+}
+
 // voiceResetDate (PF13): when the current voice-quota window ends.
-// Annual plans refill monthly, so their reset is the 1st of next
-// month (capped at entitlement end), not the end of the year.
+// Monthly-refill entitlements reset on the 1st of next month
+// (capped at entitlement end), not at the end of the grant.
 func voiceResetDate(ent *entitlement, now time.Time) string {
 	end := ent.EndsAt
-	if ent.Interval == "year" {
+	if monthlyRefill(ent) {
 		next := time.Date(now.UTC().Year(), now.UTC().Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, 1, 0)
 		if next.Before(end) {
 			end = next
@@ -65,7 +74,8 @@ func ensureEntitlement(ctx context.Context, tx pgx.Tx, userID string, now time.T
 		userID, now).Scan(&e.ID, &e.PlanSlug, &e.Source, &e.StartsAt, &e.EndsAt,
 		&e.PlanSecs, &e.PlanName, &e.Price, &e.Interval, &e.CancelledAt)
 	if err == nil {
-		// Annual plans grant voice seconds per month, not per year:
+		// Monthly-refill entitlements (annual plans and long manual
+		// grants) grant voice seconds per month, not per period:
 		// top up the current month's grant idempotently. PF13: unused
 		// seconds from earlier months expire at the rollover instead
 		// of silently accumulating past the advertised monthly limit
@@ -73,7 +83,7 @@ func ensureEntitlement(ctx context.Context, tx pgx.Tx, userID string, now time.T
 		// crossing midnight on the 1st keeps its reserved seconds).
 		// Cancelled entitlements keep access (and monthly grants)
 		// until ends_at.
-		if e.Interval == "year" {
+		if monthlyRefill(&e) {
 			idem := "grant:" + e.ID + ":" + now.UTC().Format("2006-01")
 			var granted bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM quota_ledger
@@ -343,7 +353,14 @@ func (s *Server) createReservation(w http.ResponseWriter, r *http.Request) {
 		req.Capability = "realtime_conversation"
 	}
 	switch req.Capability {
-	case "realtime_conversation", "pronunciation_assessment", "tts_material":
+	case "realtime_conversation":
+	case "pronunciation_assessment", "tts_material":
+		// No adapter is compiled for these capabilities yet
+		// (audit 47 M16): reserving would debit voice quota and
+		// provider budget for a service that cannot run.
+		writeErr(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE",
+			"This capability is not available yet (no provider adapter)", nil)
+		return
 	default:
 		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "Unknown capability", nil)
 		return

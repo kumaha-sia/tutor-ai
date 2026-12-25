@@ -133,7 +133,7 @@ func TestQA29BSessionsLabelAndRevokeAll(t *testing.T) {
 	_, ts := reset(t)
 	// Register without device fields but with a browser UA (S12).
 	code, body, raw := do(t, ts, "POST", "/v1/auth/register", "", map[string]any{
-		"name": "QA B", "email": "qa29b-sess@example.com", "password": "password-12345",
+		"name": "QA B", "email": "qa29b-sess@example.com", "password": "password-12345", "dateOfBirth": "2000-01-01",
 	}, map[string]string{"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"})
 	if code != 200 && code != 201 {
 		t.Fatalf("register %d %s", code, raw)
