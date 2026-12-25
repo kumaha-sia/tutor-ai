@@ -132,10 +132,23 @@ func LoadConfig() (*Config, error) {
 		}
 		c.ReservationTTL = time.Duration(n) * time.Second
 	}
-	if os.Getenv("ARGON_FAST") == "1" { // test only
-		c.ArgonMemoryKiB, c.ArgonIterations, c.ArgonParallel = 8*1024, 1, 1
+	// Fail-closed environment (audit 47 H8): an unrecognised APP_ENV
+	// (typo like "prod") must refuse to start, never silently fall
+	// back to dev behaviour (ephemeral keys, env provider overrides,
+	// localhost CORS).
+	c.Env = strings.ToLower(strings.TrimSpace(c.Env))
+	switch c.Env {
+	case "dev", "development", "test", "staging", "production":
+	default:
+		return nil, fmt.Errorf("APP_ENV %q tidak dikenal (harus dev|development|test|staging|production)", c.Env)
 	}
 	prod := c.Env == "production"
+	if os.Getenv("ARGON_FAST") == "1" { // test only
+		if prod {
+			return nil, errors.New("ARGON_FAST ditolak di production (melemahkan hash password)")
+		}
+		c.ArgonMemoryKiB, c.ArgonIterations, c.ArgonParallel = 8*1024, 1, 1
+	}
 	if c.DatabaseURL == "" {
 		return nil, errors.New("DATABASE_URL wajib diisi")
 	}
@@ -172,8 +185,8 @@ func LoadConfig() (*Config, error) {
 		}
 		c.EncryptionKeyEphemeral = true
 	}
-	if prod && (c.WebhookSecret == "" || c.WebhookSecret == "dev-only") {
-		return nil, errors.New("production wajib WEBHOOK_SECRET non-dev")
+	if prod && (len(c.WebhookSecret) < 32 || c.WebhookSecret == "dev-only") {
+		return nil, errors.New("production wajib WEBHOOK_SECRET non-dev minimal 32 karakter")
 	}
 	if c.WebhookSecret == "" {
 		c.WebhookSecret = "dev-only-webhook-secret"
@@ -222,6 +235,14 @@ func LoadConfig() (*Config, error) {
 	c.SMTPUsername = os.Getenv("SMTP_USERNAME")
 	c.SMTPPassword = os.Getenv("SMTP_PASSWORD")
 	c.SMTPFrom = os.Getenv("SMTP_FROM")
+	if c.EmailDelivery == "smtp" {
+		if port, err := strconv.Atoi(c.SMTPPort); err != nil || port < 1 || port > 65535 {
+			return nil, fmt.Errorf("SMTP_PORT %q tidak valid", c.SMTPPort)
+		}
+		if c.SMTPFrom != "" && !strings.Contains(c.SMTPFrom, "@") {
+			return nil, errors.New("SMTP_FROM harus alamat email")
+		}
+	}
 	return c, nil
 }
 

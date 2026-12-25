@@ -281,29 +281,59 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	// Idempotent replay: same key returns the same session; if it never
-	// connected, a fresh stream token replaces the old one.
+	// Expire stale reservations before replay (audit 47 H4): a
+	// replay must never resurrect or extend a reservation whose
+	// original deadline has passed.
+	if err := s.expireStale(ctx, tx, userID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// Idempotent replay: same key returns the same session; if it
+	// never connected, a fresh stream token replaces the old one.
+	// The reservation deadline is absolute from creation: replay
+	// rotates the token but never extends quota_reservations
+	// .expires_at, and consent/provider state are re-checked so a
+	// revoked consent or kill switch cannot be bypassed by replay.
 	var existing voiceSessionRow
+	var reservationExpires time.Time
 	err = tx.QueryRow(ctx, `SELECT vs.id,vs.reservation_id,vs.status,qr.reserved_seconds,
-		vs.stream_token_expires_at,vs.stream_token_used_at
+		vs.stream_token_expires_at,vs.stream_token_used_at,vs.provider_key,qr.expires_at
 		FROM voice_sessions vs JOIN quota_reservations qr ON qr.id=vs.reservation_id
 		WHERE vs.user_id=$1 AND vs.idempotency_key=$2`, userID, idem).
 		Scan(&existing.ID, &existing.ReservationID, &existing.Status,
-			&existing.ReservedSeconds, &existing.TokenExpiresAt, &existing.TokenUsedAt)
+			&existing.ReservedSeconds, &existing.TokenExpiresAt, &existing.TokenUsedAt,
+			&existing.ProviderKey, &reservationExpires)
 	if err == nil {
 		token := ""
 		expires := existing.TokenExpiresAt
 		if existing.Status == "reserved" && existing.TokenUsedAt == nil {
-			token = platform.RandomToken("vst_")
-			expires = s.now().Add(s.streamTokenTTL)
-			if _, err := tx.Exec(ctx, `UPDATE voice_sessions SET stream_token_hash=$2,
-				stream_token_expires_at=$3,updated_at=now() WHERE id=$1`,
-				existing.ID, platform.HashToken(token), expires); err != nil {
+			consent, err := hasRecordingConsent(ctx, tx, userID)
+			if err != nil {
 				s.fail(w, r, err)
 				return
 			}
-			if _, err := tx.Exec(ctx, `UPDATE quota_reservations SET expires_at=$2 WHERE id=$1`,
-				existing.ReservationID, expires); err != nil {
+			if !consent {
+				writeErr(w, r, http.StatusForbidden, "CONSENT_REQUIRED",
+					"Recording consent is required before your first voice session", map[string]any{"kind": "recording"})
+				return
+			}
+			var providerEnabled bool
+			err = tx.QueryRow(ctx, `SELECT enabled FROM provider_configs
+				WHERE capability=$1 AND provider_key=$2`,
+				voiceCapability, existing.ProviderKey).Scan(&providerEnabled)
+			if err != nil || !providerEnabled {
+				writeErr(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE",
+					"Voice provider is currently disabled", nil)
+				return
+			}
+			token = platform.RandomToken("vst_")
+			expires = s.now().Add(s.streamTokenTTL)
+			if expires.After(reservationExpires) {
+				expires = reservationExpires
+			}
+			if _, err := tx.Exec(ctx, `UPDATE voice_sessions SET stream_token_hash=$2,
+				stream_token_expires_at=$3,updated_at=now() WHERE id=$1`,
+				existing.ID, platform.HashToken(token), expires); err != nil {
 				s.fail(w, r, err)
 				return
 			}
@@ -317,8 +347,11 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, s.sessionCreatedJSON(r, existing.ID, existing.ReservationID,
-			token, expires, existing.ReservedSeconds, q, ent))
+		out := s.sessionCreatedJSON(r, existing.ID, existing.ReservationID,
+			token, expires, existing.ReservedSeconds, q, ent)
+		out["status"] = existing.Status
+		out["idempotentReplay"] = true
+		writeJSON(w, http.StatusOK, out)
 		return
 	} else if !isNoRows(err) {
 		s.fail(w, r, err)
@@ -945,8 +978,10 @@ func (s *Server) reapOnce(ctx context.Context) {
 func (s *Server) StartBackground(ctx context.Context) {
 	s.reapOnce(ctx)
 	s.processOutbox(ctx)
+	s.purgeRetention(ctx)
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
+	ticks := 0
 	for {
 		select {
 		case <-ctx.Done():
@@ -954,6 +989,10 @@ func (s *Server) StartBackground(ctx context.Context) {
 		case <-ticker.C:
 			s.reapOnce(ctx)
 			s.processOutbox(ctx)
+			ticks++
+			if ticks%120 == 0 { // hourly retention sweep
+				s.purgeRetention(ctx)
+			}
 		}
 	}
 }

@@ -34,8 +34,9 @@ func makeAdmin(t *testing.T, ts *httptest.Server) string {
 
 func grantPlan(t *testing.T, ts *httptest.Server, adminToken, userID, plan string) {
 	t.Helper()
+	until := time.Now().UTC().AddDate(0, 0, 365).Format(time.RFC3339)
 	code, _, raw := do(t, ts, "POST", "/v1/admin/users/"+userID+"/grant-plan", adminToken,
-		map[string]any{"planId": plan, "until": "2027-12-31T00:00:00Z", "reason": "test grant"}, nil)
+		map[string]any{"planId": plan, "until": until, "reason": "test grant"}, nil)
 	if code != 201 {
 		t.Fatalf("grant %s %d %s", plan, code, raw)
 	}
@@ -417,12 +418,21 @@ func TestWave2RecoveryWithFakeMail(t *testing.T) {
 		t.Fatalf("dengan SMTP verificationRequired harus true: %v", me)
 	}
 	waitMail(1) // outbox sends async; request must not block on SMTP
-	// Outbox payload deleted after send.
-	var payloadNull bool
-	_ = testPool.QueryRow(context.Background(),
-		`SELECT payload_ciphertext IS NULL FROM email_outbox ORDER BY created_at DESC LIMIT 1`).Scan(&payloadNull)
-	if !payloadNull {
-		t.Fatal("payload outbox harus dihapus sesudah terkirim")
+	// Outbox payload deleted after send. The delete runs in the
+	// outbox goroutine after the sender returns, so poll with a
+	// deadline instead of racing it (audit 50 H-1).
+	payloadDeadline := time.Now().Add(5 * time.Second)
+	for {
+		var payloadNull bool
+		_ = testPool.QueryRow(context.Background(),
+			`SELECT payload_ciphertext IS NULL FROM email_outbox ORDER BY created_at DESC LIMIT 1`).Scan(&payloadNull)
+		if payloadNull {
+			break
+		}
+		if time.Now().After(payloadDeadline) {
+			t.Fatal("payload outbox harus dihapus sesudah terkirim")
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	verifyCode := codeFromMail()
 	code, _, _ := do(t, ts, "POST", "/v1/auth/verify-email", access,
@@ -783,13 +793,13 @@ func TestWave5SubscriptionCancel(t *testing.T) {
 	foundAnnual := false
 	for _, item := range plans["items"].([]any) {
 		plan := item.(map[string]any)
-		if plan["id"] == "premium-annual" && plan["amountMinor"].(float64) == 3999 &&
+		if plan["id"] == "premium-annual" && plan["amountMinor"].(float64) == 399000 && plan["currency"] == "IDR" && plan["priceLabel"] == "Rp399.000" &&
 			len(plan["benefits"].([]any)) > 0 {
 			foundAnnual = true
 		}
 	}
 	if !foundAnnual {
-		t.Fatalf("plan tahunan $39.99 tidak ada: %s", raw)
+		t.Fatalf("plan tahunan Rp399.000 tidak ada: %s", raw)
 	}
 	code, body, _ := do(t, ts, "POST", "/v1/me/subscription/cancel", access,
 		map[string]any{"reason": "mahal"}, nil)
@@ -933,7 +943,7 @@ func TestWave6PrivacyExportDeleteSupport(t *testing.T) {
 	}
 	// Same email can register again as a fresh empty account.
 	code, body, _ := do(t, ts, "POST", "/v1/auth/register", "", map[string]any{
-		"name": "Baru", "email": "privacy@example.com", "password": "kata-sandi-kuat-2"}, nil)
+		"name": "Baru", "email": "privacy@example.com", "password": "kata-sandi-kuat-2", "dateOfBirth": "2000-01-01"}, nil)
 	if code != 201 || body["user"].(map[string]any)["id"] == userID {
 		t.Fatalf("daftar ulang email sama %d %v", code, body)
 	}
