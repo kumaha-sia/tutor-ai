@@ -92,8 +92,25 @@ export interface OnboardingDraft {
   goals: string[]; experience: string; dailyMinutes: number;
   interests: string[]; notificationsChoice: 'enabled' | 'later' | null;
   microphoneChoice: 'allowed' | 'text-only' | null; completed: boolean;
+  /** PF02: reminder time chosen pre-account; restored into
+   *  notificationPrefs, never sent in the onboarding payload. */
+  reminderTime?: string;
   savedAt: number;
 }
+
+/** PF02: the only values onboarding can legitimately produce (mirror
+ *  of onboardingOptions in data/seed.ts; a regression test keeps the
+ *  two in sync). A tampered/stale draft must not resurrect junk like
+ *  dailyMinutes=99999 or experience='hacked' into the plan preview
+ *  or the server payload. */
+export const ONBOARDING_GOAL_IDS = ['daily', 'work', 'study', 'travel', 'exam', 'fluency'] as const;
+export const ONBOARDING_EXPERIENCE_IDS = ['beginner', 'elementary', 'intermediate', 'upper', 'advanced', 'unsure'] as const;
+export const ONBOARDING_DAILY_MINUTES = [5, 10, 15, 20, 30] as const;
+export const ONBOARDING_INTERESTS = ['Daily life', 'Career', 'Technology', 'Travel', 'Culture', 'Study', 'Hobbies', 'Business', 'Entertainment'] as const;
+export const ONBOARDING_REMINDER_TIMES = ['07:00', '08:00', '12:30', '19:00', '21:00'] as const;
+
+const pickKnown = (v: unknown, allowed: readonly string[]): string[] =>
+  [...new Set(strArray(v).filter((x) => allowed.includes(x)))];
 
 export const DRAFT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -106,16 +123,23 @@ export function parseOnboardingDraft(raw: string | null, now = Date.now()): Onbo
     const v = JSON.parse(raw) as Record<string, unknown>;
     if (typeof v.savedAt !== 'number' || now - v.savedAt > DRAFT_MAX_AGE_MS) return null;
     const draft: OnboardingDraft = {
-      goals: strArray(v.goals),
-      experience: typeof v.experience === 'string' ? v.experience : '',
-      dailyMinutes: typeof v.dailyMinutes === 'number' && v.dailyMinutes > 0 ? v.dailyMinutes : 10,
-      interests: strArray(v.interests),
+      goals: pickKnown(v.goals, ONBOARDING_GOAL_IDS),
+      experience: typeof v.experience === 'string'
+        && (ONBOARDING_EXPERIENCE_IDS as readonly string[]).includes(v.experience) ? v.experience : '',
+      dailyMinutes: typeof v.dailyMinutes === 'number'
+        && (ONBOARDING_DAILY_MINUTES as readonly number[]).includes(v.dailyMinutes) ? v.dailyMinutes : 10,
+      interests: pickKnown(v.interests, ONBOARDING_INTERESTS),
       notificationsChoice: v.notificationsChoice === 'enabled' || v.notificationsChoice === 'later' ? v.notificationsChoice : null,
       microphoneChoice: v.microphoneChoice === 'allowed' || v.microphoneChoice === 'text-only' ? v.microphoneChoice : null,
       completed: v.completed === true,
+      reminderTime: typeof v.reminderTime === 'string'
+        && (ONBOARDING_REMINDER_TIMES as readonly string[]).includes(v.reminderTime) ? v.reminderTime : undefined,
       savedAt: v.savedAt,
     };
-    const hasAnswers = draft.goals.length > 0 || draft.experience !== '' || draft.interests.length > 0 || draft.completed;
+    // PF02: a draft claiming completion without the required answers
+    // (deep-link finish, tampering) is not complete.
+    if (!draft.goals.length || !draft.experience || !draft.interests.length) draft.completed = false;
+    const hasAnswers = draft.goals.length > 0 || draft.experience !== '' || draft.interests.length > 0 || draft.completed || !!draft.reminderTime;
     return hasAnswers ? draft : null;
   } catch { return null; }
 }
@@ -192,7 +216,9 @@ export function trustedLessonCompletion(opts: {
   const xpEarned = Math.max(0, Math.min(Math.round(opts.claimedXp) || 0, cap));
   const scorePercent = opts.claimedScore === undefined || !Number.isFinite(opts.claimedScore)
     ? undefined : Math.max(0, Math.min(100, Math.round(opts.claimedScore)));
-  return { trusted: true, xpEarned: opts.historyXp ?? xpEarned, scorePercent };
+  // PF06: show the claimed (server-awarded) XP clamped to the cap —
+  // a repeat pass earns +5 even though history holds the first +20.
+  return { trusted: true, xpEarned, scorePercent };
 }
 
 /* ---------- QA29 batch A helpers (K1, T1-T6, DT1) ---------- */
@@ -277,14 +303,30 @@ export function nextLessonForLevel<T extends { id: string; level: string }>(
 
 /** T2: word of the day at the learner level (saved words first). */
 export function wordOfDayFor<T extends { id: string; level: string }>(
-  vocab: T[], level: string, savedIds: string[],
+  vocab: T[], level: string, savedIds: string[], dateKey?: string,
 ): T | undefined {
   if (!vocab.length) return undefined;
-  const saved = vocab.find((v) => savedIds.includes(v.id));
-  if (saved) return saved;
+  // PF11-S1: a word OF THE DAY must change with the day. Pool =
+  // closest CEFR distance to the learner; unsaved words first so a
+  // saved word does not pin the card forever; rotate by local date.
   const target = cefrIndex(level);
-  return [...vocab].sort((a, b) =>
-    Math.abs(cefrIndex(a.level) - target) - Math.abs(cefrIndex(b.level) - target))[0];
+  const minDist = Math.min(...vocab.map((v) => Math.abs(cefrIndex(v.level) - target)));
+  const pool = vocab.filter((v) => Math.abs(cefrIndex(v.level) - target) === minDist);
+  const unsaved = pool.filter((v) => !savedIds.includes(v.id));
+  const choices = [...(unsaved.length ? unsaved : pool)]
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const key = dateKey ?? new Date().toLocaleDateString('en-CA');
+  const days = Math.floor(Date.parse(`${key}T00:00:00Z`) / 86400000);
+  const idx = Number.isFinite(days) ? ((days % choices.length) + choices.length) % choices.length : 0;
+  return choices[idx];
+}
+
+/** PF11: review cycles through saved words instead of always
+ *  reopening the first one. */
+export function nextSavedWordId(savedIds: string[], currentId: string): string | undefined {
+  if (!savedIds.length) return undefined;
+  const i = savedIds.indexOf(currentId);
+  return savedIds[(i + 1) % savedIds.length];
 }
 
 /** T3: deadline passed (with the server grace handled server-side). */
@@ -389,6 +431,24 @@ export function markMessageStatus<T extends { id: string; status?: string; error
     : m));
 }
 
+/** PF09: regenerate replaces the tutor reply to the last learner
+ *  turn instead of appending a duplicate bubble (the server deletes
+ *  the superseded reply in the same transaction). */
+export function replaceRegeneratedReply<T extends { speaker: string }>(
+  messages: T[], reply: T,
+): T[] {
+  const lastLearner = messages.map((m) => m.speaker).lastIndexOf('learner');
+  const idx = messages.findIndex((m, i) => i > lastLearner && m.speaker === 'tutor');
+  if (idx < 0) return [...messages, reply];
+  return messages.map((m, i) => (i === idx ? reply : m));
+}
+
+/** PF09: a tutor-response report must name the conversation AND the
+ *  message, not just the conversation. */
+export function tutorReportTarget(conversationId: string, messageId: string): string {
+  return `${conversationId}:${messageId}`;
+}
+
 /** T6: the writing editor exists only for writing lessons. */
 export function isWritingLesson(lesson: {
   kind?: string; writingPrompt?: string; blocks?: { kind: string }[];
@@ -433,10 +493,11 @@ export function appearancePreview(opts: {
   levelLabel: string; dailyGoalMinutes: number; minutesToday: number; themeMode: string;
 }): { title: string; subtitle: string; badges: string[]; progress: number } {
   const goal = Math.max(1, opts.dailyGoalMinutes);
+  const notPlaced = opts.levelLabel.startsWith('Not placed');
   return {
-    title: `Level ${opts.levelLabel}`,
+    title: notPlaced ? 'Level not placed yet' : `Level ${opts.levelLabel}`,
     subtitle: `${opts.minutesToday} of ${goal} minutes today · ${opts.themeMode} theme`,
-    badges: [opts.levelLabel.split(' ')[0], `${goal} min/day`, opts.themeMode],
+    badges: [notPlaced ? 'Not placed' : opts.levelLabel.split(' ')[0], `${goal} min/day`, opts.themeMode],
     progress: Math.min(100, Math.round((opts.minutesToday / goal) * 100)),
   };
 }
@@ -475,6 +536,50 @@ export function parseRegisterDraft(raw: string | null, now = Date.now()): Regist
 
 /** S7: offline home shows one honest card; generic mission and
  *  "—" word-of-day never stack beside the error. */
+
+/** PF06: XP shown on the completion screen comes from the best
+ *  recorded attempt for the lesson — a failed attempt earlier the
+ *  same day (xp 0) must not mask the passing attempt's XP. */
+export function lessonHistoryXp(
+  history: { lessonId?: string; xpEarned?: number }[], lessonId: string,
+): number | undefined {
+  const entries = history.filter((h) => h.lessonId === lessonId);
+  if (!entries.length) return undefined;
+  return Math.max(...entries.map((h) => h.xpEarned ?? 0));
+}
+
+/** PF05: a single-level course reads "A1", not "A1–A1". */
+export function courseLevelRangeLabel(levelFrom: string, levelTo: string): string {
+  return levelFrom === levelTo ? levelFrom : `${levelFrom}–${levelTo}`;
+}
+
+/** PF05: catalog search ignores surrounding/repeated whitespace. */
+export function normalizeCatalogQuery(query: string): string {
+  return query.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/** PF04: Home level card eyebrow must fit a half-width card at
+ *  390px — the long provisional label goes under the ring, not in
+ *  the letter-spaced eyebrow where it broke mid-word. */
+export function homeLevelCardLabel(level: string, source?: LevelSource | string): { eyebrow: string; sub: string | null } {
+  const display = levelDisplayLabel(level, source);
+  if (display.length <= 4) return { eyebrow: `LEVEL ${display} · XP`, sub: null };
+  return { eyebrow: 'LEVEL · XP', sub: display };
+}
+
+/** PF04: the week card badge is a check only when today's goal is
+ *  actually met; otherwise a neutral pending marker. */
+export function homeWeekBadge(minutesToday: number, goalMinutes: number): 'met' | 'pending' {
+  return goalMinutes > 0 && minutesToday >= goalMinutes ? 'met' : 'pending';
+}
+
+/** PF04: daily-goal button says Start until a lesson is really in
+ *  progress — "Continue" for a brand-new learner is a false claim. */
+export function homeDailyGoalButtonLabel(nextLessonId: string | null | undefined, inProgressLessonId: string | null | undefined): string {
+  if (!nextLessonId) return 'Browse lessons';
+  return inProgressLessonId === nextLessonId ? 'Continue lesson' : 'Start lesson';
+}
+
 export function homeOfflineView(opts: {
   offline: boolean; lessonsError: string | null;
   hasNextLesson: boolean; hasWord: boolean;
@@ -792,6 +897,64 @@ export const SUPPORT_SENT_BODY_DEMO =
 export function deleteAccountErrorCopy(serverMessage?: string): string {
   const detail = serverMessage?.trim();
   return detail
-    ? `Account not deleted: ${detail} Check your password and try again.`
+    ? `Account not deleted. ${detail}`
     : 'Account not deleted. Check your password and try again.';
+}
+
+/** PF01: a double-tap/click on a navigation CTA must not fall through
+ *  onto the next screen's control at the same spot (double-clicking
+ *  "Get started" silently selected the first onboarding goal).
+ *  Presses landing within the window after a screen change are the
+ *  tail of the gesture that caused the change, not a new intent. */
+export const PRESS_GUARD_WINDOW_MS = 350;
+export function shouldBlockPressAfterScreenChange(
+  screenChangedAt: number, now: number, windowMs: number = PRESS_GUARD_WINDOW_MS,
+): boolean {
+  if (!screenChangedAt) return false;
+  const elapsed = now - screenChangedAt;
+  return elapsed >= 0 && elapsed < windowMs;
+}
+
+
+/** PF02: first onboarding step still missing a required answer, or
+ *  null when the plan can honestly be marked complete. Deep-linking
+ *  straight to the plan/microphone step must not finish an empty
+ *  onboarding. */
+export function firstMissingOnboardingStep(a: {
+  goals: string[]; experience: string; interests: string[];
+}): 'OnboardingGoal' | 'OnboardingExperience' | 'OnboardingInterests' | null {
+  if (!a.goals.length) return 'OnboardingGoal';
+  if (!a.experience) return 'OnboardingExperience';
+  if (!a.interests.length) return 'OnboardingInterests';
+  return null;
+}
+
+/* ---------- PF10 writing helpers ---------- */
+
+/** Word count the way the server counts (whitespace fields). */
+export function writingWordCount(text: string): number {
+  const t = text.trim();
+  return t ? t.split(/\s+/).length : 0;
+}
+
+/** Feedback floor/ceiling, checked client-side so a doomed request
+ *  never burns quota or a provider call (server enforces the same). */
+export function writingFeedbackGate(words: number): string | null {
+  if (words < 10) return 'Write at least 10 words before requesting feedback.';
+  if (words > 500) return `Feedback covers up to 500 words — this draft is ${words}. Shorten it or split it, then ask again. Your draft is kept.`;
+  return null;
+}
+
+export type WritingDraftStatus = 'saving' | 'saved' | 'error';
+
+/** Honest autosave label: never claim "saved" before the server
+ *  confirmed, and say plainly when a save failed. */
+export function writingDraftHint(
+  status: WritingDraftStatus | undefined, words: number, loaded: boolean,
+): string {
+  if (!loaded) return `${words} words · Loading your saved draft…`;
+  if (status === 'saving') return `${words} words · Saving draft…`;
+  if (status === 'error') return `${words} words · Draft not saved yet — check your connection and tap Retry save.`;
+  if (status === 'saved') return `${words} words · Draft saved`;
+  return `${words} words · Start typing — autosave is on`;
 }

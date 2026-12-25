@@ -13,7 +13,7 @@ import { emailError, formatDateTime, passwordError, passwordStrength, ScreenProp
 import { DEMO_MODE } from '../data/index';
 import { AuthSession, authApi, errorMessage, fieldErrors, userApi } from '../data/api';
 import { RepositoryError } from '../data/repository';
-import { parseRegisterDraft, serializeRegisterDraft } from '../domain/format';
+import { capProfileNameInput, parseRegisterDraft, serializeRegisterDraft } from '../domain/format';
 import { clearDraft, readDraftSync, registerDraftKey, writeDraft } from '../data/localDrafts';
 
 /** Session awaiting email verification (register/login response). */
@@ -233,7 +233,7 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
           body="Some onboarding answers were restored, but the plan is not complete yet. Go back to finish it so your level and goal are set correctly."
           actionLabel="Finish onboarding" onAction={() => nav.navigate({ name: 'OnboardingGoal' })} />
       ) : null}
-      <Field label="Full name" value={name} onChangeText={setName} error={errors.name} autoComplete="name" placeholder="Your name"
+      <Field label="Full name" value={name} onChangeText={(v) => setName(capProfileNameInput(v))} error={errors.name} autoComplete="name" placeholder="Your name"
         returnKeyType="go" onSubmitEditing={submit} />
       <Field label="Email address" value={email} onChangeText={setEmail} error={errors.email}
         keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="you@example.com"
@@ -634,8 +634,11 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
     }
     setChangeBusy(true);
     authApi.changePassword(currentPw, newPw)
-      .then(() => {
+      .then(async () => {
         setChanging(false); setCurrentPw(''); setNewPw(''); setConfirmPw('');
+        // PF14: other sessions are revoked server-side; refresh so
+        // the Devices list stops showing them as still signed in.
+        await actions.refreshBootstrap().catch(() => undefined);
         actions.showToast('Password changed. Other sessions were signed out.');
       })
       .catch((e) => setChangeError(errorMessage(e, 'Password could not be changed.')))

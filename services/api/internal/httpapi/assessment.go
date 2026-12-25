@@ -259,7 +259,7 @@ func (s *Server) submitAttempt(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if record {
+	if record || firstCompletion { // PF06: first pass survives the minutes cap
 		if err := s.recordActivity(ctx, tx, userID, "lesson", attemptID,
 			"Lesson — "+lessonTitle, 0, &scorePct, lessonSkill, xp, lessonSlug); err != nil {
 			s.fail(w, r, err)

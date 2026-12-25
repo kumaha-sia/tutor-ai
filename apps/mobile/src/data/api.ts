@@ -515,7 +515,7 @@ export const conversationApi = {
     id: string, text: string, regenerate = false,
   ): Promise<{
     learnerMessage?: { id: string; text: string; at: string };
-    tutorReply: { text: string; correction?: string; explanation?: string };
+    tutorReply: { id: string; text: string; correction?: string; explanation?: string; at: string };
   }> {
     return apiRequest(`/conversations/${encodeURIComponent(id)}/messages`, {
       method: 'POST',

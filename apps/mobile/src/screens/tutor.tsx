@@ -26,7 +26,7 @@ import { apiRequest } from '../data/httpClient';
 import { conversationApi, errorMessage, isConsentRequired } from '../data/api';
 import { RepositoryError } from '../data/repository';
 import {
-  createVoiceSession, getRecordingConsent, getVoiceQuotaAvailableSeconds,
+  createVoiceSession, getRecordingConsent, getVoiceAvailability, getVoiceQuotaAvailableSeconds,
   getVoiceSessionResult, grantRecordingConsent, isTerminalVoiceStatus,
   newIdempotencyKey, toVoiceCorrectionStyle, voiceEndReasonLabel,
   voiceErrorMessage, voiceLiveSupport, VoiceLiveClient,
@@ -36,7 +36,8 @@ import { ConversationMessage, ConversationSetup } from '../domain/types';
 import { formatDate, formatDurationMinutes, ScreenProps } from './shared';
 import {
   defaultTutorDifficulty, markMessageFailed, markMessageStatus,
-pronunciationTypedCopy } from '../domain/format';
+  pronunciationTypedCopy, replaceRegeneratedReply, tutorReportTarget,
+} from '../domain/format';
 import { useTheme } from '../theme/ThemeContext';
 
 const defaultSetup = (modeId: string, scenarioId: string): ConversationSetup => ({
@@ -244,6 +245,9 @@ export function TextConversationScreen({ nav, setup, conversationId }:
   const [ending, setEnding] = useState(false);
   const [ended, setEnded] = useState<{ summary: string; xpEarned: number } | null>(null);
   const [reportTarget, setReportTarget] = useState<string | null>(null);
+  // PF09: a bogus/other-user conversationId deep link must not leave
+  // a live composer that can only fail — show the error + way back.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [reportReason, setReportReason] = useState('Inaccurate correction');
   const serverIdRef = useRef<string | null>(conversationId ?? null);
   const scrollRef = useRef<ScrollView>(null);
@@ -268,6 +272,12 @@ export function TextConversationScreen({ nav, setup, conversationId }:
           : await conversationApi.create(setup);
         serverIdRef.current = conv.id;
         if (!alive) return;
+        // PF09: put the server conversation id in the route/hash so
+        // a refresh restores this thread instead of creating a new
+        // orphan conversation with the same setup.
+        if (!conversationId) {
+          nav.replace({ name: 'TextConversation', setup, conversationId: conv.id });
+        }
         setMessages((conv.messages.length ? conv.messages : [{
           id: uid('m'), speaker: 'tutor' as const, text: scenario.data!.openingLine,
           at: new Date().toISOString(),
@@ -276,7 +286,10 @@ export function TextConversationScreen({ nav, setup, conversationId }:
           setEnded({ summary: conv.summary ?? '', xpEarned: 0 });
         }
       } catch (e) {
-        if (alive) setBannerError(errorMessage(e, 'The conversation could not be started.'));
+        if (alive) {
+          setBannerError(errorMessage(e, 'The conversation could not be started.'));
+          if (conversationId) setLoadFailed(true);
+        }
       }
     })();
     return () => { alive = false; };
@@ -325,23 +338,36 @@ export function TextConversationScreen({ nav, setup, conversationId }:
     try {
       if (DEMO_MODE) {
         const reply = await repository.tutorReply(text, scenario.data, setup.correction);
-        setMessages((m) => [...m, {
+        const tutorMsg: ConversationMessage = {
           id: uid('m'), speaker: 'tutor', text: reply.text,
           correction: reply.correction, explanation: reply.explanation,
           at: new Date().toISOString(), status: 'sent',
-        }]);
+        };
+        setMessages((m) => (regenerate ? replaceRegeneratedReply(m, tutorMsg) : [...m, tutorMsg]));
       } else {
         if (!serverIdRef.current) {
           const conv = await conversationApi.create(setup);
           serverIdRef.current = conv.id;
+          nav.replace({ name: 'TextConversation', setup, conversationId: conv.id });
         }
         const result = await conversationApi.sendMessage(serverIdRef.current, text, regenerate);
-        setMessages((m) => [...m, {
-          id: uid('m'), speaker: 'tutor', text: result.tutorReply.text,
+        // PF09: keep the server message ids (report target needs the
+        // real tutor message id, not a local uid).
+        const tutorMsg: ConversationMessage = {
+          id: result.tutorReply.id, speaker: 'tutor', text: result.tutorReply.text,
           correction: result.tutorReply.correction,
           explanation: result.tutorReply.explanation,
-          at: new Date().toISOString(), status: 'sent',
-        }]);
+          at: result.tutorReply.at, status: 'sent',
+        };
+        setMessages((m) => (regenerate ? replaceRegeneratedReply(m, tutorMsg) : [...m, tutorMsg]));
+        if (learnerId && result.learnerMessage) {
+          const localId = learnerId;
+          const serverMsg = result.learnerMessage;
+          setMessages((m) => m.map((x) => (x.id === localId
+            ? { ...x, id: serverMsg.id, at: serverMsg.at, status: 'sent' as const, error: undefined }
+            : x)));
+          learnerId = null;
+        }
       }
       if (learnerId) {
         const id = learnerId;
@@ -407,7 +433,7 @@ export function TextConversationScreen({ nav, setup, conversationId }:
   };
 
   return (
-    <Page scroll={false} footer={ended ? (
+    <Page scroll={false} footer={ended || loadFailed ? (
       <Button title="Back to AI Tutor" onPress={() => nav.resetToTab('tutor')} />
     ) : (
       <View style={{ gap: 8 }}>
@@ -446,29 +472,22 @@ export function TextConversationScreen({ nav, setup, conversationId }:
     )}>
       <ScreenHeader title={scenario.data?.title ?? 'Conversation'}
         subtitle={`${setup.difficulty} · ${setup.style} · ${setup.correction} corrections`}
-        onBack={() => (ended ? nav.resetToTab('tutor') : setEndConfirm(true))}
-        right={ended ? undefined : (
+        onBack={() => (ended || loadFailed ? nav.resetToTab('tutor') : setEndConfirm(true))}
+        right={ended || loadFailed ? undefined : (
           <Button title="End" size="small" variant="secondary" loading={ending}
             onPress={() => setEndConfirm(true)} />
         )} />
       {messages.length <= 1 && !consentNeeded && !bannerError ? (
-      <>
-      <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <Illustration variant="coffee" width={84} height={64} radius={18} bubble />
-        <View style={{ flex: 1, gap: 2 }}>
-          <AppText variant="bodyMedium">{scenario.data?.objective ?? 'Chat with Leri'}</AppText>
-          <AppText variant="caption" color="secondary">
-            {'Corrections are gentle and explained. Hints fill the message box — edit before sending.'}
-          </AppText>
-        </View>
-      </Card>
-      <Card>
+      // PF09: one compact intro card — two stacked cards pushed
+      // Leri's opening message and the third starter below the fold
+      // at 390px.
+      <Card tone="soft">
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Illustration variant="welcome" width={96} height={76} radius={20} bubble="Hi!" />
+          <Illustration variant="welcome" width={72} height={58} radius={18} bubble="Hi!" />
           <View style={{ flex: 1, gap: 2 }}>
-            <AppText variant="h4">Try saying…</AppText>
+            <AppText variant="bodyMedium">{scenario.data?.objective ?? 'Chat with Leri'}</AppText>
             <AppText variant="caption" color="secondary">
-              Tap a starter to fill the message box, then make it yours.
+              {'Corrections are gentle and explained. Tap a starter to fill the message box, then make it yours.'}
             </AppText>
           </View>
         </View>
@@ -479,11 +498,7 @@ export function TextConversationScreen({ nav, setup, conversationId }:
         ].map((starter) => (
           <Chip key={starter} label={starter} onPress={() => setDraft(starter)} />
         ))}
-        <AppText variant="caption" color="tertiary">
-          Short answers are fine — Leri keeps the conversation going and explains every correction.
-        </AppText>
       </Card>
-      </>
       ) : null}
       {consentNeeded ? (
         <Banner tone="warning" icon="shield-checkmark-outline" title="AI processing consent needed"
@@ -537,6 +552,13 @@ export function TextConversationScreen({ nav, setup, conversationId }:
                 ) : null}
                 {msg.status === 'failed' ? (
                   <View style={{ alignSelf: 'flex-end', alignItems: 'flex-end', gap: 2 }}>
+                    {ended ? (
+                      // PF09: retry is a no-op once ended — say so
+                      // instead of inviting a tap that does nothing.
+                      <AppText variant="caption" color="danger" style={{ fontWeight: '800', minHeight: 44, textAlignVertical: 'center' }}>
+                        Not sent — conversation ended
+                      </AppText>
+                    ) : (
                     <Pressable accessibilityRole="button" accessibilityLabel="Retry sending this message"
                       onPress={() => void send(msg.text, false, msg.id)}
                       hitSlop={8} style={{ minHeight: 44, justifyContent: 'center' }}>
@@ -544,6 +566,7 @@ export function TextConversationScreen({ nav, setup, conversationId }:
                         Not sent — tap to retry
                       </AppText>
                     </Pressable>
+                    )}
                     {msg.error ? (
                       <AppText variant="caption" color="danger" style={{ textAlign: 'right' }}>{msg.error}</AppText>
                     ) : null}
@@ -579,7 +602,7 @@ export function TextConversationScreen({ nav, setup, conversationId }:
       <Dialog visible={endConfirm} title="End this conversation?"
         body={DEMO_MODE
           ? 'The transcript and feedback will be saved.'
-          : 'The transcript stays on your account. The server awards XP once when you exchanged at least 3 messages.'}
+          : 'The transcript stays on your account. The server awards conversation XP once a day when you exchanged at least 3 messages.'}
         confirmLabel="End and save" cancelLabel="Keep practising"
         onConfirm={() => { setEndConfirm(false); void endSession(); }}
         onCancel={() => setEndConfirm(false)} />
@@ -587,8 +610,10 @@ export function TextConversationScreen({ nav, setup, conversationId }:
         body={`Reason: ${reportReason}. The response is flagged for review; your conversation is not changed.`}
         confirmLabel="Report" cancelLabel="Cancel"
         onConfirm={() => {
-          if (serverIdRef.current && !DEMO_MODE) {
-            actions.reportContent(serverIdRef.current);
+          if (serverIdRef.current && reportTarget && !DEMO_MODE) {
+            // PF09: send the chosen reason and the exact message,
+            // not a generic report against the whole conversation.
+            actions.reportContent(tutorReportTarget(serverIdRef.current, reportTarget), reportReason);
           }
           setMessages((m) => m.map((x) => (x.id === reportTarget ? { ...x, reported: true } : x)));
           setReportTarget(null);
@@ -629,7 +654,7 @@ function DemoVoiceReadyScreen({ nav, setup }: ScreenProps & { setup: Conversatio
         <AppText color="#D8CCFF" style={{ textAlign: 'center' }}>{scenario.data?.objective}</AppText>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Illustration variant="coffee" width={72} height={56} radius={18} />
-          <SpeechBubble text="Tap start and just talk — mistakes are welcome here." />
+          <SpeechBubble text="Type each spoken turn — mistakes are welcome here." />
         </View>
       </Card>
       <Card>
@@ -760,12 +785,13 @@ function DemoVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Conversati
           </AppText>
         </View>
         <View style={{ flex: 1 }} />
-        <Pressable onPress={end} accessibilityRole="button" accessibilityLabel="End session"
+        <Pressable onPress={() => setShowTranscript((v) => !v)} accessibilityRole="button"
+          accessibilityLabel={showTranscript ? 'Hide transcript' : 'Show transcript'}
           style={({ pressed }) => ({
             width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
             backgroundColor: 'rgba(255,255,255,0.12)', opacity: pressed ? 0.8 : 1,
           })}>
-          <Ionicons name="ellipsis-horizontal" size={21} color="#FFFFFF" />
+          <Ionicons name="chatbubbles-outline" size={21} color="#FFFFFF" />
         </Pressable>
       </View>
 
@@ -1016,11 +1042,12 @@ function formatMinutesSeconds(totalSeconds: number): string {
 export function LiveVoiceReadyScreen({ nav, setup }: ScreenProps & { setup: ConversationSetup }) {
   const scenario = useAsync(() => repository.getScenario(setup.scenarioId), [setup.scenarioId]);
   const gate = useAsync(async () => {
-    const [consent, quotaSeconds] = await Promise.all([
+    const [consent, quotaSeconds, availability] = await Promise.all([
       getRecordingConsent(),
       getVoiceQuotaAvailableSeconds(),
+      getVoiceAvailability().catch(() => null),
     ]);
-    return { consent, quotaSeconds };
+    return { consent, quotaSeconds, availability };
   }, []);
   const [consentOverride, setConsentOverride] = useState<boolean | null>(null);
   const [granting, setGranting] = useState(false);
@@ -1031,7 +1058,16 @@ export function LiveVoiceReadyScreen({ nav, setup }: ScreenProps & { setup: Conv
   const quotaEnough = quotaSeconds !== null && quotaSeconds >= VOICE_MIN_SESSION_SECONDS;
   const requestedSeconds = setup.durationMinutes * 60;
   const capped = quotaSeconds !== null && quotaSeconds < requestedSeconds;
-  const canStart = Boolean(scenario.data) && support.supported && consentGranted && quotaEnough && !gate.loading;
+  const providerReady = gate.data?.availability?.available ?? false;
+  const canStart = Boolean(scenario.data) && support.supported && consentGranted && quotaEnough && providerReady && !gate.loading;
+  // PF08-R: the disabled Start button says why, even when the reason
+  // card is below the fold.
+  const startLabel = gate.loading ? 'Checking consent and minutes…'
+    : !support.supported ? 'Voice unavailable here'
+    : !providerReady && gate.data ? 'Voice tutor unavailable'
+    : !consentGranted && gate.data ? 'Agree below to start'
+    : !quotaEnough && gate.data ? 'Not enough voice minutes'
+    : 'Start speaking';
 
   const agree = async () => {
     if (!gate.data || granting) return;
@@ -1050,7 +1086,7 @@ export function LiveVoiceReadyScreen({ nav, setup }: ScreenProps & { setup: Conv
   return (
     <Page footer={(
       <View style={{ gap: 10 }}>
-        <Button title={gate.loading ? 'Checking consent and minutes…' : 'Start speaking'} icon="mic"
+        <Button title={startLabel} icon="mic"
           disabled={!canStart} loading={gate.loading}
           onPress={() => nav.navigate({ name: 'VoiceActive', setup })} />
         <Button title="Use text instead" variant="secondary"
@@ -1059,14 +1095,18 @@ export function LiveVoiceReadyScreen({ nav, setup }: ScreenProps & { setup: Conv
     )}>
       <ScreenHeader title="Voice session" subtitle="Ready when you are." onBack={nav.goBack} eyebrow="AI VOICE TUTOR · LIVE" />
       <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 28 }}>
-        <Badge label={support.supported ? '● Leri is ready' : '● Voice unavailable here'} tone="white" />
+        <Badge label={!support.supported ? '● Voice unavailable here'
+          : gate.loading ? '● Checking…'
+          : providerReady ? '● Leri is ready' : '● Voice tutor unavailable'} tone="white" />
         <LeriVoiceHero size={154} active={false} />
         <AppText variant="h3" color="#FFFFFF" style={{ textAlign: 'center' }}>{scenario.data?.title ?? 'Loading scenario…'}</AppText>
         <AppText color="#D8CCFF" style={{ textAlign: 'center' }}>{scenario.data?.objective}</AppText>
         <Waveform active={false} dark />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Illustration variant="coffee" width={72} height={56} radius={18} />
-          <SpeechBubble text="Tap start and just talk — mistakes are welcome here." />
+          <SpeechBubble text={providerReady || gate.loading
+            ? 'Tap start and just talk — mistakes are welcome here.'
+            : 'Voice is unavailable right now — text practice is open.'} />
         </View>
       </Card>
 
@@ -1078,6 +1118,14 @@ export function LiveVoiceReadyScreen({ nav, setup }: ScreenProps & { setup: Conv
       ) : null}
       {gate.error ? (
         <ErrorState message={gate.error} onRetry={gate.retry} />
+      ) : null}
+      {support.supported && gate.data && !providerReady ? (
+        <Banner tone="warning" icon="cloud-offline-outline" title="Voice tutor unavailable right now"
+          body={gate.data.availability?.reason === 'budget_exhausted'
+            ? 'Voice practice is paused for today (daily provider budget reached). Text conversation stays available, and no minutes are used.'
+            : 'The voice tutor is not configured or is switched off on the server yet, so a live session cannot start. Text conversation stays available, and no minutes are used.'}
+          actionLabel="Use text conversation"
+          onAction={() => nav.navigate({ name: 'TextConversation', setup })} />
       ) : null}
       {support.supported && gate.data && !consentGranted ? (
         <Card>
@@ -1287,6 +1335,9 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
           idempotencyKey: idempotencyKeyRef.current,
           modeId: setup.modeId,
           scenarioId: setup.scenarioId,
+          style: setup.style,
+          voicePersona: setup.voice,
+          accent: setup.accent,
         });
         if (cancelled) { client.dispose(); return; }
         sessionIdRef.current = created.sessionId;
@@ -1413,12 +1464,13 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
           </AppText>
         </View>
         <View style={{ flex: 1 }} />
-        <Pressable onPress={end} accessibilityRole="button" accessibilityLabel="End session"
+        <Pressable onPress={() => setShowTranscript((v) => !v)} accessibilityRole="button"
+          accessibilityLabel={showTranscript ? 'Hide transcript' : 'Show transcript'}
           style={({ pressed }) => ({
             width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
             backgroundColor: 'rgba(255,255,255,0.12)', opacity: pressed ? 0.8 : 1,
           })}>
-          <Ionicons name="ellipsis-horizontal" size={21} color="#FFFFFF" />
+          <Ionicons name="chatbubbles-outline" size={21} color="#FFFFFF" />
         </Pressable>
       </View>
 
@@ -1525,12 +1577,6 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
       </View>
       ) : null}
 
-      {phase === 'live' || phase === 'ending' ? (
-        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          <Chip label={muted ? 'Unmute' : 'Mute'} selected={muted} onPress={toggleMute} />
-          <Chip label="End & see results" onPress={end} />
-        </View>
-      ) : null}
       {showTranscript ? (
         <Card>
           <AppText variant="h4">Live transcript</AppText>
@@ -1662,6 +1708,10 @@ export function LiveVoiceResultsScreen({ nav, setup, sessionId }:
               <ListRow icon="pie-chart-outline" title="Reserved / returned"
                 subtitle={`${formatMinutesSeconds(r.reservedSeconds)} reserved`
                   + (r.releasedSeconds !== null ? ` · ${formatMinutesSeconds(r.releasedSeconds)} returned unused` : '')} />
+              <ListRow icon="star-outline" title="XP earned"
+                subtitle={r.xpEarned > 0
+                  ? `+${r.xpEarned} XP for this session`
+                  : 'No XP — voice XP (+10) needs a session of at least 1 minute'} />
               <ListRow icon="wallet-outline" title="Voice minutes remaining"
                 subtitle={r.quotaAvailableSeconds === null
                   ? 'Not reported by the server.'
@@ -1780,18 +1830,24 @@ export function RoleplayScreen({ nav, scenarioId }: ScreenProps & { scenarioId: 
 }
 
 /* ---------------- D9 Pronunciation ---------------- */
-export function PronunciationScreen({ nav }: ScreenProps) {
+export function PronunciationScreen({ nav, phrase: vocabPhrase, focus: vocabFocus }: ScreenProps & { phrase?: string; focus?: string }) {
   const { state, actions } = useApp();
   const [index, setIndex] = useState(0);
   const [attempt, setAttempt] = useState('');
   const [result, setResult] = useState<{ score: number; note: string } | null>(null);
   const remotePhrases = useAsync(() => repository.listPronunciationPhrases(), []);
-  const phrases = [...(remotePhrases.data ?? [])].sort((a, b) => {
+  const sortedRemote = [...(remotePhrases.data ?? [])].sort((a, b) => {
     const order = ['Pre-A1', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
     const target = order.indexOf(state.user.estimatedLevel);
     return Math.abs(order.indexOf(a.level ?? 'A1') - target)
       - Math.abs(order.indexOf(b.level ?? 'A1') - target);
   });
+  // PF11: arriving from a vocabulary word practises THAT sentence
+  // first, not an unrelated phrase.
+  const phrases = vocabPhrase
+    ? [{ id: 'vocab-phrase', phrase: vocabPhrase, focus: vocabFocus ?? 'Say it clearly, word by word.', level: undefined },
+      ...sortedRemote.filter((p) => p.phrase !== vocabPhrase)]
+    : sortedRemote;
   const phrase = phrases[Math.min(index, Math.max(0, phrases.length - 1))];
   const check = () => {
     const normalize = (t: string) => t.toLowerCase().replace(/[^a-z\s]/g, '').split(/\s+/).filter(Boolean);

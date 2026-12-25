@@ -122,7 +122,7 @@ test('Q34-R3: support copy promises no email reply', () => {
 
 test('Q34-R3: delete failure is inline copy stating nothing deleted', () => {
   assert.match(deleteAccountErrorCopy('Wrong password'),
-    /Account not deleted: Wrong password/);
+    /Account not deleted\. Wrong password/);
   assert.match(deleteAccountErrorCopy(), /Account not deleted/);
   const profile = src('src/screens/progressProfile.tsx');
   // Both delete entry points attach the error to the form/dialog.

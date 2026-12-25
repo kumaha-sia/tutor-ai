@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kumaha-sia/tutor-ai/services/api/internal/platform"
@@ -118,6 +119,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/reports", s.auth(s.createReport))
 	mux.HandleFunc("POST /v1/me/consents", s.auth(s.postConsent))
 	mux.HandleFunc("GET /v1/me/consents", s.auth(s.getConsents))
+	mux.HandleFunc("GET /v1/voice/availability", s.auth(s.voiceAvailability))
 	mux.HandleFunc("POST /v1/voice/sessions", s.auth(s.createVoiceSession))
 	mux.HandleFunc("GET /v1/voice/sessions/{id}", s.auth(s.getVoiceSession))
 	mux.HandleFunc("GET /v1/voice/sessions/{id}/stream", s.voiceStream)
@@ -357,6 +359,13 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var ae *apiErr
 	if errors.As(err, &ae) {
 		writeErr(w, r, ae.status, ae.code, ae.message, ae.details)
+		return
+	}
+	// PF07-S2: a malformed UUID in the path is a not-found, not a
+	// 500 (Postgres 22P02 invalid_text_representation).
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "22P02" {
+		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "Not found", nil)
 		return
 	}
 	s.log.Error("internal", "request_id", requestID(r), "err", err.Error())

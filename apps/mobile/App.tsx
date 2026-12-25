@@ -22,6 +22,7 @@ import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
 import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
 import { Inter_800ExtraBold } from '@expo-google-fonts/inter/800ExtraBold';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
+import { noteScreenChange } from './src/components/pressable';
 import { AppProvider, useApp } from './src/state/AppContext';
 import { AppText, Gradient, Illustration, LogoMark, OfflineBanner, ToastHost } from './src/components/ui';
 import { Pressable, webColumnStyle } from './src/components/pressable';
@@ -200,7 +201,7 @@ function renderRoute(route: Route, nav: Navigation): React.ReactNode {
     case 'VoiceProcessing': return <VoiceProcessingScreen nav={nav} setup={route.setup} transcript={route.transcript} durationSeconds={route.durationSeconds} sessionId={route.sessionId} />;
     case 'VoiceResults': return <VoiceResultsScreen nav={nav} setup={route.setup} transcript={route.transcript} durationSeconds={route.durationSeconds} sessionId={route.sessionId} />;
     case 'Roleplay': return <RoleplayScreen nav={nav} scenarioId={route.scenarioId} />;
-    case 'Pronunciation': return <PronunciationScreen nav={nav} />;
+    case 'Pronunciation': return <PronunciationScreen nav={nav} phrase={route.phrase} focus={route.focus} />;
     case 'TutorError': return <TutorErrorScreen nav={nav} reason={route.reason} />;
     case 'AssessmentCenter': return <AssessmentCenterScreen nav={nav} />;
     case 'AssessmentInstructions': return <AssessmentInstructionsScreen nav={nav} typeId={route.typeId} />;
@@ -318,6 +319,9 @@ function AppShell() {
 
   const stack = phase === 'auth' ? authStack : tabStacks[activeTab];
   const route = stack[stack.length - 1];
+  // PF01: arm the press guard on every screen change so the tail of
+  // a double-tap cannot activate the new screen's controls.
+  useEffect(() => { noteScreenChange(); }, [phase, activeTab, route.name]);
 
   const setStack = useCallback((updater: (s: Route[]) => Route[]) => {
     if (phase === 'auth') setAuthStack(updater);
@@ -423,11 +427,17 @@ function AppShell() {
     if (!isWeb) return undefined;
     const onPop = () => {
       historyDepthRef.current = Math.max(0, historyDepthRef.current - 1);
-      const normalized = normalizeHash(window.location.hash);
+      const normalized = normalizeHash(window.location.hash, signedInRef.current);
       if (normalized) {
         window.history.replaceState(null, '', normalized);
-        setPhase('auth');
-        setAuthStack([{ name: 'Welcome' }]);
+        if (signedInRef.current) {
+          setPhase('main');
+          setActiveTab('home');
+          setTabStacks((all) => ({ ...all, home: [TAB_ROOTS.home] }));
+        } else {
+          setPhase('auth');
+          setAuthStack([{ name: 'Welcome' }]);
+        }
         return;
       }
       const loc = hashToRoute(window.location.hash);

@@ -75,8 +75,8 @@ func reset(t *testing.T) (*Server, *httptest.Server) {
 	err := testPool.QueryRow(ctx, `SELECT (SELECT COUNT(*) FROM courses),(SELECT COUNT(*) FROM modules),
 		(SELECT COUNT(*) FROM lessons),(SELECT COUNT(*) FROM exercises)`).
 		Scan(&courses, &modules, &lessons, &exercises)
-	if err != nil || courses != 1 || modules != 2 || lessons != 6 || exercises != 30 {
-		t.Fatalf("seed counts = %d/%d/%d/%d err=%v, want 1/2/6/30", courses, modules, lessons, exercises, err)
+	if err != nil || courses != 1 || modules != 2 || lessons != 7 || exercises != 30 {
+		t.Fatalf("seed counts = %d/%d/%d/%d err=%v, want 1/2/7/30", courses, modules, lessons, exercises, err)
 	}
 	s := New(testCfg, testPool)
 	ts := httptest.NewServer(s.Handler())

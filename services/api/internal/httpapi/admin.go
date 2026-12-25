@@ -397,8 +397,10 @@ func (s *Server) grantPlan(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	planName := req.PlanID
+	_ = tx.QueryRow(ctx, `SELECT name FROM plans WHERE slug=$1`, req.PlanID).Scan(&planName)
 	if err := notify(ctx, tx, userID, "subscription", "Premium activated",
-		"Your "+req.PlanID+" plan is active until "+req.Until+"."); err != nil {
+		"Your "+planName+" plan is active until "+until.UTC().Format("2006-01-02")+"."); err != nil {
 		s.fail(w, r, err)
 		return
 	}

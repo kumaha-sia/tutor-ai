@@ -25,9 +25,9 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
   return (
     <Page>
       <ScreenHeader title="Plans" subtitle="Choose the practice level that fits you." onBack={nav.goBack} eyebrow="GO FURTHER" />
-      <HeroCard variant="compact" illustration="celebrate" gradient="sunset" minHeight={132} bubble="Go Pro!"
+      <HeroCard variant="compact" illustration="celebrate" gradient="sunset" minHeight={132} bubble="Go Premium!"
         title="Speak more, grow faster"
-        subtitle="More voice minutes, Pro tutor modes, and higher daily text limits." />
+        subtitle="More voice minutes, Premium tutor modes, and higher daily text limits." />
       {(plans.data ?? []).some((plan) => plan.recommended) ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           {((plans.data ?? []).find((plan) => plan.recommended)?.limits ?? [])
@@ -139,6 +139,17 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
   const [confirmed, setConfirmed] = useState(false);
   const plan = (plans.data ?? []).find((p) => p.id === planId);
   const planState = checkoutPlanState({ loading: plans.loading, planFound: Boolean(plan) });
+  // PF13: #/Checkout?planId=free rendered "$0.00 / free" + "Every
+  // month" nonsense. Free is not purchasable; say so plainly.
+  if (plan && plan.interval === 'free') {
+    return (
+      <Page footer={<Button title="Back to plans" onPress={() => nav.replace({ name: 'PlanOverview' })} />}>
+        <ScreenHeader title="Checkout" onBack={nav.goBack} />
+        <Banner tone="info" icon="checkmark-circle-outline" title="Free needs no checkout"
+          body="The Free plan is already available without payment. Premium plans are listed on the plans screen — checkout for them is not available yet." />
+      </Page>
+    );
+  }
   if (planState.kind === 'loading') return <Page><ScreenHeader title="Checkout" onBack={nav.goBack} /><LoadingList count={2} /></Page>;
   if (!plan) {
     // QA29 R6: retrying an unknown plan id can never succeed.
@@ -210,23 +221,25 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
         </>
       ) : (
         <Card>
-          <AppText variant="h4">How Pro works today</AppText>
+          <AppText variant="h4">How Premium works today</AppText>
           <AppText color="secondary">
             There is no checkout yet, so nothing can be charged here. If the operator
-            grants you Pro, it appears on your account automatically and you can
+            grants you Premium, it appears on your account automatically and you can
             cancel it from Subscription management.
           </AppText>
         </Card>
       )}
-      <Button title="Cancel checkout" variant="tertiary"
-        onPress={() => nav.replace({ name: 'PaymentProcessing', planId, outcome: 'cancelled' })} />
+      <Button title={DEMO_MODE ? 'Cancel checkout' : 'Back to plans'} variant="tertiary"
+        onPress={() => DEMO_MODE
+          ? nav.replace({ name: 'PaymentProcessing', planId, outcome: 'cancelled' })
+          : nav.replace({ name: 'PlanOverview' })} />
     </Page>
   );
 }
 
 export function PaymentProcessingScreen({ nav, planId, outcome }:
   ScreenProps & { planId: string; outcome: 'success' | 'failed' | 'cancelled' }) {
-  const { actions } = useApp();
+  const { state, actions } = useApp();
   const plans = useAsync(() => repository.listPlans(), []);
   const [phase, setPhase] = useState<'processing' | 'done'>('processing');
   const plan = (plans.data ?? []).find((p) => p.id === planId);
@@ -275,15 +288,15 @@ export function PaymentProcessingScreen({ nav, planId, outcome }:
     return (
       <Page footer={(
         <View style={{ gap: 10 }}>
-          <Button title="Start learning with Pro" onPress={() => nav.resetToTab('learn')} />
+          <Button title="Start learning with Premium" onPress={() => nav.resetToTab('learn')} />
           <Button title="View subscription" variant="secondary"
             onPress={() => nav.replace({ name: 'SubscriptionManage' })} />
         </View>
       )}>
         <Confetti />
-        <HeroCard variant="compact" illustration="celebrate" bubble="Welcome to Pro!" minHeight={140}
-          title={`${plan?.name ?? 'Pro'} is active 🎉`}
-          subtitle="Full voice sessions, Pro tutor modes, and 300 tutor minutes are unlocked. No payment was taken in this preview." />
+        <HeroCard variant="compact" illustration="celebrate" bubble="Welcome to Premium!" minHeight={140}
+          title={`${plan?.name ?? 'Premium'} is active 🎉`}
+          subtitle="Full voice sessions, Premium tutor modes, and 300 tutor minutes are unlocked. No payment was taken in this preview." />
         <Card>
           <AppText variant="h4">What just unlocked</AppText>
           <ListRow icon="book-outline" title="Starter A1 course" subtitle="The same 6 lessons, with Pro practice around them" />
@@ -291,7 +304,7 @@ export function PaymentProcessingScreen({ nav, planId, outcome }:
           <ListRow icon="stats-chart-outline" title="Deep progress insights" subtitle="Skill trends and detailed reports" />
         </Card>
         <Banner tone="success" icon="receipt-outline" title="Receipt saved"
-          body="Find it any time under Subscription → Invoices and receipts. Cancel whenever — Pro stays until period end." />
+          body="Find it any time under Subscription → Invoices and receipts. Cancel whenever — Premium stays until period end." />
       </Page>
     );
   }
@@ -325,7 +338,11 @@ export function PaymentProcessingScreen({ nav, planId, outcome }:
       <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 26 }}>
         <Illustration variant="cloud" width={210} height={150} radius={26} bubble />
         <AppText variant="h4" style={{ textAlign: 'center' }}>No pressure, ever</AppText>
-        <AppText color="secondary" style={{ textAlign: 'center' }}>Keep practising on Free — Leri is still in your corner.</AppText>
+        <AppText color="secondary" style={{ textAlign: 'center' }}>
+          {state.subscription.planId === 'free'
+            ? 'Keep practising on Free — Leri is still in your corner.'
+            : 'Your current plan is unchanged — Leri is still in your corner.'}
+        </AppText>
       </Card>
       <Banner tone="info" title="Nothing was charged"
         body="You cancelled before confirming. Your current plan is unchanged." />
@@ -346,14 +363,14 @@ export function SubscriptionManageScreen({ nav }: ScreenProps) {
         subtitle={sub.status === 'active'
           ? `Active${sub.renewalDate ? ` · access until ${formatDate(sub.renewalDate)}` : ''}`
           : sub.status === 'cancelled'
-            ? `Cancelled · Pro until ${formatDate((sub.accessUntil ?? sub.renewalDate ?? '').slice(0, 10)) || 'period end'}`
+            ? `Cancelled · Premium until ${formatDate((sub.accessUntil ?? sub.renewalDate ?? '').slice(0, 10)) || 'period end'}`
             : 'Free plan · no renewal'}>
         <AppText variant="caption" color="secondary">Billing source: {sub.billingSource}</AppText>
       </HeroCard>
       <Card>
         <ListRow icon="pie-chart-outline" title="Usage and quota" subtitle="Voice minutes and daily text limits"
           onPress={() => nav.navigate({ name: 'UsageQuota' })} />
-{DEMO_MODE || sub.planId !== 'free' ? (
+{DEMO_MODE ? (
           <>
             <ListRow icon="swap-horizontal-outline" title="Change plan" subtitle="Upgrade or downgrade"
               onPress={() => nav.navigate({ name: 'PlanOverview' })} />
@@ -366,22 +383,23 @@ export function SubscriptionManageScreen({ nav }: ScreenProps) {
               }} />
           </>
         ) : (
-          // QA29 S3: Free + no checkout/IAP — no active-looking
-          // change/restore menus that cannot do anything.
-          <ListRow icon="ribbon-outline" title="See Pro plans"
+          // QA29 S3 + PF13: no checkout/IAP in API mode for ANY plan
+          // (manual grant included) — no change/restore menus that
+          // cannot do anything; one honest row to the plans list.
+          <ListRow icon="ribbon-outline" title="See all plans"
             subtitle="Checkout is not available yet; nothing to restore"
             onPress={() => nav.navigate({ name: 'PlanOverview' })} />
         )}
         {sub.planId !== 'free' && sub.status === 'active' ? (
-          <ListRow icon="close-circle-outline" title="Cancel subscription" subtitle="Keep Pro until period end" danger
+          <ListRow icon="close-circle-outline" title="Cancel subscription" subtitle="Keep Premium until period end" danger
             onPress={() => nav.navigate({ name: 'Cancellation' })} />
         ) : null}
         {sub.status === 'cancelled' ? (
-          <ListRow icon="refresh-circle-outline" title="Keep Pro (undo cancellation)"
+          <ListRow icon="refresh-circle-outline" title="Keep Premium (undo cancellation)"
             subtitle="Your access continues without interruption"
             onPress={() => {
               void actions.uncancelSubscription()
-                .then(() => actions.showToast('Cancellation undone. Pro continues.'))
+                .then(() => actions.showToast('Cancellation undone. Premium continues.'))
                 .catch((e) => actions.showToast(e instanceof Error ? e.message : 'Could not undo cancellation.', 'error'));
             }} />
         ) : null}
@@ -410,6 +428,29 @@ export function CancellationScreen({ nav }: ScreenProps) {
   const [accessUntil, setAccessUntil] = useState<string | null>(null);
   const [manageUrl, setManageUrl] = useState<string | null>(null);
   const sub = state.subscription;
+  // PF13: refreshing/deep-linking here after cancelling showed the
+  // cancel form again (and lost the access date, since renewalDate
+  // is null once cancelled). Show the real state + undo instead.
+  if (sub.planId !== 'free' && sub.status === 'cancelled' && !done) {
+    const until = (sub.accessUntil ?? '').slice(0, 10);
+    return (
+      <Page footer={(
+        <View style={{ gap: 10 }}>
+          <Button title="Keep Premium (undo cancellation)" onPress={() => {
+            void actions.uncancelSubscription()
+              .then(() => { actions.showToast('Cancellation undone. Premium continues.'); nav.replace({ name: 'SubscriptionManage' }); })
+              .catch((e) => actions.showToast(e instanceof Error ? e.message : 'Could not undo cancellation.', 'error'));
+          }} />
+          <Button title="Back to subscription" variant="secondary"
+            onPress={() => nav.replace({ name: 'SubscriptionManage' })} />
+        </View>
+      )}>
+        <ScreenHeader title="Subscription cancelled" onBack={nav.goBack} />
+        <Banner tone="info" title="Cancellation already confirmed"
+          body={`Premium stays active until ${until ? formatDate(until) : 'the period end'}, then you move to Free. Your progress and saved words are kept. You can undo this any time before access ends.`} />
+      </Page>
+    );
+  }
   if (sub.planId === 'free') {
     return (
       <Page footer={<Button title="Back to plans" onPress={() => nav.replace({ name: 'PlanOverview' })} />}>
@@ -423,14 +464,14 @@ export function CancellationScreen({ nav }: ScreenProps) {
       <Page footer={<Button title="Done" onPress={() => nav.replace({ name: 'SubscriptionManage' })} />}>
         <ScreenHeader title="Subscription cancelled" onBack={() => nav.replace({ name: 'SubscriptionManage' })} />
         <Banner tone="success" title="Cancellation confirmed"
-          body={`Pro stays active until ${accessUntil ? formatDate(accessUntil.slice(0, 10)) : sub.renewalDate ? formatDate(sub.renewalDate) : 'the period end'}, then you move to Free. Your progress and saved words are kept.${manageUrl ? ` Manage it in your store: ${manageUrl}` : ''}`} />
+          body={`Premium stays active until ${accessUntil ? formatDate(accessUntil.slice(0, 10)) : sub.renewalDate ? formatDate(sub.renewalDate) : 'the period end'}, then you move to Free. Your progress and saved words are kept.${manageUrl ? ` Manage it in your store: ${manageUrl}` : ''}`} />
       </Page>
     );
   }
   return (
     <Page footer={(
       <View style={{ gap: 10 }}>
-        <Button title="Keep Pro" onPress={() => nav.goBack()} />
+        <Button title="Keep Premium" onPress={() => nav.goBack()} />
         <Button title="Cancel subscription" variant="destructiveGhost" size="medium" onPress={() => setConfirm(true)} />
       </View>
     )}>
@@ -443,7 +484,7 @@ export function CancellationScreen({ nav }: ScreenProps) {
       </Card>
       <Card>
         <AppText variant="h4">What changes</AppText>
-        <AppText color="secondary">• Pro continues until {sub.renewalDate ? formatDate(sub.renewalDate) : 'the end of this period'}.</AppText>
+        <AppText color="secondary">• Premium continues until {sub.renewalDate ? formatDate(sub.renewalDate) : 'the end of this period'}.</AppText>
         <AppText color="secondary">• After that: core courses and Free-plan limits apply.</AppText>
         <AppText color="secondary">• Progress, streak, saved words, and history are kept.</AppText>
         <AppText color="secondary">• You can undo this cancellation any time before access ends.</AppText>
@@ -455,8 +496,8 @@ export function CancellationScreen({ nav }: ScreenProps) {
       <Field label="Reason (optional)" value={reason} onChangeText={setReason} multiline
         placeholder="What could we improve?" hint="Used only to improve the product." />
       <Dialog visible={confirm} title="Confirm cancellation?"
-        body={`Pro remains until ${sub.renewalDate ? formatDate(sub.renewalDate) : 'period end'}.`}
-        confirmLabel={cancelling ? 'Cancelling…' : 'Yes, cancel'} cancelLabel="Keep Pro" destructive
+        body={`Premium remains until ${sub.renewalDate ? formatDate(sub.renewalDate) : 'period end'}.`}
+        confirmLabel={cancelling ? 'Cancelling…' : 'Yes, cancel'} cancelLabel="Keep Premium" destructive
         onConfirm={() => {
           setCancelling(true); setCancelError(null);
           actions.cancelSubscription(reason.trim() || undefined)
@@ -503,7 +544,7 @@ export function UsageQuotaScreen({ nav }: ScreenProps) {
   ];
   return (
     <Page footer={state.subscription.planId === 'free'
-      ? <Button title="See Pro plans" onPress={() => nav.navigate({ name: 'PlanOverview' })} />
+      ? <Button title="See Premium plans" onPress={() => nav.navigate({ name: 'PlanOverview' })} />
       : <Button title="Manage subscription" variant="secondary" onPress={() => nav.navigate({ name: 'SubscriptionManage' })} />}>
       <ScreenHeader title="Usage and quota" subtitle={usage.resetDate ? `Voice quota resets ${formatDate(usage.resetDate)}.` : 'Daily limits reset at midnight.'} onBack={nav.goBack} />
       <HeroCard variant="soft" illustration="cloud" minHeight={116}

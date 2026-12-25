@@ -413,7 +413,12 @@ func (s *Server) startAssessmentAttempt(w http.ResponseWriter, r *http.Request) 
 	}
 	public := []map[string]any{}
 	for _, q := range questions {
-		public = append(public, publicQuestion(q, attemptID, false))
+		// PF07-T3: no assessment audio exists yet, so the listening
+		// transcript ships with the attempt and the UI labels it as a
+		// transcript to read (instructions already promise this).
+		// Withholding it made the question a pure guess that still
+		// moved the placement level.
+		public = append(public, publicQuestion(q, attemptID, true))
 	}
 	// Saved answers ride along so a refreshed client can resume
 	// exactly where it left off (audit 26 T1, server side).
@@ -529,7 +534,12 @@ func (s *Server) saveAssessmentAnswer(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		if len(questions) == 1 && len(questions[0].Options) > 0 {
+		if len(questions) == 1 && questions[0].Kind == "fill-in" {
+			req.Value = strings.TrimSpace(req.Value)
+		}
+		if len(questions) == 1 && len(questions[0].Options) > 0 && strings.TrimSpace(req.Value) != "" {
+			// PF07-R: an empty value clears the answer (client re-sends
+			// every answer on submit); it is not an invalid index.
 			displayed, err := strconv.Atoi(strings.TrimSpace(req.Value))
 			if err != nil || displayed < 0 || displayed >= len(questions[0].Options) {
 				s.fail(w, r, validationErr(map[string]string{"value": "Invalid option index"}))
@@ -655,8 +665,19 @@ func scoreAssessmentAnswer(q assessmentQuestion, value string) (int, *bool) {
 		}
 		return 0, &no
 	case "matching":
-		// Value: JSON object {left: right} or "left=right;left=right".
+		// Value: the client sends rights pipe-joined in left order
+		// ("right1|right2|right3"); JSON object {left: right} and
+		// "left=right;left=right" stay accepted for older clients.
+		// PF07-T1: pipe format was unparsed, so a fully correct
+		// matching answer always scored 0.
 		given := map[string]string{}
+		if strings.Contains(value, "|") {
+			for i, right := range strings.Split(value, "|") {
+				if i < len(q.Pairs) {
+					given[q.Pairs[i].Left] = strings.TrimSpace(right)
+				}
+			}
+		}
 		if err := json.Unmarshal([]byte(value), &given); err != nil {
 			for _, part := range strings.Split(value, ";") {
 				if kv := strings.SplitN(part, "=", 2); len(kv) == 2 {
@@ -804,17 +825,34 @@ func (s *Server) submitAssessmentAttempt(w http.ResponseWriter, r *http.Request)
 	sort.Slice(ranked, func(i, j int) bool { return ranked[i].score > ranked[j].score })
 	strengths, priorities := []string{}, []string{}
 	for _, rs := range ranked {
-		if rs.score >= 70 {
+		if rs.score >= 70 && len(strengths) < 3 {
 			strengths = append(strengths, rs.skill)
 		}
-		if rs.score < 55 {
-			priorities = append(priorities, rs.skill)
+	}
+	// PF07-R: priorities worst-first (ranked is best-first) and capped,
+	// so the result does not list every skill as a "priority".
+	for i := len(ranked) - 1; i >= 0 && len(priorities) < 3; i-- {
+		if ranked[i].score < 55 {
+			priorities = append(priorities, ranked[i].skill)
 		}
 	}
 	estimated := levelForScore(scorePercent)
 	late := deadline != nil && s.now().After(*deadline)
 	now := s.now()
-	xp, err := awardXP(ctx, tx, userID, 30, "assessment", attemptID)
+	// PF07-S1: retake-anytime types paid 30 XP per submit, empty
+	// submits included — unlimited farming. XP is once per type per
+	// day (ledger ref), and an attempt with no answers earns none.
+	answered := 0
+	for _, v := range answers {
+		if strings.TrimSpace(v) != "" {
+			answered++
+		}
+	}
+	xp := 0
+	if answered > 0 {
+		xp, err = awardXP(ctx, tx, userID, 30, "assessment",
+			typeSlug+":"+now.UTC().Format("2006-01-02"))
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -997,15 +1035,39 @@ func (s *Server) reviewAssessmentResult(w http.ResponseWriter, r *http.Request) 
 		if correct != nil {
 			correctVal = *correct
 		}
+		// PF07-T2: options ship shuffled (displayed order) while
+		// stored answers/correctIndex are canonical. Map both back
+		// to displayed indices or the review shows the wrong option
+		// text as "your answer" and "expected".
+		yourAnswer := answers[q.Slug]
+		correctIndex := q.CorrectIndex
+		if len(q.Options) > 0 {
+			perm := optionPermutation(attemptID, q.Slug, len(q.Options))
+			toDisplayed := func(canonical int) int {
+				for displayed, c := range perm {
+					if c == canonical {
+						return displayed
+					}
+				}
+				return canonical
+			}
+			if canonical, err := strconv.Atoi(strings.TrimSpace(yourAnswer)); err == nil {
+				yourAnswer = strconv.Itoa(toDisplayed(canonical))
+			}
+			if correctIndex != nil {
+				displayed := toDisplayed(*correctIndex)
+				correctIndex = &displayed
+			}
+		}
 		item := map[string]any{
 			"question":     publicQuestion(q, attemptID, true),
-			"yourAnswer":   answers[q.Slug],
+			"yourAnswer":   yourAnswer,
 			"correct":      correctVal,
 			"pointsEarned": earned,
 			"explanation":  q.Explanation,
 		}
-		if q.CorrectIndex != nil {
-			item["correctIndex"] = *q.CorrectIndex
+		if correctIndex != nil {
+			item["correctIndex"] = *correctIndex
 		}
 		if len(q.AcceptedAnswers) > 0 {
 			item["acceptedAnswers"] = q.AcceptedAnswers

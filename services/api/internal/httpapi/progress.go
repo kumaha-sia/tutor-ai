@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -210,7 +211,27 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 			skillScores[e.skill] = append(skillScores[e.skill], *e.score)
 		}
 	}
-	// Assessment skill scores are evidence too.
+	// PF12-S4: skill scores merge activity + assessment evidence in
+	// chronological order (assessment scores used to append after
+	// activity regardless of date, scrambling the trend), and from
+	// all activity, not only the chart window.
+	type scoredEvent struct {
+		skill string
+		score int
+		at    time.Time
+	}
+	var scored []scoredEvent
+	if srows, err := s.pool.Query(ctx, `SELECT skill,score_percent,created_at
+		FROM learning_activity_events
+		WHERE user_id=$1 AND score_percent IS NOT NULL AND skill<>''`, userID); err == nil {
+		for srows.Next() {
+			var se scoredEvent
+			if err := srows.Scan(&se.skill, &se.score, &se.at); err == nil {
+				scored = append(scored, se)
+			}
+		}
+		srows.Close()
+	}
 	arows, err := s.pool.Query(ctx, `SELECT skill_scores,submitted_at FROM assessment_attempts
 		WHERE user_id=$1 AND status='submitted' ORDER BY submitted_at`, userID)
 	if err == nil {
@@ -223,36 +244,41 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 			var scores map[string]int
 			_ = json.Unmarshal(raw, &scores)
 			for skill, score := range scores {
-				skillScores[skill] = append(skillScores[skill], score)
+				scored = append(scored, scoredEvent{skill, score, at})
 			}
 		}
 		arows.Close()
 	}
-	_ = skillWeekly
-	// All-time per-skill evidence counts (window rows above only
-	// carry the recent trend).
-	skillEvidence := map[string]int{}
+	sort.SliceStable(scored, func(i, j int) bool { return scored[i].at.Before(scored[j].at) })
+	skillScores = map[string][]int{}
+	for _, se := range scored {
+		skillScores[se.skill] = append(skillScores[se.skill], se.score)
+	}
+	// PF12-S1: unscored practice (e.g. a completed writing lesson)
+	// is evidence of practice even without a score.
+	skillActivity := map[string]int{}
 	if erows2, err := s.pool.Query(ctx, `SELECT skill,COUNT(*) FROM learning_activity_events
-		WHERE user_id=$1 AND score_percent IS NOT NULL AND skill<>''
-		GROUP BY skill`, userID); err == nil {
+		WHERE user_id=$1 AND skill<>'' GROUP BY skill`, userID); err == nil {
 		for erows2.Next() {
 			var skill string
 			var n int
 			if erows2.Scan(&skill, &n) == nil {
-				skillEvidence[skill] = n
+				skillActivity[skill] = n
 			}
 		}
 		erows2.Close()
 	}
+	skillEvidence := map[string]int{}
+	for skill, scores := range skillScores {
+		skillEvidence[skill] = len(scores)
+	}
+	_ = skillWeekly
 	skills := []map[string]any{}
 	for _, skill := range allSkills {
 		scores := skillScores[skill]
 		score, trend := 0, []int{}
 		evidence, nextStep := "", ""
 		evidenceTotal := len(scores)
-		if n := skillEvidence[skill]; n > evidenceTotal {
-			evidenceTotal = n
-		}
 		if len(scores) > 0 {
 			sum := 0
 			for _, v := range scores {
@@ -264,12 +290,23 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 				start = len(scores) - 4
 			}
 			trend = append(trend, scores[start:]...)
-			evidence = fmt.Sprintf("Based on %d scored activities", evidenceTotal)
+			if evidenceTotal == 1 {
+				evidence = "Based on 1 scored activity"
+			} else {
+				evidence = fmt.Sprintf("Based on %d scored activities", evidenceTotal)
+			}
 			if score < 55 {
 				nextStep = "Practise " + skill + " with a lesson or skill check"
 			} else {
 				nextStep = "Keep building " + skill + " with harder material"
 			}
+		} else if n := skillActivity[skill]; n > 0 {
+			if n == 1 {
+				evidence = "Practised 1 time — no scored evidence yet"
+			} else {
+				evidence = fmt.Sprintf("Practised %d times — no scored evidence yet", n)
+			}
+			nextStep = "Complete a lesson or assessment to measure " + skill
 		} else {
 			evidence = "No scored evidence yet"
 			nextStep = "Complete a lesson or assessment to measure " + skill
@@ -315,8 +352,11 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 	}
 	monthlyMinutes := []map[string]any{}
 	for i := 0; i < 4; i++ {
+		// PF12-R3: last bucket folds days 22..month-end; label the
+		// day ranges instead of pretending four equal weeks.
 		monthlyMinutes = append(monthlyMinutes, map[string]any{
-			"week": fmt.Sprintf("Week %d", i+1), "minutes": monthly[i]})
+			"week":    []string{"1–7", "8–14", "15–21", "22–end"}[i],
+			"minutes": monthly[i]})
 	}
 	today := nowLocal.Format("2006-01-02")
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -360,35 +400,46 @@ func (s *Server) getSkillDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	userID := claims(r).Subject
 	ctx := r.Context()
-	var scores []int
-	rows, err := s.pool.Query(ctx, `SELECT score_percent FROM learning_activity_events
-		WHERE user_id=$1 AND skill=$2 AND score_percent IS NOT NULL ORDER BY created_at`, userID, skill)
+	// PF12-S4: merge activity + assessment scores chronologically.
+	type scoredEvent struct {
+		score int
+		at    time.Time
+	}
+	var scored []scoredEvent
+	rows, err := s.pool.Query(ctx, `SELECT score_percent,created_at FROM learning_activity_events
+		WHERE user_id=$1 AND skill=$2 AND score_percent IS NOT NULL`, userID, skill)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	for rows.Next() {
-		var v int
-		if err := rows.Scan(&v); err == nil {
-			scores = append(scores, v)
+		var se scoredEvent
+		if err := rows.Scan(&se.score, &se.at); err == nil {
+			scored = append(scored, se)
 		}
 	}
 	rows.Close()
-	arows, err := s.pool.Query(ctx, `SELECT skill_scores FROM assessment_attempts
-		WHERE user_id=$1 AND status='submitted' ORDER BY submitted_at`, userID)
+	arows, err := s.pool.Query(ctx, `SELECT skill_scores,submitted_at FROM assessment_attempts
+		WHERE user_id=$1 AND status='submitted'`, userID)
 	if err == nil {
 		for arows.Next() {
 			var raw []byte
-			if err := arows.Scan(&raw); err != nil {
+			var at time.Time
+			if err := arows.Scan(&raw, &at); err != nil {
 				break
 			}
 			var m map[string]int
 			_ = json.Unmarshal(raw, &m)
 			if v, ok := m[skill]; ok {
-				scores = append(scores, v)
+				scored = append(scored, scoredEvent{v, at})
 			}
 		}
 		arows.Close()
+	}
+	sort.SliceStable(scored, func(i, j int) bool { return scored[i].at.Before(scored[j].at) })
+	scores := []int{}
+	for _, se := range scored {
+		scores = append(scores, se.score)
 	}
 	score := 0
 	if len(scores) > 0 {
@@ -398,14 +449,21 @@ func (s *Server) getSkillDetail(w http.ResponseWriter, r *http.Request) {
 		}
 		score = sum / len(scores)
 	}
+	var activityCount int
+	_ = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM learning_activity_events
+		WHERE user_id=$1 AND skill=$2`, userID, skill).Scan(&activityCount)
 	evidence := "No scored evidence yet"
 	nextStep := "Complete a lesson or assessment to measure " + skill
-	if len(scores) > 0 {
+	if len(scores) == 1 {
+		evidence = "Based on 1 scored activity"
+		nextStep = "Keep practising " + skill
+	} else if len(scores) > 1 {
 		evidence = fmt.Sprintf("Based on %d scored activities", len(scores))
 		nextStep = "Keep practising " + skill
-	}
-	if scores == nil {
-		scores = []int{}
+	} else if activityCount == 1 {
+		evidence = "Practised 1 time — no scored evidence yet"
+	} else if activityCount > 1 {
+		evidence = fmt.Sprintf("Practised %d times — no scored evidence yet", activityCount)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"skill": skill, "score": score, "trend": scores,
@@ -506,8 +564,20 @@ func (s *Server) subscriptionJSON(ctx context.Context, tx pgx.Tx, userID string,
 	if premium && ent.CancelledAt == nil {
 		renewal = ent.EndsAt.UTC().Format("2006-01-02")
 	}
-	voiceUsedMin := (q.Settled + 59) / 60
-	if q.Settled == 0 {
+	// PF13: annual usage is this month's settled seconds against the
+	// monthly limit; the cumulative total would exceed the limit by
+	// month two and contradict the advertised 300/month.
+	settled := q.Settled
+	if ent.Interval == "year" {
+		monthStart := time.Date(s.now().UTC().Year(), s.now().UTC().Month(), 1, 0, 0, 0, 0, time.UTC)
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(SUM(seconds),0) FROM quota_ledger
+			WHERE entitlement_id=$1 AND kind='settle' AND created_at>=$2`,
+			ent.ID, monthStart).Scan(&settled); err != nil {
+			return nil, err
+		}
+	}
+	voiceUsedMin := (settled + 59) / 60
+	if settled == 0 {
 		voiceUsedMin = 0
 	}
 	// QA29 S13: Free has no subscription period — the calendar
@@ -522,7 +592,7 @@ func (s *Server) subscriptionJSON(ctx context.Context, tx pgx.Tx, userID string,
 		"source": ent.Source, "billingSource": billingSourceLabel(ent.Source, ent.PlanSlug),
 		"periodStart": periodStart, "periodEnd": periodEnd,
 		"renewalDate": renewal,
-		"resetDate":   ent.EndsAt.UTC().Format("2006-01-02"),
+		"resetDate":   voiceResetDate(ent, s.now()),
 		"usage": map[string]any{
 			// tutorMinutes* now carry the real text-tutor daily usage
 			// (messages), no longer a copy of voice minutes.
@@ -534,7 +604,7 @@ func (s *Server) subscriptionJSON(ctx context.Context, tx pgx.Tx, userID string,
 			"assessmentsUnlimited": false, "assessmentsNote": "Placement: retake 14 days after submitting (abandoning never locks you out); skill checks any time.",
 			"textMessagesUsedToday": textToday, "textMessagesLimitPerDay": msgLimit,
 			"writingFeedbackUsedToday": writingToday, "writingFeedbackLimitPerDay": writingLimit,
-			"resetDate": ent.EndsAt.UTC().Format("2006-01-02"),
+			"resetDate": voiceResetDate(ent, s.now()),
 		},
 		"invoices": []any{},
 		"quota": map[string]any{

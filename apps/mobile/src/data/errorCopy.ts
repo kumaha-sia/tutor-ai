@@ -42,7 +42,7 @@ export function errorMessage(e: unknown, fallback = 'Something went wrong. Pleas
       case 'RATE_LIMITED':
         // Export-specific 429 must say so (audit S2), not a generic lockout.
         return /ekspor|export/i.test(e.message)
-          ? 'You already requested a data export today. One export per day — your previous download link below is still available until it expires.'
+          ? 'You already requested a data export today. One export per day — try again tomorrow. An unused download link stays valid until it expires.'
           : 'Too many attempts. Wait a moment and try again.';
       case 'NOT_FOUND':
         return 'That could not be found. It may have been removed.';

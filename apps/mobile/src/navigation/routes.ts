@@ -46,7 +46,7 @@ export type Route =
   | { name: 'VoiceProcessing'; setup: ConversationSetup; transcript: string; durationSeconds: number; sessionId?: string }
   | { name: 'VoiceResults'; setup: ConversationSetup; transcript: string; durationSeconds: number; sessionId?: string }
   | { name: 'Roleplay'; scenarioId: string }
-  | { name: 'Pronunciation' }
+  | { name: 'Pronunciation'; phrase?: string; focus?: string }
   | { name: 'TutorError'; reason: string }
   // E. Assessment
   | { name: 'AssessmentCenter' }

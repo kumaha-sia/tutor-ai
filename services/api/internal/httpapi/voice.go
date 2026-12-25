@@ -39,13 +39,18 @@ var validCorrectionStyles = map[string]bool{"gentle": true, "balanced": true, "s
 type voiceSetup struct {
 	Difficulty      string `json:"difficulty"`
 	CorrectionStyle string `json:"correctionStyle"`
-	ModeID          string `json:"modeId"`
-	ScenarioID      string `json:"scenarioId"`
-	Context         string `json:"context"`
-	LearnerRole     string `json:"learnerRole"`
-	TutorRole       string `json:"tutorRole"`
-	Objective       string `json:"objective"`
-	OpeningLine     string `json:"openingLine"`
+	// PF08-S1: setup choices the learner actually picked. They enter
+	// the tutor instruction; before this they were cosmetic chips.
+	Style        string `json:"style"`
+	VoicePersona string `json:"voicePersona"`
+	Accent       string `json:"accent"`
+	ModeID       string `json:"modeId"`
+	ScenarioID   string `json:"scenarioId"`
+	Context      string `json:"context"`
+	LearnerRole  string `json:"learnerRole"`
+	TutorRole    string `json:"tutorRole"`
+	Objective    string `json:"objective"`
+	OpeningLine  string `json:"openingLine"`
 }
 
 func tutorInstruction(setup voiceSetup) string {
@@ -55,11 +60,25 @@ func tutorInstruction(setup voiceSetup) string {
 		"balanced": "Correct important mistakes briefly, then keep the conversation flowing.",
 		"strict":   "Correct every mistake you notice, briefly, and ask the learner to repeat the corrected sentence.",
 	}[correctionStyle]
+	persona := map[string]string{
+		"Warm":      "Speak in a warm, encouraging tone.",
+		"Calm":      "Speak in a calm, unhurried tone.",
+		"Energetic": "Speak in an energetic, upbeat tone.",
+	}[setup.VoicePersona]
+	accent := ""
+	if setup.Accent != "" {
+		accent = fmt.Sprintf(" Use %s English pronunciation and vocabulary as the model.", setup.Accent)
+	}
+	flow := "Lead the conversation with questions and hints (guided practice)."
+	if setup.Style == "free-flow" {
+		flow = "Let the learner lead the topics and follow their direction (free-flow practice); only steer when they stall."
+	}
 	base := fmt.Sprintf("You are Leri, a friendly English speaking tutor for an Indonesian learner "+
-		"at CEFR level %s. Speak English at that level, in short sentences. %s "+
+		"at CEFR level %s. Speak English at that level, in short sentences. %s %s%s %s "+
 		"Ask one question at a time and keep replies to one or two sentences so the learner talks most. "+
 		"If the learner is stuck, offer a simple example sentence. "+
-		"When the session is about to end, wrap up warmly in one sentence.", difficulty, style)
+		"When the session is about to end, wrap up warmly in one sentence.",
+		difficulty, style, persona, accent, flow)
 	if setup.ScenarioID != "" {
 		base += fmt.Sprintf(" Scenario: %s You play the role of %s; the learner plays %s. "+
 			"Objective: %s Stay in role and start by greeting the learner in character, e.g. \"%s\"",
@@ -189,6 +208,9 @@ type voiceSessionRow struct {
 type createSessionReq struct {
 	Difficulty       string `json:"difficulty"`
 	CorrectionStyle  string `json:"correctionStyle"`
+	Style            string `json:"style"`
+	VoicePersona     string `json:"voicePersona"`
+	Accent           string `json:"accent"`
 	RequestedSeconds int    `json:"requestedSeconds"`
 	ModeID           string `json:"modeId"`
 	ScenarioID       string `json:"scenarioId"`
@@ -220,6 +242,27 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if !validCorrectionStyles[req.CorrectionStyle] {
 		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "Unknown correction style", nil)
+		return
+	}
+	if req.Style == "" {
+		req.Style = "guided"
+	}
+	if req.Style != "guided" && req.Style != "free-flow" {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "Unknown session style", nil)
+		return
+	}
+	if req.VoicePersona == "" {
+		req.VoicePersona = "Warm"
+	}
+	if req.VoicePersona != "Warm" && req.VoicePersona != "Calm" && req.VoicePersona != "Energetic" {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "Unknown voice persona", nil)
+		return
+	}
+	if req.Accent == "" {
+		req.Accent = "American"
+	}
+	if req.Accent != "American" && req.Accent != "British" && req.Accent != "Australian" {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "Unknown accent", nil)
 		return
 	}
 	if req.RequestedSeconds < 0 {
@@ -367,7 +410,7 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 	if reserve < s.minSessionSecs {
 		writeErr(w, r, http.StatusForbidden, "QUOTA_EXHAUSTED", "Voice quota for this period is used up",
 			map[string]any{"feature": "voice_seconds", "availableSeconds": q.Available,
-				"resetDate": ent.EndsAt.UTC().Format("2006-01-02")})
+				"resetDate": voiceResetDate(ent, s.now())})
 		return
 	}
 	if req.Difficulty == "" {
@@ -506,6 +549,9 @@ func (s *Server) createVoiceSession(w http.ResponseWriter, r *http.Request) {
 	sessionID := platform.NewUUID()
 	scenario.Difficulty = req.Difficulty
 	scenario.CorrectionStyle = req.CorrectionStyle
+	scenario.Style = req.Style
+	scenario.VoicePersona = req.VoicePersona
+	scenario.Accent = req.Accent
 	scenario.ModeID = req.ModeID
 	scenario.ScenarioID = req.ScenarioID
 	setup, _ := json.Marshal(scenario)
@@ -547,7 +593,7 @@ func (s *Server) sessionCreatedJSON(r *http.Request, sessionID, reservationID, t
 		"maxDurationSeconds":   reserved,
 		"quota": map[string]any{
 			"availableSeconds": q.Available,
-			"resetDate":        ent.EndsAt.UTC().Format("2006-01-02"),
+			"resetDate":        voiceResetDate(ent, s.now()),
 		},
 		"audio": map[string]any{
 			"inputSampleRateHz": 16000, "outputSampleRateHz": 24000,
@@ -561,6 +607,73 @@ func (s *Server) sessionCreatedJSON(r *http.Request, sessionID, reservationID, t
 }
 
 // --- get session result ---
+
+// voiceAvailability reports whether a live session could start right
+// now (PF08-S2): an enabled provider with adapter, valid model, key,
+// and daily-budget headroom for a minimum session. No provider name,
+// model, or key material leaks; the Ready screen uses this instead of
+// claiming "Leri is ready" and failing only after Start.
+func (s *Server) voiceAvailability(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	rows, err := s.pool.Query(ctx, `SELECT provider_key,enabled,model,
+		cost_per_minute_micro_usd,daily_budget_micro_usd,
+		api_key_ciphertext IS NOT NULL
+		FROM provider_configs WHERE capability=$1 ORDER BY priority,provider_key`,
+		voiceCapability)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	type prov struct {
+		key, model string
+		enabled    bool
+		cost       int64
+		budget     int64
+		hasKey     bool
+	}
+	var provs []prov
+	for rows.Next() {
+		var p prov
+		if err := rows.Scan(&p.key, &p.enabled, &p.model, &p.cost, &p.budget, &p.hasKey); err != nil {
+			rows.Close()
+			s.fail(w, r, err)
+			return
+		}
+		provs = append(provs, p)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	today := s.now().UTC().Truncate(24 * time.Hour)
+	budgetBlocked := false
+	for _, p := range provs {
+		adapter, hasAdapter := s.adapters.Get(p.key)
+		hasKey := p.hasKey || (p.key == "gemini_live" && s.cfg.GeminiAPIKey != "")
+		if !p.enabled || !hasAdapter || !adapter.ValidModel(p.model) ||
+			!hasKey || p.budget <= 0 || p.cost <= 0 {
+			continue
+		}
+		var spent, reservedCost int64
+		_ = s.pool.QueryRow(ctx, `SELECT spent_micro_usd,reserved_micro_usd
+			FROM provider_daily_spend
+			WHERE spend_date=$1 AND capability=$2 AND provider_key=$3`,
+			today, voiceCapability, p.key).Scan(&spent, &reservedCost)
+		if spent+reservedCost+p.cost <= p.budget {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"available": true, "reason": "ready"})
+			return
+		}
+		budgetBlocked = true
+	}
+	reason := "not_configured"
+	if budgetBlocked {
+		reason = "budget_exhausted"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"available": false, "reason": reason})
+}
 
 func (s *Server) getVoiceSession(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -628,7 +741,9 @@ func (s *Server) getVoiceSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var endsAt time.Time
-	_ = tx.QueryRow(ctx, `SELECT ends_at FROM entitlements WHERE id=$1`, entID).Scan(&endsAt)
+	var interval string
+	_ = tx.QueryRow(ctx, `SELECT e.ends_at,p.billing_interval FROM entitlements e
+		JOIN plans p ON p.slug=e.plan_slug WHERE e.id=$1`, entID).Scan(&endsAt, &interval)
 	_ = tx.Rollback(ctx)
 	out := map[string]any{
 		"sessionId": vs.ID, "reservationId": vs.ReservationID,
@@ -636,7 +751,7 @@ func (s *Server) getVoiceSession(w http.ResponseWriter, r *http.Request) {
 		"reservedSeconds": vs.ReservedSeconds,
 		"activeSeconds":   vs.ActiveSeconds,
 		"quota": map[string]any{"availableSeconds": q.Available,
-			"resetDate": endsAt.UTC().Format("2006-01-02")},
+			"resetDate": voiceResetDate(&entitlement{EndsAt: endsAt, Interval: interval}, s.now())},
 		"transcript": transcript,
 		"audio": map[string]any{"inputSampleRateHz": 16000, "outputSampleRateHz": 24000,
 			"encoding": "pcm_s16le", "channels": 1},
@@ -645,6 +760,13 @@ func (s *Server) getVoiceSession(w http.ResponseWriter, r *http.Request) {
 		out["settledSeconds"] = *vs.SettledSeconds
 		out["releasedSeconds"] = vs.ReservedSeconds - *vs.SettledSeconds
 	}
+	// PF08-R: XP actually awarded for this session (ledger truth,
+	// +10 only for >=60s ended/cutoff sessions), so results can say so.
+	var xpEarned int
+	_ = s.pool.QueryRow(ctx, `SELECT COALESCE(SUM(delta),0) FROM xp_ledger
+		WHERE user_id=$1 AND reason='voice_session' AND ref=$2`,
+		claims(r).Subject, vs.ID).Scan(&xpEarned)
+	out["xpEarned"] = xpEarned
 	if vs.StartedAt != nil {
 		out["startedAt"] = iso(*vs.StartedAt)
 	}

@@ -64,6 +64,8 @@ paths:
   /v1/me/consents:
     get: { summary: Consent terkini + teks kebijakan perekaman, responses: { '200': { description: consents + recordingPolicy } } }
     post: { summary: Catat consent perekaman (append-only), responses: { '200': { description: consents }, '422': { description: kind tidak dikenal } } }
+  /v1/voice/availability:
+    get: { summary: "Bisa sesi live mulai sekarang (provider aktif + adapter + key + sisa budget harian); tanpa nama provider/model/key", responses: { '200': { description: available + reason ready/not_configured/budget_exhausted } } }
   /v1/voice/sessions:
     post: { summary: "Buat sesi voice live (Idempotency-Key wajib): consent + reservasi atomik + routing provider beradapter + token stream sekali pakai 60 detik; tanpa key/provider/model di respons", responses: { '201': { description: sessionId + streamUrl + streamToken + reservedSeconds + quota + audio }, '403': { description: CONSENT_REQUIRED / QUOTA_EXHAUSTED }, '409': { description: SESSION_ALREADY_ACTIVE }, '503': { description: PROVIDER_BUDGET_EXHAUSTED / SERVICE_UNAVAILABLE } } }
   /v1/voice/sessions/{id}:

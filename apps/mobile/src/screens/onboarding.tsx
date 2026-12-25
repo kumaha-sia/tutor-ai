@@ -10,7 +10,7 @@ import { onboardingOptions } from '../data/seed';
 import { API_BASE_URL, DEMO_MODE } from '../data/index';
 import { BOOT_GATE_TIMEOUT_MS } from '../data/startupGate';
 import { ScreenProps } from './shared';
-import { onboardingReminderCopy } from '../domain/format';
+import { firstMissingOnboardingStep, onboardingReminderCopy } from '../domain/format';
 
 export function SplashScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
@@ -88,7 +88,7 @@ export function WelcomeScreen({ nav }: ScreenProps) {
       </>
     )}>
       <LogoMark size={46} wordmark />
-      {state.onboardingRestored && !state.session.signedIn ? (
+      {state.onboardingRestored && !state.session.signedIn && (state.onboarding.goals.length > 0 || state.onboarding.experience || state.onboarding.interests.length > 0) ? (
         <Banner tone="info" icon="refresh-outline" title="Your onboarding answers were restored"
           body="We kept your choices from before the refresh on this device. Continue where you left off, or start over."
           actionLabel="Start over" onAction={() => actions.clearOnboardingDraft()} />
@@ -109,8 +109,8 @@ export function WelcomeScreen({ nav }: ScreenProps) {
           Build real-world English skills with Leri, your personal AI learning companion.
         </AppText>
       </View>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Chip label="CEFR path" selected /><Chip label="Voice practice" /><Chip label="Daily goals" />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Chip label="CEFR path" icon="map-outline" /><Chip label="Voice practice" icon="mic-outline" /><Chip label="Daily goals" icon="flag-outline" />
       </View>
       <SpeechBubble text="“I would like a coffee with oat milk, please.” — you, in week one." />
       <Card>
@@ -249,6 +249,7 @@ export function OnboardingInterestsScreen({ nav }: ScreenProps) {
 
 export function OnboardingPlanScreen({ nav }: ScreenProps) {
   const { state } = useApp();
+  const missing = firstMissingOnboardingStep(state.onboarding);
   const levelByExperience: Record<string, string> = {
     beginner: 'A1', elementary: 'A2', intermediate: 'B1', upper: 'B2', advanced: 'C1', unsure: 'To be placed',
   };
@@ -256,9 +257,10 @@ export function OnboardingPlanScreen({ nav }: ScreenProps) {
   return (
     <OnboardingShell step={4} title="Your learning plan preview"
       subtitle="Provisional — it adapts as you practise." onBack={nav.goBack}
-      footer={<Button title="Build my learning plan" onPress={() => nav.navigate({ name: 'OnboardingNotifications' })} />}>
+      footer={<Button title={missing ? 'Finish your answers first' : 'Build my learning plan'}
+        onPress={() => nav.navigate({ name: missing ?? 'OnboardingNotifications' })} />}>
       <HeroCard variant="compact" illustration="celebrate" minHeight={132}
-        title={levelByExperience[state.onboarding.experience] ?? 'B1'}
+        title={levelByExperience[state.onboarding.experience] ?? 'To be placed'}
         subtitle="Provisional self-estimate only — not a verified level. The placement test gives a better starting point." />
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <Card tone="soft" style={{ flex: 1, padding: 16, gap: 8 }}>
@@ -337,8 +339,11 @@ export function OnboardingNotificationsScreen({ nav }: ScreenProps) {
 }
 
 export function OnboardingMicrophoneScreen({ nav }: ScreenProps) {
-  const { actions } = useApp();
+  const { state, actions } = useApp();
   const finish = (choice: 'allowed' | 'text-only') => {
+    // PF02: deep-linking here must not complete an empty onboarding.
+    const missing = firstMissingOnboardingStep(state.onboarding);
+    if (missing) { nav.navigate({ name: missing }); return; }
     actions.setOnboarding({ microphoneChoice: choice, completed: true });
     nav.navigate({ name: 'CreateAccount' });
   };
@@ -347,7 +352,7 @@ export function OnboardingMicrophoneScreen({ nav }: ScreenProps) {
       subtitle="Voice practice uses your microphone only during a session you start, with a visible indicator." onBack={nav.goBack}
       footer={(
         <>
-          <Button title="Continue to microphone permission" icon="mic-outline" onPress={() => finish('allowed')} />
+          <Button title="Continue with voice practice" icon="mic-outline" onPress={() => finish('allowed')} />
           <Button title="Use text-only learning" variant="secondary" onPress={() => finish('text-only')} />
         </>
       )}>

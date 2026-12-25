@@ -51,13 +51,13 @@ test('device label is real, not hardcoded mobile', () => {
 test('onboarding draft survives refresh, stale/empty rejected', () => {
   const now = Date.now();
   const raw = JSON.stringify({
-    goals: ['career'], experience: 'intermediate', dailyMinutes: 20,
+    goals: ['work'], experience: 'intermediate', dailyMinutes: 20,
     interests: ['Technology'], notificationsChoice: 'enabled',
     microphoneChoice: 'allowed', completed: true, savedAt: now,
   });
   const draft = parseOnboardingDraft(raw, now);
   assert.equal(draft?.completed, true);
-  assert.deepEqual(draft?.goals, ['career']);
+  assert.deepEqual(draft?.goals, ['work']);
   assert.equal(parseOnboardingDraft(raw, now + 8 * 24 * 3600 * 1000), null);
   assert.equal(parseOnboardingDraft('{"savedAt":' + now + '}', now), null);
   assert.equal(parseOnboardingDraft('junk', now), null);
@@ -98,6 +98,9 @@ test('forged LessonComplete XP is rejected/clamped', () => {
   assert.equal(done.trusted, true);
   assert.equal(done.xpEarned, 20);
   assert.equal(done.scorePercent, 100);
+  // PF06: claimed 0 means the server awarded 0 for this attempt
+  // (e.g. repeat pass after the daily +5) — history must not
+  // resurrect the first completion's +20 on that screen.
   const fromHistory = trustedLessonCompletion({ claimedXp: 0, isCompleted: true, historyXp: 20 });
-  assert.equal(fromHistory.xpEarned, 20);
+  assert.equal(fromHistory.xpEarned, 0);
 });

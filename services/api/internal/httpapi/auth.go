@@ -17,6 +17,19 @@ import (
 
 var emailRe = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
 
+// PF03: a new password must be at least 10 characters and not be
+// all whitespace (10 spaces was accepted and rated "Good" by the
+// client strength meter). Returns the field error, or "".
+func newPasswordError(pw string) string {
+	if len(pw) < 10 {
+		return "Password must be at least 10 characters"
+	}
+	if strings.TrimSpace(pw) == "" {
+		return "Password cannot be only spaces"
+	}
+	return ""
+}
+
 type credentials struct {
 	Name       string `json:"name"`
 	Email      string `json:"email"`
@@ -214,11 +227,11 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	if utf8.RuneCountInString(req.DeviceName) > 100 || utf8.RuneCountInString(req.Platform) > 50 {
 		fields["deviceName"] = "Device name is too long"
 	}
-	if !emailRe.MatchString(req.Email) {
+	if !emailRe.MatchString(req.Email) || len(req.Email) > 254 {
 		fields["email"] = "Enter a valid email address"
 	}
-	if len(req.Password) < 10 {
-		fields["password"] = "Password must be at least 10 characters"
+	if msg := newPasswordError(req.Password); msg != "" {
+		fields["password"] = msg
 	}
 	if len(fields) > 0 {
 		s.fail(w, r, validationErr(fields))

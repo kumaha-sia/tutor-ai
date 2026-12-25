@@ -214,10 +214,10 @@ export const pronunciationPhrases = [
 ];
 
 export const assessmentTypes: AssessmentType[] = [
-  { id: 'placement', title: 'Placement test', description: 'Find your starting level and a personal learning path.', durationMinutes: 12, skills: ['grammar', 'vocabulary', 'listening', 'reading'], affectsPath: true, timed: true, retakePolicy: 'After you submit, you can retake after 14 days. Abandoning before you submit does not lock you out — you can start again right away.' },
+  { id: 'placement', title: 'Placement test', description: 'Find your starting level and a personal learning path.', durationMinutes: 12, skills: ['grammar', 'vocabulary', 'listening', 'reading', 'speaking', 'writing'], affectsPath: true, timed: true, retakePolicy: 'After you submit, you can retake after 14 days. Abandoning before you submit does not lock you out — you can start again right away.' },
   { id: 'skill-check', title: 'Skill check', description: 'A short check of one skill area with feedback.', durationMinutes: 6, skills: ['grammar', 'vocabulary'], affectsPath: false, timed: false, retakePolicy: 'Retake any time.' },
   { id: 'lesson-quiz', title: 'Lesson quiz', description: 'Review questions from your recent lessons.', durationMinutes: 5, skills: ['vocabulary', 'grammar'], affectsPath: false, timed: false, retakePolicy: 'Retake any time.' },
-  { id: 'periodic-review', title: 'Periodic review', description: 'Monthly review across skills to update your estimate.', durationMinutes: 15, skills: ['speaking', 'listening', 'reading', 'writing', 'grammar'], affectsPath: true, timed: true, retakePolicy: 'Once per month.' },
+  { id: 'periodic-review', title: 'Periodic review', description: 'Monthly review across skills to update your estimate.', durationMinutes: 15, skills: ['speaking', 'listening', 'reading', 'writing', 'grammar', 'vocabulary'], affectsPath: true, timed: true, retakePolicy: 'Once per month.' },
 ];
 
 export const assessmentQuestions: AssessmentQuestion[] = [
@@ -293,8 +293,8 @@ export const faqs: FaqItem[] = [
   { id: 'f2', category: 'Learning', question: 'Can I change my goal or daily target?', answer: 'Yes. Open Profile → Learning preferences. Changes apply to your path immediately.' },
   { id: 'f3', category: 'Voice', question: 'When is the microphone active?', answer: 'Only during a voice session you start, with a visible indicator. You can always choose text practice instead.' },
   { id: 'f4', category: 'Voice', question: 'Are my recordings kept?', answer: 'You control retention in Profile → Privacy and data. The default keeps audio only for the session.' },
-  { id: 'f5', category: 'Subscription', question: 'How do I cancel Pro?', answer: 'Profile → Subscription → Cancel. You keep Pro until the end of the paid period.' },
-  { id: 'f6', category: 'Subscription', question: 'What happens when I reach my tutor minutes?', answer: 'Text lessons and reviews stay available. Tutor minutes reset on the date shown in Usage.' },
+  { id: 'f5', category: 'Subscription', question: 'How do I cancel Premium?', answer: 'Profile → Subscription → Cancel subscription. You keep Premium until the end of the paid period.' },
+  { id: 'f6', category: 'Subscription', question: 'What happens when I reach my voice minutes?', answer: 'Lessons, reviews, and saved words stay available. Voice minutes refill on the reset date shown in Usage and quota.' },
   { id: 'f7', category: 'Account', question: 'How do I export or delete my data?', answer: 'Profile → Privacy and data offers export and deletion requests with confirmation.' },
 ];
 

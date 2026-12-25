@@ -190,7 +190,7 @@ export function AssessmentCenterScreen({ nav }: ScreenProps) {
             onPress={() => nav.navigate({ name: 'AssessmentInstructions', typeId: type.id })}
             accessibilityLabel={type.title}>
             <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-              <IconTile icon="clipboard" size={50} toneKey={type.title} />
+              <IconTile icon={type.id === 'placement' ? 'compass' : type.id === 'skill-check' ? 'checkmark-circle' : type.id === 'lesson-quiz' ? 'book' : 'refresh-circle'} size={50} toneKey={type.title} />
               <AppText variant="h4" style={{ flex: 1 }}>{type.title}</AppText>
             </View>
             <AppText color="secondary">{type.description}</AppText>
@@ -627,7 +627,13 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
                       {rights.map((right, ri) => (
                         <Chip key={`${right}-${ri}`} label={right} selected={chosen[i] === right}
                           onPress={() => {
+                            // PF07-R: one meaning, one word — picking a
+                            // meaning already used elsewhere moves it
+                            // instead of duplicating it across rows.
                             const next = [...chosen];
+                            for (let j = 0; j < next.length; j += 1) {
+                              if (j !== i && next[j] === right) next[j] = '';
+                            }
                             next[i] = right;
                             setAnswer(next.join('|'));
                           }} />
@@ -823,7 +829,7 @@ export function AssessmentResultScreen({ nav, resultId }: ScreenProps & { result
         <AppText variant="caption" color="tertiary">
           {DEMO_MODE
             ? (questions.data ? `${questions.data.length} questions scored locally ` : '')
-            : `${result.answers.length} questions scored by the server.${result.xpEarned ? ` +${result.xpEarned} XP.` : ''}${result.scoringNote ? ` ${result.scoringNote}` : ''}`}
+            : `${result.answers.length} questions scored by the server.${result.xpEarned ? ` +${result.xpEarned} XP.` : ' No XP this time — assessment XP is once per type per day, and unanswered attempts earn none.'}${result.scoringNote ? ` ${result.scoringNote}` : ''}`}
         </AppText>
       </Card>
     </Page>

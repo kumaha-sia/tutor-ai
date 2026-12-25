@@ -411,8 +411,12 @@ func TestAssessmentTranscriptDeadlineCooldown(t *testing.T) {
 	if code != 201 {
 		t.Fatalf("start placement %d %s", code, raw)
 	}
-	if strings.Contains(raw, "Announcement:") || strings.Contains(raw, "transcript") {
-		t.Fatalf("transcript listening bocor sebelum submit (H-5): %s", raw)
+	// PF07-T3 supersedes H-5: no assessment audio exists yet, so the
+	// listening transcript ships with the attempt and the UI labels it
+	// as a transcript to read (as demo mode and the instructions copy
+	// already did). Withholding it made the question a pure guess.
+	if !strings.Contains(raw, "Announcement:") || !strings.Contains(raw, `"audioAvailable":false`) {
+		t.Fatalf("listening harus membawa transkrip jujur tanpa audio: %s", raw)
 	}
 	attemptID := start["attemptId"].(string)
 	// Push the deadline into the past: save and submit both refuse.
@@ -744,8 +748,8 @@ func TestPaginationWalksAllItems(t *testing.T) {
 		}
 		cursor = body["nextCursor"].(string)
 	}
-	if len(seen) != 6 {
-		t.Fatalf("pagination lessons menemukan %d lesson, want 6", len(seen))
+	if len(seen) != 7 {
+		t.Fatalf("pagination lessons menemukan %d lesson, want 7", len(seen))
 	}
 	code, body, _ := do(t, ts, "GET", "/v1/lessons?limit=abc", access, nil, nil)
 	if code != 400 {

@@ -57,6 +57,8 @@ export interface AppState {
   themeMode: ThemeMode;
   offline: boolean;
   writingDrafts: Record<string, string>;
+  /** PF10: per-lesson autosave truth (saving/saved/error). */
+  writingDraftStatus: Record<string, 'saving' | 'saved' | 'error'>;
   reportedContent: string[];
   toast: ToastState | null;
   /** Persistent notice (e.g. session expired) shown on Welcome until dismissed. */
@@ -124,6 +126,7 @@ const emptyState = (): AppState => ({
   themeMode: DEFAULT_THEME_MODE,
   offline: false,
   writingDrafts: {},
+  writingDraftStatus: {},
   reportedContent: [],
   toast: null,
   sessionNotice: null,
@@ -193,9 +196,11 @@ const initialState = (): AppState => {
   // restore the local draft before first render on web.
   const draft = parseOnboardingDraft(readDraftSync(onboardingDraftKey));
   if (draft) {
-    const { savedAt: _savedAt, ...answers } = draft;
+    const { savedAt: _savedAt, reminderTime, ...answers } = draft;
     base.onboarding = answers;
     base.onboardingRestored = true;
+    // PF02: reminder time chosen pre-account survives refresh too.
+    if (reminderTime) base.notificationPrefs = { ...base.notificationPrefs, reminderTime };
     base.learningPrefs = { ...base.learningPrefs, dailyGoalMinutes: answers.dailyMinutes };
   }
   return base;
@@ -218,7 +223,7 @@ export interface AppActions {
   signOut: () => Promise<void>;
   revokeDevice: (id: string) => Promise<void>;
   revokeAllDevices: () => Promise<void>;
-  updateUser: (patch: Partial<UserProfile>) => Promise<void>;
+  updateUser: (patch: Partial<UserProfile>) => Promise<boolean>;
   addXp: (amount: number, minutes: number) => void;
   completeLesson: (
     lessonId: string, xp: number, minutes: number, title: string,
@@ -230,7 +235,8 @@ export interface AppActions {
   }>;
   startLesson: (lessonId: string) => void;
   setLessonStep: (lessonId: string, step: number) => void;
-  toggleSavedVocabulary: (id: string) => void;
+  /** PF11: resolves to the saved state after the server confirms. */
+  toggleSavedVocabulary: (id: string) => Promise<boolean>;
   toggleBookmark: (lessonId: string) => void;
   bumpSkill: (skill: SkillKey, delta: number) => void;
   addConversation: (conversation: Conversation) => void;
@@ -240,6 +246,8 @@ export interface AppActions {
   cancelSubscription: (reason?: string) => Promise<{ status: string; accessUntil?: string | null; manageUrl?: string | null }>;
   uncancelSubscription: () => Promise<void>;
   loadWritingDraft: (lessonId: string) => Promise<string>;
+  /** PF10: flush the current draft to the server now (before submit). */
+  saveWritingDraftNow: (lessonId: string) => Promise<void>;
   sendSupportMessage: (message: string) => Promise<boolean>;
   setAiProcessingConsent: (granted: boolean) => Promise<void>;
   /** QA32 S1: analytics/marketing consent, recorded server-side;
@@ -256,7 +264,7 @@ export interface AppActions {
   setThemeMode: (mode: ThemeMode) => void;
   setOffline: (offline: boolean) => void;
   setWritingDraft: (lessonId: string, text: string) => void;
-  reportContent: (id: string) => void;
+  reportContent: (id: string, reason?: string) => void;
   requestDataExport: (password: string) => Promise<DataExportResult | null>;
   deleteAccountData: (password?: string) => Promise<{ ok: boolean; error?: string }>;
   resetDemo: () => void;
@@ -283,6 +291,14 @@ export function AppProvider({ children }: React.PropsWithChildren) {
   const pendingPrefsOwner = useRef<string | null>(null);
   const prefsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draftTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // PF10: draft saves are chained per lesson so a slow older save can
+  // never land after (and overwrite) a newer one on the server.
+  const draftSaveChain = useRef<Record<string, Promise<void>>>({});
+  const draftSaveSeq = useRef<Record<string, number>>({});
+  // PF11: save/unsave taps are chained per word so fast double taps
+  // reach the server in tap order.
+  const vocabToggleChain = useRef<Record<string, Promise<unknown>>>({});
+  const vocabToggleSeq = useRef<Record<string, number>>({});
 
   const clearPendingWork = useCallback(() => {
     if (prefsTimer.current) { clearTimeout(prefsTimer.current); prefsTimer.current = null; }
@@ -440,7 +456,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         // the app is not gated (doc 21 §5.2).
         patch((s) => ({
           ...s, user: session.user, emailVerified: false,
-          verificationRequired: true, bootStatus: 'signed-out',
+          verificationRequired: true, bootStatus: 'signed-out', offline: false,
           session: { ...s.session, signedIn: true, email: session.user.email, expiresAt: session.accessTokenExpiresAt },
         }));
         return;
@@ -452,7 +468,11 @@ export function AppProvider({ children }: React.PropsWithChildren) {
           ...emptyState(), bootStatus: 'signed-out', themeMode: s.themeMode,
           accessibility: s.accessibility, sessionNotice: s.sessionNotice,
           onboarding: s.onboarding, onboardingRestored: s.onboardingRestored,
-          offline: s.offline,
+          // PF02: keep pre-account reminder choice restored from draft.
+          notificationPrefs: s.notificationPrefs,
+          // PF01: restore() just succeeded, so the server IS reachable;
+          // keeping offline:true left the Retry banner up forever.
+          offline: false,
         }));
         return;
       }
@@ -545,13 +565,45 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     void readDraft(onboardingDraftKey).then((raw) => {
       const draft = parseOnboardingDraft(raw);
       if (!draft || stateRef.current.session.signedIn) return;
-      const { savedAt: _savedAt, ...answers } = draft;
+      const { savedAt: _savedAt, reminderTime, ...answers } = draft;
       patch((s) => (s.onboarding.goals.length || s.onboarding.completed
         ? s
-        : { ...s, onboarding: answers, onboardingRestored: true }));
+        : {
+            ...s, onboarding: answers, onboardingRestored: true,
+            notificationPrefs: reminderTime
+              ? { ...s.notificationPrefs, reminderTime } : s.notificationPrefs,
+          }));
     });
     return undefined;
   }, [patch, refreshBootstrap]);
+
+  // PF10: one chained save per lesson; status reflects the latest
+  // save only, failures are visible (never a silent "autosaved").
+  const enqueueDraftSave = useCallback((lessonId: string, text: string, owner: string): Promise<void> => {
+    const seq = (draftSaveSeq.current[lessonId] ?? 0) + 1;
+    draftSaveSeq.current[lessonId] = seq;
+    const run = async () => {
+      if (!stateRef.current.session.signedIn || stateRef.current.user.id !== owner) return;
+      try {
+        await lessonApi.saveWritingDraft(lessonId, text);
+        if (draftSaveSeq.current[lessonId] === seq) {
+          patch((s) => ({ ...s, writingDraftStatus: { ...s.writingDraftStatus, [lessonId]: 'saved' as const } }));
+        }
+      } catch (e) {
+        if (draftSaveSeq.current[lessonId] === seq) {
+          patch((s) => ({
+            ...s,
+            writingDraftStatus: { ...s.writingDraftStatus, [lessonId]: 'error' as const },
+            offline: isOfflineError(e) ? true : s.offline,
+          }));
+        }
+        throw e;
+      }
+    };
+    const chained = (draftSaveChain.current[lessonId] ?? Promise.resolve()).then(run, run);
+    draftSaveChain.current[lessonId] = chained.catch(() => undefined);
+    return chained;
+  }, [patch]);
 
   const actions = useMemo<AppActions>(() => ({
     showToast,
@@ -561,7 +613,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       const next = { ...stateRef.current.onboarding, ...p };
       // Persist every answer so refresh/restart cannot lose it (T2).
       if (!DEMO_MODE && !stateRef.current.session.signedIn) {
-        writeDraft(onboardingDraftKey, JSON.stringify({ ...next, savedAt: Date.now() }));
+        writeDraft(onboardingDraftKey, JSON.stringify({ ...next, reminderTime: stateRef.current.notificationPrefs.reminderTime, savedAt: Date.now() }));
       }
       patch((s) => ({
         ...s, onboarding: next,
@@ -620,13 +672,16 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       showToast('Other devices signed out.', 'info');
     },
     updateUser: async (p) => {
-      if (DEMO_MODE) { patch((s) => ({ ...s, user: { ...s.user, ...p } })); return; }
+      if (DEMO_MODE) { patch((s) => ({ ...s, user: { ...s.user, ...p } })); return false; }
+      // PF14: email is not changed server-side (no re-verification
+      // flow yet). Report it to the caller so the screen shows ONE
+      // honest toast — previously this toast was immediately
+      // overwritten by the screen's "Profile saved." and the user
+      // never learned their email stayed the same.
       const emailChanged = p.email !== undefined && p.email !== stateRef.current.user.email;
       const updated = await userApi.updateProfile({ name: p.name, locale: p.locale });
       patch((s) => ({ ...s, user: updated }));
-      if (emailChanged) {
-        showToast('Email change needs re-verification and is not available yet; your email was not changed.', 'info');
-      }
+      return emailChanged;
     },
     addXp: (amount, minutes) => {
       if (!DEMO_MODE) return; // XP is decided by the server.
@@ -712,19 +767,35 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     },
     toggleSavedVocabulary: (id) => {
       const saved = stateRef.current.savedVocabularyIds.includes(id);
+      const next = !saved;
       patch((s) => ({
         ...s, savedVocabularyIds: saved ? s.savedVocabularyIds.filter((v) => v !== id) : [...s.savedVocabularyIds, id],
       }));
-      if (!DEMO_MODE) {
-        lessonApi.setSavedVocabulary(id, !saved).catch((e) => {
-          patch((s) => ({
-            ...s,
-            savedVocabularyIds: saved ? [...s.savedVocabularyIds, id] : s.savedVocabularyIds.filter((v) => v !== id),
-            offline: isOfflineError(e) ? true : s.offline,
-          }));
+      if (DEMO_MODE) return Promise.resolve(next);
+      const seq = (vocabToggleSeq.current[id] ?? 0) + 1;
+      vocabToggleSeq.current[id] = seq;
+      const run = async (): Promise<boolean> => {
+        try {
+          await lessonApi.setSavedVocabulary(id, next);
+          return next;
+        } catch (e) {
+          // Roll back only when no newer tap has superseded this one.
+          if (vocabToggleSeq.current[id] === seq) {
+            patch((s) => ({
+              ...s,
+              savedVocabularyIds: saved
+                ? (s.savedVocabularyIds.includes(id) ? s.savedVocabularyIds : [...s.savedVocabularyIds, id])
+                : s.savedVocabularyIds.filter((v) => v !== id),
+              offline: isOfflineError(e) ? true : s.offline,
+            }));
+          }
           showToast(`Saved words not updated: ${errorMessage(e)}`, 'error');
-        });
-      }
+          throw e;
+        }
+      };
+      const chained = (vocabToggleChain.current[id] ?? Promise.resolve()).then(run, run);
+      vocabToggleChain.current[id] = chained.catch(() => undefined);
+      return chained;
     },
     toggleBookmark: (lessonId) => {
       const bookmarked = stateRef.current.bookmarkedLessonIds.includes(lessonId);
@@ -813,9 +884,13 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     loadWritingDraft: async (lessonId) => {
       if (DEMO_MODE) return stateRef.current.writingDrafts[lessonId] ?? '';
       const text = await userApi.writingDraft(lessonId);
-      if (text) {
-        patch((s) => ({ ...s, writingDrafts: { ...s.writingDrafts, [lessonId]: text } }));
-      }
+      // PF10: server truth wins even when empty — a draft cleared on
+      // another device must not resurrect from local state.
+      patch((s) => ({
+        ...s,
+        writingDrafts: { ...s.writingDrafts, [lessonId]: text },
+        writingDraftStatus: { ...s.writingDraftStatus, [lessonId]: 'saved' as const },
+      }));
       return text;
     },
     sendSupportMessage: async (message) => {
@@ -911,6 +986,13 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     setNotificationPrefs: (p) => {
       patch((s) => ({ ...s, notificationPrefs: { ...s.notificationPrefs, ...p } }));
       queuePrefs({ notifications: p });
+      // PF02: pre-account reminder choices ride in the onboarding
+      // draft so a refresh at the notifications step keeps them.
+      if (!DEMO_MODE && !stateRef.current.session.signedIn && p.reminderTime) {
+        writeDraft(onboardingDraftKey, JSON.stringify({
+          ...stateRef.current.onboarding, reminderTime: p.reminderTime, savedAt: Date.now(),
+        }));
+      }
     },
     setLearningPrefs: (p) => {
       patch((s) => ({ ...s, learningPrefs: { ...s.learningPrefs, ...p } }));
@@ -934,23 +1016,36 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       patch((s) => ({ ...s, offline }));
     },
     setWritingDraft: (lessonId, text) => {
-      patch((s) => ({ ...s, writingDrafts: { ...s.writingDrafts, [lessonId]: text } }));
+      patch((s) => ({
+        ...s,
+        writingDrafts: { ...s.writingDrafts, [lessonId]: text },
+        writingDraftStatus: DEMO_MODE ? s.writingDraftStatus
+          : { ...s.writingDraftStatus, [lessonId]: 'saving' as const },
+      }));
       if (!DEMO_MODE) {
         const owner = stateRef.current.user.id;
         if (draftTimers.current[lessonId]) clearTimeout(draftTimers.current[lessonId]);
         draftTimers.current[lessonId] = setTimeout(() => {
           // Never save account A's draft into account B (H-8).
           if (!stateRef.current.session.signedIn || stateRef.current.user.id !== owner) return;
-          lessonApi.saveWritingDraft(lessonId, text).catch((e) => {
-            if (isOfflineError(e)) patch((s) => ({ ...s, offline: true }));
-          });
+          void enqueueDraftSave(lessonId, text, owner).catch(() => undefined);
         }, 800);
       }
     },
-    reportContent: (id) => {
+    saveWritingDraftNow: async (lessonId) => {
+      if (DEMO_MODE) return;
+      if (draftTimers.current[lessonId]) {
+        clearTimeout(draftTimers.current[lessonId]);
+        delete draftTimers.current[lessonId];
+      }
+      const owner = stateRef.current.user.id;
+      const text = stateRef.current.writingDrafts[lessonId] ?? '';
+      await enqueueDraftSave(lessonId, text, owner);
+    },
+    reportContent: (id, reason) => {
       patch((s) => ({ ...s, reportedContent: [...s.reportedContent, id] }));
       if (!DEMO_MODE) {
-        lessonApi.reportContent(id).catch((e) => {
+        lessonApi.reportContent(id, reason).catch((e) => {
           showToast(`Report not sent: ${errorMessage(e)}`, 'error');
         });
       }
@@ -999,7 +1094,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       repository.setOffline(false);
       setState(demoState());
     },
-  }), [applyBootstrap, clearPendingWork, completeSignIn, patch, queuePrefs, refreshBootstrap, retryBootstrap, showToast]);
+  }), [applyBootstrap, clearPendingWork, completeSignIn, enqueueDraftSave, patch, queuePrefs, refreshBootstrap, retryBootstrap, showToast]);
 
   const value = useMemo(() => ({ state, actions }), [state, actions]);
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

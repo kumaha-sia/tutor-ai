@@ -75,6 +75,19 @@ export async function getVoiceQuotaAvailableSeconds(): Promise<number | null> {
   return typeof raw.quota?.availableSeconds === 'number' ? raw.quota.availableSeconds : null;
 }
 
+export interface VoiceAvailability {
+  available: boolean;
+  reason: 'ready' | 'not_configured' | 'budget_exhausted' | string;
+}
+
+/** PF08-S2: could a live session start right now (provider configured
+ *  and within daily budget)? Checked on the Ready screen so it never
+ *  claims Leri is ready and only fails after Start. */
+export async function getVoiceAvailability(): Promise<VoiceAvailability> {
+  const raw = await apiRequest<{ available?: boolean; reason?: string }>('/voice/availability');
+  return { available: raw.available === true, reason: raw.reason ?? 'not_configured' };
+}
+
 export interface VoiceSessionCreated {
   sessionId: string;
   streamUrl: string;
@@ -99,6 +112,10 @@ export async function createVoiceSession(params: {
   /** Chosen setup: stored server-side, enters the prompt + title. */
   modeId?: string;
   scenarioId?: string;
+  /** PF08-S1: style/persona/accent really enter the tutor instruction. */
+  style?: 'guided' | 'free-flow';
+  voicePersona?: string;
+  accent?: string;
 }): Promise<VoiceSessionCreated> {
   const raw = await apiRequest<{
     sessionId: string;
@@ -116,6 +133,9 @@ export async function createVoiceSession(params: {
       requestedSeconds: params.requestedSeconds,
       ...(params.modeId ? { modeId: params.modeId } : {}),
       ...(params.scenarioId ? { scenarioId: params.scenarioId } : {}),
+      ...(params.style ? { style: params.style } : {}),
+      ...(params.voicePersona ? { voicePersona: params.voicePersona } : {}),
+      ...(params.accent ? { accent: params.accent } : {}),
     },
   });
   if (!raw.streamToken) {
@@ -154,6 +174,7 @@ export interface VoiceSessionResult {
   releasedSeconds: number | null;
   quotaAvailableSeconds: number | null;
   quotaResetDate: string | null;
+  xpEarned: number;
   transcript: VoiceTranscriptSegment[];
 }
 
@@ -167,6 +188,7 @@ export async function getVoiceSessionResult(sessionId: string): Promise<VoiceSes
     settledSeconds?: number;
     releasedSeconds?: number;
     quota?: { availableSeconds?: number; resetDate?: string };
+    xpEarned?: number;
     transcript?: VoiceTranscriptSegment[];
   }>(`/voice/sessions/${encodeURIComponent(sessionId)}`);
   return {
@@ -180,6 +202,7 @@ export async function getVoiceSessionResult(sessionId: string): Promise<VoiceSes
     quotaAvailableSeconds:
       typeof raw.quota?.availableSeconds === 'number' ? raw.quota.availableSeconds : null,
     quotaResetDate: raw.quota?.resetDate ?? null,
+    xpEarned: typeof raw.xpEarned === 'number' ? raw.xpEarned : 0,
     transcript: raw.transcript ?? [],
   };
 }

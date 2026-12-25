@@ -49,6 +49,15 @@ func textQuotaLimits(premium bool) (messages, writing int) {
 	return 30, 10
 }
 
+// plural picks the singular form only for exactly 1 (PF09: the end
+// summary said "1 corrections").
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
 type textProviderCfg struct {
 	key, model string
 	estCost    int64 // per billed provider call
@@ -139,10 +148,10 @@ func (s *Server) reserveTextBudget(ctx context.Context, tx pgx.Tx) (*textProvide
 	}
 	if budgetBlocked {
 		return nil, errf(http.StatusServiceUnavailable, "PROVIDER_BUDGET_EXHAUSTED",
-			"The daily text tutor budget is reached; try again tomorrow — lessons stay available")
+			"The daily AI text budget is reached; try again tomorrow — lessons stay available")
 	}
 	return nil, errf(http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE",
-		"The text tutor is not available yet (provider not configured)")
+		"AI text features are not available yet (provider not configured)")
 }
 
 // settleTextBudget converts the reservation into actual spend for
@@ -459,7 +468,7 @@ func (s *Server) generateJSON(ctx context.Context, cfg *textProviderCfg, system 
 	}
 	if err := validate([]byte(raw2)); err != nil {
 		return nil, 0, 0, billed, errf(http.StatusBadGateway, "PROVIDER_ERROR",
-			"Invalid tutor response; please send again")
+			"The AI response could not be read; please try again")
 	}
 	return []byte(raw2), inTok + in2, outTok + out2, billed, nil
 }
@@ -1024,6 +1033,16 @@ func (s *Server) postConversationMessage(w http.ResponseWriter, r *http.Request)
 		_ = tx2.QueryRow(ctx, `SELECT id,created_at FROM text_messages
 			WHERE conversation_id=$1 AND speaker='learner' ORDER BY created_at DESC,id DESC LIMIT 1`,
 			convID).Scan(&learnerID, &learnerAt)
+		// PF09: regenerate replaces the previous tutor reply to that
+		// learner turn — appending left duplicate bubbles and double
+		// counted corrections in the end summary. Only on success
+		// (this tx), so a provider failure keeps the old reply.
+		if _, err := tx2.Exec(ctx, `DELETE FROM text_messages
+			WHERE conversation_id=$1 AND speaker='tutor' AND created_at >= $2`,
+			convID, learnerAt); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	tutorID := platform.NewUUID()
 	tutorAt := s.now()
@@ -1088,16 +1107,24 @@ func (s *Server) endConversation(w http.ResponseWriter, r *http.Request) {
 	if status != "ended" {
 		now := s.now()
 		ended = &now
-		summary = fmt.Sprintf("You exchanged %d learner turns and received %d corrections. Keep practising!",
-			learnerTurns, corrections)
+		summary = fmt.Sprintf("You exchanged %d learner %s and received %d %s. Keep practising!",
+			learnerTurns, plural(learnerTurns, "turn", "turns"),
+			corrections, plural(corrections, "correction", "corrections"))
 		xp := 0
 		if learnerTurns >= 3 {
-			awarded, err := awardXP(ctx, tx, userID, 20, "conversation", convID)
+			// PF09: +20 per conversation let 3-turn chats farm XP up
+			// to the 30-message daily quota (200 XP/day). Conversation
+			// XP is once per day (ledger ref), like assessment XP.
+			awarded, err := awardXP(ctx, tx, userID, 20, "conversation",
+				"conversation:"+now.UTC().Format("2006-01-02"))
 			if err != nil {
 				s.fail(w, r, err)
 				return
 			}
 			xp = awarded
+			if xp == 0 {
+				summary += " Today's conversation XP was already awarded."
+			}
 		}
 		xpAwarded = xp
 		if _, err := tx.Exec(ctx, `UPDATE text_conversations
@@ -1176,15 +1203,31 @@ func (s *Server) writingFeedback(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	if req.LessonID != "" {
-		var exists bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM lessons WHERE slug=$1 AND status='published')`,
-			req.LessonID).Scan(&exists); err != nil {
+		// PF10-S3: feedback tied to a lesson uses that lesson's own
+		// writing prompt from the server, never a client-supplied
+		// prompt, and only writing lessons take writing feedback.
+		var lessonKind, blockBody string
+		err := tx.QueryRow(ctx, `SELECT l.kind, COALESCE((
+			SELECT b.body FROM lesson_blocks b
+			WHERE b.lesson_slug=l.slug AND b.lesson_version=l.version AND b.kind='writing'
+			ORDER BY b.sort_order LIMIT 1), '')
+			FROM lessons l WHERE l.slug=$1 AND l.status='published'
+			ORDER BY l.version DESC LIMIT 1`, req.LessonID).Scan(&lessonKind, &blockBody)
+		if isNoRows(err) {
+			s.fail(w, r, errNotFound)
+			return
+		}
+		if err != nil {
 			s.fail(w, r, err)
 			return
 		}
-		if !exists {
-			s.fail(w, r, errNotFound)
+		if lessonKind != "writing" {
+			writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
+				"This lesson has no writing editor", nil)
 			return
+		}
+		if strings.TrimSpace(blockBody) != "" {
+			req.Prompt = blockBody
 		}
 	}
 	if stored, handled, err := s.lookupTextUsageIdem(ctx, tx, userID, "writing_feedback", idem); err != nil {

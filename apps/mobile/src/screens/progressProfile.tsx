@@ -60,8 +60,10 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
           }}>
             <AppText variant="caption" color="success" style={{ fontWeight: '800' }}>
               {state.progress.speakingGrowthPercent > 0
-                ? `+${state.progress.speakingGrowthPercent}%`
-                : 'No growth measured yet'}
+                ? `+${state.progress.speakingGrowthPercent}% vs last week`
+                : state.progress.speakingGrowthPercent < 0
+                  ? `${state.progress.speakingGrowthPercent}% vs last week`
+                  : 'No growth measured yet'}
             </AppText>
           </View>
         </View>
@@ -80,20 +82,22 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
 
       <Card style={{ alignItems: 'center', paddingVertical: 14, gap: 4 }}>
         <AppText variant="h4" style={{ alignSelf: 'flex-start' }}>Skill radar</AppText>
-        <RadarChart size={212} data={[
+        <RadarChart size={228} data={[
           { label: 'Speaking', value: skill('speaking') },
+          { label: 'Listening', value: skill('listening') },
+          { label: 'Reading', value: skill('reading') },
+          { label: 'Writing', value: skill('writing') },
           { label: 'Vocabulary', value: skill('vocabulary') },
           { label: 'Grammar', value: skill('grammar') },
           { label: 'Pronunciation', value: skill('pronunciation') },
-          { label: 'Listening', value: skill('listening') },
         ]} />
-        {['speaking', 'vocabulary', 'grammar', 'pronunciation', 'listening'].every((k) => skill(k) === 0) ? (
+        {['speaking', 'listening', 'reading', 'writing', 'vocabulary', 'grammar', 'pronunciation'].every((k) => skill(k) === 0) ? (
           <AppText variant="caption" color="tertiary" style={{ textAlign: 'center' }}>
             No scored practice yet — the radar fills in as you practise. It is not a level judgement.
           </AppText>
         ) : (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, justifyContent: 'center' }}>
-            {(['speaking', 'vocabulary', 'grammar', 'pronunciation', 'listening'] as const).map((k) => (
+            {(['speaking', 'listening', 'reading', 'writing', 'vocabulary', 'grammar', 'pronunciation'] as const).map((k) => (
               <Badge key={k} label={`${skillLabel(k)} ${skill(k)}`} tone="info" />
             ))}
           </View>
@@ -106,7 +110,10 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
           : milestones.error ? <ErrorState message={milestones.error} onRetry={milestones.retry} />
           : (
             <View style={{ flexDirection: 'row', gap: 6 }}>
-              {(milestones.data ?? []).slice(0, 4).map((m) => (
+              {[...(milestones.data ?? [])]
+                .sort((a, b) => Number(Boolean(b.achieved)) - Number(Boolean(a.achieved))
+                  || ((b.value ?? 0) / b.target) - ((a.value ?? 0) / a.target))
+                .slice(0, 4).map((m) => (
                 <AchievementBadge key={m.id} icon={m.icon as never} label={m.title}
                   earned={DEMO_MODE
                     ? (m.metric === 'xp' ? state.progress.xp >= m.target
@@ -143,9 +150,11 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Ionicons name="sparkles" size={19} color="#FFB59E" />
           <AppText variant="h3" color="#FFFFFF" style={{ flex: 1 }}>
-            {DEMO_MODE || state.progress.speakingGrowthPercent > 0
-              ? `You’re speaking ${state.progress.speakingGrowthPercent}% more confidently!`
-              : 'Every speaking minute builds confidence!'}
+            {state.progress.speakingGrowthPercent > 0
+              ? `You’re speaking ${state.progress.speakingGrowthPercent}% more than last week!`
+              : state.progress.speakingGrowthPercent < 0
+                ? 'Speaking time dipped this week — a short session today helps.'
+                : 'Every speaking minute builds confidence!'}
           </AppText>
         </View>
         <Button title="Keep Going" variant="white" size="medium"
@@ -166,7 +175,7 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
       <Card>
         <AppText variant="h4">Learning time — {totalMinutes} minutes</AppText>
         <AppText variant="caption" color="secondary">
-          {period === 'week' ? 'This week, minutes per day.' : period === 'month' ? 'This month, minutes per week.' : 'Minutes per month since joining.'}
+          {period === 'week' ? 'This week, minutes per day.' : period === 'month' ? 'This month, by day of month (last bar: day 22 to month end).' : 'Minutes per month since joining.'}
         </AppText>
         <BarChart height={132} data={bars.map((b) => ({ label: b.label, value: b.minutes }))} />
       </Card>
@@ -250,9 +259,11 @@ export function SkillDetailScreen({ nav, skill }: ScreenProps & { skill: string 
         ) : null}
         <AppText variant="caption" color="secondary">
           {detail.trend.length >= 2
-            ? (detail.trend[detail.trend.length - 1] >= detail.trend[0]
+            ? (detail.trend[detail.trend.length - 1] > detail.trend[0]
               ? `Up ${detail.trend[detail.trend.length - 1] - detail.trend[0]} points across your last ${detail.trend.length} scored activities.`
-              : 'A dip is normal — short regular practice brings it back.')
+              : detail.trend[detail.trend.length - 1] === detail.trend[0]
+                ? `Steady across your last ${detail.trend.length} scored activities.`
+                : 'A dip is normal — short regular practice brings it back.')
             : 'Scores average your scored activities; more practice makes the estimate steadier.'}
         </AppText>
       </Card>
@@ -359,7 +370,7 @@ export function MilestonesScreen({ nav }: ScreenProps) {
                 </Card>
               )}
             <SectionHeader title="Coming up" />
-            {rows.filter((m) => !m.achieved).map((m) => (
+            {rows.filter((m) => !m.achieved && m.id !== next?.id).map((m) => (
               <Card key={m.id}>
                 <ListRow icon={m.icon as never} title={m.title} subtitle={m.description}
                   value={`${m.value}/${m.target}`} />
@@ -386,11 +397,11 @@ export function ProfileOverviewScreen({ nav }: ScreenProps) {
       <HeroCard variant="compact" illustration="welcome" minHeight={140}
         title={state.user.name} subtitle={state.user.email}>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          <Badge label={`Est. ${levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource)}`} tone="white" />
-          <Badge label={state.subscription.planId === 'free' ? 'Free plan' : 'Pro'} tone="white" />
+          <Badge label={state.user.levelSource === 'none' ? 'Level not placed yet' : `Est. ${levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource)}`} tone="white" />
+          <Badge label={state.subscription.planId === 'free' ? 'Free plan' : 'Premium'} tone="white" />
         </View>
         <AppText variant="caption" color="#EDE9FF">
-          Goal: {state.onboarding.goals.length ? `${state.onboarding.goals.length} selected` : 'not set yet'} ·
+          Goal: {state.onboarding.goals.length ? state.onboarding.goals.join(', ') : 'not set yet'} ·
           {' '}{state.learningPrefs.dailyGoalMinutes} min/day
         </AppText>
       </HeroCard>
@@ -414,7 +425,8 @@ export function ProfileOverviewScreen({ nav }: ScreenProps) {
       </Card>
       <Card>
         <ListRow icon="ribbon-outline" title="Subscription"
-          subtitle={state.subscription.planId === 'free' ? 'Free plan' : `${state.subscription.planId} · ${state.subscription.status}`}
+          subtitle={state.subscription.planId === 'free' ? 'Free plan'
+            : `${state.subscription.planName ?? 'Premium'} · ${state.subscription.status === 'cancelled' ? 'cancelled, access until period end' : 'active'}`}
           onPress={() => nav.navigate({ name: 'SubscriptionManage' })} />
         <Divider />
         <ListRow icon="pie-chart-outline" title="Usage and quota"
@@ -466,7 +478,12 @@ export function EditProfileScreen({ nav }: ScreenProps) {
       return;
     }
     actions.updateUser(patch)
-      .then(() => { actions.showToast('Profile saved.'); nav.goBack(); })
+      .then((emailChanged) => {
+        actions.showToast(emailChanged
+          ? 'Profile saved. Email change is not available yet — your sign-in email stays the same.'
+          : 'Profile saved.', emailChanged ? 'info' : 'success');
+        nav.goBack();
+      })
       .catch((e) => {
         // QA29 T4: server field errors belong to their own field.
         const fields = fieldErrors(e);
@@ -495,7 +512,7 @@ export function EditProfileScreen({ nav }: ScreenProps) {
         error={errors.name} autoComplete="name" hint={`${[...name].length}/${PROFILE_NAME_MAX}`} />
       <Field label="Email address" value={email} onChangeText={setEmail} error={errors.email}
         keyboardType="email-address" autoCapitalize="none" autoComplete="email"
-        hint="Changing email needs re-verification; name and locale save right away." />
+        hint="Email change is not available yet; name and locale save right away." />
       <SectionHeader title="Locale" />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {['en-US', 'en-GB', 'id-ID'].map((l) => (
@@ -524,7 +541,7 @@ export function LearningPreferencesScreen({ nav }: ScreenProps) {
       <ScreenHeader title="Learning preferences" subtitle="Applied to your path and tutor immediately." onBack={nav.goBack} />
       <HeroCard variant="soft" illustration="reading" minHeight={112}
         title={`${prefs.dailyGoalMinutes} minutes a day`}
-        subtitle={`${prefs.topics.length} topics · ${prefs.targetAccent} accent · ${prefs.correctionStyle} corrections`} />
+        subtitle={`${prefs.topics.length} topic${prefs.topics.length === 1 ? '' : 's'} · ${prefs.targetAccent} accent · ${prefs.correctionStyle} corrections`} />
       <SectionHeader title="Daily goal" />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {[5, 10, 15, 20, 30].map((minutes) => (
@@ -643,7 +660,7 @@ export function LanguageAccessibilityScreen({ nav }: ScreenProps) {
       <SectionHeader title="App language" />
       <ChoiceRow title="English" subtitle="Full UI language." selected={a11y.appLanguage === 'en'}
         onPress={() => actions.setAccessibility({ appLanguage: 'en' })} />
-      <ChoiceRow title="Bahasa Indonesia" subtitle="Navigation and key headings; remaining strings stay English for now."
+      <ChoiceRow title="Bahasa Indonesia" subtitle="Tab labels in Bahasa Indonesia; the rest of the UI stays English for now."
         selected={a11y.appLanguage === 'id'}
         onPress={() => actions.setAccessibility({ appLanguage: 'id' })} />
       <SectionHeader title="Learning language" />
@@ -890,7 +907,6 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
               setExportError(exportReady && !exportDone
                 ? `${msg} Your previous export download above is still available.`
                 : msg);
-              actions.showToast(msg, 'error');
             })
             .finally(() => setExporting(false));
         }}
@@ -937,6 +953,9 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
   const [messageError, setMessageError] = useState<string | undefined>(undefined);
   const [sent, setSent] = useState(false);
   const [sending, setSending] = useState(false);
+  const [report, setReport] = useState<null | { kind: 'content' | 'ai'; title: string; prefix: string }>(null);
+  const [reportDetail, setReportDetail] = useState('');
+  const [reportSending, setReportSending] = useState(false);
   const filtered = (faqs.data ?? []).filter((f) =>
     !query || `${f.question} ${f.answer} ${f.category}`.toLowerCase().includes(query.toLowerCase()));
   return (
@@ -966,8 +985,12 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
         ))}
       <SectionHeader title="Contact support" />
       {sent ? (
-        <Banner tone="success" title="Message received"
-          body={DEMO_MODE ? SUPPORT_SENT_BODY_DEMO : SUPPORT_SENT_BODY_API} />
+        <View style={{ gap: 10 }}>
+          <Banner tone="success" title="Message received"
+            body={DEMO_MODE ? SUPPORT_SENT_BODY_DEMO : SUPPORT_SENT_BODY_API} />
+          <Button title="Send another message" variant="secondary" size="medium"
+            onPress={() => setSent(false)} />
+        </View>
       ) : (
         <Card>
           <Field label="Your message" value={message} multiline
@@ -989,18 +1012,10 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
       )}
       <Card>
         <ListRow icon="flag-outline" title="Report a content issue" subtitle="Lessons, words, examples"
-          onPress={() => {
-            if (DEMO_MODE) { actions.showToast('Content report noted.', 'info'); return; }
-            void actions.sendSupportMessage('Report a content issue: please review lesson/word content I flagged from Help.')
-              .then((ok) => { if (ok) actions.showToast('Report sent to the support team.'); });
-          }} />
+          onPress={() => { setReportDetail(''); setReport({ kind: 'content', title: 'Report a content issue', prefix: 'Report a content issue' }); }} />
         <Divider />
         <ListRow icon="chatbubble-ellipses-outline" title="Report AI feedback" subtitle="Incorrect or unhelpful correction"
-          onPress={() => {
-            if (DEMO_MODE) { actions.showToast('Feedback report noted.', 'info'); return; }
-            void actions.sendSupportMessage('Report AI feedback: an incorrect or unhelpful correction from a tutor conversation.')
-              .then((ok) => { if (ok) actions.showToast('Report sent to the support team.'); });
-          }} />
+          onPress={() => { setReportDetail(''); setReport({ kind: 'ai', title: 'Report AI feedback', prefix: 'Report AI feedback' }); }} />
         <Divider />
         <ListRow icon="document-text-outline" title="Terms" onPress={() => nav.navigate({ name: 'LegalDoc', doc: 'terms' })} />
         <Divider />
@@ -1031,6 +1046,32 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
           </Card>
         </>
       )}
+      <Dialog visible={report !== null} title={report?.title ?? 'Report'}
+        body="Tell us what happened so the team can find it. The report goes to the same support inbox."
+        confirmLabel={reportSending ? 'Sending…' : 'Send report'} cancelLabel="Cancel"
+        onConfirm={() => {
+          if (!report) return;
+          const detail = reportDetail.trim();
+          const text = detail ? `${report.prefix}: ${detail}` : `${report.prefix} (no detail given).`;
+          if (DEMO_MODE) {
+            setReport(null);
+            actions.showToast('Report noted in this preview.', 'info');
+            return;
+          }
+          setReportSending(true);
+          void actions.sendSupportMessage(text)
+            .then((ok) => {
+              if (ok) { setReport(null); actions.showToast('Report sent to the support team.'); }
+            })
+            .finally(() => setReportSending(false));
+        }}
+        onCancel={() => setReport(null)}>
+        <Field label="What happened?" value={reportDetail} multiline
+          onChangeText={setReportDetail}
+          placeholder={report?.kind === 'ai'
+            ? 'e.g. The tutor corrected a correct sentence in my last conversation…'
+            : 'e.g. Lesson “At the café”, example 3 has a wrong translation…'} />
+      </Dialog>
     </Page>
   );
 }
@@ -1098,7 +1139,7 @@ export function SignOutDeleteScreen({ nav }: ScreenProps) {
                   .finally(() => setDeleting(false));
               }} />
             <Button title="Cancel deletion" variant="tertiary"
-              onPress={() => { setDeleteStep(0); setTyped(''); setDeleteError(null); }} />
+              onPress={() => { setDeleteStep(0); setTyped(''); setDeletePassword(''); setDeleteError(null); }} />
           </View>
         )}
       </Card>

@@ -12,6 +12,7 @@
 //    dim and a violet focus ring for keyboard users. On native the
 //    wrapper is a pass-through with the original props untouched.
 import React from 'react';
+import { shouldBlockPressAfterScreenChange } from '../domain/format';
 import {
   Platform, Pressable as RNPressable, PressableProps, View, ViewStyle,
 } from 'react-native';
@@ -45,16 +46,32 @@ function webInteractionStyle(
   };
 }
 
+// PF01 press guard: App notes every screen change; a press landing
+// within the guard window is the tail of the double-tap/click that
+// navigated here and must not activate this screen's controls.
+let screenChangedAt = 0;
+export function noteScreenChange(now: number = Date.now()): void {
+  screenChangedAt = now;
+}
+
 export const Pressable = React.forwardRef<View, PressableProps>(
   function Pressable(props, ref) {
+    const { onPress, ...guarded } = props;
+    const safeOnPress = onPress
+      ? (e: Parameters<NonNullable<PressableProps['onPress']>>[0]) => {
+          if (shouldBlockPressAfterScreenChange(screenChangedAt, Date.now())) return;
+          onPress(e);
+        }
+      : onPress;
     if (!IS_WEB) {
-      return <RNPressable ref={ref} {...props} />;
+      return <RNPressable ref={ref} {...guarded} onPress={safeOnPress} />;
     }
-    const { style, disabled, ...rest } = props;
+    const { style, disabled, ...rest } = guarded;
     return (
       <RNPressable
         ref={ref}
         disabled={disabled}
+        onPress={safeOnPress}
         {...rest}
         style={(state) => [
           typeof style === 'function'

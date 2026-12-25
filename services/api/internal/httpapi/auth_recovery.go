@@ -297,9 +297,8 @@ func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) {
 			"email": "Email is required", "code": "Code is required"}))
 		return
 	}
-	if len(req.NewPassword) < 10 {
-		s.fail(w, r, validationErr(map[string]string{
-			"newPassword": "Password must be at least 10 characters"}))
+	if msg := newPasswordError(req.NewPassword); msg != "" {
+		s.fail(w, r, validationErr(map[string]string{"newPassword": msg}))
 		return
 	}
 	ctx := r.Context()
@@ -365,9 +364,8 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	if len(req.NewPassword) < 10 {
-		s.fail(w, r, validationErr(map[string]string{
-			"newPassword": "Password must be at least 10 characters"}))
+	if msg := newPasswordError(req.NewPassword); msg != "" {
+		s.fail(w, r, validationErr(map[string]string{"newPassword": msg}))
 		return
 	}
 	userID := claims(r).Subject

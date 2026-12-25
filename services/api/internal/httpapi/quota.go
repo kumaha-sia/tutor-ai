@@ -33,6 +33,20 @@ type entitlement struct {
 	CancelledAt *time.Time
 }
 
+// voiceResetDate (PF13): when the current voice-quota window ends.
+// Annual plans refill monthly, so their reset is the 1st of next
+// month (capped at entitlement end), not the end of the year.
+func voiceResetDate(ent *entitlement, now time.Time) string {
+	end := ent.EndsAt
+	if ent.Interval == "year" {
+		next := time.Date(now.UTC().Year(), now.UTC().Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, 1, 0)
+		if next.Before(end) {
+			end = next
+		}
+	}
+	return end.UTC().Format("2006-01-02")
+}
+
 // ensureEntitlement returns the entitlement covering now: an active
 // premium grant wins, otherwise the free plan for the current UTC
 // calendar month (created + granted lazily, idempotently). An expired
@@ -52,13 +66,36 @@ func ensureEntitlement(ctx context.Context, tx pgx.Tx, userID string, now time.T
 		&e.PlanSecs, &e.PlanName, &e.Price, &e.Interval, &e.CancelledAt)
 	if err == nil {
 		// Annual plans grant voice seconds per month, not per year:
-		// top up the current month's grant idempotently. Cancelled
-		// entitlements keep access (and monthly grants) until ends_at.
+		// top up the current month's grant idempotently. PF13: unused
+		// seconds from earlier months expire at the rollover instead
+		// of silently accumulating past the advertised monthly limit
+		// (available excludes active reservations, so a live session
+		// crossing midnight on the 1st keeps its reserved seconds).
+		// Cancelled entitlements keep access (and monthly grants)
+		// until ends_at.
 		if e.Interval == "year" {
 			idem := "grant:" + e.ID + ":" + now.UTC().Format("2006-01")
-			if err := ledgerInsert(ctx, tx, userID, e.ID, "", "grant", e.PlanSecs, idem,
-				"grant bulanan plan tahunan"); err != nil {
+			var granted bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM quota_ledger
+				WHERE idempotency_key=$1)`, idem).Scan(&granted); err != nil {
 				return nil, err
+			}
+			if !granted {
+				q, err := quotaOf(ctx, tx, e.ID)
+				if err != nil {
+					return nil, err
+				}
+				if q.Available > 0 {
+					if err := ledgerInsert(ctx, tx, userID, e.ID, "", "adjust", -q.Available,
+						"expire:"+e.ID+":"+now.UTC().Format("2006-01"),
+						"sisa kuota bulan sebelumnya kedaluwarsa"); err != nil {
+						return nil, err
+					}
+				}
+				if err := ledgerInsert(ctx, tx, userID, e.ID, "", "grant", e.PlanSecs, idem,
+					"grant bulanan plan tahunan"); err != nil {
+					return nil, err
+				}
 			}
 		}
 		return &e, nil
@@ -373,7 +410,7 @@ func (s *Server) createReservation(w http.ResponseWriter, r *http.Request) {
 	}
 	if reserve < minSessionSeconds {
 		writeErr(w, r, http.StatusForbidden, "QUOTA_EXHAUSTED", "Voice quota for this period is used up",
-			map[string]any{"feature": "voice_seconds", "availableSeconds": q.Available, "resetDate": ent.EndsAt.UTC().Format("2006-01-02")})
+			map[string]any{"feature": "voice_seconds", "availableSeconds": q.Available, "resetDate": voiceResetDate(ent, s.now())})
 		return
 	}
 	// Provider routing + daily budget fence, same transaction.

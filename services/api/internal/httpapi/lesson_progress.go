@@ -8,20 +8,21 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/kumaha-sia/tutor-ai/services/api/internal/platform"
 )
 
 func (s *Server) lessonExists(r *http.Request, slug string) (version int, skill string, xpReward int, err error) {
-	version, skill, xpReward, _, err = s.lessonMeta(r, slug)
+	version, skill, xpReward, _, _, err = s.lessonMeta(r, slug)
 	return
 }
 
-func (s *Server) lessonMeta(r *http.Request, slug string) (version int, skill string, xpReward, durationMinutes int, err error) {
-	err = s.pool.QueryRow(r.Context(), `SELECT version,skill,xp_reward,duration_minutes FROM lessons
+func (s *Server) lessonMeta(r *http.Request, slug string) (version int, skill string, xpReward, durationMinutes int, kind string, err error) {
+	err = s.pool.QueryRow(r.Context(), `SELECT version,skill,xp_reward,duration_minutes,kind FROM lessons
 		WHERE slug=$1 AND status='published' ORDER BY version DESC LIMIT 1`, slug).
-		Scan(&version, &skill, &xpReward, &durationMinutes)
+		Scan(&version, &skill, &xpReward, &durationMinutes, &kind)
 	if isNoRows(err) {
 		err = errNotFound
 	}
@@ -139,7 +140,7 @@ func (s *Server) completeLesson(w http.ResponseWriter, r *http.Request) {
 	userID := claims(r).Subject
 	idem := r.Header.Get("Idempotency-Key")
 	ctx := r.Context()
-	version, skill, xpReward, durationMinutes, err := s.lessonMeta(r, slug)
+	version, skill, xpReward, durationMinutes, kind, err := s.lessonMeta(r, slug)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -210,6 +211,25 @@ func (s *Server) completeLesson(w http.ResponseWriter, r *http.Request) {
 	}
 	alreadyDone := prevState == "selesai"
 
+	// PF10-S1: a writing lesson completes on real writing, not on a
+	// bare complete call. The saved draft must hold at least 10
+	// words (the same floor the editor and feedback use). Repeat
+	// completion of an already-finished lesson stays idempotent.
+	if kind == "writing" && !alreadyDone {
+		var draft string
+		err := tx.QueryRow(ctx, `SELECT body FROM writing_drafts
+			WHERE user_id=$1 AND lesson_slug=$2`, userID, slug).Scan(&draft)
+		if err != nil && !isNoRows(err) {
+			s.fail(w, r, err)
+			return
+		}
+		if len(strings.Fields(draft)) < 10 {
+			writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
+				"Write at least 10 words before submitting this writing lesson", nil)
+			return
+		}
+	}
+
 	if len(order) == 0 {
 		// Non-MCQ lesson: completion XP exactly once, no fake score.
 		xp := 0
@@ -234,9 +254,19 @@ func (s *Server) completeLesson(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		if record {
-			if err := s.recordActivity(ctx, tx, userID, "lesson", slug+":"+idemOrNow(idem),
-				"Lesson completed", credited, nil, skill, xp, slug); err != nil {
+		// PF06: the minutes cap must not swallow the completion
+		// event itself (history/skill evidence) when credited=0.
+		if record || !alreadyDone {
+			// PF12-S1: writing completions are writing activity, so
+			// the History writing filter and writing evidence exist.
+			activityKind := "lesson"
+			if kind == "writing" {
+				activityKind = "writing"
+			}
+			var title string
+			_ = tx.QueryRow(ctx, `SELECT title FROM lessons WHERE slug=$1 ORDER BY version DESC LIMIT 1`, slug).Scan(&title)
+			if err := s.recordActivity(ctx, tx, userID, activityKind, slug+":"+idemOrNow(idem),
+				"Lesson — "+title, credited, nil, skill, xp, slug); err != nil {
 				s.fail(w, r, err)
 				return
 			}
@@ -362,8 +392,15 @@ func (s *Server) completeLesson(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if record {
-		if err := s.recordActivity(ctx, tx, userID, "lesson", attemptID,
+	// PF06: a pass after a failed attempt the same day has
+	// credited=0 (minutes already capped) but must still record
+	// the activity event, or history/skills keep the fail only.
+	if record || firstCompletion {
+		activityKind := "lesson"
+		if kind == "writing" {
+			activityKind = "writing"
+		}
+		if err := s.recordActivity(ctx, tx, userID, activityKind, attemptID,
 			"Lesson — "+title, credited, &scorePct, skill, xp, slug); err != nil {
 			s.fail(w, r, err)
 			return
@@ -398,9 +435,12 @@ func (s *Server) writeCompleteResult(w http.ResponseWriter, r *http.Request, slu
 		"creditedDurationSeconds": creditedSeconds,
 		"progress":                map[string]any{"xp": totalXP},
 	}
+	// PF10-S4: a non-MCQ completion (e.g. writing) has no score but
+	// IS passed; omitting "passed" made the client report failure
+	// after the server had completed the lesson and awarded XP.
+	out["passed"] = score == nil || *score >= 70
 	if score != nil {
 		out["scorePercent"] = *score
-		out["passed"] = *score >= 70
 	}
 	writeJSON(w, http.StatusOK, out)
 }

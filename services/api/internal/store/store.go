@@ -190,6 +190,9 @@ var seedLessons = []lesson{
 		{"q-food-4", "She doesn't like ___.", []string{"spicy food", "spice foods", "a spicy"}, 0, "General likes: spicy food."},
 		{"q-food-5", "Choose the polite answer to 'Thank you'.", []string{"You're welcome.", "Yes, please.", "Here you are."}, 0, "Answer thanks with 'You're welcome'."},
 	}},
+	// PF10-T1: a real writing lesson (no MCQ exercises; the writing
+	// block below is the task). Without it the editor was unreachable.
+	{"l-a1-write-day", "m-a1-daily", "Write about your day", "Write simple sentences about your daily routine.", nil},
 }
 
 // Seed is idempotent: running it twice yields identical catalog/plan rows
@@ -243,9 +246,9 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO courses(slug,version,title,level,description,
 		outcome,level_from,level_to,topics,skills,icon,pro_only,prerequisites)
 		VALUES('english-a1-foundations',1,'English A1 Foundations','A1',
-		'Start from zero: greetings, introductions, numbers, family, daily routines, and ordering food — short lessons with instant feedback.',
+		'Start from zero: greetings, introductions, numbers, family, daily routines, ordering food, and writing about your day — short lessons with instant feedback.',
 		'Greet people, introduce yourself, and handle daily basics.','A1','A1',
-		'["Daily life","Introductions"]','["grammar","vocabulary","speaking"]',
+		'["Daily life","Introductions"]','["grammar","vocabulary","speaking","writing"]',
 		'chatbubbles-outline',false,'None — start here if you are new to English.')
 		ON CONFLICT DO NOTHING`); err != nil {
 		return err
@@ -253,7 +256,7 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 	// Existing installs seeded the old dev-facing description; replace
 	// exactly that legacy copy (never admin-edited text).
 	if _, err := tx.Exec(ctx, `UPDATE courses SET
-		description='Start from zero: greetings, introductions, numbers, family, daily routines, and ordering food — short lessons with instant feedback.',
+		description='Start from zero: greetings, introductions, numbers, family, daily routines, ordering food, and writing about your day — short lessons with instant feedback.',
 		prerequisites='None — start here if you are new to English.'
 		WHERE slug='english-a1-foundations'
 		AND description='Seed course proving the catalog pipeline; not the final curriculum.'`); err != nil {
@@ -278,6 +281,7 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 		"l-a1-family":    {"vocabulary", "vocabulary", 5, `["v-journey"]`},
 		"l-a1-routine":   {"grammar", "grammar", 6, `["v-improve","v-schedule"]`},
 		"l-a1-food":      {"speaking", "speaking", 6, `["v-menu","v-order","v-bill","v-delicious"]`},
+		"l-a1-write-day": {"writing", "writing", 8, `[]`},
 	}
 	for i, l := range seedLessons {
 		meta := lessonMeta[l.slug]
@@ -296,6 +300,12 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 				return err
 			}
 		}
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO lesson_blocks(slug,lesson_slug,lesson_version,kind,title,body,sort_order)
+		VALUES('b-write-day','l-a1-write-day',1,'writing','Your writing task',$1,1)
+		ON CONFLICT (slug,lesson_slug,lesson_version) DO NOTHING`,
+		"Write 40–60 words about your day. What time do you get up? What do you do in the morning, in the afternoon, and in the evening? Use simple sentences, for example: “I get up at six. I eat breakfast with my family.”"); err != nil {
+		return err
 	}
 	// Tutor catalogue (docs/bmad/04 §6): the same starter modes/scenarios
 	// the mobile demo seed carries, now served by the API so API-mode D1/D2

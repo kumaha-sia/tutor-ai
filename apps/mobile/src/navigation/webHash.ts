@@ -85,6 +85,11 @@ export function routeToHash(phase: 'auth' | 'main', tab: TabId, route: Route): s
     return AUTH_ROUTES.has(route.name) ? `#/auth/${route.name}` : '#/auth/Welcome';
   }
   const base = `#/main/${tab}/${route.name}`;
+  if (route.name === 'Pronunciation' && route.phrase) {
+    const q = new URLSearchParams({ phrase: route.phrase.slice(0, 200) });
+    if (route.focus) q.set('focus', route.focus.slice(0, 80));
+    return `${base}?${q.toString()}`;
+  }
   if (SIMPLE_MAIN.has(route.name)) return base;
   const idKey = ID_ROUTES[route.name];
   if (idKey) {
@@ -132,6 +137,11 @@ export function hashToRoute(hash: string): HashLocation | null {
   const tab = (TABS.includes(parts[0] as TabId) ? parts[0] : 'home') as TabId;
   const name = parts[1];
   if (!name) return { phase: 'main', tab, route: tabRoot(tab) };
+  if (name === 'Pronunciation') {
+    const phrase = q.get('phrase')?.slice(0, 200) || undefined;
+    const focus = q.get('focus')?.slice(0, 80) || undefined;
+    return { phase: 'main', tab, route: { name, phrase, focus } };
+  }
   if (SIMPLE_MAIN.has(name)) return { phase: 'main', tab, route: { name } as Route };
   const idKey = ID_ROUTES[name];
   if (idKey) {
@@ -163,8 +173,14 @@ export function hashToRoute(hash: string): HashLocation | null {
       if (!setup) return { phase: 'main', tab: 'tutor', route: { name: 'TutorHome' } };
       return { phase: 'main', tab, route: { name, setup } };
     }
-    case 'LegalDoc':
-      return { phase: 'main', tab, route: { name, doc: q.get('doc') === 'terms' ? 'terms' : 'privacy' } };
+    case 'LegalDoc': {
+      // PF15: an unknown doc must not silently render Privacy.
+      const doc = q.get('doc');
+      if (doc !== 'terms' && doc !== 'privacy') {
+        return { phase: 'main', tab, route: { name: 'HelpSupport' } };
+      }
+      return { phase: 'main', tab, route: { name, doc } };
+    }
     case 'TutorError':
       return { phase: 'main', tab, route: { name, reason: q.get('reason') ?? 'unknown' } };
     default:
@@ -185,7 +201,10 @@ export function tabRoot(tab: TabId): Route {
 /** S8: an unknown hash must not linger in the URL while Welcome is
  *  shown. Returns the hash to replace it with, or null when the
  *  current hash is valid (or empty). */
-export function normalizeHash(hash: string): string | null {
+export function normalizeHash(hash: string, signedIn = false): string | null {
   if (!hash || hash === '#') return null;
-  return hashToRoute(hash) ? null : '#/auth/Welcome';
+  if (hashToRoute(hash)) return null;
+  // PF04: a garbage hash while signed in must not dump the learner
+  // on Welcome looking signed out — land on Home instead.
+  return signedIn ? '#/main/home/Home' : '#/auth/Welcome';
 }

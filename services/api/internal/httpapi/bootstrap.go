@@ -459,6 +459,18 @@ func (s *Server) putSavedVocabulary(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteSavedVocabulary(w http.ResponseWriter, r *http.Request) {
+	// PF11: unsave mirrors save — an unknown word is 404, not a
+	// silent success that hides a client bug.
+	var exists bool
+	if err := s.pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM vocabulary_items WHERE id=$1)`,
+		r.PathValue("id")).Scan(&exists); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !exists {
+		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "Vocabulary not found", nil)
+		return
+	}
 	if _, err := s.pool.Exec(r.Context(),
 		`DELETE FROM saved_vocabulary WHERE user_id=$1 AND vocabulary_id=$2`,
 		claims(r).Subject, r.PathValue("id")); err != nil {
@@ -580,7 +592,7 @@ func (s *Server) listHistory(w http.ResponseWriter, r *http.Request) {
 		}
 		item := map[string]any{
 			"id": id, "type": kind, "title": title,
-			"durationMinutes": duration / 60, "xpEarned": xp,
+			"durationMinutes": (duration + 30) / 60, "xpEarned": xp,
 			"at": created.UTC().Format(time.RFC3339),
 		}
 		if lessonSlug != "" {

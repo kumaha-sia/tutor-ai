@@ -2033,7 +2033,7 @@ export function ToastHost() {
           borderRadius: 24, paddingVertical: 13, paddingHorizontal: 16,
           flexDirection: 'row', gap: 10, alignItems: 'center', ...theme.shadows.floating,
         }}>
-        <Ionicons name={state.toast.kind === 'error' ? 'alert-circle' : 'checkmark-circle'} size={20} color="#FFFFFF" />
+        <Ionicons name={state.toast.kind === 'error' ? 'alert-circle' : state.toast.kind === 'info' ? 'information-circle' : 'checkmark-circle'} size={20} color="#FFFFFF" />
         <Text style={{ color: '#FFFFFF', fontFamily: FONT.display, flex: 1, fontSize: 14 * state.accessibility.textScale }}>{state.toast.message}</Text>
       </Gradient>
     </Pressable>

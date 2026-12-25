@@ -111,7 +111,7 @@ func TestWave0ContractFixes(t *testing.T) {
 	// Catalog metadata is real server data.
 	_, course, raw := do(t, ts, "GET", "/v1/courses/english-a1-foundations", access, nil, nil)
 	if course["outcome"] == "" || course["levelFrom"] != "A1" ||
-		len(course["topics"].([]any)) == 0 || len(course["lessonIds"].([]any)) != 6 {
+		len(course["topics"].([]any)) == 0 || len(course["lessonIds"].([]any)) != 7 {
 		t.Fatalf("metadata course subset: %s", raw)
 	}
 	_, lesson, raw := do(t, ts, "GET", "/v1/lessons/l-a1-introduce", access, nil, nil)
