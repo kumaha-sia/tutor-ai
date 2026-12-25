@@ -23,8 +23,8 @@ import {
   AuthSession, BootstrapData, DataExportResult, PreferencesPayload, authApi,
   emptyProgress, errorMessage, fetchBootstrap, lessonApi, userApi,
 } from '../data/api';
-import { setConnectivityHandler, setSessionExpiredHandler } from '../data/httpClient';
-import { bootstrapSnapshotKey, clearDraft, onboardingDraftKey, readDraft, readDraftSync, writeDraft } from '../data/localDrafts';
+import { setAppLanguage, setConnectivityHandler, setSessionExpiredHandler } from '../data/httpClient';
+import { appLanguageKey, bootstrapSnapshotKey, clearDraft, onboardingDraftKey, readDraft, readDraftSync, writeDraft } from '../data/localDrafts';
 import { avatarInitials, consentToggleAfterFailure, parseBootstrapSnapshot, parseOnboardingDraft, serializeBootstrapSnapshot } from '../domain/format';
 import { RepositoryError } from '../data/repository';
 import { StringKey, strings } from '../i18n/strings';
@@ -194,6 +194,11 @@ const initialState = (): AppState => {
   const base = emptyState();
   // Refresh mid-onboarding must not silently lose answers (audit T2):
   // restore the local draft before first render on web.
+  const savedLang = readDraftSync(appLanguageKey);
+  if (savedLang === 'id' || savedLang === 'en') {
+    base.accessibility = { ...base.accessibility, appLanguage: savedLang };
+    setAppLanguage(savedLang);
+  }
   const draft = parseOnboardingDraft(readDraftSync(onboardingDraftKey));
   if (draft) {
     const { savedAt: _savedAt, reminderTime, ...answers } = draft;
@@ -221,13 +226,14 @@ export interface AppActions {
   /** API mode: reload user state from the server. */
   refreshBootstrap: () => Promise<void>;
   signOut: () => Promise<void>;
-  revokeDevice: (id: string) => Promise<void>;
+  revokeDevice: (id: string) => Promise<boolean>;
   revokeAllDevices: () => Promise<void>;
   updateUser: (patch: Partial<UserProfile>) => Promise<boolean>;
   addXp: (amount: number, minutes: number) => void;
   completeLesson: (
     lessonId: string, xp: number, minutes: number, title: string,
     answers?: { questionId: string; value: string }[],
+    durationSeconds?: number,
   ) => Promise<{
     firstTime: boolean; xpEarned: number; passed: boolean;
     scorePercent?: number;
@@ -237,7 +243,7 @@ export interface AppActions {
   setLessonStep: (lessonId: string, step: number) => void;
   /** PF11: resolves to the saved state after the server confirms. */
   toggleSavedVocabulary: (id: string) => Promise<boolean>;
-  toggleBookmark: (lessonId: string) => void;
+  toggleBookmark: (lessonId: string) => Promise<boolean>;
   bumpSkill: (skill: SkillKey, delta: number) => void;
   addConversation: (conversation: Conversation) => void;
   addHistory: (entry: Omit<HistoryEntry, 'id' | 'date'>) => void;
@@ -264,7 +270,7 @@ export interface AppActions {
   setThemeMode: (mode: ThemeMode) => void;
   setOffline: (offline: boolean) => void;
   setWritingDraft: (lessonId: string, text: string) => void;
-  reportContent: (id: string, reason?: string) => void;
+  reportContent: (id: string, reason?: string) => Promise<boolean>;
   requestDataExport: (password: string) => Promise<DataExportResult | null>;
   deleteAccountData: (password?: string) => Promise<{ ok: boolean; error?: string }>;
   resetDemo: () => void;
@@ -326,6 +332,8 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         if (raw.length < 400000) writeDraft(bootstrapSnapshotKey, raw);
       } catch { /* storage full: offline restore just unavailable */ }
     }
+    const bootLang = data.preferences.accessibility?.appLanguage;
+    if (bootLang === 'id' || bootLang === 'en') { setAppLanguage(bootLang); writeDraft(appLanguageKey, bootLang); }
     patch((s) => ({
       ...s,
       user: data.user,
@@ -653,10 +661,11 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       if (!DEMO_MODE) {
         try { await authApi.revokeSession(id); } catch (e) {
           showToast(errorMessage(e, 'Could not revoke that device.'), 'error');
-          return;
+          return false;
         }
       }
       patch((s) => ({ ...s, session: { ...s.session, devices: s.session.devices.filter((d) => d.id !== id) } }));
+      return true;
     },
     revokeAllDevices: async () => {
       if (!DEMO_MODE) {
@@ -690,7 +699,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         progress: { ...s.progress, xp: s.progress.xp + amount, minutesToday: s.progress.minutesToday + minutes },
       }));
     },
-    completeLesson: async (lessonId, xp, minutes, title, answers = []) => {
+    completeLesson: async (lessonId, xp, minutes, title, answers = [], durationSeconds) => {
       if (DEMO_MODE) {
         const firstTime = !stateRef.current.progress.completedLessonIds.includes(lessonId);
         const xpEarned = firstTime ? xp : Math.round(xp / 4);
@@ -699,7 +708,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
           progress: {
             ...s.progress,
             xp: s.progress.xp + xpEarned,
-            minutesToday: s.progress.minutesToday + minutes,
+            minutesToday: s.progress.minutesToday + (durationSeconds ? Math.max(1, Math.round(durationSeconds / 60)) : minutes),
             completedLessonIds: firstTime ? [...s.progress.completedLessonIds, lessonId] : s.progress.completedLessonIds,
             inProgressLessonId: s.progress.inProgressLessonId === lessonId ? null : s.progress.inProgressLessonId,
           },
@@ -707,7 +716,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         }));
         return { firstTime, xpEarned, passed: true };
       }
-      const result = await lessonApi.complete(lessonId, answers, Math.max(1, minutes) * 60);
+      const result = await lessonApi.complete(lessonId, answers, durationSeconds ?? Math.max(1, minutes) * 60);
       try {
         const data = await fetchBootstrap();
         applyBootstrap(data);
@@ -797,20 +806,23 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       vocabToggleChain.current[id] = chained.catch(() => undefined);
       return chained;
     },
-    toggleBookmark: (lessonId) => {
+    toggleBookmark: async (lessonId) => {
       const bookmarked = stateRef.current.bookmarkedLessonIds.includes(lessonId);
       patch((s) => ({
         ...s, bookmarkedLessonIds: bookmarked ? s.bookmarkedLessonIds.filter((v) => v !== lessonId) : [...s.bookmarkedLessonIds, lessonId],
       }));
-      if (!DEMO_MODE) {
-        lessonApi.setBookmark(lessonId, !bookmarked).catch((e) => {
-          patch((s) => ({
-            ...s,
-            bookmarkedLessonIds: bookmarked ? [...s.bookmarkedLessonIds, lessonId] : s.bookmarkedLessonIds.filter((v) => v !== lessonId),
-            offline: isOfflineError(e) ? true : s.offline,
-          }));
-          showToast(`Bookmark not updated: ${errorMessage(e)}`, 'error');
-        });
+      if (DEMO_MODE) return !bookmarked;
+      try {
+        await lessonApi.setBookmark(lessonId, !bookmarked);
+        return !bookmarked;
+      } catch (e) {
+        patch((s) => ({
+          ...s,
+          bookmarkedLessonIds: bookmarked ? [...s.bookmarkedLessonIds, lessonId] : s.bookmarkedLessonIds.filter((v) => v !== lessonId),
+          offline: isOfflineError(e) ? true : s.offline,
+        }));
+        showToast(`Bookmark not updated: ${errorMessage(e)}`, 'error');
+        throw e;
       }
     },
     bumpSkill: (skill, delta) => {
@@ -858,7 +870,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
               textMessagesLimitPerDay: pro ? 300 : 30,
               writingFeedbackLimitPerDay: pro ? 100 : 10,
             },
-            invoices: pro ? [{ id: 'preview-receipt', date: today(), amountLabel: planId === 'pro-annual' ? '$39.99' : '$4.99', status: 'Preview receipt' }, ...s.subscription.invoices] : s.subscription.invoices,
+            invoices: pro ? [{ id: 'preview-receipt', date: today(), amountLabel: planId === 'pro-annual' ? 'Rp399.000' : 'Rp49.000', status: 'Preview receipt' }, ...s.subscription.invoices] : s.subscription.invoices,
           },
           notifications: [{ id: uid('n'), title: pro ? 'Pro is active' : 'You are on Free', body: pro ? 'Full voice sessions and Pro tutor modes are unlocked.' : 'The starter course remains available.', at: 'Just now', read: false, kind: 'subscription' as const }, ...s.notifications],
         };
@@ -917,6 +929,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
           offline: isOfflineError(e) ? true : s.offline,
         }));
         showToast(`AI consent not saved: ${errorMessage(e)}`, 'error');
+        throw e;
       }
     },
     setConsent: async (kind, granted) => {
@@ -999,6 +1012,10 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       queuePrefs({ learning: p });
     },
     setAccessibility: (p) => {
+      if (p.appLanguage === 'id' || p.appLanguage === 'en') {
+        setAppLanguage(p.appLanguage);
+        writeDraft(appLanguageKey, p.appLanguage);
+      }
       patch((s) => ({ ...s, accessibility: { ...s.accessibility, ...p } }));
       queuePrefs({ accessibility: p });
     },
@@ -1042,12 +1059,18 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       const text = stateRef.current.writingDrafts[lessonId] ?? '';
       await enqueueDraftSave(lessonId, text, owner);
     },
-    reportContent: (id, reason) => {
-      patch((s) => ({ ...s, reportedContent: [...s.reportedContent, id] }));
-      if (!DEMO_MODE) {
-        lessonApi.reportContent(id, reason).catch((e) => {
-          showToast(`Report not sent: ${errorMessage(e)}`, 'error');
-        });
+    reportContent: async (id, reason) => {
+      if (DEMO_MODE) {
+        patch((s) => ({ ...s, reportedContent: [...s.reportedContent, id] }));
+        return true;
+      }
+      try {
+        await lessonApi.reportContent(id, reason);
+        patch((s) => ({ ...s, reportedContent: [...s.reportedContent, id] }));
+        return true;
+      } catch (e) {
+        showToast(`Report not sent: ${errorMessage(e)}`, 'error');
+        return false;
       }
     },
     requestDataExport: async (password) => {

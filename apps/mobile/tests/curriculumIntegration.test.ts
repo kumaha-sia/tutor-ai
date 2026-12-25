@@ -13,7 +13,7 @@ const types = fs.readFileSync(path.join(MOBILE,'src/domain/types.ts'),'utf8');
 
 test('course hasil impor tanpa outcome/prasyarat tidak tampil kosong', () => {
   const c = courseDisplayCopy({ description: 'Everyday English.', outcome: '', prerequisites: '' });
-  assert.equal(c.outcome, 'Everyday English.');
+  assert.equal(c.outcome, ''); // H5: no duplicated description
   assert.match(c.prerequisites, /No prerequisites/);
   const authored = courseDisplayCopy({ description: 'D', outcome: 'O', prerequisites: 'P' });
   assert.deepEqual(authored, { description: 'D', outcome: 'O', prerequisites: 'P' });
@@ -31,9 +31,9 @@ test('assessment type id adalah slug server termasuk level-a1..c1', () => {
 
 test('detail course menjangkau vocab, assessment, pronunciation level', () => {
   const detail = homeLearn.slice(homeLearn.indexOf('CourseDetailScreen'), homeLearn.indexOf('LessonOverviewScreen'));
-  assert.ok(detail.includes('Words in this course'), 'daftar kata per level');
+  assert.ok(detail.includes('Words at this level'), 'daftar kata per level');
   assert.ok(detail.includes("name: 'VocabularyDetail'"), 'kata membuka detail vocab');
   assert.ok(detail.includes('level-${c.levelFrom.toLowerCase()}'), 'assessment bank per level');
   assert.ok(detail.includes("name: 'AssessmentInstructions'"), 'assessment terjangkau');
-  assert.ok(detail.includes("name: 'Pronunciation'"), 'pronunciation terjangkau');
+  assert.ok(detail.includes("name: 'Pronunciation', level: c.levelFrom"), 'pronunciation per level');
 });

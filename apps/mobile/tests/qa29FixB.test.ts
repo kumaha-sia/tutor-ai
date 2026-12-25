@@ -27,9 +27,11 @@ test('S2/DS6: assessments usage is cooldown-honest, never Unlimited', () => {
 test('S2/DR6: demo plans use locked prices and honest course claims', () => {
   const annual = plans.find((p) => p.id === 'pro-annual');
   const monthly = plans.find((p) => p.id === 'pro-monthly');
-  assert.equal(annual?.priceLabel, '$39.99');
-  assert.equal(annual?.amountMinor, 3999);
-  assert.equal(monthly?.priceLabel, '$4.99');
+  assert.equal(annual?.priceLabel, 'Rp399.000');
+  assert.equal(annual?.amountMinor, 399000);
+  assert.equal(monthly?.priceLabel, 'Rp49.000');
+  assert.equal(monthly?.amountMinor, 49000);
+  assert.equal(monthly?.currency, 'IDR');
   for (const p of plans) {
     const text = [...p.benefits, ...p.limits.map((l) => l.value)].join(' ');
     assert.doesNotMatch(text, /All courses|All types|Work and Writing|Priority new content|Annual progress report/);

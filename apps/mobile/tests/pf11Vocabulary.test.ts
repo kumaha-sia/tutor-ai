@@ -43,7 +43,7 @@ test('review cycles saved words with wraparound', () => {
 test('detail resets translation and toasts after server confirm', () => {
   const screen = readFileSync(path.join(MOBILE, 'src/screens/homeLearn.tsx'), 'utf8');
   assert.ok(screen.includes('useEffect(() => { setShowTranslation(false); }, [vocabularyId]);'));
-  assert.ok(screen.includes("saved ? 'Saved for review' : 'New word'"));
+  assert.ok(screen.includes("saved ? 'Saved for review' : `${v.level} word`"));
   assert.ok(screen.includes('Review next saved word'));
   assert.ok(screen.includes("name: 'Pronunciation', phrase: saySentence"));
   const ctx = readFileSync(path.join(MOBILE, 'src/state/AppContext.tsx'), 'utf8');

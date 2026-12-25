@@ -18,9 +18,9 @@ test('created conversation id goes into the route for refresh restore', () => {
   assert.ok(screen.includes("nav.replace({ name: 'TextConversation', setup, conversationId: conv.id })"));
 });
 test('report sends chosen reason and exact message target', () => {
-  assert.ok(screen.includes('tutorReportTarget(serverIdRef.current, reportTarget), reportReason'));
+  assert.ok(screen.includes('tutorReportTarget(serverIdRef.current, target), reportReason'));
   assert.ok(format.includes('return `${conversationId}:${messageId}`;'));
-  assert.ok(context.includes('reportContent: (id: string, reason?: string) => void;'));
+  assert.ok(context.includes('reportContent: (id: string, reason?: string) => Promise<boolean>;'));
   assert.ok(context.includes('lessonApi.reportContent(id, reason)'));
 });
 test('server message ids are kept, regenerate replaces the reply', () => {
