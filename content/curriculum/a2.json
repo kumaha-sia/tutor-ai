@@ -79,7 +79,7 @@
           "title": "Travel Plans and Future Intentions",
           "kind": "speaking",
           "skill": "speaking",
-          "body": "Make travel plans and talk about future intentions.\n\nWhen you have a plan for the future, use be going to plus the base verb: 'We are going to travel by train next month.' For arrangements with a fixed time, the present continuous is also common: 'I am meeting my friend at the airport on Friday.' Useful travel questions include 'How long are you going to stay?', 'Where are you going to sleep?', and 'What are you going to do there?' Talk about preparations with need to and have to: 'I need to book a ticket' and 'We have to leave early.' If plans are uncertain, use maybe or probably: 'We will probably visit the beach if the weather is good.'",
+          "body": "Make travel plans and talk about future intentions.\n\nWhen you have a plan for the future, use be going to plus the base verb: 'We are going to travel by train next month.' For arrangements with a fixed time, the present continuous is also common: 'I am meeting my friend at the airport on Friday.' Useful travel questions include 'How long are you going to stay?', 'Where are you going to sleep?', and 'What are you going to do there?' Talk about preparations with need to and have to: 'I need to book a ticket' and 'We have to leave early.' If plans are uncertain, use maybe or probably: 'We will probably visit the beach if the weather is good.' For a holiday near a mountain, pack warm clothes and check the weather before you leave.",
           "questions": [
             {
               "prompt": "Choose the correct plan sentence.",
@@ -148,13 +148,13 @@
             {
               "prompt": "Bandung is ___ than Jakarta. (cool)",
               "options": [
-                "more cool",
+                "more cooler",
                 "cool than",
                 "cooler",
                 "coolest"
               ],
               "correctIndex": 2,
-              "explanation": "Short adjectives take -er for comparatives."
+              "explanation": "Short adjectives take -er: 'cooler' is the natural comparative here; 'more cooler' doubles the comparative."
             },
             {
               "prompt": "This hotel is ___ comfortable than that one.",
@@ -213,14 +213,14 @@
           "title": "A Simple Job Interview",
           "kind": "speaking",
           "skill": "speaking",
-          "body": "Answer simple job interview questions with examples.\n\nIn a job interview, first impressions matter. Arrive early, smile, and greet the interviewer politely: 'Good morning, thank you for inviting me.' Common questions are 'Tell me about yourself,' 'Why do you want this job?' and 'What are your strengths?' Answer with short examples, not only adjectives. Instead of 'I am hardworking,' say 'In my last job, I finished reports before the deadline.' Prepare questions to ask at the end, such as 'What training do you offer?' or 'When will you make a decision?' Avoid talking badly about a previous employer. Finish by thanking the interviewer and saying you are interested in the position.",
+          "body": "Answer simple job interview questions with examples.\n\nIn a job interview, first impressions matter. Arrive early, smile, and greet the interviewer politely: 'Good morning, thank you for inviting me.' Common questions are 'Tell me about yourself,' 'Why do you want this job?' and 'What are your strengths?' Answer with short examples, not only adjectives. Instead of 'I am hardworking,' say 'In my last job, I finished reports before the deadline.' Prepare questions to ask at the end, such as 'What training do you offer?' or 'When will you make a decision?' Avoid talking badly about a previous employer. Finish by thanking the interviewer and saying you are interested in the position. A manager may ask which skill you use most, and how you help a customer who has a problem.",
           "questions": [
             {
               "prompt": "What is a good opening in an interview?",
               "options": [
-                "I need money now",
-                "Your office is small",
-                "Why are you late?",
+                "Good morning, I have come about the salary",
+                "Good morning, your office is quite small",
+                "Good morning, why did the interview start late?",
                 "Good morning, thank you for inviting me"
               ],
               "correctIndex": 3,
@@ -230,9 +230,9 @@
               "prompt": "Which answer gives evidence of a strength?",
               "options": [
                 "I finished reports before the deadline",
-                "I am hardworking",
-                "I am very very good",
-                "Everyone likes me"
+                "I am a hardworking and careful person",
+                "I am very good at many different things",
+                "Everyone in my old office likes me a lot"
               ],
               "correctIndex": 0,
               "explanation": "A concrete example proves the strength."
@@ -240,10 +240,10 @@
             {
               "prompt": "What should you avoid in an interview?",
               "options": [
-                "Thanking the interviewer",
+                "Thanking the interviewer at the end",
                 "Talking badly about a previous employer",
-                "Smiling politely",
-                "Asking about training"
+                "Smiling politely during the conversation",
+                "Asking about training and development"
               ],
               "correctIndex": 1,
               "explanation": "Speaking badly about a former employer looks unprofessional."
@@ -282,10 +282,10 @@
             {
               "prompt": "What should an email subject line do?",
               "options": [
-                "Contain your password",
+                "Contain private details such as passwords",
                 "Tell the reader the topic",
-                "Be very long",
-                "Hide the topic"
+                "Be as long and detailed as possible",
+                "Hide the topic until the final paragraph"
               ],
               "correctIndex": 1,
               "explanation": "A subject line summarises the topic."
@@ -326,10 +326,10 @@
             {
               "prompt": "Before sending, you should check:",
               "options": [
-                "Your horoscope",
-                "Nothing",
+                "The spelling of every single word only",
+                "The time you plan to send the message",
                 "Names, dates and attachments",
-                "Only the colour"
+                "Whether the message sounds friendly enough"
               ],
               "correctIndex": 2,
               "explanation": "Checking details prevents mistakes."
@@ -438,10 +438,10 @@
             {
               "prompt": "If you do not understand instructions, say:",
               "options": [
-                "I don't care",
+                "I do not need to understand the instructions",
                 "Could you repeat that, please?",
-                "Say nothing",
-                "Speak faster please"
+                "Please write nothing down for me today",
+                "Could you speak much faster, please?"
               ],
               "correctIndex": 1,
               "explanation": "This politely asks for repetition."
@@ -461,9 +461,9 @@
               "prompt": "What should you write down before leaving?",
               "options": [
                 "Dosage and next appointment",
-                "Other patients' names",
-                "The clinic colour",
-                "The doctor's hobby"
+                "The names of the other patients waiting",
+                "The opening hours of the clinic pharmacy",
+                "The doctor's advice about food and rest"
               ],
               "correctIndex": 0,
               "explanation": "Dosage and appointment details are important."
@@ -525,9 +525,9 @@
               "prompt": "What does a brisk walk improve?",
               "options": [
                 "Heart strength and mood",
-                "Hair colour",
-                "Only eyesight",
-                "Memory of dates only"
+                "The colour and length of your hair",
+                "Eyesight when reading small print",
+                "Memory for names, dates and numbers"
               ],
               "correctIndex": 0,
               "explanation": "Walking strengthens the heart and improves mood."
@@ -588,10 +588,10 @@
             {
               "prompt": "Why give exact time and temperature?",
               "options": [
-                "To make it secret",
+                "So the recipe stays a family secret",
                 "So another cook can follow the recipe",
-                "To use more words",
-                "To hide ingredients"
+                "So the text looks longer and more serious",
+                "So readers cannot change any ingredient"
               ],
               "correctIndex": 1,
               "explanation": "Exact details make a recipe repeatable."
@@ -609,7 +609,7 @@
           "title": "Technology in Everyday Life",
           "kind": "reading",
           "skill": "reading",
-          "body": "Talk about technology, phones and staying safe online.\n\nSmartphones have changed how people work, study, and stay in touch. With one device, a student can attend an online class, translate a word, pay a bill, and message family in another city. Technology also creates problems. Notifications interrupt concentration, and too much screen time can hurt sleep and eyes. Online safety is essential: use strong passwords, check who sent a message before clicking links, and never share verification codes. Experts recommend balance rather than complete avoidance. Set times without phones, especially during meals and before bed, and choose applications that genuinely help you learn, create, or connect with other people.",
+          "body": "Talk about technology, phones and staying safe online.\n\nSmartphones have changed how people work, study, and stay in touch. With one device, a student can attend an online class, translate a word, pay a bill, and message family in another city. Technology also creates problems. Notifications interrupt concentration, and too much screen time can hurt sleep and eyes. Online safety is essential: use strong passwords, check who sent a message before clicking links, and never share verification codes. Experts recommend balance rather than complete avoidance. Set times without phones, especially during meals and before bed, and choose applications that genuinely help you learn, create, or connect with other people. Many people use a computer and the internet every day, for example to read a website or send a message.",
           "questions": [
             {
               "prompt": "Which is NOT mentioned as a phone use?",
@@ -673,7 +673,7 @@
           "title": "Protecting the Environment",
           "kind": "vocabulary",
           "skill": "vocabulary",
-          "body": "Talk about pollution, recycling and protecting nature.\n\nEnvironmental vocabulary helps us discuss our planet. Pollution is damage to air, water, or land, often caused by smoke, plastic, and chemicals. Recycling means using materials again, such as turning old bottles into new products. We can reduce waste by bringing a reusable bag, repairing broken items, and saving electricity and water at home. Renewable energy comes from sources that do not run out, like sunlight, wind, and flowing water. Trees absorb carbon dioxide and provide homes for animals, so planting and protecting forests matters. Small actions by many people, repeated every week, can create a cleaner neighbourhood and a healthier future.",
+          "body": "Talk about pollution, recycling and protecting nature.\n\nEnvironmental vocabulary helps us discuss our planet. Pollution is damage to air, water, or land, often caused by smoke, plastic, and chemicals. Recycling means using materials again, such as turning old bottles into new products. We can reduce waste by bringing a reusable bag, repairing broken items, and saving electricity and water at home. Renewable energy comes from sources that do not run out, like sunlight, wind, and flowing water. Trees absorb carbon dioxide and provide homes for animals, so planting and protecting forests matters. Small actions by many people, repeated every week, can create a cleaner neighbourhood and a healthier future. An energy-saving lamp uses less electricity, and trees in a forest help clean the air for the whole community.",
           "questions": [
             {
               "prompt": "What is pollution?",
@@ -737,7 +737,7 @@
           "title": "Making Arrangements with Friends",
           "kind": "speaking",
           "skill": "speaking",
-          "body": "Make, change and confirm arrangements with friends.\n\nMaking arrangements is easier with a few flexible phrases. To suggest an activity, say 'Would you like to watch a film on Saturday?' or 'How about meeting at the park?' If the time is not convenient, explain briefly and offer an alternative: 'I can't on Saturday because I work, but Sunday afternoon is fine.' Confirm details before you finish: the place, the time, and who is coming. 'So, we are meeting outside the station at four, right?' If plans change, message early and apologise: 'Sorry, I am running late. I will arrive in fifteen minutes.' Being clear and considerate makes friends want to meet again.",
+          "body": "Make, change and confirm arrangements with friends.\n\nMaking arrangements is easier with a few flexible phrases. To suggest an activity, say 'Would you like to watch a film on Saturday?' or 'How about meeting at the park?' If the time is not convenient, explain briefly and offer an alternative: 'I can't on Saturday because I work, but Sunday afternoon is fine.' Confirm details before you finish: the place, the time, and who is coming. 'So, we are meeting outside the station at four, right?' If plans change, message early and apologise: 'Sorry, I am running late. I will arrive in fifteen minutes.' Being clear and considerate makes friends want to meet again. Neighbours sometimes volunteer to help at a community event, and friends celebrate together afterwards; decide the date early so everyone can come.",
           "questions": [
             {
               "prompt": "Which phrase suggests an activity?",
@@ -753,10 +753,10 @@
             {
               "prompt": "If a time is inconvenient, you should:",
               "options": [
-                "Say nothing",
+                "Say nothing and hope the time changes",
                 "Offer an alternative time",
-                "Cancel forever",
-                "Arrive late silently"
+                "Cancel the plan and never suggest another",
+                "Arrive late without telling anyone first"
               ],
               "correctIndex": 1,
               "explanation": "Offering an alternative keeps the plan alive."
@@ -764,10 +764,10 @@
             {
               "prompt": "What details should you confirm?",
               "options": [
-                "Everyone's salary",
-                "The film director",
+                "What everyone earns at their current job",
+                "Which film the group saw last week",
                 "Place, time and who is coming",
-                "Only the weather"
+                "Only the weather forecast for that day"
               ],
               "correctIndex": 2,
               "explanation": "Confirming place, time and people avoids confusion."
@@ -775,10 +775,10 @@
             {
               "prompt": "'I am running late' means:",
               "options": [
-                "I am exercising",
+                "I am exercising in the park this morning",
                 "I will arrive later than planned",
-                "I cancelled",
-                "I am lost forever"
+                "I cancelled the meeting earlier today",
+                "I am lost and cannot find the place"
               ],
               "correctIndex": 1,
               "explanation": "Running late means arriving later than planned."
@@ -787,9 +787,9 @@
               "prompt": "Choose the polite change-of-plan message.",
               "options": [
                 "Sorry, I will arrive in fifteen minutes",
-                "Not coming, bye",
-                "Wait, whatever",
-                "Late."
+                "I cannot come today, so please start without me",
+                "Please wait there, I am on my way now",
+                "I am late because the traffic is very slow"
               ],
               "correctIndex": 0,
               "explanation": "Apologising with a new time is considerate."
@@ -942,7 +942,7 @@
       "word": "fever",
       "phonetic": "/ˈfiːvə/",
       "meaning_id": "demam",
-      "example": "The child has a fever."
+      "example": "She has a fever and needs to rest today."
     },
     {
       "word": "pain",
@@ -1309,9 +1309,9 @@
       {
         "prompt": "Choose the best email subject.",
         "options": [
-          "Important!!!",
-          "asdf",
-          "Hello hello hello",
+          "A question about our class this week",
+          "Urgent: please read this message today",
+          "Message for the teacher about homework",
           "Question about Tuesday's class"
         ],
         "correctIndex": 3,
@@ -1369,10 +1369,10 @@
       {
         "prompt": "In an interview, 'What are your strengths?' You should:",
         "options": [
-          "Ask about the interviewer's salary",
+          "Ask about the interviewer's own salary and holidays",
           "Give examples of things you do well",
-          "Stay silent",
-          "Complain about your old boss"
+          "Stay silent until the interviewer changes topic",
+          "Complain about your old boss and colleagues"
         ],
         "correctIndex": 1,
         "explanation": "Examples show strengths.",
@@ -1442,9 +1442,9 @@
         "prompt": "How do you ask about training in an interview?",
         "options": [
           "What training do you offer?",
-          "Why training boring?",
-          "Training you what?",
-          "Give training now"
+          "Why is the training programme so boring?",
+          "When does the training course usually begin?",
+          "Please give me the training materials now"
         ],
         "correctIndex": 0,
         "explanation": "This is a polite interview question.",
@@ -1477,10 +1477,10 @@
       {
         "prompt": "Choose the best message about being late.",
         "options": [
-          "Not coming maybe.",
-          "Late. Wait.",
+          "I cannot come today, so please do not wait for me.",
+          "I am late, please wait outside the station for me.",
           "Sorry, I am running late and will arrive in ten minutes.",
-          "Traffic."
+          "The traffic is slow, so I may arrive a little later."
         ],
         "correctIndex": 2,
         "explanation": "It apologises and gives a new time.",
