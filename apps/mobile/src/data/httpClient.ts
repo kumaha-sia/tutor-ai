@@ -26,6 +26,10 @@ export interface SessionTokens {
 let accessToken: string | null = null;
 let accessTokenExpiresAt: string | null = null;
 let refreshToken: string | null = null;
+let appLanguage: 'en' | 'id' = 'en';
+/** L9: Accept-Language follows the chosen app language. */
+export function setAppLanguage(lang: 'en' | 'id'): void { appLanguage = lang; }
+export function getAppLanguage(): 'en' | 'id' { return appLanguage; }
 let refreshInFlight: Promise<boolean> | null = null;
 let sessionExpiredHandler: (() => void) | null = null;
 let connectivityHandler: ((online: boolean) => void) | null = null;
@@ -104,7 +108,7 @@ async function rawRequest<T>(path: string, opts: RequestOptions): Promise<T> {
   }
   const headers: Record<string, string> = {
     Accept: 'application/json',
-    'Accept-Language': 'id',
+    'Accept-Language': appLanguage,
     'X-Request-Id': newIdempotencyKey(),
   };
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
@@ -224,7 +228,8 @@ async function apiRequestOnce<T>(path: string, opts: RequestOptions): Promise<T>
     return await rawRequest<T>(path, opts);
   } catch (e) {
     const isAuthError = e instanceof RepositoryError && e.status === 401 && e.code === 'UNAUTHENTICATED';
-    if (isAuthError && !opts.isRetry && opts.auth !== false && !path.startsWith('/auth/')) {
+    const refreshableAuth = path.startsWith('/auth/verify-email') || path.startsWith('/auth/sessions') || path === '/auth/logout';
+    if (isAuthError && !opts.isRetry && opts.auth !== false && (!path.startsWith('/auth/') || refreshableAuth)) {
       let refreshed = false;
       try {
         refreshed = await refreshSession();

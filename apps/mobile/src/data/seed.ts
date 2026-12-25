@@ -207,10 +207,10 @@ export const scenarios: Scenario[] = [
 ];
 
 export const pronunciationPhrases = [
-  { id: 'p1', phrase: 'Could you say that again, please?', focus: 'Polite request intonation' },
-  { id: 'p2', phrase: 'I would like a table for two.', focus: 'Linking: “table_for”' },
-  { id: 'p3', phrase: 'The meeting starts at three thirty.', focus: 'Word stress: MEET-ing, THIR-ty' },
-  { id: 'p4', phrase: 'Although it was difficult, we finished on time.', focus: 'Contrast stress on “although”' },
+  { id: 'p1', phrase: 'Could you say that again, please?', focus: 'Polite request intonation', level: 'A1' },
+  { id: 'p2', phrase: 'I would like a table for two.', focus: 'Linking: “table_for”', level: 'A1' },
+  { id: 'p3', phrase: 'The meeting starts at three thirty.', focus: 'Word stress: MEET-ing, THIR-ty', level: 'A2' },
+  { id: 'p4', phrase: 'Although it was difficult, we finished on time.', focus: 'Contrast stress on “although”', level: 'B1' },
 ];
 
 export const assessmentTypes: AssessmentType[] = [
@@ -218,6 +218,13 @@ export const assessmentTypes: AssessmentType[] = [
   { id: 'skill-check', title: 'Skill check', description: 'A short check of one skill area with feedback.', durationMinutes: 6, skills: ['grammar', 'vocabulary'], affectsPath: false, timed: false, retakePolicy: 'Retake any time.' },
   { id: 'lesson-quiz', title: 'Lesson quiz', description: 'Review questions from your recent lessons.', durationMinutes: 5, skills: ['vocabulary', 'grammar'], affectsPath: false, timed: false, retakePolicy: 'Retake any time.' },
   { id: 'periodic-review', title: 'Periodic review', description: 'Monthly review across skills to update your estimate.', durationMinutes: 15, skills: ['speaking', 'listening', 'reading', 'writing', 'grammar', 'vocabulary'], affectsPath: true, timed: true, retakePolicy: 'Once per month.' },
+  // Demo mirrors the real A1–C1 level banks (audit L10).
+  ...(['A1', 'A2', 'B1', 'B2', 'C1'] as const).map((level) => ({
+    id: `level-${level.toLowerCase()}`, title: `${level} Final Assessment`,
+    description: `Check the ${level} course material.`,
+    durationMinutes: 20, skills: ['grammar', 'vocabulary', 'reading', 'listening'] as AssessmentType['skills'],
+    affectsPath: false, timed: true, retakePolicy: 'Retake any time.',
+  })),
 ];
 
 export const assessmentQuestions: AssessmentQuestion[] = [
@@ -238,21 +245,21 @@ export const assessmentQuestions: AssessmentQuestion[] = [
 ];
 
 export const plans: Plan[] = [
-  { id: 'free', name: 'Free', tagline: 'Start learning every day', priceLabel: '$0', amountMinor: 0, currency: 'USD', interval: 'free',
-    benefits: ['Starter A1 course (6 lessons)', '10 voice tutor minutes per month', '30 text messages per day', 'Placement test (retake every 14 days)'],
+  { id: 'free', name: 'Free', tagline: 'Start learning every day', priceLabel: 'Rp0', amountMinor: 0, currency: 'IDR', interval: 'free',
+    benefits: ['All A1–C1 courses', '10 voice tutor minutes per month', '30 text messages per day', 'Placement test (retake every 14 days)'],
     limits: [
       { label: 'Tutor minutes', value: '10 / month' }, { label: 'Voice practice', value: 'Basic phrases' },
       { label: 'Courses', value: 'Starter A1 course' }, { label: 'Assessments', value: 'Placement + quizzes' },
       { label: 'Insights', value: 'Basic' }, { label: 'Your path', value: 'Goal-based path' },
     ] },
-  { id: 'pro-monthly', name: 'Pro Monthly', tagline: 'Full practice, billed monthly', priceLabel: '$4.99', amountMinor: 499, currency: 'USD', interval: 'month',
+  { id: 'pro-monthly', name: 'Pro Monthly', tagline: 'Full practice, billed monthly', priceLabel: 'Rp49.000', amountMinor: 49000, currency: 'IDR', interval: 'month',
     benefits: ['300 voice tutor minutes per month', 'Pro tutor modes (Interview, Workplace)', '300 text messages per day', '100 writing feedback per day'],
     limits: [
       { label: 'Tutor minutes', value: '300 / month' }, { label: 'Voice practice', value: 'Full sessions' },
       { label: 'Courses', value: 'Starter A1 course' }, { label: 'Assessments', value: 'Placement + quizzes' },
       { label: 'Insights', value: 'Detailed trends' }, { label: 'Your path', value: 'Adaptive path' },
     ] },
-  { id: 'pro-annual', name: 'Pro Annual', tagline: 'Best value, billed yearly', priceLabel: '$39.99', amountMinor: 3999, currency: 'USD', interval: 'year', recommended: true,
+  { id: 'pro-annual', name: 'Pro Annual', tagline: 'Best value, billed yearly', priceLabel: 'Rp399.000', amountMinor: 399000, currency: 'IDR', interval: 'year', recommended: true,
     benefits: ['Everything in Pro Monthly', '300 voice tutor minutes every month', 'Pro tutor modes (Interview, Workplace)'],
     limits: [
       { label: 'Tutor minutes', value: '300 / month' }, { label: 'Voice practice', value: 'Full sessions' },

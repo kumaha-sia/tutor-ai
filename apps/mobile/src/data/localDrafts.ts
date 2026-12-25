@@ -8,6 +8,7 @@ import * as SecureStore from 'expo-secure-store';
 
 export const onboardingDraftKey = 'lerivo.draft.onboarding';
 export const registerDraftKey = 'lerivo.draft.register';
+export const appLanguageKey = 'lerivo.appLanguage';
 /** QA32 S3: last-loaded bootstrap for honest offline restore. */
 export const bootstrapSnapshotKey = 'lerivo.bootstrap.snapshot.v1';
 export const assessmentDraftKey = (userId: string, typeId: string) =>
