@@ -8,6 +8,7 @@ import { AuditPage } from "../features/audit/AuditPage";
 import { CurriculumPage } from "../features/curriculum/CurriculumPage";
 import { DashboardPage } from "../features/overview/DashboardPage";
 import { exportOverviewReport } from "../features/overview/exportReport";
+import { PaymentsPage } from "../features/payments/PaymentsPage";
 import { ProvidersPage } from "../features/providers/ProvidersPage";
 import { SupportPage } from "../features/support/SupportPage";
 import { UsersPage } from "../features/users/UsersPage";
@@ -128,6 +129,8 @@ function Shell() {
           <UsersPage initialQuery={usersQuery} />
         ) : page === "providers" ? (
           <ProvidersPage />
+        ) : page === "payments" ? (
+          <PaymentsPage />
         ) : page === "curriculum" ? (
           <CurriculumPage />
         ) : page === "audit" ? (

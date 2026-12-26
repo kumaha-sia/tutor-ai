@@ -106,6 +106,19 @@ paths:
     post: { summary: "Validasi ketat file kurikulum satu level tanpa mengimpor (diaudit); khusus admin", responses: { '200': { description: valid + issues + counts + hash }, '403': { description: khusus admin }, '404': { description: file level tidak ada }, '422': { description: level bukan A1-C1 } } }
   /v1/admin/curriculum/{level}/import:
     post: { summary: "Impor idempoten file kurikulum satu level ke katalog (course/module/lesson/exercise server-graded/vocabulary/pronunciation/assessment per level; diaudit, konten terhapus diarsipkan); khusus admin", responses: { '200': { description: hasil impor + hitungan + hash }, '403': { description: khusus admin }, '404': { description: file level tidak ada }, '422': { description: "level bukan A1-C1 atau file gagal validasi (details.issues), tidak ada yang diimpor" } } }
+  /v1/me/subscription/checkout:
+    post: { summary: "Buat checkout Premium gateway lokal Midtrans Snap (Rp49.000/bulan, Rp399.000/tahun; redirect web QRIS/e-wallet/VA/kartu)", responses: { '201': { description: orderId + checkoutUrl }, '422': { description: plan tidak valid }, '503': { description: PAYMENT_NOT_CONFIGURED } } }
+  /v1/me/subscription/orders/{id}:
+    get: { summary: Status order pembayaran milik sendiri, responses: { '200': { description: order }, '404': { description: tidak ada / milik orang lain } } }
+  /v1/webhooks/payments/midtrans:
+    post: { summary: "Webhook Midtrans (signature_key SHA512 order+status+gross+SignatureSecret, idempoten; settlement/capture mengaktifkan Premium, refund mencabut)", security: [], responses: { '200': { description: ok }, '403': { description: tanda tangan salah } } }
+  /v1/admin/payment-gateway:
+    get: { summary: Konfigurasi gateway Midtrans (secret ter-mask), responses: { '200': { description: config }, '403': { description: khusus admin } } }
+    put: { summary: Ubah environment/enabled/client key + rotasi Server Key/Signature Secret (terenkripsi write-only), responses: { '200': { description: config }, '422': { description: tidak valid } } }
+  /v1/admin/payments:
+    get: { summary: "Daftar transaksi pembayaran (?status= filter), khusus admin", responses: { '200': { description: items }, '403': { description: khusus admin } } }
+  /v1/admin/payments/{id}/refund:
+    post: { summary: Ajukan refund penuh order paid ke gateway (status final via webhook), responses: { '202': { description: refund_requested }, '409': { description: bukan paid }, '503': { description: PAYMENT_NOT_CONFIGURED } } }
   /v1/auth/verify-email:
     post: { summary: Verifikasi email dengan kode 6 digit sekali pakai, responses: { '200': { description: emailVerified }, '400': { description: INVALID_CODE } } }
   /v1/auth/verify-email/resend:

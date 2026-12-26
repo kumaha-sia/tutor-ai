@@ -1,0 +1,69 @@
+// Pure checkout-gateway helpers (unit-tested, no RN imports).
+// The real checkout is a hosted Midtrans page (QRIS / e-wallet /
+// virtual account / card) created by the backend:
+//   POST /v1/me/subscription/checkout {planId}
+//     -> 201 {orderId, checkoutUrl, amountMinor, status, ...}
+//     -> 503 PAYMENT_NOT_CONFIGURED when the operator has not
+//        configured the gateway yet (honest state, nothing charged)
+//   GET  /v1/me/subscription/orders/{id} -> order with final status
+// Premium only ever activates from the server's verified webhook;
+// the client just opens checkoutUrl and polls the order status.
+
+/** Order statuses the backend reports (webhook-mapped). */
+export type CheckoutOrderStatus =
+  | 'pending' | 'paid' | 'failed' | 'expired' | 'cancelled' | 'refunded';
+
+export interface CheckoutOrder {
+  orderId: string;
+  providerOrderId?: string;
+  planId: string;
+  amountMinor: number;
+  currency: string;
+  status: CheckoutOrderStatus | string;
+  checkoutUrl: string;
+  expiresAt?: string;
+  paymentType?: string;
+  paidAt?: string;
+  createdAt?: string;
+}
+
+/**
+ * Only ever hand an https URL to Linking: the checkout page takes
+ * real payment details, so a plaintext or non-web scheme coming back
+ * from the server must be refused, never opened.
+ */
+export function isSafeCheckoutUrl(url: unknown): url is string {
+  if (typeof url !== 'string' || url.length === 0) return false;
+  try {
+    return new URL(url).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+export type CheckoutOutcome =
+  | 'paid' | 'pending' | 'failed' | 'expired' | 'cancelled' | 'unknown';
+
+/** Map a raw order status to what the UI may claim. Unknown statuses
+ *  are never presented as success or failure. */
+export function checkoutOutcome(status: string | undefined | null): CheckoutOutcome {
+  switch ((status ?? '').toLowerCase()) {
+    case 'paid': return 'paid';
+    case 'pending': return 'pending';
+    case 'failed': return 'failed';
+    case 'expired': return 'expired';
+    case 'cancelled': return 'cancelled';
+    // A refunded order is not an active purchase; treat like failed
+    // for the "try again" copy, entitlement is the server's call.
+    case 'refunded': return 'failed';
+    default: return 'unknown';
+  }
+}
+
+/** True for the backend's honest "gateway not configured" 503. */
+export function isPaymentNotConfigured(e: unknown): boolean {
+  if (!e || typeof e !== 'object') return false;
+  // Code, not bare 503: a waking host also answers 503, but without
+  // this envelope code (httpClient maps that to SERVER_WAKING).
+  return (e as { code?: unknown }).code === 'PAYMENT_NOT_CONFIGURED';
+}

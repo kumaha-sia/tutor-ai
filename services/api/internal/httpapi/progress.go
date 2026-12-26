@@ -580,6 +580,8 @@ func billingSourceLabel(source, planSlug string) string {
 		return "App Store"
 	case "google_play":
 		return "Google Play"
+	case "midtrans":
+		return "Midtrans"
 	default:
 		return source
 	}
@@ -650,6 +652,32 @@ func (s *Server) subscriptionJSON(ctx context.Context, tx pgx.Tx, userID string,
 	if premium {
 		periodStart, periodEnd = iso(ent.StartsAt), iso(ent.EndsAt)
 	}
+	// Invoice nyata dari payment_orders (gateway lokal).
+	invoices := []any{}
+	invRows, err := tx.Query(ctx, `SELECT id,plan_slug,status,amount_minor,payment_type,paid_at,created_at
+		FROM payment_orders WHERE user_id=$1 ORDER BY created_at DESC LIMIT 20`, userID)
+	if err != nil {
+		return nil, err
+	}
+	for invRows.Next() {
+		var id, plan, status, paymentType string
+		var amount int64
+		var paidAt *time.Time
+		var createdAt time.Time
+		if err := invRows.Scan(&id, &plan, &status, &amount, &paymentType, &paidAt, &createdAt); err != nil {
+			invRows.Close()
+			return nil, err
+		}
+		invoices = append(invoices, paymentOrderJSON(id, plan, status, amount, "", paymentType, paidAt, &createdAt))
+	}
+	invRows.Close()
+	if err := invRows.Err(); err != nil {
+		return nil, err
+	}
+	invoicesNote := translate(lang, "Payments are processed on the web via Midtrans (QRIS, e-wallet, virtual account, card).")
+	if len(invoices) == 0 {
+		invoicesNote = translate(lang, "No invoices yet.")
+	}
 	out := map[string]any{
 		"planId": ent.PlanSlug, "planName": ent.PlanName, "status": status,
 		"source": ent.Source, "billingSource": billingSourceLabel(ent.Source, ent.PlanSlug),
@@ -670,8 +698,8 @@ func (s *Server) subscriptionJSON(ctx context.Context, tx pgx.Tx, userID string,
 			"writingFeedbackUsedToday": writingToday, "writingFeedbackLimitPerDay": writingLimit,
 			"resetDate": voiceResetDate(ent, s.now()),
 		},
-		"invoices":     []any{},
-		"invoicesNote": translate(lang, "No invoices yet: premium is currently granted manually and there is no automatic billing."),
+		"invoices":     invoices,
+		"invoicesNote": invoicesNote,
 		"quota": map[string]any{
 			"limitSeconds": ent.PlanSecs, "grantedSeconds": q.Granted,
 			"settledSeconds": q.Settled, "reservedSeconds": q.ReservedActive,

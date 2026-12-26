@@ -148,7 +148,7 @@ test('no hardcoded display sentences left in screens/components', () => {
     'I would like a coffee with oat milk, please.',
     'Report a content issue',
     'Report AI feedback',
-    'Checkout is not available yet — your current plan and usage below are real.',
+    'Prices are real — checkout opens a secure Midtrans page (QRIS, e-wallet, virtual account or card).',
     'Preview prices — no payment is taken here.',
     'Leri the penguin',
     'Café table with latte art',

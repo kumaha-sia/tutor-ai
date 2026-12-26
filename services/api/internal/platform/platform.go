@@ -68,6 +68,9 @@ type Config struct {
 	AzureSpeechBaseURL  string
 	CartesiaBaseURL     string
 	DeepgramAgentWSURL  string
+	// MidtransBaseURL overrides Snap/Core base (dev/test fake only,
+	// ignored in production so keys never go to a stray host).
+	MidtransBaseURL string
 	// Email delivery (docs/bmad/20 ADR-2): EMAIL_DELIVERY=smtp plus a
 	// complete SMTP_* set enables the stdlib SMTP sender. Anything
 	// else means no delivery: outbox rows stay queued and the API
@@ -218,6 +221,7 @@ func LoadConfig() (*Config, error) {
 		c.AzureSpeechBaseURL = os.Getenv("AZURE_SPEECH_BASE_URL")
 		c.CartesiaBaseURL = os.Getenv("CARTESIA_BASE_URL")
 		c.DeepgramAgentWSURL = os.Getenv("DEEPGRAM_AGENT_WS_URL")
+		c.MidtransBaseURL = os.Getenv("MIDTRANS_BASE_URL")
 	}
 	for _, entry := range strings.Split(os.Getenv("TRUSTED_PROXIES"), ",") {
 		entry = strings.TrimSpace(entry)

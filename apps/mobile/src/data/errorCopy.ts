@@ -15,6 +15,12 @@ export function errorMessage(e: unknown, fallback = 'Something went wrong. Pleas
     switch (e.code) {
       case 'EMAIL_NOT_CONFIGURED':
         return t('errEmailNotConfigured');
+      case 'PAYMENT_NOT_CONFIGURED':
+        // Gateway not switched on by the operator yet (503): honest
+        // "not configured", never a fake checkout or generic failure.
+        return t('errPaymentNotConfigured');
+      case 'PAYMENT_GATEWAY_ERROR':
+        return t('errPaymentGateway');
       case 'CONSENT_REQUIRED':
         return t('errConsentRequired');
       case 'PRO_REQUIRED':

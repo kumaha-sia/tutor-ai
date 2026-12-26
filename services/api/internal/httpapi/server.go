@@ -34,8 +34,9 @@ type Server struct {
 	now  func() time.Time
 	rl   *rateLimiter
 
-	adapters *voiceprovider.Registry
-	live     *liveRegistry
+	adapters   *voiceprovider.Registry
+	payAdapter paymentAdapter // tests inject a fake gateway
+	live       *liveRegistry
 	// mailSender, when set (tests), replaces the SMTP sender and
 	// counts as configured delivery. Production uses env SMTP only.
 	mailSender func(to, subject, body string) error
@@ -179,6 +180,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/assessments/attempts/{id}/abandon", s.auth(s.abandonAssessmentAttempt))
 	mux.HandleFunc("GET /v1/assessments/results/{id}", s.auth(s.getAssessmentResult))
 	mux.HandleFunc("GET /v1/assessments/results/{id}/review", s.auth(s.reviewAssessmentResult))
+	mux.HandleFunc("POST /v1/me/subscription/checkout", s.auth(s.createCheckout))
+	mux.HandleFunc("GET /v1/me/subscription/orders/{id}", s.auth(s.getPaymentOrder))
+	mux.HandleFunc("POST /v1/webhooks/payments/midtrans", s.rateLimitedIP("webhook", 120, s.paymentWebhook))
+	mux.HandleFunc("GET /v1/admin/payment-gateway", s.admin(s.adminPaymentConfig))
+	mux.HandleFunc("PUT /v1/admin/payment-gateway", s.admin(s.adminPutPaymentConfig))
+	mux.HandleFunc("GET /v1/admin/payments", s.admin(s.adminListPayments))
+	mux.HandleFunc("POST /v1/admin/payments/{id}/refund", s.admin(s.adminRefundPayment))
 	mux.HandleFunc("POST /v1/me/subscription/cancel", s.auth(s.cancelSubscription))
 	mux.HandleFunc("POST /v1/me/subscription/uncancel", s.auth(s.uncancelSubscription))
 	mux.HandleFunc("POST /v1/me/data-export", s.auth(s.requestDataExport))

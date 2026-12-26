@@ -3,12 +3,13 @@ import { apiBaseLabel } from "../infrastructure/api/client";
 import { Icon, Logo, type IconName } from "../shared/components/Icon";
 import { initials } from "../shared/lib/format";
 
-export type PageId = "dashboard" | "users" | "providers" | "curriculum" | "audit" | "support";
+export type PageId = "dashboard" | "users" | "providers" | "payments" | "curriculum" | "audit" | "support";
 
 export const PAGES: { id: PageId; label: string; icon: IconName }[] = [
   { id: "dashboard", label: "Dashboard", icon: "grid" },
   { id: "users", label: "Users", icon: "users" },
   { id: "providers", label: "AI Providers", icon: "spark" },
+  { id: "payments", label: "Payments", icon: "dollar" },
   { id: "curriculum", label: "Curriculum", icon: "book" },
   { id: "audit", label: "Audit Log", icon: "scroll" },
   { id: "support", label: "Support", icon: "headset" },

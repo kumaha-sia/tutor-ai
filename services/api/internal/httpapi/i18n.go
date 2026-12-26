@@ -332,9 +332,20 @@ var messageCatalogID = map[string]string{
 	"Idempotency-Key was already used for a different assessment type":            "Idempotency-Key sudah dipakai untuk tipe asesmen lain",
 
 	// Subscription
-	"No paid subscription to cancel":               "Tidak ada langganan berbayar untuk dibatalkan",
-	"No cancelled subscription to resume":          "Tidak ada langganan yang dibatalkan untuk dilanjutkan",
-	"Store subscriptions are resumed in the store": "Langganan store dilanjutkan lewat store",
+	"Payment gateway is not configured yet":                                                   "Gateway pembayaran belum dikonfigurasi",
+	"Payment gateway could not create the checkout":                                           "Gateway pembayaran gagal membuat checkout",
+	"Payment gateway could not process the refund":                                            "Gateway pembayaran gagal memproses refund",
+	"Invalid payment signature":                                                               "Tanda tangan pembayaran tidak valid",
+	"Payment amount does not match the order":                                                 "Nominal pembayaran tidak cocok dengan order",
+	"Only a paid order can be refunded":                                                       "Hanya order yang sudah dibayar yang bisa di-refund",
+	"The free plan needs no checkout":                                                         "Plan gratis tidak perlu checkout",
+	"Premium refunded":                                                                        "Premium di-refund",
+	"Your payment was refunded and Premium access from that order has ended.":                 "Pembayaranmu di-refund dan akses Premium dari order itu berakhir.",
+	"Payments are processed on the web via Midtrans (QRIS, e-wallet, virtual account, card).": "Pembayaran diproses di web via Midtrans (QRIS, e-wallet, virtual account, kartu).",
+	"No invoices yet.":                                                                        "Belum ada invoice.",
+	"No paid subscription to cancel":                                                          "Tidak ada langganan berbayar untuk dibatalkan",
+	"No cancelled subscription to resume":                                                     "Tidak ada langganan yang dibatalkan untuk dilanjutkan",
+	"Store subscriptions are resumed in the store":                                            "Langganan store dilanjutkan lewat store",
 
 	// Voice / quota / tutor
 	"Voice quota for this period is used up":                                           "Kuota suara periode ini sudah habis",

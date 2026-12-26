@@ -1,11 +1,15 @@
 // F1–F7 Subscription & billing (design system §8F).
 // Plans, entitlement, and usage come from the API in API mode
-// (contract 04 §8). Checkout itself is not connected yet (store IAP +
-// server receipt verification is a later slice), so API mode says so
-// honestly instead of simulating a purchase. Demo mode keeps the
-// labelled simulated checkout with sample prices.
-import React, { useEffect, useState } from 'react';
-import { View } from 'react-native';
+// (contract 04 §8). Checkout is the real payment gateway: the
+// backend creates a Midtrans hosted checkout (QRIS / e-wallet /
+// virtual account / card), the app opens checkoutUrl via Linking,
+// and Premium activates only from the server's verified webhook —
+// the client polls GET /me/subscription/orders/{id} and never
+// grants entitlement locally. A 503 PAYMENT_NOT_CONFIGURED (gateway
+// not configured by the operator yet) is shown honestly. Demo mode
+// keeps the labelled simulated checkout with sample prices.
+import React, { useEffect, useRef, useState } from 'react';
+import { AppState, Linking, View } from 'react-native';
 import {
   AchievementBadge, AppText, Badge, Banner, Button, Card, ChoiceRow, CircularProgress, Confetti, Dialog,
   ErrorState, Field, HeroCard, ListRow, LoadingList, Illustration, Page, ProgressBar,
@@ -13,12 +17,15 @@ import {
 } from '../components/ui';
 import { useApp, useAsync } from '../state/AppContext';
 import { DEMO_MODE, repository } from '../data/index';
+import { errorMessage, userApi, CheckoutOrder } from '../data/api';
+import { newIdempotencyKey } from '../data/httpClient';
+import { checkoutOutcome, isPaymentNotConfigured, isSafeCheckoutUrl, CheckoutOutcome } from '../domain/checkout';
 import { formatDate, ScreenProps } from './shared';
 import { assessmentUsageView, checkoutPlanState, compareValueLabel, formatPlanMoney, honestPlanBenefits, usageRowView } from '../domain/format';
 import { t, tPhrase } from '../i18n/strings';
 
 const DEMO_PRICE_NOTE = 'Preview prices — no payment is taken here.';
-const API_PRICE_NOTE = 'Checkout is not available yet — your current plan and usage below are real.';
+const API_PRICE_NOTE = 'Prices are real — checkout opens a secure Midtrans page (QRIS, e-wallet, virtual account or card).';
 
 export function PlanOverviewScreen({ nav }: ScreenProps) {
   const { state } = useApp();
@@ -135,9 +142,96 @@ export function PlanComparisonScreen({ nav }: ScreenProps) {
 }
 
 export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }) {
+  const { actions } = useApp();
   const plans = useAsync(() => repository.listPlans(), []);
   const [method, setMethod] = useState<'card' | 'store' | 'fail'>('card');
   const [confirmed, setConfirmed] = useState(false);
+  // API-mode gateway checkout state. One idempotency key per checkout
+  // intent: a retry of the same tap reuses it, a fresh checkout after
+  // a terminal order gets a new one.
+  const idempotencyKeyRef = useRef(newIdempotencyKey());
+  const [order, setOrder] = useState<CheckoutOrder | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [notConfigured, setNotConfigured] = useState(false);
+  const [notice, setNotice] = useState<CheckoutOutcome | null>(null);
+  const outcome = order ? checkoutOutcome(order.status) : null;
+
+  const openCheckoutPage = async (url: string) => {
+    try {
+      await Linking.openURL(url);
+    } catch {
+      // Order exists server-side; keep it and offer the reopen button.
+      setCheckoutError(t('checkoutOpenFailed'));
+    }
+  };
+
+  const startCheckout = async () => {
+    if (busy) return;
+    setBusy(true);
+    setCheckoutError(null);
+    setNotConfigured(false);
+    setNotice(null);
+    try {
+      const created = await userApi.createCheckout(planId, idempotencyKeyRef.current);
+      if (!isSafeCheckoutUrl(created.checkoutUrl)) {
+        setCheckoutError(t('checkoutUrlInvalid'));
+        return;
+      }
+      setOrder(created);
+      await openCheckoutPage(created.checkoutUrl);
+    } catch (e) {
+      // Includes the honest 503 PAYMENT_NOT_CONFIGURED copy.
+      setNotConfigured(isPaymentNotConfigured(e));
+      setCheckoutError(errorMessage(e, t('checkoutCreateFailed')));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const checkPaymentStatus = async () => {
+    if (!order || checking) return;
+    setChecking(true);
+    setCheckoutError(null);
+    try {
+      const fresh = await userApi.checkoutOrder(order.orderId);
+      setOrder({ ...order, ...fresh, checkoutUrl: fresh.checkoutUrl || order.checkoutUrl });
+      const freshOutcome = checkoutOutcome(fresh.status);
+      setNotice(freshOutcome);
+      if (freshOutcome === 'paid') {
+        // Entitlement changed server-side (verified webhook); reload
+        // account state so Premium shows everywhere, not just here.
+        await actions.refreshBootstrap().catch(() => undefined);
+      }
+    } catch {
+      setCheckoutError(t('paymentStatusCheckFailed'));
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const startFreshCheckout = () => {
+    idempotencyKeyRef.current = newIdempotencyKey();
+    setOrder(null);
+    setNotice(null);
+    setCheckoutError(null);
+    void startCheckout();
+  };
+
+  // Returning from the browser checkout: re-check the order once so a
+  // just-paid Premium appears without hunting for the button.
+  useEffect(() => {
+    if (DEMO_MODE || !order || outcome === 'paid'
+      || outcome === 'failed' || outcome === 'expired' || outcome === 'cancelled') {
+      return undefined;
+    }
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') void checkPaymentStatus();
+    });
+    return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order?.orderId, outcome]);
   const plan = (plans.data ?? []).find((p) => p.id === planId);
   const planState = checkoutPlanState({ loading: plans.loading, planFound: Boolean(plan) });
   // PF13: #/Checkout?planId=free rendered "$0.00 / free" + "Every
@@ -171,13 +265,27 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
           <ChoiceRow title={t('iConfirmThisCheckout')} subtitle={t('noPaymentIsTakenInThisPreview')}
             multi selected={confirmed} onPress={() => setConfirmed((v) => !v)} />
         ) : null}
-        <Button title={!DEMO_MODE ? t('checkoutNotAvailableYet')
-            : confirmed ? t('confirmTotal', { v0: money(plan.amountMinor + tax) }) : t('tickIConfirmAboveToContinue')}
-          disabled={!DEMO_MODE || !confirmed}
-          onPress={() => nav.replace({
-            name: 'PaymentProcessing', planId,
-            outcome: method === 'fail' ? 'failed' : 'success',
-          })} />
+        {DEMO_MODE ? (
+          <Button title={confirmed ? t('confirmTotal', { v0: money(plan.amountMinor + tax) }) : t('tickIConfirmAboveToContinue')}
+            disabled={!confirmed}
+            onPress={() => nav.replace({
+              name: 'PaymentProcessing', planId,
+              outcome: method === 'fail' ? 'failed' : 'success',
+            })} />
+        ) : outcome === 'paid' ? (
+          <Button title={t('startLearningWithPremium')} onPress={() => nav.resetToTab('learn')} />
+        ) : order && (outcome === 'pending' || outcome === 'unknown') ? (
+          <Button title={checking ? t('checkingPaymentStatus') : t('checkPaymentStatus')}
+            loading={checking} disabled={checking}
+            onPress={() => void checkPaymentStatus()} />
+        ) : order ? (
+          <Button title={t('retryCheckout')} loading={busy} disabled={busy}
+            onPress={startFreshCheckout} />
+        ) : (
+          <Button title={busy ? t('openingCheckout') : t('payNowTotal', { v0: money(plan.amountMinor) })}
+            loading={busy} disabled={busy}
+            onPress={() => void startCheckout()} />
+        )}
       </View>
     )}>
       <ScreenHeader title={t('checkoutConfirmation')} subtitle={t('reviewEverythingBeforeConfirming')} onBack={nav.goBack} eyebrow={t('aLMOSTTHERE')} />
@@ -190,9 +298,44 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
         <Banner tone="info" icon="shield-checkmark-outline" title={t('previewCheckout')}
           body={t('noCardIsChargedAndNoStore')} />
       ) : (
-        <Banner tone="warning" icon="shield-checkmark-outline" title={t('checkoutNotAvailableYet')}
+        <Banner tone="info" icon="shield-checkmark-outline" title={t('secureCheckoutNote')}
           body={t('noPaymentCanBeTakenHereYet')} />
       )}
+      {!DEMO_MODE && checkoutError ? (
+        <Banner tone="danger" icon="alert-circle-outline"
+          title={notConfigured ? t('checkoutNotAvailableYet') : t('checkout')}
+          body={checkoutError} />
+      ) : null}
+      {!DEMO_MODE && order && outcome !== 'paid' ? (
+        <Card>
+          {(outcome === 'pending' || outcome === 'unknown') ? (
+            <>
+              <AppText variant="h4">{t('checkoutOpenedTitle')}</AppText>
+              <AppText color="secondary">{t('checkoutOpenedBody')}</AppText>
+            </>
+          ) : null}
+          <ListRow icon="cash-outline" title={t('price')}
+            value={formatPlanMoney(order.currency, order.amountMinor)} />
+          {order.expiresAt ? (
+            <AppText variant="caption" color="tertiary">
+              {t('checkoutExpires', { v0: formatDate(order.expiresAt.slice(0, 10)) })}
+            </AppText>
+          ) : null}
+          {notice === 'pending' ? <AppText color="secondary">{t('paymentPending')}</AppText> : null}
+          {notice === 'unknown' ? <AppText color="secondary">{t('paymentStatusUnknown')}</AppText> : null}
+          {outcome === 'failed' ? <AppText color="secondary">{t('paymentFailedStatus')}</AppText> : null}
+          {outcome === 'expired' ? <AppText color="secondary">{t('paymentExpiredStatus')}</AppText> : null}
+          {outcome === 'cancelled' ? <AppText color="secondary">{t('paymentCancelledStatus')}</AppText> : null}
+          {(outcome === 'pending' || outcome === 'unknown') && isSafeCheckoutUrl(order.checkoutUrl) ? (
+            <Button title={t('reopenCheckout')} variant="secondary"
+              onPress={() => void openCheckoutPage(order.checkoutUrl)} />
+          ) : null}
+        </Card>
+      ) : null}
+      {!DEMO_MODE && outcome === 'paid' ? (
+        <Banner tone="success" icon="checkmark-circle-outline"
+          title={t('paymentPaidTitle')} body={t('paymentPaidBody')} />
+      ) : null}
       <Card>
         <ListRow icon="ribbon-outline" title={plan.name} subtitle={plan.tagline} value={plan.priceLabel} />
         <ListRow icon="calendar-outline" title={t('billingInterval')}
@@ -379,9 +522,8 @@ export function SubscriptionManageScreen({ nav }: ScreenProps) {
               }} />
           </>
         ) : (
-          // QA29 S3 + PF13: no checkout/IAP in API mode for ANY plan
-          // (manual grant included) — no change/restore menus that
-          // cannot do anything; one honest row to the plans list.
+          // API mode: no fake restore menu (gateway checkout has no
+          // restore); one real row to the plans list to upgrade/renew.
           <ListRow icon="ribbon-outline" title={t('seeAllPlans')}
             subtitle={t('checkoutIsNotAvailableYetNothingTo')}
             onPress={() => nav.navigate({ name: 'PlanOverview' })} />

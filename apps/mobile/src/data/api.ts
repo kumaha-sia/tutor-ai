@@ -19,6 +19,9 @@ import {
 } from './httpClient';
 import { RepositoryError } from './repository';
 import { AdaptiveState, ReviewGrade, VocabularyReviewResult } from '../domain/adaptive';
+import { CheckoutOrder } from '../domain/checkout';
+
+export type { CheckoutOrder } from '../domain/checkout';
 import { Platform } from 'react-native';
 import { deviceLabel, historyEntryView } from '../domain/format';
 import { t } from '../i18n/strings';
@@ -316,6 +319,27 @@ export const userApi = {
     return apiRequest('/me/subscription/uncancel', {
       method: 'POST', body: {}, idempotencyKey: newIdempotencyKey(),
     });
+  },
+  /**
+   * Create a real gateway checkout (Midtrans hosted page: QRIS,
+   * e-wallet, virtual account, card). 201 returns the order with
+   * checkoutUrl to open via Linking; when the operator has not
+   * configured the gateway the API answers 503
+   * PAYMENT_NOT_CONFIGURED and nothing is charged. The caller owns
+   * the Idempotency-Key so a retry of the same tap reuses it.
+   * Premium activates only from the server's verified webhook —
+   * never from this response alone.
+   */
+  async createCheckout(planId: string, idempotencyKey: string): Promise<CheckoutOrder> {
+    return apiRequest<CheckoutOrder>('/me/subscription/checkout', {
+      method: 'POST', body: { planId }, idempotencyKey,
+    });
+  },
+  /** Poll one checkout order's server-side status after payment. */
+  async checkoutOrder(orderId: string): Promise<CheckoutOrder> {
+    return apiRequest<CheckoutOrder>(
+      `/me/subscription/orders/${encodeURIComponent(orderId)}`,
+    );
   },
   async recordConsent(kind: string, granted: boolean, policyVersion?: string): Promise<void> {
     // QA32 S1: omit policyVersion unless the caller read the current

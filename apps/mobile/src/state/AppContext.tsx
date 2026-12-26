@@ -926,8 +926,8 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     })),
     setPlan: (planId) => {
       if (!DEMO_MODE) {
-        // Entitlement only changes via store purchase + server
-        // verification (contract §8); never fake it locally.
+        // Entitlement only changes via gateway payment + the
+        // server's verified webhook; never fake it locally.
         showToast(t('checkoutIsNotAvailableInThisBuild'), 'error');
         return;
       }
