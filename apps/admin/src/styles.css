@@ -402,3 +402,39 @@ tbody tr:hover{background:rgba(99,102,241,.08)}
 .issue-box ul{margin:8px 0 0;padding-left:18px;display:grid;gap:5px;max-height:260px;overflow-y:auto}
 .level-result{margin:14px 0 0}
 @media (max-width:560px){.level-meta{grid-template-columns:1fr}}
+
+/* ---------- analytics page (docs/bmad/66) ---------- */
+.analytics-top{margin-bottom:18px}
+.analytics-head{align-items:center}
+.analytics-head .btn svg{width:17px;height:17px}
+.analytics-block{margin-bottom:18px}
+.analytics-grid{align-items:start}
+.analytics-grid-2{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(300px,1fr);gap:18px;align-items:start}
+.analytics-series{margin-bottom:14px;flex-wrap:wrap;width:fit-content;max-width:100%}
+.analytics-totals{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.funnel{list-style:none;margin:0;padding:0;display:grid;gap:16px}
+.funnel-row{display:flex;align-items:flex-start;gap:14px}
+.funnel-row .grow{flex:1;min-width:0}
+.funnel-row b{display:block}
+.funnel-row .tiny{display:block;margin-top:1px}
+.funnel-count{font-size:1.45rem;font-weight:800;line-height:1.1}
+.funnel-bar{height:12px;border-radius:999px;background:rgba(8,11,34,.65);border:1px solid var(--line-soft);overflow:hidden;margin:8px 0 6px}
+.funnel-bar > div{height:100%;border-radius:999px;background:var(--grad);box-shadow:0 4px 16px rgba(192,38,211,.4);transition:width .35s ease}
+.funnel-meta{display:flex;gap:8px 18px;flex-wrap:wrap}
+.retention-grid{display:grid;gap:12px}
+.retention-card{background:rgba(8,11,34,.55);border:1px solid var(--line-soft);border-radius:16px;padding:15px 17px;min-width:0}
+.retention-card .lbl{color:var(--muted);font-weight:800;letter-spacing:.08em;font-size:.8rem}
+.retention-rate{font-size:1.9rem;font-weight:800;line-height:1.15;margin:4px 0}
+.retention-rate.suppressed{font-size:1.25rem;color:var(--amber)}
+.analytics-table{min-width:480px}
+.analytics-table .num{text-align:right}
+.event-bar{height:6px;border-radius:999px;background:rgba(8,11,34,.65);margin-top:7px;overflow:hidden;max-width:340px}
+.event-bar > div{height:100%;border-radius:999px;background:var(--grad)}
+.push-devices{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.analytics-subtable{margin-bottom:16px}
+.analytics-subtable h3{font-size:.95rem;font-weight:800;margin-bottom:8px}
+.analytics-count-list{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.analytics-count-list li{display:flex;align-items:baseline;gap:14px;padding:8px 12px;border-radius:12px;background:rgba(8,11,34,.45);border:1px solid rgba(129,140,248,.08)}
+.analytics-count-list .grow{flex:1;min-width:0}
+@media (max-width:1100px){.analytics-grid-2{grid-template-columns:1fr}}
+@media (max-width:560px){.push-devices{grid-template-columns:1fr}}

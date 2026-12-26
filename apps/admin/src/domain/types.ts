@@ -266,3 +266,62 @@ export interface CurriculumImportResult {
   archivedSeedLessons: number;
   assessmentTypeSlug: string;
 }
+
+/* ---------- analytics (docs/bmad/63, 66) ----------
+   Kontrak GET /v1/admin/analytics?days=30 — agregat saja, tanpa
+   drill-down per pengguna. Funnel/retensi dari tabel operasional
+   nyata; events hanya dari consent analytics; push agregat delivery. */
+
+export interface AnalyticsFunnel {
+  registered: number;
+  onboardingCompleted: number;
+  lessonCompleted: number;
+  voiceCompleted: number;
+  premiumPaid: number;
+  premiumActive: number;
+}
+
+export interface AnalyticsRetentionBucket {
+  eligible: number;
+  retained: number;
+  /** 0..1 dari server; null/absen bila tidak bisa dihitung. */
+  rate?: number | null;
+  /** True bila kohort terlalu kecil: rate tidak boleh ditampilkan. */
+  suppressed: boolean;
+}
+
+export interface AnalyticsEventCount {
+  eventName: string;
+  count: number;
+  users: number;
+}
+
+export interface AnalyticsDaily {
+  date: string;
+  registered: number;
+  activeUsers: number;
+  lessonCompleted: number;
+  voiceCompleted: number;
+  premiumPaid: number;
+}
+
+export interface AnalyticsPush {
+  devices: number;
+  activeDevices: number;
+  deliveriesByStatus: Record<string, number>;
+  byKind: Record<string, number>;
+}
+
+export interface AnalyticsResponse {
+  generatedAt: string;
+  days: number;
+  funnel: AnalyticsFunnel;
+  retention: {
+    d1: AnalyticsRetentionBucket;
+    d7: AnalyticsRetentionBucket;
+    d30: AnalyticsRetentionBucket;
+  };
+  events: AnalyticsEventCount[];
+  daily: AnalyticsDaily[];
+  push: AnalyticsPush;
+}

@@ -14,6 +14,8 @@ const PROVIDER_LABELS: Record<string, string> = {
   cartesia_tts: "Cartesia",
   deepgram_voice_agent: "Deepgram Voice Agent (testing)",
   gemini_text: "Gemini Text",
+  expo_push: "Expo Push",
+  fcm: "Firebase Cloud Messaging (FCM)",
 };
 
 const CAP_LABELS: Record<string, string> = {
@@ -23,6 +25,7 @@ const CAP_LABELS: Record<string, string> = {
   tts_material: "TTS Material",
   tts: "TTS",
   text_generation: "Text Generation",
+  push_notifications: "Push Notifications",
 };
 
 export const providerLabel = (key: string): string => PROVIDER_LABELS[key] ?? key;
@@ -39,7 +42,11 @@ export function providerStatus(cap: string, p: Provider): ProviderStatus {
     return { text: cap === "text_generation" ? "Siap (teks)" : "Siap", cls: "ok" };
   if (p.adapterRegistered === false && cap !== "text_generation")
     return { text: "Adapter belum dibangun", cls: "warn" };
-  if (!p.apiKeyConfigured) return { text: "API key belum diatur", cls: "warn" };
+  if (!p.apiKeyConfigured)
+    return {
+      text: cap === "push_notifications" ? "Kredensial belum diatur" : "API key belum diatur",
+      cls: "warn",
+    };
   return { text: "Belum siap", cls: "warn" };
 }
 

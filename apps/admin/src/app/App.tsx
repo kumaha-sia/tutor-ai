@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { Overview } from "../domain/types";
 import { LoginPage } from "../features/auth/LoginPage";
 import { useAuth } from "../features/auth/useAuth";
+import { AnalyticsPage } from "../features/analytics/AnalyticsPage";
 import { AuditPage } from "../features/audit/AuditPage";
 import { CurriculumPage } from "../features/curriculum/CurriculumPage";
 import { DashboardPage } from "../features/overview/DashboardPage";
@@ -125,6 +126,8 @@ function Shell() {
             }}
             onNavigate={navigate}
           />
+        ) : page === "analytics" ? (
+          <AnalyticsPage />
         ) : page === "users" ? (
           <UsersPage initialQuery={usersQuery} />
         ) : page === "providers" ? (

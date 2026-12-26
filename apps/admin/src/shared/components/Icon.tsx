@@ -1,4 +1,5 @@
 const ICONS: Record<string, string[]> = {
+  chart: ["M4 20V10M10 20V4M16 20v-7M22 20H2"],
   grid: ["M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"],
   users: [
     "M16 19c0-2.2-1.8-4-4-4s-4 1.8-4 4",

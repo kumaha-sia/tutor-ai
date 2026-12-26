@@ -7,7 +7,7 @@ import { useToast } from "../../shared/components/toast";
 /* Urutan capability yang dikenal dulu, sisanya apa adanya dari API. */
 const CAP_ORDER = [
   "realtime_conversation", "pronunciation_assessment", "pronunciation",
-  "tts_material", "tts", "text_generation",
+  "tts_material", "tts", "text_generation", "push_notifications",
 ];
 
 export function useProviders() {
