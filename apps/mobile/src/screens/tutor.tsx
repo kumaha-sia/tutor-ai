@@ -16,7 +16,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   AppText, Badge, Banner, Button, Card, Chip, ChoiceRow, CircularProgress, Confetti,
   Dialog, EmptyState, ErrorState, Field, Gradient, HeroCard, IconButton,
-  IconTile, ListRow, LoadingList, Illustration, Page, ProgressBar, SamplePlayer,
+  IconTile, ListRow, ListenButton, LoadingList, Illustration, Page, ProgressBar, SamplePlayer,
+  useSpeechConsentGate,
   LeriVoiceHero, ScreenHeader, SectionHeader, SkillBar, SpeechBubble,
   Waveform,
 } from '../components/ui';
@@ -32,6 +33,10 @@ import {
   voiceErrorMessage, voiceLiveSupport, VoiceLiveClient,
   VOICE_MIN_SESSION_SECONDS,
 } from '../data/voiceLive';
+import {
+  assessPronunciation, createSpeechRecorder, PronunciationResult, speechSupport,
+} from '../data/speech';
+import { FiniteRecording, FiniteSpeechRecorder, VoiceAudioError } from '../data/voiceAudioEngine';
 import { ConversationMessage, ConversationSetup } from '../domain/types';
 import { formatDate, formatDurationMinutes, ScreenProps } from './shared';
 import {
@@ -1843,11 +1848,27 @@ export function RoleplayScreen({ nav, scenarioId }: ScreenProps & { scenarioId: 
 }
 
 /* ---------------- D9 Pronunciation ---------------- */
+/**
+ * Real pronunciation practice: listen to the model phrase (TTS,
+ * cached on device), record your voice (finite PCM16 16 kHz, 30 s
+ * cap) and get the server's Azure score per word. Typed word-match
+ * stays as a labelled fallback for no-microphone situations — it is
+ * never presented as a pronunciation score. Demo mode has no server
+ * audio and says so; iOS/Expo Go cannot record and say so.
+ */
 export function PronunciationScreen({ nav, phrase: vocabPhrase, focus: vocabFocus, level }: ScreenProps & { phrase?: string; focus?: string; level?: string }) {
   const { state, actions } = useApp();
   const [index, setIndex] = useState(0);
   const [attempt, setAttempt] = useState('');
-  const [result, setResult] = useState<{ score: number; note: string } | null>(null);
+  const [typedResult, setTypedResult] = useState<{ score: number; note: string } | null>(null);
+  const [speechResult, setSpeechResult] = useState<PronunciationResult | null>(null);
+  const [recording, setRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [assessing, setAssessing] = useState(false);
+  const [speechError, setSpeechError] = useState<string | null>(null);
+  const [truncated, setTruncated] = useState(false);
+  const recorderRef = useRef<FiniteSpeechRecorder | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const remotePhrases = useAsync(() => repository.listPronunciationPhrases(), []);
   // M1: a bounded set at the requested level (course/estimated),
   // not the whole 100+ phrase bank.
@@ -1860,12 +1881,117 @@ export function PronunciationScreen({ nav, phrase: vocabPhrase, focus: vocabFocu
       ...sortedRemote.filter((p) => p.phrase !== vocabPhrase)]
     : sortedRemote;
   const phrase = phrases[Math.min(index, Math.max(0, phrases.length - 1))];
-  const check = () => {
-    if (!attempt.trim()) { actions.showToast(t('typeThePhraseAsYouWouldSay'), 'error'); return; }
+  const support = speechSupport();
+
+  const stopTimer = () => {
+    if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+  };
+  // Leaving the screen must never leave the microphone live.
+  useEffect(() => () => {
+    stopTimer();
+    recorderRef.current?.cancel();
+    recorderRef.current = null;
+  }, []);
+
+  const resetPhraseState = () => {
+    stopTimer();
+    recorderRef.current?.cancel();
+    recorderRef.current = null;
+    setRecording(false);
+    setRecordSeconds(0);
+    setAssessing(false);
+    setSpeechResult(null);
+    setSpeechError(null);
+    setTruncated(false);
+    setTypedResult(null);
+    setAttempt('');
+  };
+
+  const assessGate = useSpeechConsentGate('pronunciation', (message) => {
+    setAssessing(false);
+    setSpeechError(message);
+  }, () => setAssessing(false));
+
+  const assessRecording = async (recordingData: FiniteRecording) => {
+    if (!phrase) return;
+    setTruncated(recordingData.truncated);
+    if (!recordingData.longEnough) {
+      setSpeechError(t('speechTooShort'));
+      return;
+    }
+    setAssessing(true);
+    setSpeechError(null);
+    // Consent retry reuses this exact recording — no re-recording.
+    await assessGate.run(async () => {
+      const result = await assessPronunciation({
+        // Only bank phrases have a server slug; a vocabulary sentence
+        // is assessed by reference text.
+        phraseId: phrase.id !== 'vocab-phrase' && !DEMO_MODE ? phrase.id : undefined,
+        referenceText: phrase.phrase,
+        pcm: recordingData.pcm,
+      });
+      setSpeechResult(result);
+      setAssessing(false);
+      if (result.pronScore >= 60) { actions.bumpSkill('pronunciation', 1); actions.addXp(5, 1); }
+    });
+  };
+
+  const startRecording = async () => {
+    if (recording || assessing) return;
+    setSpeechError(null);
+    setSpeechResult(null);
+    let recorder: FiniteSpeechRecorder;
+    try {
+      recorder = createSpeechRecorder();
+    } catch (e) {
+      setSpeechError(e instanceof Error ? e.message : t('speechGenericError'));
+      return;
+    }
+    recorderRef.current = recorder;
+    recorder.onInterrupted = () => {
+      stopTimer();
+      setRecording(false);
+      recorderRef.current = null;
+      setSpeechError(t('speechRecordingInterrupted'));
+    };
+    recorder.onCapReached = (recordingData) => {
+      stopTimer();
+      setRecording(false);
+      recorderRef.current = null;
+      void assessRecording(recordingData);
+    };
+    try {
+      await recorder.start();
+    } catch (e) {
+      recorderRef.current = null;
+      setSpeechError(e instanceof VoiceAudioError || e instanceof Error
+        ? e.message : t('speechGenericError'));
+      return;
+    }
+    setRecording(true);
+    setRecordSeconds(0);
+    const startedAt = Date.now();
+    timerRef.current = setInterval(() => {
+      setRecordSeconds(Math.min(30, Math.floor((Date.now() - startedAt) / 1000)));
+    }, 250);
+  };
+
+  const stopRecording = () => {
+    const recorder = recorderRef.current;
+    if (!recorder) return;
+    stopTimer();
+    setRecording(false);
+    recorderRef.current = null;
+    void assessRecording(recorder.stop());
+  };
+
+  const checkTyped = () => {
+    if (!attempt.trim() || !phrase) { actions.showToast(t('typeThePhraseAsYouWouldSay'), 'error'); return; }
     const score = typedPhraseScore(phrase.phrase, attempt);
-    setResult({ score, note: pronunciationTypedCopy(score, phrase.focus).note });
+    setTypedResult({ score, note: pronunciationTypedCopy(score, phrase.focus).note });
     if (score >= 60) { actions.bumpSkill('pronunciation', 1); actions.addXp(5, 1); }
   };
+
   if (!DEMO_MODE && remotePhrases.loading) {
     return <Page><ScreenHeader title={t('pronunciationPractice')} onBack={nav.goBack} /><LoadingList count={2} /></Page>;
   }
@@ -1877,15 +2003,25 @@ export function PronunciationScreen({ nav, phrase: vocabPhrase, focus: vocabFocu
       </Page>
     );
   }
+
+  const wordErrorLabel = (errorType?: string): string | null => {
+    switch ((errorType ?? '').toLowerCase()) {
+      case 'omission': return t('speechErrorOmission');
+      case 'insertion': return t('speechErrorInsertion');
+      case 'mispronunciation': return t('speechErrorMispronunciation');
+      default: return null;
+    }
+  };
+
   return (
     <Page footer={(
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <Button title={t('previousPhrase')} variant="secondary" disabled={index === 0} style={{ flex: 1 }}
-          onPress={() => { setIndex((i) => i - 1); setResult(null); setAttempt(''); }} />
-        <Button title={index === phrases.length - 1 ? t('finish') : t('nextPhrase')} style={{ flex: 1 }}
+        <Button title={t('previousPhrase')} variant="secondary" disabled={index === 0 || recording || assessing} style={{ flex: 1 }}
+          onPress={() => { resetPhraseState(); setIndex((i) => i - 1); }} />
+        <Button title={index === phrases.length - 1 ? t('finish') : t('nextPhrase')} disabled={recording || assessing} style={{ flex: 1 }}
           onPress={() => {
             if (index === phrases.length - 1) { actions.showToast(t('typedPronunciationSetComplete')); nav.goBack(); }
-            else { setIndex((i) => i + 1); setResult(null); setAttempt(''); }
+            else { resetPhraseState(); setIndex((i) => i + 1); }
           }} />
       </View>
     )}>
@@ -1893,32 +2029,97 @@ export function PronunciationScreen({ nav, phrase: vocabPhrase, focus: vocabFocu
         subtitle={t('phraseOfTypedWordMatch', { v0: index + 1, v1: phrases.length, v2: phrase.level ? ` · ${phrase.level}` : '' })}
         onBack={nav.goBack} />
       <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 18 }}>
-        <LeriVoiceHero size={160} active={!!result} />
+        <LeriVoiceHero size={160} active={recording || !!speechResult} />
         <AppText variant="h3" color="#FFFFFF" style={{ textAlign: 'center' }}>“{phrase.phrase}”</AppText>
         <AppText color="#D8CCFF">{t('focus')} {phrase.focus}</AppText>
-        <Waveform active={!!result} dark />
+        <Waveform active={recording} dark />
       </Card>
-      <SamplePlayer title={t('modelPhrase')} durationSeconds={5} transcript={phrase.phrase}
-        showTranscript={state.accessibility.captions} />
-      <Banner tone="info" title={t('typedPractice')}
-        body={t('microphoneScoringIsNotConnectedYetSo')} />
-      <Field label={t('yourAttemptTyped')} value={attempt} onChangeText={setAttempt}
-        placeholder={t('typeThePhrase')} multiline />
-      <Button title={t('checkWordMatch')} icon="text-outline" disabled={!attempt.trim()} onPress={check} />
-      {result ? (
+
+      <ListenButton text={phrase.phrase} label={t('speechListenModel')} variant="primary" size="large" />
+      <AppText variant="caption" color="tertiary">{t('speechListenQuotaNote')}</AppText>
+
+      {support.recording ? (
+        <Card>
+          <AppText color="secondary">{t('speechRecordHint')}</AppText>
+          {recording ? (
+            <>
+              <Banner tone="warning" icon="mic" title={t('speechRecording')}
+                body={t('speechRecordingSeconds', { v0: recordSeconds })} />
+              <Button title={t('speechRecordStop')} icon="stop-circle-outline" onPress={stopRecording} />
+            </>
+          ) : (
+            <Button title={assessing ? t('speechAssessing') : t('speechRecordStart')}
+              icon="mic" loading={assessing} disabled={assessing}
+              onPress={() => void startRecording()} />
+          )}
+          {truncated ? <AppText variant="caption" color="secondary">{t('speechTruncated30')}</AppText> : null}
+          {speechError ? (
+            <Banner tone="warning" icon="alert-circle-outline" title={speechError} />
+          ) : null}
+        </Card>
+      ) : (
+        <Banner tone="info" icon="mic-off-outline" title={t('typedPractice')}
+          body={support.reason ?? t('speechUnsupportedDevice')} />
+      )}
+
+      {speechResult ? (
         <Card>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-            <CircularProgress value={result.score} size={96} label={`${result.score}`} sublabel={t('wordMatch')} />
+            <CircularProgress value={Math.round(speechResult.pronScore)} size={96}
+              label={`${Math.round(speechResult.pronScore)}`} sublabel="/ 100" />
             <View style={{ flex: 1, gap: 4 }}>
-              <AppText variant="h4">{t('wordMatch76DC')}</AppText>
-              <AppText color="secondary">{pronunciationTypedCopy(result.score, phrase.focus).headline}</AppText>
+              <AppText variant="h4">{t('speechScoreOverall')}</AppText>
+              {speechResult.recognizedText ? (
+                <AppText color="secondary">{t('speechRecognized', { v0: speechResult.recognizedText })}</AppText>
+              ) : null}
             </View>
             <Illustration variant="celebrate" width={84} height={64} radius={18} />
           </View>
-          <AppText color="secondary">{result.note}</AppText>
+          <SkillBar label={t('speechScoreAccuracy')} score={Math.round(speechResult.accuracyScore)} />
+          <SkillBar label={t('speechScoreFluency')} score={Math.round(speechResult.fluencyScore)} />
+          <SkillBar label={t('speechScoreCompleteness')} score={Math.round(speechResult.completenessScore)} />
+          {typeof speechResult.prosodyScore === 'number' ? (
+            <SkillBar label={t('speechScoreProsody')} score={Math.round(speechResult.prosodyScore)} />
+          ) : null}
+          {speechResult.words.length ? (
+            <View style={{ gap: 6 }}>
+              <AppText variant="h4">{t('speechWordScores')}</AppText>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {speechResult.words.map((word, i) => {
+                  const errorLabel = wordErrorLabel(word.errorType);
+                  return (
+                    <Chip key={`${word.word}-${i}`}
+                      label={`${word.word} ${Math.round(word.accuracyScore)}${errorLabel ? ` · ${errorLabel}` : ''}`}
+                      selected={!errorLabel && word.accuracyScore >= 60} />
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
           <AppText variant="caption" color="tertiary">{t('noAccentIsBetterTheGoalIs')}</AppText>
         </Card>
       ) : null}
+
+      <Banner tone="info" title={t('speechTypedFallbackTitle')}
+        body={t('speechTypedFallbackBody')} />
+      <Field label={t('yourAttemptTyped')} value={attempt} onChangeText={setAttempt}
+        placeholder={t('typeThePhrase')} multiline />
+      <Button title={t('checkWordMatch')} icon="text-outline" disabled={!attempt.trim()} onPress={checkTyped} />
+      {typedResult ? (
+        <Card>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+            <CircularProgress value={typedResult.score} size={96} label={`${typedResult.score}`} sublabel={t('wordMatch')} />
+            <View style={{ flex: 1, gap: 4 }}>
+              <AppText variant="h4">{t('wordMatch76DC')}</AppText>
+              <AppText color="secondary">{pronunciationTypedCopy(typedResult.score, phrase.focus).headline}</AppText>
+            </View>
+            <Illustration variant="celebrate" width={84} height={64} radius={18} />
+          </View>
+          <AppText color="secondary">{typedResult.note}</AppText>
+          <AppText variant="caption" color="tertiary">{t('noAccentIsBetterTheGoalIs')}</AppText>
+        </Card>
+      ) : null}
+      {assessGate.dialog}
     </Page>
   );
 }
