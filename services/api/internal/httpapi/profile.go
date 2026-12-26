@@ -337,9 +337,12 @@ func (s *Server) applyPatch(w http.ResponseWriter, r *http.Request, onboarding b
 	answersJSON, _ := json.Marshal(answers)
 	if _, err := tx.Exec(ctx, `UPDATE learner_profiles SET display_name=$2,goal=$3,self_level=$4,
 		daily_target_minutes=$5,timezone=$6,ui_language=$7,onboarding_status=$8,
-		estimated_level=$9,answers=$10,updated_at=now()
+		estimated_level=$9,answers=$10,updated_at=now(),
+		onboarding_completed_at=CASE WHEN $8='selesai'
+			THEN COALESCE(onboarding_completed_at,$11)
+			ELSE onboarding_completed_at END
 		WHERE user_id=$1`, userID, p.DisplayName, p.Goal, p.SelfLevel, p.DailyTargetMinutes,
-		p.Timezone, p.UILanguage, p.OnboardingStatus, p.EstimatedLevel, answersJSON); err != nil {
+		p.Timezone, p.UILanguage, p.OnboardingStatus, p.EstimatedLevel, answersJSON, s.now()); err != nil {
 		s.fail(w, r, err)
 		return
 	}

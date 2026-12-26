@@ -71,6 +71,9 @@ func (s *Server) buildExportBundle(ctx context.Context, tx pgx.Tx, userID string
 		{"bookmarks", `SELECT lesson_slug,saved_at FROM lesson_bookmarks WHERE user_id=$1`},
 		{"writingDrafts", `SELECT lesson_slug,body,updated_at FROM writing_drafts WHERE user_id=$1`},
 		{"notifications", `SELECT title,body,kind,read_at,created_at FROM notifications WHERE user_id=$1 ORDER BY created_at`},
+		// Perangkat push: metadata saja, token tidak pernah diekspor.
+		{"pushDevices", `SELECT id,provider,platform,permission,enabled,status,token_last4,last_seen_at,created_at FROM push_devices WHERE user_id=$1 ORDER BY created_at`},
+		{"analyticsEvents", `SELECT event_name,properties,created_at FROM analytics_events WHERE user_id=$1 ORDER BY created_at`},
 		{"activity", `SELECT kind,ref,title,duration_seconds,score_percent,skill,xp,lesson_slug,created_at FROM learning_activity_events WHERE user_id=$1 ORDER BY created_at`},
 		{"milestones", `SELECT milestone_slug,achieved_at FROM user_milestones WHERE user_id=$1`},
 		{"paymentOrders", `SELECT plan_slug,provider,provider_order_id,amount_minor,currency,status,payment_type,refund_amount_minor,paid_at,refunded_at,created_at FROM payment_orders WHERE user_id=$1 ORDER BY created_at`},
@@ -248,7 +251,7 @@ func (s *Server) requestDataExport(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	_ = notify(ctx, tx, userID, "product", "Your data export is ready",
+	_ = s.notify(ctx, tx, userID, "product", "Your data export is ready",
 		"Download it within 7 days from Privacy and data. The link works once.")
 	_ = audit(ctx, tx, userID, "privacy.data_export", requestID, map[string]any{})
 	if err := tx.Commit(ctx); err != nil {
@@ -403,6 +406,12 @@ func (s *Server) purgeRetention(ctx context.Context) {
 		{`DELETE FROM auth_sessions WHERE revoked_at IS NOT NULL AND revoked_at < $1`, now.AddDate(0, 0, -90)},
 		{`DELETE FROM notifications WHERE read_at IS NOT NULL AND read_at < $1`, now.AddDate(0, 0, -180)},
 		{`UPDATE ai_usage_events SET response=NULL WHERE response IS NOT NULL AND created_at < $1`, now.AddDate(0, 0, -30)},
+		// Push + analitik (docs/bmad/64): event 180 hari, delivery
+		// 90 hari, perangkat revoked/invalid 30 hari.
+		{`DELETE FROM analytics_events WHERE created_at < $1`, now.AddDate(0, 0, -180)},
+		{`DELETE FROM push_deliveries WHERE created_at < $1`, now.AddDate(0, 0, -90)},
+		{`DELETE FROM push_devices WHERE (status='revoked' AND revoked_at < $1)
+			OR (status='invalid' AND invalid_at < $1)`, now.AddDate(0, 0, -30)},
 	}
 	for _, st := range stmts {
 		if _, err := s.pool.Exec(ctx, st.sql, st.arg); err != nil {
@@ -670,6 +679,7 @@ func exportContents() []string {
 		"Subscription entitlements and quota ledger",
 		"Payment orders (plan, amount, status; no card data)",
 		"Notifications, support messages and content reports",
+		"Push devices (metadata only, never the token) and analytics events",
 		"Sessions (device names and times)",
 		"Never included: password, tokens, or provider keys",
 	}

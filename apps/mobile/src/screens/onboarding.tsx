@@ -314,9 +314,15 @@ export function OnboardingPlanScreen({ nav }: ScreenProps) {
 
 export function OnboardingNotificationsScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
-  const choose = (choice: 'enabled' | 'later') => {
+  const choose = async (choice: 'enabled' | 'later') => {
     actions.setOnboarding({ notificationsChoice: choice });
     actions.setNotificationPrefs({ reminders: choice === 'enabled' });
+    if (choice === 'enabled') {
+      // The explicit enable tap is when the OS permission is asked
+      // (native only); the token registers after account creation.
+      // Any honest non-ready status still lets onboarding continue.
+      await actions.enablePushReminders().catch(() => undefined);
+    }
     nav.navigate({ name: 'OnboardingMicrophone' });
   };
   return (
@@ -324,8 +330,8 @@ export function OnboardingNotificationsScreen({ nav }: ScreenProps) {
       subtitle={t('oneReminderADayAtATime')} onBack={nav.goBack}
       footer={(
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Button title={t('notNow')} variant="secondary" style={{ flex: 1 }} onPress={() => choose('later')} />
-          <Button title={t('enableReminders')} style={{ flex: 1.4 }} onPress={() => choose('enabled')} />
+          <Button title={t('notNow')} variant="secondary" style={{ flex: 1 }} onPress={() => void choose('later')} />
+          <Button title={t('enableReminders')} style={{ flex: 1.4 }} onPress={() => void choose('enabled')} />
         </View>
       )}>
       <HeroCard variant="soft" illustration="cloud" minHeight={112}
@@ -343,7 +349,7 @@ export function OnboardingNotificationsScreen({ nav }: ScreenProps) {
           {t('oneGentleNudgeADayAt')} {state.notificationPrefs.reminderTime} {t('neverMarketingWithoutYourOptIn')} </AppText>
       </Card>
       <Banner tone="info" title={t('pleaseNote')}
-        body={t('thisRecordsYourPreferenceOnlyItDoes')} />
+        body={t('pushOnboardingNote')} />
     </OnboardingShell>
   );
 }

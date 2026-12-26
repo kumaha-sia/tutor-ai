@@ -192,6 +192,10 @@ var messagePatternsID = []messagePattern{
 		"Berdasarkan $1 aktivitas bernilai"},
 	{regexp.MustCompile(`^Practised (\d+) times — no scored evidence yet$`),
 		"Sudah berlatih $1 kali — belum ada bukti bernilai"},
+	{regexp.MustCompile(`^You have a (\d+)-day streak\. A short lesson today keeps it alive\.$`),
+		"Streak kamu sudah $1 hari. Pelajaran singkat hari ini menjaganya tetap hidup."},
+	{regexp.MustCompile(`^(\d+) words are ready to review\.$`),
+		"$1 kata siap untuk di-review."},
 }
 
 // messageCatalogID: English source message -> Bahasa Indonesia.
@@ -413,6 +417,21 @@ var messageCatalogID = map[string]string{
 	"Premium activated":                                                     "Premium aktif",
 	"Subscription cancelled":                                                "Langganan dibatalkan",
 	"Subscription resumed":                                                  "Langganan dilanjutkan",
+	"Your streak is at risk":                                                "Streak kamu terancam putus",
+	"Vocabulary review due":                                                 "Waktunya review kosakata",
+	"Request body is too large":                                             "Isi permintaan terlalu besar",
+	"Analytics consent is required":                                         "Consent analitik diperlukan",
+	"A valid push token is required":                                        "Token push yang valid wajib diisi",
+	"Expo tokens must use provider expo":                                    "Token Expo harus memakai provider expo",
+	"Native tokens must use provider fcm":                                   "Token native harus memakai provider fcm",
+	"Must be ios or android":                                                "Harus ios atau android",
+	"Must be granted, denied, or undetermined":                              "Harus granted, denied, atau undetermined",
+	"Must contain between 1 and 50 events":                                  "Harus berisi 1 sampai 50 event",
+	"Unknown analytics event":                                               "Event analitik tidak dikenal",
+	"A short idempotency key is required":                                   "Idempotency key pendek wajib diisi",
+	"Unknown analytics property":                                            "Property analitik tidak dikenal",
+	"Must be a short structured value":                                      "Harus berupa nilai terstruktur pendek",
+	"days must be an integer between 1 and 365":                             "days harus bilangan bulat antara 1 dan 365",
 }
 
 // syncAppLanguage mirrors the UI language into

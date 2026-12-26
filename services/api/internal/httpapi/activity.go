@@ -27,7 +27,18 @@ func validationErr(fields map[string]string) *apiErr {
 
 // notify stores the notification in the recipient's stored
 // language (docs/bmad/52); callers pass the English source text.
-func notify(ctx context.Context, tx pgx.Tx, userID, kind, title, body string) error {
+// Inbox selalu dibuat; push delivery per perangkat aktif di-enqueue
+// di transaksi yang sama sesuai preferensi kategori (push.go).
+func (s *Server) notify(ctx context.Context, tx pgx.Tx, userID, kind, title, body string) error {
+	_, err := s.notifyDeduped(ctx, tx, userID, kind, "", title, body)
+	return err
+}
+
+// notifyDeduped sama seperti notify, tetapi dedupeKey non-kosong
+// membuat notifikasi sekali per pengguna+kunci (reminder/streak/
+// review per hari lokal). Mengembalikan false bila sudah ada
+// (tidak ada inbox/delivery kedua).
+func (s *Server) notifyDeduped(ctx context.Context, tx pgx.Tx, userID, kind, dedupeKey, title, body string) (bool, error) {
 	var locale, uiLanguage, appLanguage string
 	_ = tx.QueryRow(ctx, `SELECT u.locale,COALESCE(p.ui_language,''),
 		COALESCE(up.prefs->'accessibility'->>'appLanguage','')
@@ -39,10 +50,24 @@ func notify(ctx context.Context, tx pgx.Tx, userID, kind, title, body string) er
 	if lang == "" {
 		lang = langID
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO notifications(id,user_id,title,body,kind)
-		VALUES($1,$2,$3,$4,$5)`, platform.NewUUID(), userID,
-		translate(lang, title), translate(lang, body), kind)
-	return err
+	notificationID := platform.NewUUID()
+	var dedupe any
+	if dedupeKey != "" {
+		dedupe = dedupeKey
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO notifications(id,user_id,title,body,kind,dedupe_key)
+		VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`, notificationID, userID,
+		translate(lang, title), translate(lang, body), kind, dedupe)
+	if err != nil {
+		return false, err
+	}
+	if tag.RowsAffected() == 0 {
+		return false, nil
+	}
+	if err := s.enqueuePushDeliveries(ctx, tx, userID, notificationID, kind); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // recordActivity writes one learning_activity_events row (idempotent on
@@ -172,7 +197,7 @@ func (s *Server) evaluateMilestones(ctx context.Context, tx pgx.Tx, userID strin
 			return err
 		}
 		if tag.RowsAffected() == 1 {
-			if err := notify(ctx, tx, userID, "product",
+			if err := s.notify(ctx, tx, userID, "product",
 				"Milestone reached: "+m.title,
 				"You reached the "+m.title+" milestone. Keep going!"); err != nil {
 				return err

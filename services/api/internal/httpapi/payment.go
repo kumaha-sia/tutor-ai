@@ -506,7 +506,8 @@ func (s *Server) activatePaidOrder(ctx context.Context, tx pgx.Tx, orderID, user
 		WHERE id=$1`, orderID, n.PaymentType, n.TransactionID, entID, now, raw); err != nil {
 		return err
 	}
-	if err := notify(ctx, tx, userID, "subscription", "Premium activated",
+	if _, err := s.notifyDeduped(ctx, tx, userID, "payment", "payment:"+orderID,
+		"Premium activated",
 		"Your "+planName+" plan is active until "+endsAt.UTC().Format("2006-01-02")+"."); err != nil {
 		return err
 	}
@@ -539,7 +540,8 @@ func (s *Server) applyRefund(ctx context.Context, tx pgx.Tx, orderID, userID str
 			*entID, now); err != nil {
 			return err
 		}
-		if err := notify(ctx, tx, userID, "subscription", "Premium refunded",
+		if _, err := s.notifyDeduped(ctx, tx, userID, "payment", "payment-refund:"+orderID,
+			"Premium refunded",
 			"Your payment was refunded and Premium access from that order has ended."); err != nil {
 			return err
 		}

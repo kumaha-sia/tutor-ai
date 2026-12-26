@@ -233,6 +233,16 @@ paths:
     delete: { summary: Cabut sesi lain, responses: { '200': { description: revoked }, '404': { description: tidak ada } } }
   /v1/reports:
     post: { summary: Laporkan konten (target lesson harus ada), responses: { '201': { description: received } } }
+  /v1/me/push-devices:
+    put: { summary: "Registrasi/refresh token push {token, provider expo|fcm, platform ios|android, permission?, enabled?, deviceName?, appVersion?, timezone?}; idempoten per token, token pindah ke login terakhir, cap 10 aktif; token tidak pernah dikembalikan (hanya tokenLast4)", responses: { '200': { description: device + configured/pushConfigured }, '400': { description: VALIDATION_ERROR }, '429': { description: rate limited } } }
+  /v1/me/push-devices/{id}:
+    delete: { summary: "Cabut perangkat push sendiri; respons selalu {id, revoked:true} tanpa oracle kepemilikan", responses: { '200': { description: revoked } } }
+  /v1/me/push-status:
+    get: { summary: "Status push: configured, providers ready, providerDetails, devices sendiri (metadata tanpa token), preferences notifikasi", responses: { '200': { description: push status } } }
+  /v1/analytics/events:
+    post: { summary: "Batch event analitik allowlist maks 50, body maks 64KiB, consent analytics terkini wajib; property tersimpan hanya level/lessonSlug/plan/provider/durationBucket/scoreBucket/source string pendek (alias eventId/eventName, lessonId/planId diterima), timestamp server, replay idempotencyKey = duplicates", responses: { '202': { description: accepted + duplicates }, '400': { description: VALIDATION_ERROR }, '403': { description: CONSENT_REQUIRED }, '413': { description: PAYLOAD_TOO_LARGE } } }
+  /v1/admin/analytics:
+    get: { summary: "Analitik admin ?days=30 (1-365): funnel cohort dari tabel operasional + premiumActive, retensi D1/D7/D30 exact-day (rate disupresi eligible<5), event counts/users, seri harian, agregat push delivery/device; khusus admin", responses: { '200': { description: analytics }, '400': { description: days tidak valid }, '403': { description: khusus admin } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }

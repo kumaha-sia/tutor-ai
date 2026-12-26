@@ -1,5 +1,5 @@
 // G1–G13 Progress & profile (design system §8G)
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Pressable } from '../components/pressable';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -16,6 +16,7 @@ import { apiRequest } from '../data/httpClient';
 import { DataExportResult, errorMessage, fieldErrors, userApi } from '../data/api';
 import { Platform, Share } from 'react-native';
 import { formatNumber, t, tPhrase } from '../i18n/strings';
+import { pushCopyKey } from '../data/pushCore';
 
 const formatWhen = (value: string) => formatDateTime(value) || value;
 import { useTheme } from '../theme/ThemeContext';
@@ -710,6 +711,12 @@ export function NotificationsScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
   const prefs = state.notificationPrefs;
   const [tab, setTab] = useState<'inbox' | 'settings'>('inbox');
+  // Real push status (server configuration + this device's OS
+  // permission/registration), never a static claim (docs/bmad/65).
+  useEffect(() => {
+    void actions.refreshPushStatus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const icons = { reminder: 'alarm-outline', recommendation: 'sparkles-outline', subscription: 'ribbon-outline', product: 'megaphone-outline' } as const;
   return (
     <Page>
@@ -740,10 +747,21 @@ export function NotificationsScreen({ nav }: ScreenProps) {
       ) : (
         <Card>
           <SwitchRow title={t('learningReminders')} subtitle={t('dailyGoalNudges')}
-            value={prefs.reminders} onValueChange={(v) => actions.setNotificationPrefs({ reminders: v })} />
+            value={prefs.reminders}
+            onValueChange={(v) => {
+              actions.setNotificationPrefs({ reminders: v });
+              // Turning reminders on is the moment the OS permission
+              // is asked and this device registers for push.
+              if (v) void actions.enablePushReminders();
+            }} />
           <Divider />
-          <AppText variant="caption" color="secondary">
-            {t('recommendationAndSubscriptionNoticesAreNotSent')} </AppText>
+          <SwitchRow title={t('pushRecommendations')} subtitle={t('pushRecommendationsSub')}
+            value={prefs.recommendations}
+            onValueChange={(v) => actions.setNotificationPrefs({ recommendations: v })} />
+          <Divider />
+          <SwitchRow title={t('pushSubscriptionNotices')} subtitle={t('pushSubscriptionNoticesSub')}
+            value={prefs.subscription}
+            onValueChange={(v) => actions.setNotificationPrefs({ subscription: v })} />
           <Divider />
           <SwitchRow title={t('productUpdatesMarketing')} subtitle={t('separateOptInOffByDefault')}
             value={prefs.productUpdates} onValueChange={(v) => void actions.setConsent('marketing', v)} />
@@ -756,9 +774,7 @@ export function NotificationsScreen({ nav }: ScreenProps) {
             ))}
           </View>
           <AppText variant="caption" color="tertiary">
-            {DEMO_MODE
-              ? t('preferencesSaveHerePushDeliveryIsNot')
-              : t('preferencesSaveToYourAccountPushDelivery')}
+            {t(pushCopyKey(state.push.kind, state.push.deviceRegistered))}
           </AppText>
         </Card>
       )}

@@ -785,7 +785,7 @@ func (s *Server) cancelSubscription(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
-		_ = notify(ctx, tx, userID, "subscription", "Subscription cancelled",
+		_ = s.notify(ctx, tx, userID, "subscription", "Subscription cancelled",
 			"Premium stays active until "+ent.EndsAt.UTC().Format("2006-01-02")+", then you return to Free.")
 		_ = audit(ctx, tx, userID, "subscription.cancel", ent.ID,
 			map[string]any{"planId": ent.PlanSlug, "reason": req.Reason})
@@ -829,7 +829,7 @@ func (s *Server) uncancelSubscription(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	_ = notify(ctx, tx, userID, "subscription", "Subscription resumed",
+	_ = s.notify(ctx, tx, userID, "subscription", "Subscription resumed",
 		"Your Premium plan continues until "+ent.EndsAt.UTC().Format("2006-01-02")+".")
 	_ = audit(ctx, tx, userID, "subscription.uncancel", ent.ID,
 		map[string]any{"planId": ent.PlanSlug})

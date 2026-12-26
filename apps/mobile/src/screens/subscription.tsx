@@ -23,6 +23,7 @@ import { checkoutOutcome, isPaymentNotConfigured, isSafeCheckoutUrl, CheckoutOut
 import { formatDate, ScreenProps } from './shared';
 import { assessmentUsageView, checkoutPlanState, compareValueLabel, formatPlanMoney, honestPlanBenefits, usageRowView } from '../domain/format';
 import { t, tPhrase } from '../i18n/strings';
+import { trackAnalyticsEvent } from '../data/analytics';
 
 const DEMO_PRICE_NOTE = 'Preview prices — no payment is taken here.';
 const API_PRICE_NOTE = 'Prices are real — checkout opens a secure Midtrans page (QRIS, e-wallet, virtual account or card).';
@@ -30,6 +31,9 @@ const API_PRICE_NOTE = 'Prices are real — checkout opens a secure Midtrans pag
 export function PlanOverviewScreen({ nav }: ScreenProps) {
   const { state } = useApp();
   const plans = useAsync(() => repository.listPlans(), []);
+  useEffect(() => {
+    trackAnalyticsEvent('paywall_viewed', { surface: 'plan-overview' });
+  }, []);
   return (
     <Page>
       <ScreenHeader title={t('plans')} subtitle={t('chooseThePracticeLevelThatFitsYou')} onBack={nav.goBack} eyebrow={t('gOFURTHER')} />
@@ -93,6 +97,9 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
 export function PlanComparisonScreen({ nav }: ScreenProps) {
   const { state } = useApp();
   const plans = useAsync(() => repository.listPlans(), []);
+  useEffect(() => {
+    trackAnalyticsEvent('paywall_viewed', { surface: 'plan-comparison' });
+  }, []);
   const labels = plans.data?.[0]?.limits.map((l) => l.label) ?? [];
   return (
     <Page>
@@ -175,6 +182,7 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
     setNotice(null);
     try {
       const created = await userApi.createCheckout(planId, idempotencyKeyRef.current);
+      trackAnalyticsEvent('checkout_started', { planId });
       if (!isSafeCheckoutUrl(created.checkoutUrl)) {
         setCheckoutError(t('checkoutUrlInvalid'));
         return;

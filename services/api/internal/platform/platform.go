@@ -71,6 +71,11 @@ type Config struct {
 	// MidtransBaseURL overrides Snap/Core base (dev/test fake only,
 	// ignored in production so keys never go to a stray host).
 	MidtransBaseURL string
+	// ExpoPushBaseURL / FCMBaseURL override the push provider bases
+	// (dev/test fake only, ignored in production so device tokens and
+	// the FCM service-account credential never go to a stray host).
+	ExpoPushBaseURL string
+	FCMBaseURL      string
 	// Email delivery (docs/bmad/20 ADR-2): EMAIL_DELIVERY=smtp plus a
 	// complete SMTP_* set enables the stdlib SMTP sender. Anything
 	// else means no delivery: outbox rows stay queued and the API
@@ -222,6 +227,8 @@ func LoadConfig() (*Config, error) {
 		c.CartesiaBaseURL = os.Getenv("CARTESIA_BASE_URL")
 		c.DeepgramAgentWSURL = os.Getenv("DEEPGRAM_AGENT_WS_URL")
 		c.MidtransBaseURL = os.Getenv("MIDTRANS_BASE_URL")
+		c.ExpoPushBaseURL = os.Getenv("EXPO_PUSH_BASE_URL")
+		c.FCMBaseURL = os.Getenv("FCM_BASE_URL")
 	}
 	for _, entry := range strings.Split(os.Getenv("TRUSTED_PROXIES"), ",") {
 		entry = strings.TrimSpace(entry)

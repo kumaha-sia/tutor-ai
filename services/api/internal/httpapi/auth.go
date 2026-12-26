@@ -336,7 +336,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// First real notification producer: welcome inbox message.
-	if err := notify(ctx, tx, userID, "product", "Welcome to LERIVO",
+	if err := s.notify(ctx, tx, userID, "product", "Welcome to LERIVO",
 		"Your account is ready. Take your first lesson whenever you are ready."); err != nil {
 		s.fail(w, r, err)
 		return
@@ -534,6 +534,12 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := tx.Exec(ctx, `UPDATE refresh_tokens SET revoked_at=now() WHERE session_id=$1`, cl.SessionID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// Perangkat push yang terdaftar dari sesi ini ikut dicabut:
+	// logout menghentikan push ke perangkat itu (docs/bmad/64).
+	if err := revokePushDevicesForSession(ctx, tx, cl.SessionID, s.now()); err != nil {
 		s.fail(w, r, err)
 		return
 	}

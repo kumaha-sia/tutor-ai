@@ -810,53 +810,14 @@ func (s *Server) listConversations(w http.ResponseWriter, r *http.Request) {
 	listResponse(w, items)
 }
 
-// maybeDailyReminder is the in-app reminder producer: created lazily
-// on inbox read when reminders are on, today's goal is not yet met,
-// and none was created today (learner timezone). The user row lock
-// serialises concurrent inbox reads so it fires once (audit L-11).
+// maybeDailyReminder adalah jalur lazy produsen reminder yang sama
+// dengan scheduler background (evaluateReminderNudges di push.go):
+// menghormati reminderTime + timezone learner dan dedupe key yang
+// sama, jadi inbox read tidak pernah membuat reminder dobel.
 func (s *Server) maybeDailyReminder(r *http.Request) {
-	ctx := r.Context()
-	userID := claims(r).Subject
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return
+	if err := s.evaluateReminderNudges(r.Context(), claims(r).Subject); err != nil {
+		s.log.Error("lazy reminder", "err", err.Error())
 	}
-	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, userID); err != nil {
-		return
-	}
-	var raw []byte
-	if err := tx.QueryRow(ctx, `SELECT prefs FROM user_preferences WHERE user_id=$1`, userID).Scan(&raw); err != nil {
-		return
-	}
-	var prefs map[string]any
-	_ = json.Unmarshal(raw, &prefs)
-	notif, _ := prefs["notifications"].(map[string]any)
-	if enabled, _ := notif["reminders"].(bool); !enabled {
-		return
-	}
-	goalMinutes := 20
-	if learning, ok := prefs["learning"].(map[string]any); ok {
-		if v, ok := learning["dailyGoalMinutes"].(float64); ok && v > 0 {
-			goalMinutes = int(v)
-		}
-	}
-	dayStart := s.learnerDayStart(ctx, tx, userID)
-	var remindedToday bool
-	var todaySeconds int
-	_ = tx.QueryRow(ctx, `SELECT
-		EXISTS(SELECT 1 FROM notifications WHERE user_id=$1 AND kind='reminder' AND created_at>=$2),
-		COALESCE((SELECT SUM(duration_seconds) FROM learning_activity_events
-			WHERE user_id=$1 AND created_at>=$2),0)`,
-		userID, dayStart).Scan(&remindedToday, &todaySeconds)
-	if remindedToday || todaySeconds >= goalMinutes*60 {
-		return
-	}
-	if err := notify(ctx, tx, userID, "reminder", "Time for today's English",
-		"A short lesson keeps your streak alive."); err != nil {
-		return
-	}
-	_ = tx.Commit(ctx)
 }
 
 // --- auth sessions / devices ---
@@ -898,7 +859,14 @@ func (s *Server) revokeAuthSession(w http.ResponseWriter, r *http.Request) {
 			"The current session cannot be revoked here; use sign out", nil)
 		return
 	}
-	tag, err := s.pool.Exec(r.Context(), `
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `
 		UPDATE auth_sessions SET revoked_at=now(), revoke_reason='user_revoked'
 		WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL`, id, claims(r).Subject)
 	if err != nil {
@@ -909,13 +877,29 @@ func (s *Server) revokeAuthSession(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "Session not found", nil)
 		return
 	}
+	// Perangkat push sesi itu ikut dicabut (docs/bmad/64).
+	if err := revokePushDevicesForSession(ctx, tx, id, s.now()); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "revoked": true})
 }
 
 // revokeAllAuthSessions (QA29 S12): sign out everywhere else in
 // one action; the current session stays.
 func (s *Server) revokeAllAuthSessions(w http.ResponseWriter, r *http.Request) {
-	tag, err := s.pool.Exec(r.Context(), `
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `
 		UPDATE auth_sessions SET revoked_at=now(), revoke_reason='user_revoked_all'
 		WHERE user_id=$1 AND id<>$2 AND revoked_at IS NULL`,
 		claims(r).Subject, claims(r).SessionID)
@@ -923,11 +907,20 @@ func (s *Server) revokeAllAuthSessions(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if _, err := s.pool.Exec(r.Context(), `
+	if _, err := tx.Exec(ctx, `
 		UPDATE refresh_tokens SET revoked_at=now()
 		WHERE revoked_at IS NULL AND session_id IN (
 			SELECT id FROM auth_sessions WHERE user_id=$1 AND id<>$2)`,
 		claims(r).Subject, claims(r).SessionID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := revokePushDevicesExceptSession(ctx, tx,
+		claims(r).Subject, claims(r).SessionID, s.now()); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
 		s.fail(w, r, err)
 		return
 	}

@@ -45,6 +45,8 @@ import {
 } from '../domain/format';
 import { useTheme } from '../theme/ThemeContext';
 import { t, tPhrase } from '../i18n/strings';
+import { trackAnalyticsEvent } from '../data/analytics';
+import { durationBucket } from '../data/analyticsCore';
 
 const defaultSetup = (modeId: string, scenarioId: string): ConversationSetup => ({
   modeId, scenarioId, difficulty: 'B1', style: 'guided', voice: 'Warm', accent: 'American',
@@ -1675,15 +1677,24 @@ export function LiveVoiceProcessingScreen({ nav, setup, transcript, durationSeco
   );
 }
 
-export function LiveVoiceResultsScreen({ nav, setup, sessionId }:
+export function LiveVoiceResultsScreen({ nav, setup, durationSeconds, sessionId }:
   ScreenProps & { setup: ConversationSetup; transcript: string; durationSeconds: number; sessionId: string }) {
   const { actions } = useApp();
   const scenario = useAsync(() => repository.getScenario(setup.scenarioId), [setup.scenarioId]);
   const result = useAsync(() => getVoiceSessionResult(sessionId), [sessionId]);
   const [showTranscript, setShowTranscript] = useState(true);
+  const voiceTrackedFor = useRef<string | null>(null);
   useEffect(() => {
     // Quota changed server-side; refresh app state so usage screens agree.
     void actions.refreshBootstrap().catch(() => undefined);
+    // One structured analytics event per finished voice session;
+    // duration bucket only — never transcript or audio content.
+    if (voiceTrackedFor.current !== sessionId) {
+      voiceTrackedFor.current = sessionId;
+      trackAnalyticsEvent('voice_completed', {
+        durationBucket: durationBucket(durationSeconds),
+      });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
   const r = result.data;

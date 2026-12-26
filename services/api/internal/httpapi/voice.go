@@ -975,9 +975,14 @@ func (s *Server) reapOnce(ctx context.Context) {
 }
 
 // StartBackground runs the voice-session reaper until ctx is done.
+// Tick 30 detik yang sama menjalankan scheduler push
+// (reminder/streak/review), worker delivery, dan cek receipt Expo.
 func (s *Server) StartBackground(ctx context.Context) {
 	s.reapOnce(ctx)
 	s.processOutbox(ctx)
+	s.schedulePushNotifications(ctx)
+	s.processPushDeliveries(ctx)
+	s.processPushReceipts(ctx)
 	s.purgeRetention(ctx)
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
@@ -989,6 +994,9 @@ func (s *Server) StartBackground(ctx context.Context) {
 		case <-ticker.C:
 			s.reapOnce(ctx)
 			s.processOutbox(ctx)
+			s.schedulePushNotifications(ctx)
+			s.processPushDeliveries(ctx)
+			s.processPushReceipts(ctx)
 			ticks++
 			if ticks%120 == 0 { // hourly retention sweep
 				s.purgeRetention(ctx)

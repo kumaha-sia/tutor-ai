@@ -33,6 +33,20 @@ import { avatarInitials, consentToggleAfterFailure, parseBootstrapSnapshot, pars
 import { RepositoryError } from '../data/repository';
 import { DEFAULT_THEME_MODE } from '../theme/tokens';
 import { setCurrentLanguage, t } from '../i18n/strings';
+import { Platform } from 'react-native';
+import {
+  initialPushUiState, PushUiKind, PushUiState, resolvePushUiKind,
+} from '../data/pushCore';
+import {
+  addPushTokenRefreshListener, easProjectId, fetchExpoPushToken,
+  getPushPermission, isNativePushPlatform, registerPushDevice,
+  requestPushPermission, revokePushDevice, setPendingPushToken,
+  storedPushDeviceId, takePendingPushToken,
+} from '../data/push';
+import {
+  flushAnalytics, setAnalyticsConsent, trackAnalyticsEvent,
+} from '../data/analytics';
+import { scoreBucket } from '../data/analyticsCore';
 
 export interface ToastState { id: number; message: string; kind: 'success' | 'info' | 'error' }
 
@@ -77,6 +91,9 @@ export interface AppState {
    *  mode or when it has not loaded — never invented locally. */
   adaptive: AdaptiveState | null;
   adaptiveError: string | null;
+  /** Honest push status for this device (docs/bmad/65); refreshed
+   *  from GET /v1/me/push-status + local OS permission. */
+  push: PushUiState;
 }
 
 const SKILL_KEYS: SkillKey[] = ['speaking', 'listening', 'reading', 'writing', 'vocabulary', 'grammar', 'pronunciation'];
@@ -142,6 +159,7 @@ const emptyState = (): AppState => ({
   snapshotSavedAt: null,
   adaptive: null,
   adaptiveError: null,
+  push: initialPushUiState(),
 });
 
 const demoState = (): AppState => ({
@@ -197,6 +215,7 @@ const demoState = (): AppState => ({
   ],
   learningPrefs: { dailyGoalMinutes: 10, topics: ['Daily life', 'Career'], targetAccent: 'American', correctionStyle: 'balanced', difficulty: 'B1' },
   privacy: { analyticsConsent: false, recordingRetention: 'session-only', aiProcessingConsent: true, marketingConsent: false },
+  push: { ...initialPushUiState(), kind: 'demo' as const },
 });
 
 const initialState = (): AppState => {
@@ -290,6 +309,15 @@ export interface AppActions {
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   setNotificationPrefs: (patch: Partial<NotificationPrefs>) => void;
+  /** Re-read server push-status + OS permission into state.push. */
+  refreshPushStatus: () => Promise<PushUiKind>;
+  /**
+   * The user turned reminders on: ask the OS (native only, only when
+   * a projectId exists), fetch the Expo token, and register it when
+   * signed in. Pre-account (onboarding) the token is held in memory
+   * and registered right after sign-in. Never nags on failure.
+   */
+  enablePushReminders: () => Promise<PushUiKind>;
   setLearningPrefs: (patch: Partial<LearningPrefs>) => void;
   setAccessibility: (patch: Partial<AccessibilityPrefs>) => void;
   setPrivacy: (patch: Partial<PrivacyPrefs>) => void;
@@ -477,7 +505,21 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         }).catch(() => undefined);
         clearDraft(onboardingDraftKey);
         const refreshed = await fetchBootstrap().catch(() => null);
-        if (refreshed) { applyBootstrap(refreshed, session); return; }
+        if (refreshed) {
+          applyBootstrap(refreshed, session);
+          // Consent gate syncs from the fresh preferences first; the
+          // event only queues when analytics consent is really on.
+          setAnalyticsConsent(
+            refreshed.preferences.privacy?.analyticsConsent ?? false,
+          );
+          trackAnalyticsEvent('onboarding_completed', {
+            platform: Platform.OS,
+            locale: refreshed.preferences.accessibility?.appLanguage,
+          });
+          return;
+        }
+        setAnalyticsConsent(data.preferences.privacy?.analyticsConsent ?? false);
+        trackAnalyticsEvent('onboarding_completed', { platform: Platform.OS });
       } else if (data.onboarding.completed) {
         // Server already has onboarding: a stale local draft must not
         // resurface for the next person on this device.
@@ -571,6 +613,10 @@ export function AppProvider({ children }: React.PropsWithChildren) {
   useEffect(() => {
     if (DEMO_MODE) return;
     setSessionExpiredHandler(() => {
+      // No valid session: analytics gate closes and queued events are
+      // dropped. The push device id stays local; the server reassigns
+      // or prunes the token on the next sign-in (docs/bmad/65).
+      setAnalyticsConsent(false);
       clearPendingWork();
       clearDraft(onboardingDraftKey);
       clearDraft(bootstrapSnapshotKey);
@@ -669,6 +715,169 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     }
   }, [patch]);
 
+  // ---- Push notifications (docs/bmad/65) ----
+  const applyPushState = useCallback((next: PushUiState): PushUiKind => {
+    patch((s) => ({ ...s, push: next }));
+    return next.kind;
+  }, [patch]);
+
+  const refreshPushStatus = useCallback(async (): Promise<PushUiKind> => {
+    if (DEMO_MODE) {
+      return applyPushState({ ...initialPushUiState(), kind: 'demo' });
+    }
+    const permission = await getPushPermission();
+    const projectId = easProjectId();
+    if (!stateRef.current.session.signedIn) {
+      return applyPushState({
+        kind: resolvePushUiKind({
+          demo: false, platform: Platform.OS, projectId, permission,
+          serverConfigured: null, deviceRegistered: false,
+        }),
+        serverConfigured: null, deviceRegistered: false, permission,
+      });
+    }
+    try {
+      const [status, deviceId] = await Promise.all([
+        userApi.pushStatus(), storedPushDeviceId(),
+      ]);
+      const deviceRegistered = Boolean(
+        deviceId && status.devices.some((d) => d.id === deviceId),
+      );
+      return applyPushState({
+        kind: resolvePushUiKind({
+          demo: false, platform: Platform.OS, projectId, permission,
+          serverConfigured: status.configured, deviceRegistered,
+        }),
+        serverConfigured: status.configured, deviceRegistered, permission,
+      });
+    } catch {
+      // Honest error state; preferences themselves are already saved.
+      return applyPushState({
+        kind: 'error', serverConfigured: null,
+        deviceRegistered: stateRef.current.push.deviceRegistered, permission,
+      });
+    }
+  }, [applyPushState]);
+
+  const enablePushReminders = useCallback(async (): Promise<PushUiKind> => {
+    if (DEMO_MODE) return refreshPushStatus();
+    const projectId = easProjectId();
+    if (!isNativePushPlatform() || !projectId) {
+      // Web / build without EAS projectId: honest status, no OS prompt
+      // wasted on a token we could not fetch or register.
+      const permission = await getPushPermission();
+      return applyPushState({
+        kind: resolvePushUiKind({
+          demo: false, platform: Platform.OS, projectId, permission,
+          serverConfigured: stateRef.current.push.serverConfigured,
+          deviceRegistered: stateRef.current.push.deviceRegistered,
+        }),
+        serverConfigured: stateRef.current.push.serverConfigured,
+        deviceRegistered: stateRef.current.push.deviceRegistered,
+        permission,
+      });
+    }
+    try {
+      let permission = await getPushPermission();
+      if (permission === 'undetermined') {
+        permission = await requestPushPermission();
+      }
+      if (permission !== 'granted') {
+        return applyPushState({
+          kind: resolvePushUiKind({
+            demo: false, platform: Platform.OS, projectId, permission,
+            serverConfigured: stateRef.current.push.serverConfigured,
+            deviceRegistered: stateRef.current.push.deviceRegistered,
+          }),
+          serverConfigured: stateRef.current.push.serverConfigured,
+          deviceRegistered: stateRef.current.push.deviceRegistered,
+          permission,
+        });
+      }
+      const token = await fetchExpoPushToken(projectId);
+      if (!stateRef.current.session.signedIn) {
+        // Onboarding, pre-account: hold the token in memory only;
+        // the post-sign-in sync registers it (see effect below).
+        setPendingPushToken(token);
+        return applyPushState({
+          kind: 'unknown', serverConfigured: null,
+          deviceRegistered: false, permission,
+        });
+      }
+      await registerPushDevice(token, stateRef.current.accessibility.appLanguage);
+      return refreshPushStatus();
+    } catch {
+      return applyPushState({
+        kind: 'error',
+        serverConfigured: stateRef.current.push.serverConfigured,
+        deviceRegistered: stateRef.current.push.deviceRegistered,
+        permission: stateRef.current.push.permission,
+      });
+    }
+  }, [applyPushState, refreshPushStatus]);
+
+  // Post-sign-in sync (once per account): analytics consent gate,
+  // app_opened, and push registration when reminders are already on
+  // and permission was granted earlier — never a fresh OS prompt.
+  const pushSyncForUser = useRef<string | null>(null);
+  const appOpenedForUser = useRef<string | null>(null);
+  useEffect(() => {
+    const signedIn = state.session.signedIn && state.bootStatus === 'ready';
+    setAnalyticsConsent(
+      !DEMO_MODE && signedIn && state.privacy.analyticsConsent,
+    );
+    if (DEMO_MODE || !signedIn || !state.user.id) return;
+    if (state.privacy.analyticsConsent && appOpenedForUser.current !== state.user.id) {
+      appOpenedForUser.current = state.user.id;
+      trackAnalyticsEvent('app_opened', {
+        platform: Platform.OS,
+        locale: state.accessibility.appLanguage,
+      });
+    }
+    if (state.snapshotSavedAt !== null) return; // offline snapshot: no live calls
+    if (pushSyncForUser.current === state.user.id) return;
+    pushSyncForUser.current = state.user.id;
+    void (async () => {
+      const pending = takePendingPushToken();
+      const projectId = easProjectId();
+      if (
+        stateRef.current.notificationPrefs.reminders
+        && isNativePushPlatform() && projectId
+      ) {
+        try {
+          const permission = await getPushPermission();
+          if (permission === 'granted') {
+            const token = pending ?? await fetchExpoPushToken(projectId);
+            await registerPushDevice(
+              token, stateRef.current.accessibility.appLanguage,
+            );
+          }
+        } catch { /* status refresh below reports honestly */ }
+      }
+      await refreshPushStatus();
+    })();
+  }, [
+    state.session.signedIn, state.bootStatus, state.user.id,
+    state.privacy.analyticsConsent, state.accessibility.appLanguage,
+    state.snapshotSavedAt, refreshPushStatus,
+  ]);
+
+  // Expo token rotation: re-register silently while signed in with
+  // reminders on. The listener itself never prompts.
+  useEffect(() => {
+    if (DEMO_MODE) return undefined;
+    return addPushTokenRefreshListener((token) => {
+      if (!stateRef.current.session.signedIn) {
+        setPendingPushToken(token);
+        return;
+      }
+      if (!stateRef.current.notificationPrefs.reminders) return;
+      void registerPushDevice(token, stateRef.current.accessibility.appLanguage)
+        .then(() => refreshPushStatus())
+        .catch(() => undefined);
+    });
+  }, [refreshPushStatus]);
+
   const actions = useMemo<AppActions>(() => ({
     showToast,
     dismissToast: () => patch((s) => ({ ...s, toast: null })),
@@ -701,12 +910,24 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     refreshBootstrap,
     signOut: async () => {
       if (DEMO_MODE) {
+        setAnalyticsConsent(false);
         patch((s) => ({ ...s, session: { ...s.session, signedIn: false, email: null, expiresAt: null } }));
         return;
       }
       clearPendingWork();
       clearDraft(onboardingDraftKey);
       clearDraft(bootstrapSnapshotKey);
+      // Revoke this device's push registration and flush analytics
+      // while the session is still valid — bounded so a dead server
+      // cannot hang sign-out (docs/bmad/65).
+      await Promise.race([
+        Promise.allSettled([revokePushDevice(), flushAnalytics()]),
+        new Promise((resolve) => { setTimeout(resolve, 4000); }),
+      ]);
+      setAnalyticsConsent(false);
+      setPendingPushToken(null);
+      pushSyncForUser.current = null;
+      appOpenedForUser.current = null;
       try { await authApi.logout(); } catch { /* local sign-out still happens */ }
       setState((s) => ({
         ...emptyState(), bootStatus: 'signed-out',
@@ -770,6 +991,9 @@ export function AppProvider({ children }: React.PropsWithChildren) {
           },
           history: [{ id: uid('h'), date: today(), title, type: 'lesson' as const, durationMinutes: minutes, scoreLabel: t('completed'), xpEarned, lessonId }, ...s.history],
         }));
+        trackAnalyticsEvent('lesson_completed', {
+          lessonId, firstCompletion: firstTime, passed: true,
+        });
         return { firstTime, xpEarned, passed: true };
       }
       const result = await lessonApi.complete(lessonId, answers, durationSeconds ?? Math.max(1, minutes) * 60);
@@ -793,6 +1017,14 @@ export function AppProvider({ children }: React.PropsWithChildren) {
               ? null : s.progress.inProgressLessonId,
           },
         }));
+      }
+      if (result.passed) {
+        trackAnalyticsEvent('lesson_completed', {
+          lessonId,
+          firstCompletion: result.firstCompletion,
+          passed: true,
+          scoreBucket: scoreBucket(result.scorePercent),
+        });
       }
       return {
         firstTime: result.firstCompletion, xpEarned: result.xpEarned,
@@ -1010,6 +1242,13 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     setConsent: async (kind, granted) => {
       const key = kind === 'analytics' ? 'analyticsConsent' : 'marketingConsent';
       const previous = stateRef.current.privacy[key];
+      // Opting out of analytics drops the queued events immediately,
+      // before the server round-trip (docs/bmad/65).
+      if (kind === 'analytics') {
+        setAnalyticsConsent(
+          granted && !DEMO_MODE && stateRef.current.session.signedIn,
+        );
+      }
       patch((s) => ({
         ...s,
         privacy: { ...s.privacy, [key]: granted },
@@ -1022,6 +1261,12 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         queuePrefs({ privacy: { [key]: granted } });
       } catch (e) {
         // QA32 S1: revert — the switch must match the server record.
+        if (kind === 'analytics') {
+          setAnalyticsConsent(
+            consentToggleAfterFailure(previous) && !DEMO_MODE
+            && stateRef.current.session.signedIn,
+          );
+        }
         patch((s) => ({
           ...s,
           privacy: { ...s.privacy, [key]: consentToggleAfterFailure(previous) },
@@ -1082,6 +1327,8 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         }));
       }
     },
+    refreshPushStatus,
+    enablePushReminders,
     setLearningPrefs: (p) => {
       patch((s) => ({ ...s, learningPrefs: { ...s.learningPrefs, ...p } }));
       queuePrefs({ learning: p });
@@ -1166,6 +1413,8 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       }
       try {
         await userApi.deleteAccount(password);
+        setAnalyticsConsent(false);
+        setPendingPushToken(null);
         clearPendingWork();
         clearDraft(onboardingDraftKey);
         clearDraft(bootstrapSnapshotKey);
@@ -1193,7 +1442,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       repository.setOffline(false);
       setState(demoState());
     },
-  }), [applyBootstrap, clearPendingWork, completeSignIn, enqueueDraftSave, patch, queuePrefs, refreshAdaptive, refreshBootstrap, retryBootstrap, showToast]);
+  }), [applyBootstrap, clearPendingWork, completeSignIn, enablePushReminders, enqueueDraftSave, patch, queuePrefs, refreshAdaptive, refreshBootstrap, refreshPushStatus, retryBootstrap, showToast]);
 
   const value = useMemo(() => ({ state, actions }), [state, actions]);
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

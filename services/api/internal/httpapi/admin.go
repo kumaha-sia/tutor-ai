@@ -75,6 +75,15 @@ func (s *Server) providersJSON(r *http.Request) (map[string]any, error) {
 			// other row is never ready (its key is never routed).
 			ready = key == "gemini_text" && enabled && keyConfigured && budget > 0 && cost > 0 && model != ""
 		}
+		if cap == pushCapability {
+			// Adapter push terkompilasi (Expo + FCM HTTP v1).
+			// Ready jujur: expo cukup enabled (access token
+			// opsional); fcm wajib key service account + model
+			// project id bukan placeholder seed.
+			hasAdapter = key == expoProviderKey || key == fcmProviderKey
+			ready = pushProviderReady(key, enabled, hasKey, model)
+			readyForLive = false
+		}
 		byCap[cap] = append(byCap[cap], map[string]any{
 			"providerKey": key, "priority": prio, "enabled": enabled,
 			"model": model, "voice": voice, "costPerMinuteMicroUsd": cost,
@@ -305,6 +314,15 @@ func (s *Server) putProviderKey(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "apiKey is too short", nil)
 		return
 	}
+	// Key fcm adalah service-account JSON utuh; tolak yang tidak
+	// bisa dipakai sekarang, bukan saat push pertama gagal.
+	if capability == pushCapability && key == fcmProviderKey {
+		if _, err := parseFCMServiceAccount(req.APIKey); err != nil {
+			writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
+				"apiKey for fcm must be a Firebase service account JSON with client_email and private_key", nil)
+			return
+		}
+	}
 	ct, err := s.cfg.EncryptSecret(req.APIKey)
 	if err != nil {
 		s.fail(w, r, err)
@@ -463,7 +481,7 @@ func (s *Server) grantPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	planName := req.PlanID
 	_ = tx.QueryRow(ctx, `SELECT name FROM plans WHERE slug=$1`, req.PlanID).Scan(&planName)
-	if err := notify(ctx, tx, userID, "subscription", "Premium activated",
+	if err := s.notify(ctx, tx, userID, "subscription", "Premium activated",
 		"Your "+planName+" plan is active until "+until.UTC().Format("2006-01-02")+"."); err != nil {
 		s.fail(w, r, err)
 		return

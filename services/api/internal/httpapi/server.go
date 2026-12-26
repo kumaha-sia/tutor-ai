@@ -36,6 +36,7 @@ type Server struct {
 
 	adapters   *voiceprovider.Registry
 	payAdapter paymentAdapter // tests inject a fake gateway
+	pushSender pushSender     // tests inject a fake Expo/FCM sender
 	live       *liveRegistry
 	// mailSender, when set (tests), replaces the SMTP sender and
 	// counts as configured delivery. Production uses env SMTP only.
@@ -65,7 +66,7 @@ func New(cfg *platform.Config, pool *pgxpool.Pool) *Server {
 	)
 	registry.AddPronunciation(voiceprovider.NewAzure(cfg.AzureSpeechBaseURL))
 	registry.AddTTS(voiceprovider.NewCartesia(cfg.CartesiaBaseURL))
-	return &Server{
+	s := &Server{
 		cfg: cfg, pool: pool, log: slog.Default(), now: time.Now, rl: newRateLimiter(),
 		adapters:      registry,
 		live:          newLiveRegistry(cfg.VoiceMaxConcurrent),
@@ -82,6 +83,10 @@ func New(cfg *platform.Config, pool *pgxpool.Pool) *Server {
 		idleWarnAfter:  60 * time.Second,
 		idleEndAfter:   90 * time.Second,
 	}
+	// Push sender nyata membaca base URL dari cfg saat kirim dan jam
+	// dari s.now (tes mengganti keduanya / inject fake utuh).
+	s.pushSender = newHTTPPushSender(cfg, func() time.Time { return s.now() })
+	return s
 }
 
 func (s *Server) Handler() http.Handler {
@@ -202,6 +207,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/me/skills/{skill}", s.auth(s.getSkillDetail))
 	mux.HandleFunc("POST /v1/support/messages", s.auth(s.createSupportMessage))
 	mux.HandleFunc("GET /v1/admin/support/messages", s.admin(s.listSupportMessages))
+	// Push notifikasi + analitik produk (docs/bmad/63-64).
+	mux.HandleFunc("PUT /v1/me/push-devices", s.auth(s.putPushDevice))
+	mux.HandleFunc("DELETE /v1/me/push-devices/{id}", s.auth(s.deletePushDevice))
+	mux.HandleFunc("GET /v1/me/push-status", s.auth(s.getPushStatus))
+	mux.HandleFunc("POST /v1/analytics/events", s.auth(s.postAnalyticsEvents))
+	mux.HandleFunc("GET /v1/admin/analytics", s.admin(s.adminAnalytics))
 	// The voice stream upgrades to WebSocket, which needs
 	// http.Hijacker; bufferedResponse (envelope wrapper) does not
 	// implement it, so the stream path bypasses that wrapper.
