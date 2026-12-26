@@ -13,6 +13,7 @@
 //    wrapper is a pass-through with the original props untouched.
 import React from 'react';
 import { shouldBlockPressAfterScreenChange } from '../domain/format';
+import { useThemeOptional } from '../theme/ThemeContext';
 import {
   Platform, Pressable as RNPressable, PressableProps, View, ViewStyle,
 } from 'react-native';
@@ -35,13 +36,16 @@ type WebPressableState = {
 function webInteractionStyle(
   state: WebPressableState,
   disabled: boolean | null | undefined,
+  dark: boolean,
 ): ViewStyle {
   if (disabled) return {};
   return {
     cursor: 'pointer',
     ...(state.hovered && !state.pressed ? { opacity: 0.92 } : null),
+    // Solid brand-violet ring >=3:1 on canvas/surface in both themes
+    // (audit 71 K9: the 55%-alpha ring was 2.42:1 light / 1.81:1 dark).
     ...(state.focused
-      ? { boxShadow: '0 0 0 3px rgba(124,58,237,0.55)' }
+      ? { boxShadow: `0 0 0 3px ${dark ? '#C4B5FD' : '#7C3AED'}` }
       : null),
   };
 }
@@ -56,6 +60,7 @@ export function noteScreenChange(now: number = Date.now()): void {
 
 export const Pressable = React.forwardRef<View, PressableProps>(
   function Pressable(props, ref) {
+    const theme = useThemeOptional()?.theme;
     const { onPress, ...guarded } = props;
     const safeOnPress = onPress
       ? (e: Parameters<NonNullable<PressableProps['onPress']>>[0]) => {
@@ -77,7 +82,7 @@ export const Pressable = React.forwardRef<View, PressableProps>(
           typeof style === 'function'
             ? style(state)
             : style,
-          webInteractionStyle(state as WebPressableState, disabled),
+          webInteractionStyle(state as WebPressableState, disabled, theme?.mode === 'dark'),
         ]}
       />
     );

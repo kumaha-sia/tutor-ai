@@ -21,3 +21,10 @@ export function useTheme() {
   if (!value) throw new Error('useTheme must be used within ThemeProvider');
   return value;
 }
+
+/** Theme if a provider is above, else null — for the shared Pressable
+ *  wrapper, which the startup error boundary also renders outside the
+ *  provider tree. */
+export function useThemeOptional() {
+  return useContext(ThemeContext);
+}

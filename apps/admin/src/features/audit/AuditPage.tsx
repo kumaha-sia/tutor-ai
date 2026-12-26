@@ -9,17 +9,16 @@ export function AuditPage() {
     <>
       <div className="card-head">
         <div className="grow">
-          <h2>Audit Log</h2>
           <p>Semua mutasi admin tercatat di server (tanpa secret).</p>
         </div>
       </div>
       <section className="card">
         {loading && !started ? (
-          <LoadingView label="Memuat audit log…" />
+          <LoadingView label="Memuat log audit…" />
         ) : error && !started ? (
           <ErrorView error={error} onRetry={retry} />
         ) : !items.length ? (
-          <EmptyView title="Audit log kosong" text="Belum ada aktivitas admin yang tercatat." />
+          <EmptyView title="Log audit kosong" text="Belum ada aktivitas admin yang tercatat." />
         ) : (
           <div className="table-scroll">
             <table>

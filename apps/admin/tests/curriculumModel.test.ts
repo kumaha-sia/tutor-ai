@@ -48,11 +48,11 @@ test("keadaan level: sinkron / berubah / belum impor / invalid / hilang", () => 
 test("baris hitungan file vs database apa adanya", () => {
   const rows = countRows(status());
   assert.deepEqual(rows.map((r) => [r.label, r.file, r.database]), [
-    ["Lesson", 12, 12],
-    ["Soal lesson", 60, 60],
-    ["Vocabulary", 60, 60],
-    ["Pronunciation", 20, 20],
-    ["Soal assessment", 20, 20],
+    ["Pelajaran", 12, 12],
+    ["Soal pelajaran", 60, 60],
+    ["Kosakata", 60, 60],
+    ["Pelafalan", 20, 20],
+    ["Soal asesmen", 20, 20],
   ]);
   const missing = status();
   missing.file = { exists: false, valid: false, issueCount: 0, issues: [] };

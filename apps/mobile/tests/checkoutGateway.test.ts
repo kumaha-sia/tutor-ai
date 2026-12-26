@@ -108,7 +108,7 @@ test('no stale not-available checkout copy in EN or ID catalog', () => {
 
 test('S5: plan aktif yang sama bisa diperpanjang dari overview + comparison', () => {
   const screen = read('src/screens/subscription.tsx');
-  assert.ok(screen.includes("t('renewPlan', { v0: plan.name })"));
+  assert.ok(screen.includes("t('renewPlan', { v0: tPhrase(plan.name) })"));
   assert.ok(screen.includes("t('renewPlanPrice'"));
   // Comparison tidak lagi menyembunyikan plan yang sedang aktif.
   assert.ok(!screen.includes("p.id !== state.subscription.planId).map"));

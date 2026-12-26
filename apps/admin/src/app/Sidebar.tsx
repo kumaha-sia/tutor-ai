@@ -5,15 +5,17 @@ import { initials } from "../shared/lib/format";
 
 export type PageId = "dashboard" | "analytics" | "users" | "providers" | "payments" | "curriculum" | "audit" | "support";
 
+/* Bahasa admin: Indonesia; istilah teknis baku (API key, webhook,
+   refund, checkout, voice, event, push) tetap apa adanya. */
 export const PAGES: { id: PageId; label: string; icon: IconName }[] = [
-  { id: "dashboard", label: "Dashboard", icon: "grid" },
-  { id: "analytics", label: "Analytics", icon: "chart" },
-  { id: "users", label: "Users", icon: "users" },
-  { id: "providers", label: "AI Providers", icon: "spark" },
-  { id: "payments", label: "Payments", icon: "dollar" },
-  { id: "curriculum", label: "Curriculum", icon: "book" },
-  { id: "audit", label: "Audit Log", icon: "scroll" },
-  { id: "support", label: "Support", icon: "headset" },
+  { id: "dashboard", label: "Ringkasan", icon: "grid" },
+  { id: "analytics", label: "Analitik", icon: "chart" },
+  { id: "users", label: "Pengguna", icon: "users" },
+  { id: "providers", label: "Penyedia AI", icon: "spark" },
+  { id: "payments", label: "Pembayaran", icon: "dollar" },
+  { id: "curriculum", label: "Kurikulum", icon: "book" },
+  { id: "audit", label: "Log Audit", icon: "scroll" },
+  { id: "support", label: "Dukungan", icon: "headset" },
 ];
 
 export function Sidebar({
@@ -34,6 +36,7 @@ export function Sidebar({
             key={p.id} type="button"
             className={"nav-item" + (p.id === page ? " active" : "")}
             aria-current={p.id === page ? "page" : undefined}
+            aria-label={p.label} title={p.label}
             onClick={() => onNavigate(p.id)}
           >
             <Icon name={p.icon} />

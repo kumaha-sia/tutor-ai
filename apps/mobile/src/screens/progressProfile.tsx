@@ -23,7 +23,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { emailError, formatDate, formatDateTime, formatDurationMinutes, formatTime, lessonRoute, ScreenProps, skillLabel } from './shared';
 import { DueReviewsCard, MasteryList } from './adaptive';
 import { masteryFor } from '../domain/adaptive';
-import { appearancePreview, avatarInitials, capProfileNameInput, deleteAccountErrorCopy, exportContentsLabel, formatBytes, goalCountLabel, inboxLabel, levelDisplayLabel, plural, PROFILE_NAME_MAX, profileFieldErrors, profileNameError, REMINDER_TIMES, SUPPORT_MESSAGE_MAX, SUPPORT_SENT_BODY_API, SUPPORT_SENT_BODY_DEMO, supportMessageError } from '../domain/format';
+import { appearancePreview, avatarInitials, dayShortLabel, capProfileNameInput, deleteAccountErrorCopy, exportContentsLabel, formatBytes, goalCountLabel, inboxLabel, levelDisplayLabel, plural, PROFILE_NAME_MAX, profileFieldErrors, profileNameError, REMINDER_TIMES, SUPPORT_MESSAGE_MAX, SUPPORT_SENT_BODY_API, SUPPORT_SENT_BODY_DEMO, supportMessageError } from '../domain/format';
 
 /* ---------------- G1 Progress overview ---------------- */
 export function ProgressOverviewScreen({ nav }: ScreenProps) {
@@ -33,9 +33,9 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
   const { theme } = useTheme();
   const [period, setPeriod] = useState<'week' | 'month' | 'all'>('week');
   const bars = period === 'week'
-    ? state.progress.weeklyMinutes.map((d) => ({ label: d.day, minutes: d.minutes }))
+    ? state.progress.weeklyMinutes.map((d) => ({ label: dayShortLabel(d.day), minutes: d.minutes }))
     : period === 'month'
-      ? state.progress.monthlyMinutes.map((w) => ({ label: w.week, minutes: w.minutes }))
+      ? state.progress.monthlyMinutes.map((w) => ({ label: tPhrase(w.week), minutes: w.minutes }))
       : DEMO_MODE
         ? [
             { label: t('sep'), minutes: 210 }, { label: t('oct'), minutes: 260 },
@@ -43,7 +43,7 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
           ]
         // API mode has no all-time series; the segment is hidden there
         // instead of relabelling monthly data as all-time.
-        : state.progress.monthlyMinutes.map((w) => ({ label: w.week, minutes: w.minutes }));
+        : state.progress.monthlyMinutes.map((w) => ({ label: tPhrase(w.week), minutes: w.minutes }));
   const totalMinutes = bars.reduce((sum, b) => sum + b.minutes, 0);
   const skill = (key: string) => state.progress.skills.find((x) => x.skill === key)?.score ?? 0;
   // Doc 54: mastery (null = no evidence) from the adaptive engine.
@@ -76,7 +76,7 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
         </View>
         {state.progress.weeklySpeakingMinutes.some((d) => d.minutes > 0) ? (
           <AreaChart height={74}
-            data={state.progress.weeklySpeakingMinutes.map((d) => ({ label: d.day, value: d.minutes }))} />
+            data={state.progress.weeklySpeakingMinutes.map((d) => ({ label: dayShortLabel(d.day), value: d.minutes }))} />
         ) : (
           <AppText variant="caption" color="tertiary" style={{ paddingVertical: 10 }}>
             {t('noSpeakingMinutesThisWeekYetYour')} </AppText>
@@ -121,7 +121,7 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
                 .sort((a, b) => Number(Boolean(b.achieved)) - Number(Boolean(a.achieved))
                   || ((b.value ?? 0) / b.target) - ((a.value ?? 0) / a.target))
                 .slice(0, 4).map((m) => (
-                <AchievementBadge key={m.id} icon={m.icon as never} label={m.title}
+                <AchievementBadge key={m.id} icon={m.icon as never} label={tPhrase(m.title)}
                   earned={DEMO_MODE
                     ? (m.metric === 'xp' ? state.progress.xp >= m.target
                       : m.metric === 'streak' ? state.progress.streakDays >= m.target
@@ -143,7 +143,7 @@ export function ProgressOverviewScreen({ nav }: ScreenProps) {
           <Card key={label} tone="soft" style={{ flex: 1, padding: 13, gap: 5 }}>
             <IconTile icon={icon} size={38} toneKey={label} />
             <AppText variant="h3">{value}</AppText>
-            <AppText variant="caption" color="secondary">{label}</AppText>
+            <AppText variant="caption" color="secondary">{tPhrase(label)}</AppText>
           </Card>
         ))}
       </View>
@@ -363,9 +363,9 @@ export function MilestonesScreen({ nav }: ScreenProps) {
           <>
             {next ? (
               <HeroCard variant="compact" illustration="celebrate" gradient="sunset" minHeight={132} bubble={`${next.value}/${next.target}`}
-                title={next.title}
-                subtitle={t('youAreAt', { v0: next.description, v1: next.value, v2: next.target })}>
-                <ProgressBar value={(next.value / next.target) * 100} label={t('progress7363', { v0: next.title })} onDark />
+                title={tPhrase(next.title)}
+                subtitle={t('youAreAt', { v0: tPhrase(next.description), v1: next.value, v2: next.target })}>
+                <ProgressBar value={(next.value / next.target) * 100} label={t('progress7363', { v0: tPhrase(next.title) })} onDark />
               </HeroCard>
             ) : null}
             <SectionHeader title={t('earned6C10', { v0: earned.length })} />
@@ -375,7 +375,7 @@ export function MilestonesScreen({ nav }: ScreenProps) {
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 18 }}>
                     {earned.map((m) => (
                       <View key={m.id} style={{ width: '33.33%' }}>
-                        <AchievementBadge icon={m.icon as never} label={m.title} earned />
+                        <AchievementBadge icon={m.icon as never} label={tPhrase(m.title)} earned />
                       </View>
                     ))}
                   </View>
@@ -386,9 +386,9 @@ export function MilestonesScreen({ nav }: ScreenProps) {
             <SectionHeader title={t('comingUp')} />
             {rows.filter((m) => !m.achieved && m.id !== next?.id).map((m) => (
               <Card key={m.id}>
-                <ListRow icon={m.icon as never} title={m.title} subtitle={m.description}
+                <ListRow icon={m.icon as never} title={tPhrase(m.title)} subtitle={tPhrase(m.description)}
                   value={`${m.value}/${m.target}`} />
-                <ProgressBar value={(m.value / m.target) * 100} label={t('progress7363', { v0: m.title })} />
+                <ProgressBar value={(m.value / m.target) * 100} label={t('progress7363', { v0: tPhrase(m.title) })} />
               </Card>
             ))}
             <Banner tone="info" title={t('gamificationIsOptional')}
@@ -415,7 +415,7 @@ export function ProfileOverviewScreen({ nav }: ScreenProps) {
           <Badge label={state.subscription.planId === 'free' ? t('freePlan') : 'Premium'} tone="white" />
         </View>
         <AppText variant="caption" color="#EDE9FF">
-          {t('goal')} {state.onboarding.goals.length ? state.onboarding.goals.join(', ') : t('notSetYet')} ·
+          {t('goal')} {state.onboarding.goals.length ? state.onboarding.goals.map((g) => tPhrase(g[0].toUpperCase() + g.slice(1))).join(', ') : t('notSetYet')} ·
           {' '}{state.learningPrefs.dailyGoalMinutes} {t('minDay')} </AppText>
       </HeroCard>
       <Card>
@@ -425,7 +425,7 @@ export function ProfileOverviewScreen({ nav }: ScreenProps) {
         <ListRow icon="options-outline" title={t('learningPreferences')} subtitle={t('dailyGoalTopicsAccentCorrections')}
           onPress={() => nav.navigate({ name: 'LearningPreferences' })} />
         <Divider />
-        <ListRow icon="contrast-outline" title={t('appearance')} subtitle={t('theme', { v0: state.themeMode })}
+        <ListRow icon="contrast-outline" title={t('appearance')} subtitle={t('theme', { v0: tPhrase(state.themeMode[0].toUpperCase() + state.themeMode.slice(1)) })}
           onPress={() => nav.navigate({ name: 'Appearance' })} />
         <Divider />
         <ListRow icon="accessibility-outline" title={t('languageAndAccessibility')}
@@ -979,7 +979,7 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
   const [reportDetail, setReportDetail] = useState('');
   const [reportSending, setReportSending] = useState(false);
   const filtered = (faqs.data ?? []).filter((f) =>
-    !query || `${f.question} ${f.answer} ${f.category}`.toLowerCase().includes(query.toLowerCase()));
+    !query || `${f.question} ${f.answer} ${f.category} ${tPhrase(f.question)} ${tPhrase(f.answer)} ${tPhrase(f.category)}`.toLowerCase().includes(query.toLowerCase()));
   return (
     <Page>
       <ScreenHeader title={t('helpAndSupport')} subtitle={t('answersFirstHumansWhenNeeded')} onBack={nav.goBack}  />
@@ -994,15 +994,15 @@ export function HelpSupportScreen({ nav }: ScreenProps) {
             body={t('tryDifferentWordsOrSendUsA')} />
         ) : filtered.map((faq) => (
           <Card key={faq.id} onPress={() => setOpenId(openId === faq.id ? null : faq.id)}
-            accessibilityLabel={faq.question}>
+            accessibilityLabel={tPhrase(faq.question)}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <IconTile icon="help-circle-outline" size={44} toneKey={faq.category} />
               <View style={{ flex: 1, gap: 4 }}>
-                <AppText variant="bodyMedium">{faq.question}</AppText>
+                <AppText variant="bodyMedium">{tPhrase(faq.question)}</AppText>
               </View>
               <Ionicons name={openId === faq.id ? 'chevron-up' : 'chevron-down'} size={18} color="#A49EC2" />
             </View>
-            {openId === faq.id ? <AppText color="secondary">{faq.answer}</AppText> : null}
+            {openId === faq.id ? <AppText color="secondary">{tPhrase(faq.answer)}</AppText> : null}
           </Card>
         ))}
       <SectionHeader title={t('contactSupport')} />

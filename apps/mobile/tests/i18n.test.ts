@@ -26,7 +26,7 @@ const IDENTICAL_OK = new Set([
   'online', 'avatar', 'presentPerfectVsPastSimple', 'format', 'pRO', 'dELETE',
   'pro', 'leriTutor', 'appearanceLevel', 'homeLevelEyebrow',
   'homeLevelEyebrowPlain', 'assessmentLevelHeadline', 'assessmentTypeHeadline',
-  'phraseAudio', 'phraseVideo',
+  'phraseAudio', 'phraseVideo', 'phraseFilter',
 ]);
 
 test('catalog parity: ID has exactly the EN keys, none empty', () => {
@@ -173,9 +173,13 @@ test('no hardcoded display sentences left in screens/components', () => {
 
 test('language preference persists locally and to the server', () => {
   const ctx = read('src/state/AppContext.tsx');
-  // local draft restored before first render + applied to t()
+  // local draft restored before first render + applied to t();
+  // doc 75: with no saved choice the device locale is the default,
+  // and the resolved language is applied either way
   assert.match(ctx, /readDraftSync\(appLanguageKey\)/);
-  assert.match(ctx, /setCurrentLanguage\(savedLang\)/);
+  assert.match(ctx, /savedLang === 'id' \|\| savedLang === 'en'/);
+  assert.match(ctx, /setCurrentLanguage\(initialLang\)/);
+  assert.match(ctx, /deviceLanguageSync\(\)/);
   // server preference from bootstrap wins and is cached locally
   assert.match(ctx, /data\.preferences\.accessibility\?\.appLanguage/);
   assert.match(ctx, /setCurrentLanguage\(bootLang\)/);

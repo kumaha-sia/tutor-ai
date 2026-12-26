@@ -1,6 +1,6 @@
 import type { Overview } from "../../domain/types";
 import { flattenProviders } from "../../domain/providers";
-import { EmptyView, ErrorView, LoadingView, PlanBadge, UserCell } from "../../shared/components/ui";
+import { EmptyView, ErrorView, LoadingView, PlanBadge, UserCell, roleLabel } from "../../shared/components/ui";
 import { fmtCompact, fmtDate, fmtDateTime, fmtNum, fmtUsdFromMicro, pick } from "../../shared/lib/format";
 import { ProviderHealthList } from "../providers/components/ProviderHealthList";
 import { KpiCard } from "./components/KpiCard";
@@ -17,7 +17,7 @@ export function DashboardPage({
 }) {
   const { loading, error, model, providers, providersError, reload } = useOverview(days, onOverview);
 
-  if (loading && !model) return <LoadingView label="Memuat dashboard…" />;
+  if (loading && !model) return <LoadingView label="Memuat ringkasan…" />;
   if (error || !model) return <ErrorView error={error} onRetry={reload} />;
 
   const { daily } = model;
@@ -30,26 +30,26 @@ export function DashboardPage({
     <>
       <div className="grid-kpi">
         <KpiCard
-          cls="violet" icon="users" label="Active Users" value={fmtNum(model.active7)}
+          cls="violet" icon="users" label="Pengguna aktif" value={fmtNum(model.active7)}
           sub={"7 hari terakhir" + (model.activeToday !== undefined ? ` · ${fmtNum(model.activeToday)} hari ini` : "")}
           spark={daily.map((d) => d.activeUsers)} sparkColor="#a78bfa"
         />
         <KpiCard
-          cls="coral" icon="mic" label="Voice Minutes" value={fmtCompact(model.voice7)}
+          cls="coral" icon="mic" label="Menit voice" value={fmtCompact(model.voice7)}
           sub="7 hari terakhir" spark={daily.map((d) => d.voiceMinutes)} sparkColor="#fb7185"
         />
         <KpiCard
-          cls="orange" icon="dollar" label="Est. API Cost" value={fmtUsdFromMicro(model.costTodayMicro)}
-          sub="Estimasi hari ini (semua provider)"
+          cls="orange" icon="dollar" label="Estimasi biaya API" value={fmtUsdFromMicro(model.costTodayMicro)}
+          sub="Estimasi hari ini (semua penyedia)"
           spark={daily.every((d) => d.costMicro !== undefined) ? daily.map((d) => Number(d.costMicro)) : null}
           sparkColor="#fb923c"
         />
         <KpiCard
-          cls="violet" icon="crown" label="Premium Users" value={fmtNum(model.premiumUsers)}
+          cls="violet" icon="crown" label="Pengguna Premium" value={fmtNum(model.premiumUsers)}
           sub={
             model.totalUsers !== undefined
               ? `dari ${fmtNum(model.totalUsers)} total pengguna`
-              : "Pengguna dengan plan premium aktif"
+              : "Pengguna dengan paket Premium aktif"
           }
         />
         {/* Pendapatan nyata payment_orders, net refund (bukan estimasi). */}
@@ -65,17 +65,17 @@ export function DashboardPage({
         <section className="card">
           <div className="card-head">
             <div className="grow">
-              <h2>Voice Activity</h2>
-              <p>Voice minutes &amp; active users per hari</p>
+              <h2>Aktivitas voice</h2>
+              <p>Menit voice &amp; pengguna aktif per hari — dua skala terpisah</p>
             </div>
             <div className="legend">
               <span>
                 <span className="dot" style={{ background: "#c026d3" }} />
-                Voice Minutes
+                Menit voice (sumbu kiri)
               </span>
               <span>
                 <span className="dot" style={{ background: "#fb923c" }} />
-                Active Users
+                Pengguna aktif (sumbu kanan)
               </span>
             </div>
             <div className="segmented" role="group" aria-label="Rentang hari">
@@ -87,7 +87,7 @@ export function DashboardPage({
                     if (days !== d) onDaysChange(d);
                   }}
                 >
-                  {d}D
+                  {d} hari
                 </button>
               ))}
             </div>
@@ -99,11 +99,11 @@ export function DashboardPage({
                 [
                   // Semua hari 0 = belum ada puncak; jangan menunjuk hari
                   // pertama rentang seolah ada peak (F6).
-                  ["Peak day", peak.voiceMinutes > 0
-                    ? `${fmtNum(Math.round(peak.voiceMinutes * 10) / 10)} min · ${fmtDate(peak.date)}`
+                  ["Hari puncak", peak.voiceMinutes > 0
+                    ? `${fmtNum(Math.round(peak.voiceMinutes * 10) / 10)} menit · ${fmtDate(peak.date)}`
                     : "Belum ada sesi voice"],
-                  ["Rata-rata / hari", fmtNum(Math.round((totalVoice / daily.length) * 10) / 10) + " min"],
-                  [`Total ${days} hari`, fmtNum(Math.round(totalVoice * 10) / 10) + " min"],
+                  ["Rata-rata / hari", fmtNum(Math.round((totalVoice / daily.length) * 10) / 10) + " menit"],
+                  [`Total ${days} hari`, fmtNum(Math.round(totalVoice * 10) / 10) + " menit"],
                 ] as const
               ).map(([lbl, val]) => (
                 <div key={lbl} className="chart-stat">
@@ -126,11 +126,11 @@ export function DashboardPage({
       <section className="card">
         <div className="card-head">
           <div className="grow">
-            <h2>Recent Users</h2>
+            <h2>Pengguna terbaru</h2>
             <p>Pendaftar terbaru</p>
           </div>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => onNavigate("users")}>
-            View All Users →
+            Lihat semua pengguna →
           </button>
         </div>
         {!model.recentUsers.length ? (
@@ -140,7 +140,7 @@ export function DashboardPage({
             <table>
               <thead>
                 <tr>
-                  <th>User</th><th>Plan</th><th>Role</th><th>Last Active</th><th>Joined</th>
+                  <th>Pengguna</th><th>Paket</th><th>Peran</th><th>Terakhir aktif</th><th>Bergabung</th>
                 </tr>
               </thead>
               <tbody>
@@ -148,7 +148,7 @@ export function DashboardPage({
                   <tr key={u.id}>
                     <td><UserCell user={u} /></td>
                     <td><PlanBadge plan={pick(u, ["plan", "planSlug", "planId"])} /></td>
-                    <td className="muted">{String(pick(u, ["role"]) ?? "learner")}</td>
+                    <td className="muted">{roleLabel(pick(u, ["role"]))}</td>
                     <td className="muted">{fmtDateTime(pick(u, ["lastActiveAt"]))}</td>
                     <td className="muted">{fmtDate(pick(u, ["joinedAt", "createdAt"]))}</td>
                   </tr>

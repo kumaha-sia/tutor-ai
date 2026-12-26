@@ -24,7 +24,7 @@ import { assessmentDraftKey, clearDraft, readDraft, writeDraft } from '../data/l
 import {
   ABANDON_DIALOG_BODY, ASSESSMENT_PAUSE_BODY_API, ASSESSMENT_PAUSE_BODY_DEMO,
   answerCompleteness, assessmentDescriptionCopy, assessmentExpired,
-  assessmentPauseExpired, assessmentResultView, assessmentResumeIndex, assessmentRuleLines,
+  assessmentPauseExpired, assessmentResultView, assessmentResumeIndex, assessmentRuleLines, assessmentTitleLabel,
   assessmentTypeLabel, levelDisplayLabel,
   mergeServerAnswers, nextLessonCourseAware, parseAssessmentDraft, restoredBannerVisible,
 } from '../domain/format';
@@ -191,10 +191,10 @@ export function AssessmentCenterScreen({ nav }: ScreenProps) {
         : (types.data ?? []).map((type, typeIdx) => (
           <Card key={type.id} tone={typeIdx % 2 === 1 ? 'peach' : 'surface'}
             onPress={() => nav.navigate({ name: 'AssessmentInstructions', typeId: type.id })}
-            accessibilityLabel={type.title}>
+            accessibilityLabel={assessmentTitleLabel(type)}>
             <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
               <IconTile icon={type.id === 'placement' ? 'compass' : type.id === 'skill-check' ? 'checkmark-circle' : type.id === 'lesson-quiz' ? 'book' : 'refresh-circle'} size={50} toneKey={type.title} />
-              <AppText variant="h4" style={{ flex: 1 }}>{type.title}</AppText>
+              <AppText variant="h4" style={{ flex: 1 }}>{assessmentTitleLabel(type)}</AppText>
             </View>
             <AppText color="secondary">{assessmentDescriptionCopy(type)}</AppText>
             {type.activeAttempt ? (
@@ -328,7 +328,7 @@ export function AssessmentInstructionsScreen({ nav, typeId }: ScreenProps & { ty
       <Button title={cooldownUntil ? t('retakeFrom', { v0: formatDate(cooldownUntil) }) : hasResumable ? t('resumeAssessmentAnswered', { v0: resumableCount }) : t('iUnderstandStart')}
         loading={starting} disabled={!type || Boolean(cooldownUntil)} onPress={start} />
     )}>
-      <ScreenHeader title={type?.title ?? t('assessment')} subtitle={type?.timed ? t('readThisBeforeTheTimerStarts') : t('readThisBeforeYouStartThisOne')} onBack={nav.goBack} eyebrow={t('bEFOREYOUBEGIN')} />
+      <ScreenHeader title={type ? assessmentTitleLabel(type) : t('assessment')} subtitle={type?.timed ? t('readThisBeforeTheTimerStarts') : t('readThisBeforeYouStartThisOne')} onBack={nav.goBack} eyebrow={t('bEFOREYOUBEGIN')} />
       {type ? (
         <HeroCard variant="soft" illustration="cloud" minHeight={112}
           title={t('breatheYouVePreparedForThis')}
@@ -543,7 +543,7 @@ export function AssessmentQuestionScreen({ nav, typeId }: ScreenProps & { typeId
   };
   submitRef.current = submit;
   const completeness = answerCompleteness(question, answer);
-  const timeLabel = s.secondsLeft === null ? 'Untimed'
+  const timeLabel = s.secondsLeft === null ? t('untimed')
     : t('left', { v0: Math.floor(s.secondsLeft / 60), v1: String(s.secondsLeft % 60).padStart(2, '0') });
   return (
     <Page footer={(

@@ -50,7 +50,7 @@ export function LevelCard({
       <div className="table-scroll">
         <table className="count-table">
           <thead>
-            <tr><th>Isi</th><th>File</th><th>Di database (learner)</th></tr>
+            <tr><th>Isi</th><th>File</th><th>Di database</th></tr>
           </thead>
           <tbody>
             {countRows(st).map((row) => (
@@ -70,13 +70,13 @@ export function LevelCard({
           <dd>{st.file.counts ? fmtNum(st.file.counts.modules) : "—"}</dd>
         </div>
         <div>
-          <dt>Course terbit</dt>
+          <dt>Kursus terbit</dt>
           <dd className="mono">
             {st.database.courseSlugs.length ? st.database.courseSlugs.join(", ") : "—"}
           </dd>
         </div>
         <div>
-          <dt>Assessment</dt>
+          <dt>Asesmen</dt>
           <dd className="mono">
             {st.database.assessmentTypeSlug}
             {st.database.assessmentTypeReady ? " · siap" : " · belum ada"}
@@ -95,10 +95,10 @@ export function LevelCard({
       {issues.total > 0 ? (
         <div className="issue-box" role="alert">
           <b>
-            {fmtNum(issues.total)} issue validasi
+            {fmtNum(issues.total)} masalah validasi
             {issues.source === "import" ? " — impor ditolak, tidak ada yang ditulis" : ""}
             {issues.total > issues.issues.length
-              ? ` (menampilkan ${issues.issues.length} pertama; jalankan Validate untuk daftar penuh)`
+              ? ` (menampilkan ${issues.issues.length} pertama; jalankan Validasi untuk daftar penuh)`
               : ""}
           </b>
           <ul>
@@ -115,15 +115,15 @@ export function LevelCard({
         <div className="alert success level-result" role="status">
           <span>
             Impor terakhir dari halaman ini: {fmtNum(result.counts.modules)} modul,{" "}
-            {fmtNum(result.counts.lessons)} lesson, {fmtNum(result.counts.questions)} soal,{" "}
-            {fmtNum(result.counts.vocabulary)} vocab, {fmtNum(result.counts.pronunciation)}{" "}
-            pronunciation, {fmtNum(result.counts.assessmentQuestions)} soal assessment ke{" "}
+            {fmtNum(result.counts.lessons)} pelajaran, {fmtNum(result.counts.questions)} soal,{" "}
+            {fmtNum(result.counts.vocabulary)} kosakata, {fmtNum(result.counts.pronunciation)}{" "}
+            pelafalan, {fmtNum(result.counts.assessmentQuestions)} soal asesmen ke{" "}
             <span className="mono">{result.courseSlug}</span>.
             {result.archivedSeedCourse
-              ? ` Course starter diarsipkan (${fmtNum(result.archivedSeedLessons)} lesson) — katalog learner kini hanya kurikulum nyata.`
+              ? ` Kursus starter diarsipkan (${fmtNum(result.archivedSeedLessons)} pelajaran) — katalog learner kini hanya kurikulum nyata.`
               : ""}
             {result.archivedLessons
-              ? ` ${fmtNum(result.archivedLessons)} lesson lama diarsipkan.`
+              ? ` ${fmtNum(result.archivedLessons)} pelajaran lama diarsipkan.`
               : ""}
           </span>
         </div>
@@ -134,7 +134,7 @@ export function LevelCard({
           type="button" className="btn" disabled={!st.file.exists || busy}
           onClick={onValidate}
         >
-          {busyAction === "validate" ? "Memvalidasi…" : "Validate"}
+          {busyAction === "validate" ? "Memvalidasi…" : "Validasi"}
         </button>
         <button
           type="button" className="btn btn-primary" disabled={!canImport}
@@ -143,15 +143,15 @@ export function LevelCard({
             !st.file.exists
               ? "Tidak ada file untuk level ini"
               : !st.file.valid
-                ? "Perbaiki issue validasi dulu"
+                ? "Perbaiki masalah validasi dulu"
                 : undefined
           }
         >
           {busyAction === "import"
             ? "Mengimpor…"
             : state === "in-sync"
-              ? "Import ulang"
-              : "Import"}
+              ? "Impor ulang"
+              : "Impor"}
         </button>
         <span className="spacer" />
         <span className="tiny">

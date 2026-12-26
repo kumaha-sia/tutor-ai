@@ -98,7 +98,6 @@ function TabItem({ tab, active, badge, badgeLabel, onPress }: {
           color={active ? 'primary' : 'tertiary'}
           style={{
             fontWeight: active ? '800' : '600', fontSize: 11.5, lineHeight: 14,
-            opacity: active ? 1 : 0.85,
             transform: [{ scale: active ? 1.06 : 1 }],
           }}
         >
@@ -238,12 +237,12 @@ export function BottomNav({ activeTab, onSwitch }: {
         <View style={{
           position: 'absolute', top: -7, right: -19, flexDirection: 'row',
           alignItems: 'center', gap: 1, paddingHorizontal: 5, paddingVertical: 1.5,
-          borderRadius: 999, backgroundColor: theme.colors.coral,
+          borderRadius: 999, backgroundColor: '#D92D20',
           borderWidth: 1.5, borderColor: theme.colors.surface,
         }}>
           <Ionicons name="flame" size={9} color="#FFFFFF" />
           <AppText variant="caption" color="#FFFFFF"
-            style={{ fontWeight: '800', fontSize: 10, lineHeight: 12 }}>
+            style={{ fontWeight: '800', fontSize: 11, lineHeight: 13 }}>
             {streak}d
           </AppText>
         </View>
@@ -256,12 +255,12 @@ export function BottomNav({ activeTab, onSwitch }: {
           // streak or a generic number on the Profile tab.
           position: 'absolute', top: -7, right: -20, flexDirection: 'row',
           alignItems: 'center', gap: 1, paddingHorizontal: 5, paddingVertical: 1.5,
-          borderRadius: 999, backgroundColor: theme.colors.coral,
+          borderRadius: 999, backgroundColor: '#D92D20',
           borderWidth: 1.5, borderColor: theme.colors.surface,
         }}>
           <Ionicons name="notifications" size={9} color="#FFFFFF" />
           <AppText variant="caption" color="#FFFFFF"
-            style={{ fontWeight: '800', fontSize: 10, lineHeight: 12 }}>
+            style={{ fontWeight: '800', fontSize: 11, lineHeight: 13 }}>
             {unread}
           </AppText>
         </View>

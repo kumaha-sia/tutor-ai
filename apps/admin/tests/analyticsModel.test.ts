@@ -178,7 +178,7 @@ test("daily kosong / semua nol = allZero", () => {
 test("push rows: label dikenal diterjemahkan, tak dikenal apa adanya, share jujur", () => {
   const rows = pushStatusRows(sample().push.deliveriesByStatus);
   assert.deepEqual(rows.map((r) => r.key), ["sent", "skipped", "failed", "weird_status"]);
-  assert.equal(rows[0]?.label, "Terkirim ke provider");
+  assert.equal(rows[0]?.label, "Terkirim ke penyedia");
   assert.equal(rows[3]?.label, "weird_status");
   assert.equal(rows[0]?.share, 500 / 555);
   const kinds = pushKindRows(sample().push.byKind);
@@ -213,7 +213,7 @@ test("isAnalyticsEmpty: sampel nyata false, semua nol true", () => {
 });
 
 test("label provider push + status jujur", () => {
-  assert.equal(capLabel("push_notifications"), "Push Notifications");
+  assert.equal(capLabel("push_notifications"), "Notifikasi push");
   assert.equal(providerLabel("expo_push"), "Expo Push");
   assert.equal(providerLabel("fcm"), "Firebase Cloud Messaging (FCM)");
 

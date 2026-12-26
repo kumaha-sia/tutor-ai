@@ -18,11 +18,11 @@ export function ProviderHealthList({
     <section className="card">
       <div className="card-head">
         <div className="grow">
-          <h2>Provider Health</h2>
-          <p>Status nyata AI stack dari konfigurasi server</p>
+          <h2>Kesehatan penyedia AI</h2>
+          <p>Status nyata tumpukan AI dari konfigurasi server</p>
         </div>
         <button type="button" className="btn btn-ghost btn-sm" onClick={onViewAll}>
-          View All →
+          Lihat semua →
         </button>
       </div>
       {error ? (
@@ -33,7 +33,7 @@ export function ProviderHealthList({
           </button>
         </>
       ) : !providers.length ? (
-        <EmptyView title="Tidak ada provider" text="API tidak mengembalikan konfigurasi provider." />
+        <EmptyView title="Tidak ada penyedia" text="API tidak mengembalikan konfigurasi penyedia." />
       ) : (
         providers.map((p) => {
           const st = providerStatus(p.capability, p);
@@ -53,7 +53,7 @@ export function ProviderHealthList({
                 <div className="warn-strip">
                   <Icon name="warn" />
                   <span>
-                    {providerLabel(p.providerKey)}: pemakaian hari ini sudah ≥80% budget harian (
+                    {providerLabel(p.providerKey)}: pemakaian hari ini sudah ≥80% anggaran harian (
                     {fmtUsdFromMicro((p.spentTodayMicroUsd || 0) + (p.reservedTodayMicroUsd || 0))}{" "}
                     dari {fmtUsdFromMicro(p.dailyBudgetMicroUsd)}).
                   </span>

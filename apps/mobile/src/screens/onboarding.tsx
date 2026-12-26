@@ -1,6 +1,6 @@
 // A1–A9 Splash & onboarding (design system §8A)
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Platform, useWindowDimensions, View } from 'react-native';
 import {
   AppText, Banner, Button, Card, Chip, ChoiceRow, HeroCard, IconTile, LogoMark,
   Illustration, LeriVoiceHero, Page, Screen, ScreenHeader, SpeechBubble, StepDots, Tagline, Waveform, Wordmark,
@@ -83,6 +83,11 @@ export function SplashScreen({ nav }: ScreenProps) {
 export function WelcomeScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
   const t = useStrings();
+  const { width } = useWindowDimensions();
+  // Desktop web (audit 69 M7): the brand panel beside this column
+  // already shows logo, Leri and the same headline — repeating them
+  // here duplicated the screen and pushed the CTA down.
+  const desktopPanel = Platform.OS === 'web' && width >= 900;
   return (
     <Page footer={(
       <>
@@ -90,8 +95,8 @@ export function WelcomeScreen({ nav }: ScreenProps) {
         <Button title={t('haveAccount')} variant="secondary" onPress={() => nav.navigate({ name: 'SignIn' })} />
       </>
     )}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <LogoMark size={46} wordmark />
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: desktopPanel ? 'flex-end' : 'space-between' }}>
+        {desktopPanel ? null : <LogoMark size={46} wordmark />}
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Chip label={t('eN')} selected={state.accessibility.appLanguage === 'en'}
             onPress={() => actions.setAccessibility({ appLanguage: 'en' })} />
@@ -110,12 +115,16 @@ export function WelcomeScreen({ nav }: ScreenProps) {
           actionLabel={t('signInAgain')}
           onAction={() => { actions.clearSessionNotice(); nav.navigate({ name: 'SignIn' }); }} />
       ) : null}
-      <View style={{ position: 'relative' }}>
-        <Illustration variant="welcome" height={228} radius={36} style={{ width: '100%' }} />
-      </View>
+      {desktopPanel ? null : (
+        <View style={{ position: 'relative' }}>
+          <Illustration variant="welcome" height={228} radius={36} style={{ width: '100%' }} />
+        </View>
+      )}
       <View style={{ gap: 6 }}>
         <AppText variant="label" color="coral">{t('welcomeEyebrow')}</AppText>
-        <AppText variant="display">{t('welcomeTitle')}</AppText>
+        {desktopPanel ? null : (
+          <AppText variant="display" accessibilityRole="header">{t('welcomeTitle')}</AppText>
+        )}
         <AppText variant="bodyLarge" color="secondary">
           {t('welcomeBody')}
         </AppText>
@@ -308,7 +317,7 @@ export function OnboardingPlanScreen({ nav }: ScreenProps) {
             <AppText variant="caption" color="secondary">{t('afterCreatingYourAccountHomePointsYou')}</AppText>
           </View>
         </View>
-        <AppText variant="caption" color="tertiary">{t('interests')} {state.onboarding.interests.join(', ') || 'none selected'}</AppText>
+        <AppText variant="caption" color="tertiary">{t('interests')} {state.onboarding.interests.length ? state.onboarding.interests.map((i) => tPhrase(i)).join(', ') : t('phraseNoneSelected')}</AppText>
       </Card>
       <Banner tone="info" icon="shield-checkmark-outline" title={t('ages16')}
         body={t('lERIVOAccountsAreForAges16And')} />

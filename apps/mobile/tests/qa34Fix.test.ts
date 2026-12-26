@@ -100,17 +100,15 @@ test('Q34-R1: demo pause copy matches the deadline, no timer-stop claim', () => 
   assert.match(assessment, /Date\.now\(\) \+ type\.durationMinutes \* 60_000/);
 });
 
-test('Q34-R2: scroll hint hugs the right edge, never centred over CTA', () => {
-  const withFooter = scrollHintPlacement(true);
-  const noFooter = scrollHintPlacement(false);
-  assert.equal(withFooter.right, 14);
-  assert.ok(withFooter.size <= 40);
-  assert.ok(withFooter.bottom > noFooter.bottom);
+test('Q34-R2: scroll affordance is a bottom fade above the footer, never a disc over CTA (audit 69 M5)', () => {
+  const withFooter = scrollHintPlacement(120);
+  const noFooter = scrollHintPlacement(0);
+  assert.equal(withFooter.bottom, 120);
+  assert.equal(noFooter.bottom, 0);
+  assert.ok(withFooter.height <= 56);
   const ui = src('src/components/ui.tsx');
-  const hint = ui.slice(ui.indexOf('Scroll for more content') - 400,
-    ui.indexOf('Scroll for more content') + 200);
-  assert.doesNotMatch(hint, /alignSelf: 'center'/);
-  assert.match(ui, /scrollHintPlacement\(Boolean\(footer\)\)\.right/);
+  assert.match(ui, /scrollHintPlacement\(footerHeight\)\.bottom/);
+  assert.doesNotMatch(ui, /scrollForMoreContent/);
 });
 
 test('Q34-R3: support copy promises no email reply', () => {

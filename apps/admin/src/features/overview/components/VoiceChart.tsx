@@ -1,6 +1,9 @@
 /* Grafik area SVG buatan sendiri dari daily[] (tanpa library chart):
-   voice minutes gradien violet-magenta-coral + active users oranye,
-   tooltip hover & fokus keyboard per titik. Props-only. */
+   menit voice gradien violet-magenta-coral (sumbu KIRI) + pengguna
+   aktif oranye (sumbu KANAN) — dua seri beda skala, masing-masing
+   dinormalisasi ke maksimumnya dan sumbunya dilabeli eksplisit agar
+   tinggi garis tidak dibaca sebanding antarseri (audit 70 P0-4).
+   Tooltip hover & fokus keyboard per titik. Props-only. */
 import { useRef, useState } from "react";
 import type { DailyPoint } from "../../../domain/types";
 import { EmptyView } from "../../../shared/components/ui";
@@ -32,7 +35,7 @@ function smoothPath(pts: Pt[]): string {
 const W = 860;
 const H = 320;
 const PAD_L = 52;
-const PAD_R = 16;
+const PAD_R = 58; /* ruang label sumbu kanan (pengguna aktif) */
 const PAD_T = 18;
 const PAD_B = 34;
 
@@ -66,7 +69,7 @@ export function VoiceChart({ daily }: { daily: DailyPoint[] }) {
 
   return (
     <div className="chart-wrap" ref={wrapRef}>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Grafik voice minutes dan active users harian">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Grafik menit voice (sumbu kiri) dan pengguna aktif (sumbu kanan) harian; dua skala terpisah">
         <defs>
           <linearGradient id="voiceGrad" x1="0" y1="0" x2="1" y2="0">
             <stop offset="0%" stopColor="#8b5cf6" />
@@ -83,17 +86,26 @@ export function VoiceChart({ daily }: { daily: DailyPoint[] }) {
           return (
             <g key={g}>
               <line x1={PAD_L} x2={W - PAD_R} y1={gy} y2={gy} stroke="rgba(129,140,248,.14)" />
-              <text x={PAD_L - 9} y={gy + 4} textAnchor="end" fill="#767cb0" fontSize="11.5">
+              <text x={PAD_L - 9} y={gy + 4} textAnchor="end" fill="#c4b5fd" fontSize="11.5">
                 {fmtCompact((maxVoice * g) / 4)}
+              </text>
+              <text x={W - PAD_R + 9} y={gy + 4} textAnchor="start" fill="#fdba74" fontSize="11.5">
+                {fmtCompact((maxUsers * g) / 4)}
               </text>
             </g>
           );
         })}
+        <text x={PAD_L} y={PAD_T - 6} textAnchor="start" fill="#c4b5fd" fontSize="11" fontWeight="700">
+          menit voice
+        </text>
+        <text x={W - 2} y={PAD_T - 6} textAnchor="end" fill="#fdba74" fontSize="11" fontWeight="700">
+          pengguna aktif
+        </text>
         {daily.map((d, i) =>
           i % step === 0 || i === daily.length - 1 ? (
             <text
               key={d.date + i} x={x(i)} y={H - 10} textAnchor="middle"
-              fill="#767cb0" fontSize="11.5"
+              fill="#9399c9" fontSize="11.5"
             >
               {fmtDate(d.date).replace(/ \d{4}$/, "")}
             </text>
@@ -114,7 +126,7 @@ export function VoiceChart({ daily }: { daily: DailyPoint[] }) {
               onFocus={() => setHover(i)} onBlur={() => setHover(null)}
             >
               <title>
-                {`${fmtDate(d.date)}: ${fmtNum(d.voiceMinutes)} voice minutes, ${fmtNum(d.activeUsers)} active users`}
+                {`${fmtDate(d.date)}: ${fmtNum(d.voiceMinutes)} menit voice, ${fmtNum(d.activeUsers)} pengguna aktif`}
               </title>
             </circle>
             <rect
@@ -137,10 +149,15 @@ export function VoiceChart({ daily }: { daily: DailyPoint[] }) {
           }}
         >
           <div className="tiny">{fmtDate(hovered.date)}</div>
-          <b>{fmtNum(Math.round(hovered.voiceMinutes * 10) / 10)} min</b>
-          <div className="small muted">{fmtNum(hovered.activeUsers)} active users</div>
+          <b>{fmtNum(Math.round(hovered.voiceMinutes * 10) / 10)} menit voice</b>
+          <div className="small muted">{fmtNum(hovered.activeUsers)} pengguna aktif</div>
         </div>
       ) : null}
+      <p className="tiny chart-scale-note">
+        Dua skala terpisah: garis gradien dibaca pada sumbu kiri (menit voice),
+        garis oranye pada sumbu kanan (pengguna aktif) — tinggi kedua garis
+        tidak sebanding satu sama lain.
+      </p>
     </div>
   );
 }

@@ -43,12 +43,12 @@ export function countRows(st: CurriculumLevelStatus): CountRow[] {
   // Modul tidak punya hitungan DB di kontrak status; jumlah modul
   // file ditampilkan di meta kartu, bukan dikarang di tabel ini.
   return [
-    { label: "Lesson", file: f?.lessons ?? null, database: d.lessons },
-    { label: "Soal lesson", file: f?.questions ?? null, database: d.questions },
-    { label: "Vocabulary", file: f?.vocabulary ?? null, database: d.vocabulary },
-    { label: "Pronunciation", file: f?.pronunciation ?? null, database: d.pronunciation },
+    { label: "Pelajaran", file: f?.lessons ?? null, database: d.lessons },
+    { label: "Soal pelajaran", file: f?.questions ?? null, database: d.questions },
+    { label: "Kosakata", file: f?.vocabulary ?? null, database: d.vocabulary },
+    { label: "Pelafalan", file: f?.pronunciation ?? null, database: d.pronunciation },
     {
-      label: "Soal assessment",
+      label: "Soal asesmen",
       file: f?.assessmentQuestions ?? null,
       database: d.assessmentQuestions,
     },

@@ -1,4 +1,5 @@
-/* Shell aplikasi: routing hash, topbar (greeting/search/export),
+/* Shell aplikasi: routing hash, topbar (h1 judul halaman; sapaan,
+   pencarian pengguna, dan ekspor hanya di Ringkasan),
    komposisi halaman per fitur. Logika tiap fitur ada di hooks-nya. */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { Overview } from "../domain/types";
@@ -72,13 +73,15 @@ function Shell() {
     setExporting(true);
     try {
       await exportOverviewReport(days, overviewCache.current);
-      toast("Report overview diunduh (JSON dari API).", "ok");
+      toast("Laporan ringkasan diunduh (JSON dari API).", "ok");
     } catch (err) {
       toast(errMessage(err), "err");
     } finally {
       setExporting(false);
     }
   };
+
+  const pageTitle = PAGES.find((p) => p.id === page)?.label ?? "Ringkasan";
 
   if (phase === "checking") return <LoadingView label="Memeriksa sesi…" />;
   if (phase === "login") return <LoginPage notice={loginNotice} onLogin={login} />;
@@ -89,11 +92,15 @@ function Shell() {
       <main className="main">
         <div className="topbar">
           <div className="greeting">
-            <h1>
-              {greetingText()}, {(me?.name || "Admin").split(" ")[0]}
-            </h1>
-            <p>Ini yang sedang terjadi di LERIVO AI hari ini.</p>
+            <h1>{pageTitle}</h1>
+            {page === "dashboard" ? (
+              <p>
+                {greetingText()}, {(me?.name || "Admin").split(" ")[0]} — ini yang
+                sedang terjadi di LERIVO hari ini.
+              </p>
+            ) : null}
           </div>
+          {page === "dashboard" ? (
           <form className="search-box" role="search" onSubmit={onSearch}>
             <Icon name="search" />
             <input
@@ -102,6 +109,7 @@ function Shell() {
               value={searchInput} onChange={(e) => setSearchInput(e.target.value)}
             />
           </form>
+          ) : null}
           <div className="date-pill">
             <Icon name="calendar" />
             <span>
@@ -110,11 +118,13 @@ function Shell() {
               })}
             </span>
           </div>
-          <button type="button" className="btn btn-primary" disabled={exporting}
-            onClick={() => void onExport()}>
-            <Icon name="plus" />
-            <span>Export Report</span>
-          </button>
+          {page === "dashboard" ? (
+            <button type="button" className="btn btn-primary" disabled={exporting}
+              onClick={() => void onExport()}>
+              <Icon name="plus" />
+              <span>Ekspor laporan ringkasan</span>
+            </button>
+          ) : null}
         </div>
 
         {page === "dashboard" ? (

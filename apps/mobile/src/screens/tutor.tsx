@@ -40,9 +40,11 @@ import { FiniteRecording, FiniteSpeechRecorder, VoiceAudioError } from '../data/
 import { ConversationMessage, ConversationSetup } from '../domain/types';
 import { formatDate, formatDurationMinutes, ScreenProps } from './shared';
 import {
-  defaultTutorDifficulty, markMessageFailed, markMessageStatus, pronunciationSet,
-  pronunciationTypedCopy, replaceRegeneratedReply, tutorReportTarget, typedPhraseScore,
+  defaultTutorDifficulty, markMessageFailed, markMessageStatus, parseLastVoiceSetup,
+  pronunciationSet, pronunciationTypedCopy, replaceRegeneratedReply, tutorReportTarget,
+  typedPhraseScore,
 } from '../domain/format';
+import { lastVoiceSetupKey, readDraft, readDraftSync, writeDraft } from '../data/localDrafts';
 import { useTheme } from '../theme/ThemeContext';
 import { t, tPhrase } from '../i18n/strings';
 import { trackAnalyticsEvent } from '../data/analytics';
@@ -59,6 +61,36 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
   const modes = useAsync(() => repository.listTutorModes(), []);
   const isPro = state.subscription.planId !== 'free';
   const usage = state.subscription.usage;
+  // Doc 75 (72 P1-6): one-tap speaking with the last setup used on
+  // this device, or sensible defaults the first time. The full
+  // setup panel stays one tap away under "Adjust setup".
+  const [lastSetup, setLastSetup] = useState<ConversationSetup | null>(
+    () => parseLastVoiceSetup(readDraftSync(lastVoiceSetupKey)) as ConversationSetup | null);
+  useEffect(() => {
+    if (lastSetup) return;
+    let alive = true;
+    void readDraft(lastVoiceSetupKey).then((raw) => {
+      const parsed = parseLastVoiceSetup(raw);
+      if (alive && parsed) setLastSetup(parsed as ConversationSetup);
+    }).catch(() => undefined);
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const freeTalk = (modes.data ?? []).find((m) => m.id === 'free-talk') ?? (modes.data ?? [])[0];
+  const quickSetup: ConversationSetup = lastSetup ?? {
+    ...defaultSetup(freeTalk?.id ?? 'free-talk', freeTalk?.defaultScenarioId ?? ''),
+    difficulty: defaultTutorDifficulty(
+      state.user.estimatedLevel, state.learningPrefs.difficulty,
+      Boolean(state.learningPrefs.difficultyChosen),
+    ) as ConversationSetup['difficulty'],
+    accent: state.learningPrefs.targetAccent,
+    correction: state.learningPrefs.correctionStyle,
+  };
+  const quickScenarios = useAsync(
+    () => repository.listScenarios(quickSetup.modeId), [quickSetup.modeId]);
+  const quickScenario = (quickScenarios.data ?? []).find((sc) => sc.id === quickSetup.scenarioId);
+  const quickMode = (modes.data ?? []).find((m) => m.id === quickSetup.modeId);
+  const quickLocked = Boolean(quickMode?.proOnly) && !isPro && !DEMO_MODE;
   return (
     <Page>
       <ScreenHeader title={t('aITutor')} subtitle={t('practiseSpeakingAndWritingWithFeedback')} eyebrow={t('sPEAKFREELY')}
@@ -76,6 +108,24 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
           body={t('lessonsAndReviewsStayAvailableTextMessages')}
           actionLabel={t('seeUsageAndPlans')} onAction={() => nav.navigate({ name: 'UsageQuota' })} />
       ) : null}
+      <Card tone="soft" style={{ gap: 8 }}>
+        <Button title={lastSetup ? t('continueSpeaking') : t('startSpeakingNow')}
+          icon="mic-outline" disabled={!quickSetup.scenarioId}
+          onPress={() => {
+            if (quickLocked) { nav.navigate({ name: 'PlanOverview' }); return; }
+            writeDraft(lastVoiceSetupKey, JSON.stringify(quickSetup));
+            nav.navigate({ name: 'VoiceReady', setup: quickSetup });
+          }} />
+        <AppText variant="caption" color="secondary" style={{ textAlign: 'center' }}>
+          {t(lastSetup ? 'lastSetupSummary' : 'defaultSetupSummary', {
+            v0: tPhrase(quickScenario?.title ?? quickMode?.title ?? 'Free Talk'),
+            v1: quickSetup.durationMinutes,
+            v2: `${quickSetup.difficulty} \u00b7 ${tPhrase(quickSetup.accent)}`,
+          })}
+        </AppText>
+        <Button title={t('adjustSetup')} variant="tertiary" size="small"
+          onPress={() => nav.navigate({ name: 'ConversationSetup', modeId: quickSetup.modeId })} />
+      </Card>
       <SectionHeader title={t('practiceModes')} />
       {modes.loading ? <LoadingList />
         : modes.error ? <ErrorState message={modes.error} onRetry={modes.retry} />
@@ -88,12 +138,12 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
                 : mode.id === 'pronunciation'
                   ? nav.navigate({ name: 'Pronunciation', level: state.user.estimatedLevel })
                   : nav.navigate({ name: 'ConversationSetup', modeId: mode.id })}
-              accessibilityLabel={`${mode.title}${locked ? t('pro') : ''}`}>
+              accessibilityLabel={`${tPhrase(mode.title)}${locked ? t('pro') : ''}`}>
               <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
                 <IconTile icon={mode.icon as never} size={54} toneKey={mode.title} />
                 <View style={{ flex: 1 }}>
-                  <AppText variant="h4">{mode.title}</AppText>
-                  <AppText variant="caption" color="secondary">{mode.description}</AppText>
+                  <AppText variant="h4">{tPhrase(mode.title)}</AppText>
+                  <AppText variant="caption" color="secondary">{tPhrase(mode.description)}</AppText>
                 </View>
                 {locked ? <Badge label={t('pRO')} tone="coral" /> : <Ionicons name="chevron-forward" size={18} color="#A49EC2" />}
               </View>
@@ -117,8 +167,8 @@ export function TutorHomeScreen({ nav }: ScreenProps) {
               : conv.scenarioId
                 ? nav.navigate({ name: 'Roleplay', scenarioId: conv.scenarioId })
                 : nav.navigate({ name: 'ConversationSetup', modeId: conv.modeId || 'free-talk' })}
-            accessibilityLabel={t('conversationC7AB', { v0: conv.title })}>
-            <AppText variant="bodyMedium">{conv.title}</AppText>
+            accessibilityLabel={t('conversationC7AB', { v0: tPhrase(conv.title) })}>
+            <AppText variant="bodyMedium">{tPhrase(conv.title)}</AppText>
             <AppText variant="caption" color="secondary">
               {isText ? t('text') : t('voice')} · {formatDate(conv.startedAt)} · {formatDurationMinutes(conv.durationMinutes)} · {conv.messages.length} {conv.messages.length === 1 ? t('message78E7') : t('messages')}
               {conv.status === 'active' ? t('inProgressTapToContinue') : ''}
@@ -146,7 +196,10 @@ export function ConversationSetupScreen({ nav, modeId }: ScreenProps & { modeId:
   const modes = useAsync(() => repository.listTutorModes(), []);
   const scenarios = useAsync(() => repository.listScenarios(modeId), [modeId]);
   const mode = (modes.data ?? []).find((m) => m.id === modeId);
-  const [setup, setSetup] = useState<ConversationSetup>(() => ({
+  const [setup, setSetup] = useState<ConversationSetup>(() => {
+    const last = parseLastVoiceSetup(readDraftSync(lastVoiceSetupKey));
+    if (last && last.modeId === modeId) return last as ConversationSetup;
+    return {
     ...defaultSetup(modeId, ''),
     difficulty: defaultTutorDifficulty(
       state.user.estimatedLevel, state.learningPrefs.difficulty,
@@ -154,7 +207,8 @@ export function ConversationSetupScreen({ nav, modeId }: ScreenProps & { modeId:
     ) as ConversationSetup['difficulty'],
     accent: state.learningPrefs.targetAccent,
     correction: state.learningPrefs.correctionStyle,
-  }));
+    };
+  });
   useEffect(() => {
     if (!setup.scenarioId && scenarios.data?.length) {
       setSetup((s) => ({ ...s, scenarioId: mode?.defaultScenarioId ?? scenarios.data![0].id }));
@@ -168,9 +222,9 @@ export function ConversationSetupScreen({ nav, modeId }: ScreenProps & { modeId:
     ) : (
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <Button title={t('textChat')} variant="secondary" disabled={!ready} style={{ flex: 1 }}
-          onPress={() => nav.navigate({ name: 'TextConversation', setup })} />
+          onPress={() => { writeDraft(lastVoiceSetupKey, JSON.stringify(setup)); nav.navigate({ name: 'TextConversation', setup }); }} />
         <Button title={t('startVoice')} icon="mic-outline" disabled={!ready} style={{ flex: 1.3 }}
-          onPress={() => nav.navigate({ name: 'VoiceReady', setup })} />
+          onPress={() => { writeDraft(lastVoiceSetupKey, JSON.stringify(setup)); nav.navigate({ name: 'VoiceReady', setup }); }} />
       </View>
     )}>
       <ScreenHeader title={mode?.title ?? t('conversationSetup')} subtitle={t('sensibleDefaultsStartInOneTap')} onBack={nav.goBack} eyebrow={t('sETUPYOURSESSION')} />
@@ -2040,39 +2094,43 @@ export function PronunciationScreen({ nav, phrase: vocabPhrase, focus: vocabFocu
       <ScreenHeader title={t('pronunciationPractice')}
         subtitle={t('phraseOfTypedWordMatch', { v0: index + 1, v1: phrases.length, v2: phrase.level ? ` · ${phrase.level}` : '' })}
         onBack={nav.goBack} />
-      <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 18 }}>
-        <LeriVoiceHero size={160} active={recording || !!speechResult} />
+      <Card tone="deep" style={{ alignItems: 'center', paddingVertical: 14, gap: 6 }}>
+        <LeriVoiceHero size={118} active={recording || !!speechResult} />
         <AppText variant="h3" color="#FFFFFF" style={{ textAlign: 'center' }}>“{phrase.phrase}”</AppText>
-        <AppText color="#D8CCFF">{t('focus')} {phrase.focus}</AppText>
-        <Waveform active={recording} dark />
+        <AppText color="#D8CCFF">{t('focus')} {tPhrase(phrase.focus)}</AppText>
+        <Waveform active={recording} dark height={38} />
       </Card>
 
-      <ListenButton text={phrase.phrase} label={t('speechListenModel')} variant="primary" size="large" />
-      <AppText variant="caption" color="tertiary">{t('speechListenQuotaNote')}</AppText>
-
-      {support.recording ? (
-        <Card>
-          <AppText color="secondary">{t('speechRecordHint')}</AppText>
+      {/* Audit 69 M2: the record CTA sits beside Listen in the first
+          viewport — never in a card below the fold. When recording is
+          unavailable it stays visible but honestly disabled, with the
+          reason as the single caption line underneath. */}
+      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+        <View style={{ flex: 1 }}>
+          <ListenButton text={phrase.phrase} label={t('speechListenModel')} variant="secondary" size="large" />
+        </View>
+        <View style={{ flex: 1.15 }}>
           {recording ? (
-            <>
-              <Banner tone="warning" icon="mic" title={t('speechRecording')}
-                body={t('speechRecordingSeconds', { v0: recordSeconds })} />
-              <Button title={t('speechRecordStop')} icon="stop-circle-outline" onPress={stopRecording} />
-            </>
+            <Button title={t('speechRecordStop')} icon="stop-circle-outline" onPress={stopRecording} />
           ) : (
             <Button title={assessing ? t('speechAssessing') : t('speechRecordStart')}
-              icon="mic" loading={assessing} disabled={assessing}
+              icon="mic" loading={assessing}
+              disabled={assessing || !support.recording}
               onPress={() => void startRecording()} />
           )}
-          {truncated ? <AppText variant="caption" color="secondary">{t('speechTruncated30')}</AppText> : null}
-          {speechError ? (
-            <Banner tone="warning" icon="alert-circle-outline" title={speechError} />
-          ) : null}
-        </Card>
-      ) : (
-        <Banner tone="info" icon="mic-off-outline" title={t('typedPractice')}
-          body={support.reason ?? t('speechUnsupportedDevice')} />
-      )}
+        </View>
+      </View>
+      {support.recording ? (
+        <AppText variant="caption" color="tertiary">{t('speechRecordHint')}</AppText>
+      ) : null}
+      {recording ? (
+        <Banner tone="warning" icon="mic" title={t('speechRecording')}
+          body={t('speechRecordingSeconds', { v0: recordSeconds })} />
+      ) : null}
+      {truncated ? <AppText variant="caption" color="secondary">{t('speechTruncated30')}</AppText> : null}
+      {speechError ? (
+        <Banner tone="warning" icon="alert-circle-outline" title={speechError} />
+      ) : null}
 
       {speechResult ? (
         <Card>

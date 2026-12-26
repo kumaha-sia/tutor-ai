@@ -3,7 +3,7 @@
 // password reset, session list/revoke. The local account store below is
 // used ONLY in the explicit demo build (EXPO_PUBLIC_DEMO_MODE=1).
 import React, { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { TextInput, View } from 'react-native';
 import {
   AppText, Banner, Button, Card, Dialog, Field, HeroCard, ListRow, LogoMark,
   IconTile, Illustration, Page, ProgressBar, ScreenHeader, SwitchRow,
@@ -13,9 +13,9 @@ import { emailError, formatDateTime, passwordError, passwordStrength, ScreenProp
 import { DEMO_MODE } from '../data/index';
 import { AuthSession, authApi, errorMessage, fieldErrors, userApi } from '../data/api';
 import { RepositoryError } from '../data/repository';
-import { capProfileNameInput, dateOfBirthError, formatDateOfBirthInput, parseRegisterDraft, serializeRegisterDraft } from '../domain/format';
+import { capProfileNameInput, dateOfBirthError, isoFromDobParts, parseRegisterDraft, serializeRegisterDraft } from '../domain/format';
 import { clearDraft, readDraftSync, registerDraftKey, writeDraft } from '../data/localDrafts';
-import { t } from '../i18n/strings';
+import { t, tPhrase } from '../i18n/strings';
 
 /** Session awaiting email verification (register/login response). */
 let pendingSession: AuthSession | null = null;
@@ -152,7 +152,32 @@ export function SignInScreen({ nav }: ScreenProps) {
 export function CreateAccountScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
   const t = useStrings();
-  const [dateOfBirth, setDateOfBirth] = useState('');
+  // Doc 75 (72 P1-9): day/month/year in Indonesian order, never raw
+  // YYYY-MM-DD typing. The API still receives strict ISO.
+  const [dobDay, setDobDay] = useState('');
+  const [dobMonth, setDobMonth] = useState('');
+  const [dobYear, setDobYear] = useState('');
+  const dobMonthRef = useRef<TextInput>(null);
+  const dobYearRef = useRef<TextInput>(null);
+  const dateOfBirth = isoFromDobParts(dobDay, dobMonth, dobYear);
+  const onDobDay = (raw: string) => {
+    const digits = raw.replace(/\D/g, '');
+    // Pasting a full date (2008-05-17 or 17/05/2008) fills all parts.
+    if (digits.length >= 8) {
+      const iso = digits.slice(0, 4) > '1900' && digits.slice(0, 4) < '2100'
+        ? { y: digits.slice(0, 4), m: digits.slice(4, 6), d: digits.slice(6, 8) }
+        : { d: digits.slice(0, 2), m: digits.slice(2, 4), y: digits.slice(4, 8) };
+      setDobDay(iso.d); setDobMonth(iso.m); setDobYear(iso.y);
+      return;
+    }
+    setDobDay(digits.slice(0, 2));
+    if (digits.length >= 2) dobMonthRef.current?.focus();
+  };
+  const onDobMonth = (raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 2);
+    setDobMonth(digits);
+    if (digits.length >= 2) dobYearRef.current?.focus();
+  };
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   // QA29 S6: name/email survive a refresh (password never stored).
   const [draft] = useState(() => parseRegisterDraft(readDraftSync(registerDraftKey)));
@@ -245,11 +270,36 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
       <Field label={t('emailAddress')} value={email} onChangeText={setEmail} error={errors.email}
         keyboardType="email-address" autoCapitalize="none" autoComplete="email" placeholder="you@example.com"
         returnKeyType="go" onSubmitEditing={submit} />
-      <Field label={t('dateOfBirth')} value={dateOfBirth}
-        onChangeText={(v) => setDateOfBirth(formatDateOfBirthInput(v))} error={errors.dateOfBirth}
-        keyboardType="number-pad" autoComplete="birthdate-full" placeholder="2008-05-17"
-        hint={t('usedOnlyToCheckYouAre16')}
-        returnKeyType="go" onSubmitEditing={submit} />
+      <View style={{ gap: 8 }}>
+        <AppText variant="bodyMedium" color="secondary">{t('dateOfBirth')}</AppText>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Field label={t('dobDay')} value={dobDay} onChangeText={onDobDay}
+              accessibilityLabel={`${t('dateOfBirth')} — ${t('dobDay')}`}
+              keyboardType="number-pad" autoComplete="birthdate-day" placeholder="17"
+              maxLength={10} returnKeyType="next" style={{ textAlign: 'center' }} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Field label={t('dobMonth')} value={dobMonth} onChangeText={onDobMonth}
+              inputRef={dobMonthRef}
+              accessibilityLabel={`${t('dateOfBirth')} — ${t('dobMonth')}`}
+              keyboardType="number-pad" autoComplete="birthdate-month" placeholder="05"
+              maxLength={2} returnKeyType="next" style={{ textAlign: 'center' }} />
+          </View>
+          <View style={{ flex: 1.4 }}>
+            <Field label={t('dobYear')} value={dobYear}
+              onChangeText={(v) => setDobYear(v.replace(/\D/g, '').slice(0, 4))}
+              inputRef={dobYearRef}
+              accessibilityLabel={`${t('dateOfBirth')} — ${t('dobYear')}`}
+              keyboardType="number-pad" autoComplete="birthdate-year" placeholder="2008"
+              maxLength={4} returnKeyType="go" onSubmitEditing={submit}
+              style={{ textAlign: 'center' }} />
+          </View>
+        </View>
+        {errors.dateOfBirth
+          ? <AppText variant="caption" color="danger" accessibilityLiveRegion="polite">{errors.dateOfBirth}</AppText>
+          : <AppText variant="caption" color="tertiary">{t('usedOnlyToCheckYouAre16')}</AppText>}
+      </View>
       <Field label={t('passwordLabel')} value={password} onChangeText={setPassword} error={errors.password}
         secure autoComplete="new-password" placeholder={t('atLeast10Characters')}
         returnKeyType="go" onSubmitEditing={submit} />
@@ -667,8 +717,8 @@ export function SessionSecurityScreen({ nav }: ScreenProps) {
       <Card>
         <AppText variant="h4">{t('devices')}</AppText>
         {state.session.devices.map((device) => (
-          <ListRow key={device.id} icon="phone-portrait-outline" title={device.name}
-            subtitle={t('lastActive', { v0: DEMO_MODE ? device.lastActive : formatWhen(device.lastActive) })}
+          <ListRow key={device.id} icon="phone-portrait-outline" title={tPhrase(device.name)}
+            subtitle={t('lastActive', { v0: DEMO_MODE ? tPhrase(device.lastActive) : formatWhen(device.lastActive) })}
             right={device.current ? <IconTile icon="checkmark" size={30} toneKey="this-device" /> : (
               <Button title={t('revoke')} size="small" variant="secondary"
                 onPress={() => { void actions.revokeDevice(device.id).then((ok) => { if (ok) actions.showToast(t('deviceSessionRevoked'), 'info'); }); }} />

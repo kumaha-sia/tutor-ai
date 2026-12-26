@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { AdminUser } from "../../domain/types";
 import {
-  EmptyView, ErrorView, Field, LoadingView, Modal, PlanBadge, UserCell,
+  EmptyView, ErrorView, Field, LoadingView, Modal, PlanBadge, UserCell, roleLabel,
 } from "../../shared/components/ui";
 import { fmtDate, fmtDateTime, fmtNum, pick } from "../../shared/lib/format";
 import { USERS_PAGE_SIZE, useUsers } from "./useUsers";
@@ -37,8 +37,7 @@ export function UsersPage({ initialQuery }: { initialQuery: string }) {
     <>
       <div className="card-head">
         <div className="grow">
-          <h2>Users</h2>
-          <p>Cari pengguna, filter plan, beri atau cabut Premium (teraudit di server).</p>
+          <p>Cari pengguna, filter paket, beri atau cabut Premium (teraudit di server).</p>
         </div>
       </div>
       <section className="card">
@@ -55,14 +54,14 @@ export function UsersPage({ initialQuery }: { initialQuery: string }) {
               />
             )}
           </Field>
-          <Field label="Plan" narrow>
+          <Field label="Paket" narrow>
             {(id) => (
               <select
                 id={id} className="input" value={users.plan}
                 onChange={(e) => users.filterPlan(e.target.value)}
               >
-                <option value="">Semua plan</option>
-                <option value="free">Free</option>
+                <option value="">Semua paket</option>
+                <option value="free">Gratis</option>
                 <option value="premium">Premium</option>
               </select>
             )}
@@ -89,8 +88,8 @@ export function UsersPage({ initialQuery }: { initialQuery: string }) {
                 <table>
                   <thead>
                     <tr>
-                      <th>User</th><th>Plan</th><th>Role</th><th>Voice Total</th>
-                      <th>Last Active</th><th>Joined</th><th>Aksi</th>
+                      <th>Pengguna</th><th>Paket</th><th>Peran</th><th className="num">Total voice</th>
+                      <th>Terakhir aktif</th><th>Bergabung</th><th>Aksi</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -100,23 +99,25 @@ export function UsersPage({ initialQuery }: { initialQuery: string }) {
                         <tr key={u.id}>
                           <td><UserCell user={u} /></td>
                           <td><PlanBadge plan={pick(u, ["plan", "planSlug", "planId"])} /></td>
-                          <td className="muted">{String(pick(u, ["role"]) ?? "learner")}</td>
-                          <td>
+                          <td className="muted">{roleLabel(pick(u, ["role"]))}</td>
+                          <td className="num">
                             {vm !== undefined
-                              ? fmtNum(Math.round(Number(vm) * 10) / 10) + " min"
+                              ? fmtNum(Math.round(Number(vm) * 10) / 10) + " menit"
                               : "—"}
                           </td>
-                          <td className="muted">{fmtDateTime(pick(u, ["lastActiveAt"]))}</td>
+                          <td className="muted nowrap">{fmtDateTime(pick(u, ["lastActiveAt"]))}</td>
                           <td className="muted">{fmtDate(pick(u, ["joinedAt", "createdAt"]))}</td>
                           <td>
-                            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                            <div className="row-actions">
                               <button type="button" className="btn btn-sm"
+                                aria-label={`Beri Premium ke ${String(pick(u, ["email"]) ?? u.id)}`}
                                 onClick={() => openModal("grant", u)}>
-                                Grant Premium
+                                Beri
                               </button>
                               <button type="button" className="btn btn-sm btn-danger"
+                                aria-label={`Cabut Premium dari ${String(pick(u, ["email"]) ?? u.id)}`}
                                 onClick={() => openModal("revoke", u)}>
-                                Revoke
+                                Cabut
                               </button>
                             </div>
                           </td>
@@ -152,9 +153,9 @@ export function UsersPage({ initialQuery }: { initialQuery: string }) {
 
       {modal?.kind === "grant" ? (
         <Modal
-          title="Grant Premium"
-          bodyText={`Beri plan Premium ke ${modalName} (${modalEmail}). Tindakan ini tercatat di audit log.`}
-          submitLabel="Grant Premium"
+          title="Beri Premium"
+          bodyText={`Beri paket Premium ke ${modalName} (${modalEmail}). Tindakan ini tercatat di audit log.`}
+          submitLabel="Beri Premium"
           onClose={() => setModal(null)}
           onSubmit={async () => {
             if (!reason.trim()) throw new Error("Alasan wajib diisi.");
@@ -183,7 +184,7 @@ export function UsersPage({ initialQuery }: { initialQuery: string }) {
 
       {modal?.kind === "revoke" ? (
         <Modal
-          title="Revoke Premium"
+          title="Cabut Premium"
           bodyText={`Cabut entitlement berbayar aktif milik ${modalName} (${modalEmail}). Tindakan ini tercatat di audit log.`}
           submitLabel="Ya, cabut"
           danger

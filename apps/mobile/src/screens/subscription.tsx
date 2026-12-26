@@ -21,7 +21,7 @@ import { errorMessage, userApi, CheckoutOrder } from '../data/api';
 import { newIdempotencyKey } from '../data/httpClient';
 import { checkoutOutcome, isPaymentNotConfigured, isSafeCheckoutUrl, CheckoutOutcome } from '../domain/checkout';
 import { formatDate, ScreenProps } from './shared';
-import { assessmentUsageView, checkoutPlanState, compareValueLabel, formatPlanMoney, honestPlanBenefits, usageRowView } from '../domain/format';
+import { assessmentUsageView, checkoutPlanState, compareValueLabel, formatPlanMoney, honestPlanBenefits, planPerDayLabel, planVoicePerDayLabel, usageRowView } from '../domain/format';
 import { t, tPhrase } from '../i18n/strings';
 import { trackAnalyticsEvent } from '../data/analytics';
 
@@ -40,37 +40,34 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
       <HeroCard variant="compact" illustration="celebrate" gradient="sunset" minHeight={132} bubble={t('goPremium')}
         title={t('speakMoreGrowFaster')}
         subtitle={t('moreVoiceMinutesPremiumTutorModesAnd')} />
-      {(plans.data ?? []).some((plan) => plan.recommended) ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-          {((plans.data ?? []).find((plan) => plan.recommended)?.limits ?? [])
-            .slice(0, 4)
-            .map((limit) => (
-              <Card key={limit.label} tone="soft" style={{ flexBasis: '47%', flexGrow: 1, padding: 14, gap: 3 }}>
-                <AppText variant="h3">{limit.value}</AppText>
-                <AppText variant="caption" color="secondary">{limit.label}</AppText>
-              </Card>
-            ))}
-        </View>
-      ) : null}
-      <AppText variant="caption" color="secondary">{tPhrase(DEMO_MODE ? DEMO_PRICE_NOTE : API_PRICE_NOTE)}</AppText>
       {plans.loading ? <LoadingList />
         : plans.error ? <ErrorState message={plans.error} onRetry={plans.retry} />
-        : (plans.data ?? []).map((plan) => {
+        : [...(plans.data ?? [])]
+          .sort((a, b) => ({ month: 0, year: 1, free: 2 }[a.interval] - { month: 0, year: 1, free: 2 }[b.interval]))
+          .map((plan) => {
           const current = state.subscription.planId === plan.id;
+          // Doc 75 (69 M8 / 72 P1-8): monthly Premium is the hero
+          // card, price in the first viewport; annual stays the
+          // best-value alternative below it, Free last.
+          const featured = plan.interval === 'month';
+          const perDay = planPerDayLabel(plan);
+          const voicePerDay = featured ? planVoicePerDayLabel(plan.limits) : null;
           return (
-            <Card key={plan.id} tone={plan.recommended ? 'hero' : 'surface'}>
+            <Card key={plan.id} tone={featured ? 'hero' : 'surface'}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <AppText variant="h3" color={plan.recommended ? '#FFFFFF' : undefined}>{plan.name}</AppText>
-                {plan.recommended ? <Badge label={t('bestValue')} tone="white" /> : null}
-                {current ? <Badge label={t('yourPlan')} tone={plan.recommended ? 'white' : 'soft'} /> : null}
+                <AppText variant="h3" color={featured ? '#FFFFFF' : undefined}>{tPhrase(plan.name)}</AppText>
+                {plan.recommended ? <Badge label={t('bestValue')} tone={featured ? 'white' : 'soft'} /> : null}
+                {current ? <Badge label={t('yourPlan')} tone={featured ? 'white' : 'soft'} /> : null}
               </View>
-              <AppText color={plan.recommended ? '#EDE9FF' : 'secondary'}>{plan.tagline}</AppText>
-              <AppText variant="metric" color={plan.recommended ? '#FFFFFF' : undefined}>
+              <AppText color={featured ? '#EDE9FF' : 'secondary'}>{tPhrase(plan.tagline)}</AppText>
+              <AppText variant="metric" color={featured ? '#FFFFFF' : undefined}>
                 {plan.priceLabel}
-                <AppText color={plan.recommended ? '#EDE9FF' : 'secondary'}>{plan.interval === 'free' ? t('forever') : plan.interval === 'month' ? t('month') : t('year')}</AppText>
+                <AppText color={featured ? '#EDE9FF' : 'secondary'}>{plan.interval === 'free' ? t('forever') : plan.interval === 'month' ? t('month') : t('year')}</AppText>
               </AppText>
-              {honestPlanBenefits(plan.benefits, plan.id).map((b) => <AppText key={b} color={plan.recommended ? '#FFFFFF' : 'secondary'}>✓ {b}</AppText>)}
-              <AppText variant="caption" color={plan.recommended ? '#EDE9FF' : 'tertiary'}>
+              {perDay ? <AppText variant="bodyMedium" color={featured ? '#FFFFFF' : 'primary'}>{perDay}</AppText> : null}
+              {voicePerDay ? <AppText color={featured ? '#EDE9FF' : 'secondary'}>{voicePerDay}</AppText> : null}
+              {honestPlanBenefits(plan.benefits, plan.id).map((b) => <AppText key={b} color={featured ? '#FFFFFF' : 'secondary'}>✓ {tPhrase(b)}</AppText>)}
+              <AppText variant="caption" color={featured ? '#EDE9FF' : 'tertiary'}>
                 {plan.interval === 'free' ? t('noCardRequired')
                   : DEMO_MODE
                     ? t('previewOnlyNoPaymentIsTaken')
@@ -79,12 +76,12 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
               {current && plan.interval !== 'free' ? (
                 // S5: plan yang sedang aktif tetap bisa diperpanjang
                 // (checkout plan yang sama menambah periode berikutnya).
-                <Button variant={plan.recommended ? 'white' : 'primary'}
-                  title={t('renewPlan', { v0: plan.name })}
+                <Button variant={featured ? 'white' : 'primary'}
+                  title={t('renewPlan', { v0: tPhrase(plan.name) })}
                   onPress={() => nav.navigate({ name: 'Checkout', planId: plan.id })} />
               ) : !current ? (
-                <Button variant={plan.recommended ? 'white' : 'primary'}
-                  title={plan.id === 'free' ? t('switchToFree') : DEMO_MODE ? t('choose', { v0: plan.name }) : t('checkoutNotAvailableYetE70A', { v0: plan.name })}
+                <Button variant={featured ? 'white' : 'primary'}
+                  title={plan.id === 'free' ? t('switchToFree') : DEMO_MODE ? t('choose', { v0: tPhrase(plan.name) }) : t('checkoutNotAvailableYetE70A', { v0: tPhrase(plan.name) })}
                   onPress={() => plan.id === 'free'
                     ? nav.navigate({ name: 'Cancellation' })
                     : nav.navigate({ name: 'Checkout', planId: plan.id })} />
@@ -92,6 +89,7 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
             </Card>
           );
         })}
+      <AppText variant="caption" color="secondary">{tPhrase(DEMO_MODE ? DEMO_PRICE_NOTE : API_PRICE_NOTE)}</AppText>
       <Button title={t('comparePlansInDetail')} variant="secondary"
         onPress={() => nav.navigate({ name: 'PlanComparison' })} />
       <Button title={t('manageSubscription')} variant="tertiary" size="small"
@@ -124,7 +122,7 @@ export function PlanComparisonScreen({ nav }: ScreenProps) {
                 {(plans.data ?? []).map((p) => (
                   <View key={p.id} style={{ flex: 1 }}>
                     <AppText variant="bodyMedium" color={state.subscription.planId === p.id ? 'primary' : undefined}>
-                      {p.name.replace('Pro ', 'Pro\n')}
+                      {tPhrase(p.name).replace('Pro ', 'Pro\n').replace('Premium ', 'Premium\n')}
                     </AppText>
                   </View>
                 ))}
@@ -144,8 +142,8 @@ export function PlanComparisonScreen({ nav }: ScreenProps) {
             </Card>
             {(plans.data ?? []).filter((p) => p.id !== 'free').map((p) => (
               <Button key={p.id} title={p.id === state.subscription.planId
-                ? t('renewPlanPrice', { v0: p.name, v1: p.priceLabel, v2: p.interval })
-                : DEMO_MODE ? t('choose9E54', { v0: p.name, v1: p.priceLabel, v2: p.interval }) : t('checkoutNotAvailableYet22D8', { v0: p.name, v1: p.priceLabel, v2: p.interval })}
+                ? t('renewPlanPrice', { v0: tPhrase(p.name), v1: p.priceLabel, v2: p.interval })
+                : DEMO_MODE ? t('choose9E54', { v0: tPhrase(p.name), v1: p.priceLabel, v2: p.interval }) : t('checkoutNotAvailableYet22D8', { v0: tPhrase(p.name), v1: p.priceLabel, v2: p.interval })}
                 variant={p.recommended ? 'primary' : 'secondary'}
                 onPress={() => nav.navigate({ name: 'Checkout', planId: p.id })} />
             ))}
@@ -306,10 +304,10 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
     )}>
       <ScreenHeader title={t('checkoutConfirmation')} subtitle={t('reviewEverythingBeforeConfirming')} onBack={nav.goBack} eyebrow={t('aLMOSTTHERE')} />
       <HeroCard variant="soft" illustration="cloud" minHeight={112}
-        title={`${plan.name} · ${plan.priceLabel} / ${tPhrase(plan.interval)}`}
+        title={`${tPhrase(plan.name)} · ${plan.priceLabel} / ${tPhrase(plan.interval)}`}
         subtitle={DEMO_MODE
-          ? t('totalInThisPreviewNoTaxIs', { v0: plan.tagline, v1: money(plan.amountMinor + tax) })
-          : plan.tagline} />
+          ? t('totalInThisPreviewNoTaxIs', { v0: tPhrase(plan.tagline), v1: money(plan.amountMinor + tax) })
+          : tPhrase(plan.tagline)} />
       {DEMO_MODE ? (
         <Banner tone="info" icon="shield-checkmark-outline" title={t('previewCheckout')}
           body={t('noCardIsChargedAndNoStore')} />
@@ -355,7 +353,7 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
           title={t('paymentPaidTitle')} body={t('paymentPaidBody')} />
       ) : null}
       <Card>
-        <ListRow icon="ribbon-outline" title={plan.name} subtitle={plan.tagline} value={plan.priceLabel} />
+        <ListRow icon="ribbon-outline" title={tPhrase(plan.name)} subtitle={tPhrase(plan.tagline)} value={plan.priceLabel} />
         <ListRow icon="calendar-outline" title={t('billingInterval')}
           subtitle={plan.interval === 'year' ? t('every12Months') : t('everyMonth')} value={tPhrase(plan.interval)} />
         {DEMO_MODE ? (

@@ -61,9 +61,8 @@ export function AnalyticsPage() {
   const header = (
     <div className="card-head analytics-head">
       <div className="grow">
-        <h2>Analytics</h2>
         <p>
-          Funnel, retensi, event, dan push — agregat dari data operasional nyata.
+          Corong aktivasi, retensi, event, dan push — agregat dari data operasional nyata.
           {data?.generatedAt ? ` Dihitung ${fmtDateTime(data.generatedAt)}.` : ""}
           {loading && data ? " Memuat rentang baru…" : ""}
         </p>
@@ -128,25 +127,25 @@ export function AnalyticsPage() {
           <div className="alert info" role="status">
             <Icon name="chart" />
             <span>
-              Belum ada aktivitas tercatat pada {rangeLabel}: funnel, event, deret
+              Belum ada aktivitas tercatat pada {rangeLabel}: corong, event, deret
               harian, dan push semuanya nol. Panel di bawah menampilkan nol apa
               adanya dari API, bukan perkiraan.
             </span>
           </div>
         ) : null}
         <p className="small muted">
-          Funnel dan retensi dihitung server dari tabel operasional (pengguna,
-          onboarding, lesson, voice, pembayaran). Event hanya tercatat dari
-          pengguna dengan consent analytics aktif. Halaman ini agregat saja —
-          tidak ada drill-down per pengguna.
+          Corong dan retensi dihitung server dari tabel operasional (pengguna,
+          onboarding, pelajaran, voice, pembayaran). Event hanya tercatat dari
+          pengguna dengan persetujuan analitik aktif. Halaman ini agregat saja —
+          tidak ada rincian per pengguna.
         </p>
       </section>
 
       <div className="grid-main analytics-grid">
-        <section className="card" aria-label="Funnel aktivasi">
+        <section className="card" aria-label="Corong aktivasi">
           <div className="card-head">
             <div className="grow">
-              <h2>Funnel aktivasi</h2>
+              <h2>Corong aktivasi</h2>
               <p>{rangeLabel} · konversi antar tahap dan dari total terdaftar</p>
             </div>
           </div>
@@ -165,7 +164,7 @@ export function AnalyticsPage() {
                 </div>
                 <div className="funnel-meta small muted">
                   {i === 0 ? (
-                    <span>Tahap awal (denominator funnel)</span>
+                    <span>Tahap awal (penyebut corong)</span>
                   ) : i === 1 ? null /* dariPrev == dariTerdaftar, jangan duplikat */
                   : s.fromPrev === null ? (
                     <span>Konversi dari tahap sebelumnya: — (tahap sebelumnya 0)</span>
@@ -247,7 +246,7 @@ export function AnalyticsPage() {
           <div className="card-head">
             <div className="grow">
               <h2>Event produk</h2>
-              <p>Hanya dari consent analytics aktif · {rangeLabel}</p>
+              <p>Hanya dari persetujuan analitik aktif · {rangeLabel}</p>
             </div>
           </div>
           {events.length ? (
@@ -281,7 +280,7 @@ export function AnalyticsPage() {
           ) : (
             <EmptyView
               title="Belum ada event tercatat"
-              text="Tidak ada event analytics pada rentang ini (event hanya dikirim bila consent analytics pengguna aktif)."
+              text="Tidak ada event analitik pada rentang ini (event hanya dikirim bila persetujuan analitik pengguna aktif)."
             />
           )}
         </section>
@@ -315,7 +314,7 @@ export function AnalyticsPage() {
           />
           <p className="tiny">
             Token perangkat tidak pernah ditampilkan di admin. Status
-            “dilewati / belum dikonfigurasi” berarti provider push belum
+            “dilewati / belum dikonfigurasi” berarti penyedia push belum
             diaktifkan; inbox in-app tetap berjalan.
           </p>
         </section>

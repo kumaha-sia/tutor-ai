@@ -21,7 +21,7 @@ export type Theme = {
   colors: {
     canvas: string; surface: string; surfaceSubtle: string; elevated: string;
     textPrimary: string; textSecondary: string; textTertiary: string; textInverse: string;
-    border: string; borderStrong: string; primary: string; primaryPressed: string;
+    border: string; borderStrong: string; borderControl: string; primary: string; primaryPressed: string;
     primarySoft: string; secondary: string; success: string; warning: string;
     danger: string; info: string; deep: string; focus: string;
     successSoft: string; warningSoft: string; dangerSoft: string; infoSoft: string;
@@ -53,7 +53,7 @@ export const lightTheme: Theme = {
   colors: {
     canvas: '#FFF8F0', surface: '#FFFFFF', surfaceSubtle: '#F4EFFF', elevated: '#FFFFFF',
     textPrimary: '#211D4D', textSecondary: '#6E6890', textTertiary: '#655E96', textInverse: '#FFFFFF',
-    border: '#F1E9F7', borderStrong: '#DFD3F5', primary: '#7C3AED', primaryPressed: '#6D28D9',
+    border: '#F1E9F7', borderStrong: '#DFD3F5', borderControl: '#8B7FE8', primary: '#7C3AED', primaryPressed: '#6D28D9',
     primarySoft: '#EDE9FE', secondary: '#D92D20', success: '#067647', warning: '#B54708',
     danger: '#B42318', info: '#3B3BD6', deep: '#241B5E', focus: '#7C3AED',
     successSoft: '#DFF7EC', warningSoft: '#FFF1D6', dangerSoft: '#FFE4DE', infoSoft: '#E4E4FF',
@@ -88,7 +88,7 @@ export const darkTheme: Theme = {
   colors: {
     canvas: '#100D2B', surface: '#1E1A45', surfaceSubtle: '#2A2560', elevated: '#2A2560',
     textPrimary: '#F7F3FF', textSecondary: '#C9C2E8', textTertiary: '#AEA6D8', textInverse: '#211D4D',
-    border: '#352E6E', borderStrong: '#4A4090', primary: '#A78BFA', primaryPressed: '#C4B5FD',
+    border: '#352E6E', borderStrong: '#4A4090', borderControl: '#8B7FE8', primary: '#A78BFA', primaryPressed: '#C4B5FD',
     primarySoft: '#342A72', secondary: '#FF7A66', success: '#3ED6A4', warning: '#FFC24D',
     danger: '#FF7A66', info: '#8B8BFF', deep: '#1B1650', focus: '#A78BFA',
     successSoft: '#123C30', warningSoft: '#453310', dangerSoft: '#4A211D', infoSoft: '#26246E',
@@ -100,13 +100,13 @@ export const darkTheme: Theme = {
     onGradient: '#FFFFFF', onGradientSoft: '#E9E2FF',
   },
   gradients: {
-    primary: ['#4F46E5', '#7C3AED', '#FF4D3D'],
-    hero: ['#3730A3', '#6D28D9', '#A21CAF', '#FF4D3D'],
+    primary: ['#4F46E5', '#7C3AED', '#D92D20'],
+    hero: ['#3730A3', '#6D28D9', '#A21CAF', '#D92D20'],
     navy: ['#0C0A24', '#241B5E', '#4C1D95'],
-    coral: ['#FF7A59', '#FF4D3D'],
+    coral: ['#D92D20', '#B42318'],
     peach: ['#FFB59E', '#FF7A59'],
     soft: ['#352B78', '#4E2A63'],
-    ring: ['#6366F1', '#A78BFA', '#F472B6', '#FF6B5A'],
+    ring: ['#6366F1', '#A78BFA', '#F472B6', '#E93D30'],
   },
   shadows: {
     card: { shadowColor: '#000000', shadowOpacity: 0.35, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 3 },

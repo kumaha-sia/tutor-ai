@@ -12,20 +12,20 @@ const PROVIDER_LABELS: Record<string, string> = {
   openai_realtime_mini: "OpenAI Realtime Mini",
   azure_pronunciation: "Azure Speech",
   cartesia_tts: "Cartesia",
-  deepgram_voice_agent: "Deepgram Voice Agent (testing)",
+  deepgram_voice_agent: "Deepgram Voice Agent (pengujian)",
   gemini_text: "Gemini Text",
   expo_push: "Expo Push",
   fcm: "Firebase Cloud Messaging (FCM)",
 };
 
 const CAP_LABELS: Record<string, string> = {
-  realtime_conversation: "Realtime Conversation",
-  pronunciation_assessment: "Pronunciation Assessment",
-  pronunciation: "Pronunciation",
-  tts_material: "TTS Material",
+  realtime_conversation: "Percakapan realtime",
+  pronunciation_assessment: "Penilaian pelafalan",
+  pronunciation: "Pelafalan",
+  tts_material: "TTS materi",
   tts: "TTS",
-  text_generation: "Text Generation",
-  push_notifications: "Push Notifications",
+  text_generation: "Pembuatan teks",
+  push_notifications: "Notifikasi push",
 };
 
 export const providerLabel = (key: string): string => PROVIDER_LABELS[key] ?? key;

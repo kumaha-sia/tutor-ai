@@ -269,6 +269,8 @@ export const plans: Plan[] = [
 ];
 
 export const milestones: Milestone[] = [
+  { id: 'm-first-lesson', title: 'First lesson', description: 'Complete your first lesson.', icon: 'flag-outline', target: 1, metric: 'lessons' },
+  { id: 'm-first-conversation', title: 'First conversation', description: 'Finish your first tutor conversation.', icon: 'chatbubble-outline', target: 1, metric: 'conversations' },
   { id: 'm-xp-500', title: '500 XP', description: 'Earn 500 total XP.', icon: 'flash-outline', target: 500, metric: 'xp' },
   { id: 'm-xp-1000', title: '1,000 XP', description: 'Earn 1,000 total XP.', icon: 'trophy-outline', target: 1000, metric: 'xp' },
   { id: 'm-lessons-5', title: 'Five lessons', description: 'Complete five lessons.', icon: 'book-outline', target: 5, metric: 'lessons' },
@@ -302,6 +304,7 @@ export const faqs: FaqItem[] = [
   { id: 'f4', category: 'Voice', question: 'Are my recordings kept?', answer: 'You control retention in Profile → Privacy and data. The default keeps audio only for the session.' },
   { id: 'f5', category: 'Subscription', question: 'How do I cancel Premium?', answer: 'Profile → Subscription → Cancel subscription. You keep Premium until the end of the paid period.' },
   { id: 'f6', category: 'Subscription', question: 'What happens when I reach my voice minutes?', answer: 'Lessons, reviews, and saved words stay available. Voice minutes refill on the reset date shown in Usage and quota.' },
+  { id: 'f8', category: 'Subscription', question: 'How do I pay for Premium?', answer: 'Premium Monthly is Rp49.000 for one month. When checkout is configured, Plans opens a secure Midtrans page where you can pay by QRIS, e-wallet, virtual account, or card. Premium activates automatically after Midtrans confirms your payment to LERIVO; if checkout is not configured yet, the app says so and no payment is taken.' },
   { id: 'f7', category: 'Account', question: 'How do I export or delete my data?', answer: 'Profile → Privacy and data offers export and deletion requests with confirmation.' },
 ];
 

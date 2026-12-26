@@ -315,9 +315,10 @@ export function IconTile({ icon, size = 48, toneKey, radius }: {
 
 /* ---------- Text ---------- */
 const displayVariants: TypographyVariant[] = ['display', 'h1', 'h2', 'h3', 'h4', 'metric', 'label', 'button'];
-export function AppText({ children, variant = 'body', color, style, numberOfLines, accessibilityLabel, accessibilityLiveRegion }: React.PropsWithChildren<{
+export function AppText({ children, variant = 'body', color, style, numberOfLines, accessibilityLabel, accessibilityLiveRegion, accessibilityRole }: React.PropsWithChildren<{
   variant?: TypographyVariant; color?: string; style?: StyleProp<TextStyle>; numberOfLines?: number; accessibilityLabel?: string;
   accessibilityLiveRegion?: 'none' | 'polite' | 'assertive';
+  accessibilityRole?: 'header' | 'text' | 'none';
 }>) {
   const { theme } = useTheme();
   const { state } = useApp();
@@ -344,6 +345,7 @@ export function AppText({ children, variant = 'body', color, style, numberOfLine
       numberOfLines={numberOfLines}
       accessibilityLabel={accessibilityLabel}
       accessibilityLiveRegion={accessibilityLiveRegion}
+      accessibilityRole={accessibilityRole}
       style={[{
         color: resolved, fontFamily: family, letterSpacing: t.tracking,
       }, style, {
@@ -509,6 +511,7 @@ export function Page({ children, footer, scroll = true, dark = false, gap = 15 }
   // "Scroll for more" chevron disc marks a fold-cut card as scrollable
   // content, not a broken layout. It hides at the bottom.
   const [metrics, setMetrics] = useState({ content: 0, viewport: 0, offset: 0 });
+  const [footerHeight, setFooterHeight] = useState(0);
   const showScrollHint = scroll && scrollAffordanceVisible({
     contentHeight: metrics.content, viewportHeight: metrics.viewport, offsetY: metrics.offset,
   });
@@ -528,25 +531,30 @@ export function Page({ children, footer, scroll = true, dark = false, gap = 15 }
         </ScrollView>
       ) : <View style={{ flex: 1 }}>{content}</View>}
       {showScrollHint ? (
-        // Q34-R2: right-edge chevron disc, never a centred pill —
-        // it must not cover a CTA label sitting in the fold.
-        <View pointerEvents="none" accessible accessibilityLabel={t('scrollForMoreContent')}
+        // Audit 69 M5: a soft bottom fade + small chevron marks more
+        // content below (peek), instead of a floating disc that sat
+        // on top of CTAs/cards. It ends above the sticky footer, is
+        // pointer-transparent, and is hidden from screen readers.
+        <View pointerEvents="none" accessible={false}
+          accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
           style={{
-            position: 'absolute', zIndex: 15,
-            right: scrollHintPlacement(Boolean(footer)).right,
-            bottom: scrollHintPlacement(Boolean(footer)).bottom,
-            width: scrollHintPlacement(Boolean(footer)).size,
-            height: scrollHintPlacement(Boolean(footer)).size,
-            alignItems: 'center', justifyContent: 'center',
-            backgroundColor: dark ? 'rgba(255,255,255,0.16)' : theme.colors.violet,
-            borderRadius: 999, opacity: 0.92,
-            ...theme.shadows.floating,
+            position: 'absolute', zIndex: 15, left: 0, right: 0,
+            bottom: scrollHintPlacement(footerHeight).bottom,
+            height: scrollHintPlacement(footerHeight).height,
+            alignItems: 'center', justifyContent: 'flex-end',
           }}>
-          <Ionicons name="chevron-down" size={18} color="#FFFFFF" />
+          <Gradient pointerEvents="none" direction="vertical"
+            colors={dark || theme.mode === 'dark'
+              ? ['rgba(16,13,43,0)', 'rgba(16,13,43,0.88)']
+              : ['rgba(255,248,240,0)', 'rgba(255,248,240,0.94)']}
+            style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }} />
+          <Ionicons name="chevron-down" size={18}
+            color={dark || theme.mode === 'dark' ? '#C9C2E8' : theme.colors.violet}
+            style={{ marginBottom: 3, opacity: 0.75 }} />
         </View>
       ) : null}
       {footer ? (
-        <View style={{
+        <View onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)} style={{
           paddingHorizontal: 20, paddingTop: 10, paddingBottom: 11, gap: 8,
           backgroundColor: dark ? 'rgba(20,15,54,0.96)' : theme.colors.surface,
           borderTopLeftRadius: 28, borderTopRightRadius: 28,
@@ -583,7 +591,7 @@ export function ScreenHeader({ title, subtitle, onBack, right, dark = false }: {
         {/* Title wraps instead of truncating: numberOfLines={1} cut
             "What would you like to achieve?" to "…ach…" on a real
             phone width. Long titles shrink a step and wrap. */}
-        <AppText variant="h2" color={dark ? '#FFFFFF' : undefined} numberOfLines={2}
+        <AppText variant="h2" accessibilityRole="header" color={dark ? '#FFFFFF' : undefined} numberOfLines={2}
           style={title.length > 28 ? { fontSize: 20, lineHeight: 25 }
             : title.length >= 13 ? { fontSize: 21, lineHeight: 26 } : undefined}>{title}</AppText>
         {subtitle ? <AppText color={dark ? '#C9C2E8' : 'secondary'}>{subtitle}</AppText> : null}
@@ -601,7 +609,7 @@ export function SectionHeader({ title, actionLabel, onAction, dark = false }: {
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9, flex: 1 }}>
         <Gradient colors={theme.gradients.coral} direction="vertical" style={{ width: 9, height: 24, borderRadius: 5 }} />
-        <AppText variant="h3" color={dark ? '#FFFFFF' : undefined}>{title}</AppText>
+        <AppText variant="h3" accessibilityRole="header" color={dark ? '#FFFFFF' : undefined}>{title}</AppText>
       </View>
       {actionLabel && onAction ? (
         <Pressable onPress={onAction} accessibilityRole="button" accessibilityLabel={actionLabel}
@@ -627,10 +635,15 @@ export function Button({ title, onPress, variant = 'primary', size = 'large', di
   const { theme } = useTheme();
   const { state } = useApp();
   const height = size === 'large' ? 58 : size === 'medium' ? 50 : 44;
-  const gradient = variant === 'primary' ? ['#4F46E5', '#7C3AED', '#C026D3', '#D92D20']
+  // Disabled primary/destructive drops the gradient entirely and uses
+  // the calm lavender surface below — white on a 45%-opacity gradient
+  // was ~2.1:1 (audit 69 M6). Violet on lavenderSoft is 4.9:1 light /
+  // 4.8:1 dark.
+  const gradient = disabled ? null
+    : variant === 'primary' ? ['#4F46E5', '#7C3AED', '#C026D3', '#D92D20']
     : variant === 'destructive' ? theme.gradients.coral : null;
-  const fg = variant === 'primary' || variant === 'destructive' ? '#FFFFFF'
-    : disabled ? theme.colors.textSecondary
+  const fg = disabled ? theme.colors.primary
+    : variant === 'primary' || variant === 'destructive' ? '#FFFFFF'
     : variant === 'white' ? '#6D28D9'
     : variant === 'destructiveGhost' ? theme.colors.danger : theme.colors.primary;
   const inner = (
@@ -666,7 +679,7 @@ export function Button({ title, onPress, variant = 'primary', size = 'large', di
     >
       {gradient ? (
         <Gradient colors={gradient} direction="diagonal"
-          style={{ borderRadius: 999, opacity: disabled ? 0.45 : 1, ...theme.shadows.button }}>{inner}</Gradient>
+          style={{ borderRadius: 999, ...theme.shadows.button }}>{inner}</Gradient>
       ) : (
         <View style={{
           borderRadius: 999,
@@ -676,7 +689,7 @@ export function Button({ title, onPress, variant = 'primary', size = 'large', di
             : variant === 'tertiary' || variant === 'destructiveGhost' ? 'transparent'
             : variant === 'white' ? '#EDE9FE' : theme.colors.surface,
           borderWidth: !disabled && (variant === 'tertiary' || variant === 'destructiveGhost') ? 0 : 1.5,
-          borderColor: disabled ? theme.colors.violet : theme.colors.borderStrong,
+          borderColor: disabled ? theme.colors.borderControl : theme.colors.borderStrong,
           ...(variant === 'tertiary' || variant === 'destructiveGhost' ? {} : theme.shadows.floating),
         }}>{inner}</View>
       )}
@@ -704,11 +717,11 @@ export function IconButton({ icon, label, onPress, badge, tone = 'surface' }: {
       <Ionicons name={icon} size={21} color={fg} />
       {badge ? (
         <View style={{
-          position: 'absolute', top: -3, right: -3, minWidth: 19, height: 19, borderRadius: 10,
-          backgroundColor: theme.colors.coral, alignItems: 'center', justifyContent: 'center',
+          position: 'absolute', top: -3, right: -3, minWidth: 20, height: 20, borderRadius: 10,
+          backgroundColor: '#D92D20', alignItems: 'center', justifyContent: 'center',
           paddingHorizontal: 4, borderWidth: 2, borderColor: theme.colors.canvas,
         }}>
-          <Text style={{ color: '#fff', fontSize: 10, fontFamily: FONT.display }}>{badge}</Text>
+          <Text style={{ color: '#fff', fontSize: 11, fontFamily: FONT.display }}>{badge}</Text>
         </View>
       ) : null}
     </Pressable>
@@ -790,7 +803,7 @@ export function HeroCard({ eyebrow, title, subtitle, illustration, bubble, gradi
     ? (theme.mode === 'dark' ? ['#2E2768', '#43265E', '#4E2A52'] : ['#EDE9FE', '#FDE7F3', '#FFE9DE'])
     : gradient === 'navy' ? theme.gradients.navy
     : gradient === 'coral' ? theme.gradients.coral
-    : gradient === 'sunset' ? ['#7C3AED', '#DB2777', '#FF7A59']
+    : gradient === 'sunset' ? ['#7C3AED', '#C11574', '#D92D20']
     : gradient === 'violet' ? ['#312E81', '#6D28D9', '#9333EA']
     : gradient === 'primary' ? theme.gradients.primary : theme.gradients.hero;
   const fullBleed = illustration === 'cafe';
@@ -808,10 +821,10 @@ export function HeroCard({ eyebrow, title, subtitle, illustration, bubble, gradi
           borderWidth: 1, borderColor: soft ? theme.colors.border : 'rgba(255,255,255,0.35)',
           borderRadius: 999, paddingHorizontal: 11, paddingVertical: 4,
         }}>
-          <Text style={{ color: soft ? theme.colors.primary : '#FFFFFF', fontSize: 10, fontFamily: FONT.display, letterSpacing: 1.1 }}>{eyebrow}</Text>
+          <Text style={{ color: soft ? theme.colors.primary : '#FFFFFF', fontSize: 11, fontFamily: FONT.display, letterSpacing: 1.1 }}>{eyebrow}</Text>
         </View>
       ) : null}
-      {title ? <AppText variant={compact ? 'h3' : 'h2'} color={soft ? undefined : '#FFFFFF'}
+      {title ? <AppText variant={compact ? 'h3' : 'h2'} accessibilityRole="header" color={soft ? undefined : '#FFFFFF'}
         style={compact ? { fontSize: 21, lineHeight: 26 } : undefined}>{title}</AppText> : null}
       {subtitle ? <AppText color={soft ? 'secondary' : theme.colors.onGradientSoft}>{subtitle}</AppText> : null}
       {children}
@@ -904,17 +917,29 @@ export function SwitchRow({ title, subtitle, value, onValueChange, icon }: {
   title: string; subtitle?: string; value: boolean; onValueChange: (v: boolean) => void; icon?: IconName;
 }) {
   const { theme } = useTheme();
+  // Audit 69 m2 / 71 B10: the whole 58dp row toggles, not just the
+  // small switch thumb. The Switch itself is visual-only here so SR /
+  // keyboard sees one switch control (the row).
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 58 }}>
+    <Pressable onPress={() => onValueChange(!value)}
+      accessibilityRole="switch" accessibilityLabel={title}
+      accessibilityState={{ checked: value }}
+      style={({ pressed }) => ({
+        flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 58,
+        opacity: pressed ? 0.8 : 1,
+      })}>
       {icon ? <IconTile icon={icon} size={46} /> : null}
       <View style={{ flex: 1, gap: 1 }}>
         <AppText variant="bodyMedium">{title}</AppText>
         {subtitle ? <AppText variant="caption" color="secondary">{subtitle}</AppText> : null}
       </View>
-      <Switch value={value} onValueChange={onValueChange} accessibilityLabel={title}
-        trackColor={{ false: theme.colors.borderStrong, true: theme.colors.violet }}
-        thumbColor="#FFFFFF" />
-    </View>
+      <View pointerEvents="none" accessible={false}
+        accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Switch value={value} onValueChange={onValueChange} accessible={false}
+          trackColor={{ false: theme.colors.borderControl, true: theme.colors.violet }}
+          thumbColor="#FFFFFF" />
+      </View>
+    </Pressable>
   );
 }
 
@@ -942,8 +967,9 @@ export function StatCard({ icon, value, label, toneKey, onPress }: {
 }
 
 /* ---------- Inputs ---------- */
-export function Field({ label, error, hint, secure, dark = false, ...props }: TextInputProps & {
+export function Field({ label, error, hint, secure, dark = false, inputRef, ...props }: TextInputProps & {
   label: string; error?: string; hint?: string; secure?: boolean; dark?: boolean;
+  inputRef?: React.Ref<TextInput>;
 }) {
   const { theme } = useTheme();
   const { state } = useApp();
@@ -954,19 +980,20 @@ export function Field({ label, error, hint, secure, dark = false, ...props }: Te
       <AppText variant="bodyMedium" color={dark ? '#C9C2E8' : 'secondary'}>{label}</AppText>
       <View style={{
         flexDirection: 'row', alignItems: 'center', borderRadius: 20, borderWidth: 2,
-        borderColor: error ? theme.colors.coral : focused ? theme.colors.violet : theme.colors.border,
+        borderColor: error ? theme.colors.coral : focused ? theme.colors.violet : theme.colors.borderControl,
         backgroundColor: theme.colors.surface, paddingHorizontal: 16, ...theme.shadows.soft,
       }}>
         <TextInput
+          ref={inputRef}
           {...props}
           secureTextEntry={secure && !show}
           placeholderTextColor={theme.colors.textTertiary}
-          accessibilityLabel={label}
+          accessibilityLabel={props.accessibilityLabel ?? label}
           accessibilityHint={error ? t('error', { v0: error }) : hint}
           aria-invalid={Boolean(error)}
           onFocus={(e) => { setFocused(true); props.onFocus?.(e); }}
           onBlur={(e) => { setFocused(false); props.onBlur?.(e); }}
-          style={[{ flex: 1, minHeight: props.multiline ? 110 : 56, color: theme.colors.textPrimary, fontSize: 15 * state.accessibility.textScale, fontFamily: FONT.bodySemi, paddingVertical: 12, textAlignVertical: props.multiline ? 'top' : 'center' }, props.style]}
+          style={[{ flex: 1, minWidth: 0, minHeight: props.multiline ? 110 : 56, color: theme.colors.textPrimary, fontSize: 15 * state.accessibility.textScale, fontFamily: FONT.bodySemi, paddingVertical: 12, textAlignVertical: props.multiline ? 'top' : 'center' }, props.style]}
         />
         {secure ? (
           <Pressable onPress={() => setShow((v) => !v)} accessibilityRole="button"
@@ -989,7 +1016,7 @@ export function SearchField({ value, onChangeText, placeholder }: { value: strin
     <View style={{
       flexDirection: 'row', alignItems: 'center', gap: 9, borderRadius: 999,
       backgroundColor: theme.colors.surface, paddingHorizontal: 18,
-      borderWidth: 1, borderColor: theme.colors.border, ...theme.shadows.soft,
+      borderWidth: 1.5, borderColor: theme.colors.borderControl, ...theme.shadows.soft,
     }}>
       <Ionicons name="search" size={19} color={theme.colors.coral} />
       <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder}
@@ -1019,7 +1046,7 @@ export function Chip({ label, selected, onPress, icon }: { label: string; select
   ) : (
     <View style={{
       flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 16, borderRadius: 999,
-      backgroundColor: theme.colors.surface, borderWidth: 1.5, borderColor: theme.colors.border, ...theme.shadows.soft,
+      backgroundColor: theme.colors.surface, borderWidth: 1.5, borderColor: theme.colors.borderControl, ...theme.shadows.soft,
     }}>
       {icon ? <Ionicons name={icon} size={15} color={theme.colors.coral} /> : null}
       <Text style={{ color: theme.colors.textPrimary, fontFamily: FONT.bodyBold, fontSize: 13 * state.accessibility.textScale }}>{label}</Text>
@@ -1217,7 +1244,7 @@ export function Badge({ label, tone = 'soft' }: {
     warning: [theme.colors.goldSoft, theme.colors.warning],
     danger: [theme.colors.coralSoft, theme.colors.danger],
     info: [theme.colors.infoSoft, theme.colors.indigo],
-    coral: [theme.colors.coral, '#FFFFFF'],
+    coral: ['#D92D20', '#FFFFFF'],
     peach: [theme.colors.peachSoft, theme.mode === 'dark' ? '#FFB59E' : '#B54708'],
     white: ['rgba(255,255,255,0.26)', '#FFFFFF'],
   } as const;
@@ -1234,7 +1261,7 @@ export function Badge({ label, tone = 'soft' }: {
 export function Avatar({ initials, size = 48 }: { initials: string; size?: number }) {
   const { theme } = useTheme();
   return (
-    <Gradient colors={['#3B3BD6', '#7C3AED', '#EC4899', '#FF7A59']} direction="diagonal"
+    <Gradient colors={['#3B3BD6', '#7C3AED', '#C11574', '#D92D20']} direction="diagonal"
       style={{
         width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center',
         borderWidth: 2.5, borderColor: '#FFFFFF', ...theme.shadows.floating,
@@ -1333,7 +1360,10 @@ export function BarChart({ data, height = 118, unit = '', showValues = true }: {
                   <View style={{ width: '42%', height: '100%', backgroundColor: 'rgba(255,255,255,0.28)', borderRadius: 9 }} />
                 </Gradient>
               </View>
-              <AppText variant="caption" color="secondary">{bar.label}</AppText>
+              <View style={{ width: 26, marginHorizontal: -6, flexShrink: 0, alignItems: 'center' }}>
+                <AppText variant="caption" color="secondary" numberOfLines={1}
+                  style={{ fontSize: 11, lineHeight: 14, textAlign: 'center' }}>{bar.label}</AppText>
+              </View>
             </View>
           );
         })}
@@ -1505,7 +1535,7 @@ export function PathNode({ state, title, subtitle, level, icon, align = 'left', 
     <View style={{ alignItems: 'center', width: size }}>
       {state === 'in-progress' ? <PulseHalo size={size} /> : null}
       <Animated.View style={{ transform: [{ translateY: bounce }] }}>
-        {state === 'in-progress' ? sphere(['#FF7A59', '#FF4D3D', '#E93D30'], icon, '#FFFFFF')
+        {state === 'in-progress' ? sphere(['#E93D30', '#D92D20', '#B42318'], icon, '#FFFFFF')
           : state === 'completed' ? sphere(['#3B3BD6', '#7C3AED', '#9333EA'], 'checkmark', '#FFFFFF')
           : state === 'locked' ? (
             <View style={{
@@ -1558,7 +1588,7 @@ export function PathNode({ state, title, subtitle, level, icon, align = 'left', 
   if (!onPress) return row;
   return (
     <Pressable onPress={onPress} accessibilityRole="button"
-      accessibilityLabel={`${title}, ${state}`}
+      accessibilityLabel={`${title}, ${tPhrase(state === 'in-progress' ? 'In progress' : state === 'completed' ? 'Completed' : state === 'locked' ? 'Locked' : state === 'review' ? 'Review' : 'Available')}`}
       style={({ pressed }) => ({ opacity: pressed ? 0.88 : 1, transform: [{ scale: pressed ? 0.99 : 1 }] })}>{row}</Pressable>
   );
 }
@@ -1601,7 +1631,7 @@ export function Banner({ title, body, tone = 'info', icon = 'information-circle-
   const [bg, fg] = map[tone];
   return (
     <Gradient colors={[bg, theme.colors.surface]} direction="diagonal"
-      accessibilityLiveRegion={tone === 'danger' || tone === 'warning' ? 'polite' : undefined}
+      accessibilityLiveRegion="polite"
       style={{
         borderRadius: 24, padding: 14, flexDirection: 'row', gap: 12,
         borderWidth: 1, borderColor: 'rgba(255,255,255,0.8)', ...theme.shadows.soft,
@@ -1699,6 +1729,9 @@ export function Confetti({ pieces = 26 }: { pieces?: number }) {
     loop.start();
     return () => loop.stop();
   }, [progress, state.accessibility.reducedMotion]);
+  // Reduced motion: no frozen confetti strips either (audit 71 B4).
+  // After the hooks, so toggling the setting never changes hook order.
+  if (state.accessibility.reducedMotion) return null;
   const colors = ['#7C3AED', '#EC4899', '#FF4D3D', '#FFB59E', '#F5A623', '#3B3BD6', '#3ED6A4'];
   return (
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 56, overflow: 'hidden', zIndex: 1, opacity: 0.65 }}>
@@ -1745,14 +1778,16 @@ function useEscapeToClose(visible: boolean, onClose: () => void) {
   }, [visible, onClose]);
 }
 
-export function Dialog({ visible, title, body, confirmLabel, cancelLabel = 'Cancel', destructive = false, onConfirm, onCancel, children }: React.PropsWithChildren<{
+export function Dialog({ visible, title, body, confirmLabel, cancelLabel, destructive = false, onConfirm, onCancel, children }: React.PropsWithChildren<{
   visible: boolean; title: string; body?: string; confirmLabel: string; cancelLabel?: string;
   destructive?: boolean; onConfirm: () => void; onCancel: () => void;
 }>) {
   const { theme } = useTheme();
+  const { state } = useApp();
   useEscapeToClose(visible, onCancel);
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+    <Modal visible={visible} transparent
+      animationType={state.accessibility.reducedMotion ? 'none' : 'fade'} onRequestClose={onCancel}>
       {/* Backdrop stays full-bleed; the dialog card sits in the same
           centred 560 column as the app content on web desktop. */}
       <View style={{ flex: 1, backgroundColor: 'rgba(23,18,59,0.55)', justifyContent: 'center' }}>
@@ -1766,7 +1801,7 @@ export function Dialog({ visible, title, body, confirmLabel, cancelLabel = 'Canc
           {body ? <AppText color="secondary" style={{ textAlign: 'center' }}>{body}</AppText> : null}
           {children}
           <Button title={confirmLabel} onPress={onConfirm} variant={destructive ? 'destructive' : 'primary'} />
-          <Button title={cancelLabel} onPress={onCancel} variant="tertiary" />
+          <Button title={cancelLabel ?? t('cancel')} onPress={onCancel} variant="tertiary" />
         </View>
       </View>
       </View>
@@ -1778,9 +1813,11 @@ export function BottomSheet({ visible, title, onClose, children }: React.PropsWi
   visible: boolean; title: string; onClose: () => void;
 }>) {
   const { theme } = useTheme();
+  const { state } = useApp();
   useEscapeToClose(visible, onClose);
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent
+      animationType={state.accessibility.reducedMotion ? 'none' : 'slide'} onRequestClose={onClose}>
       <Pressable style={{ flex: 1, backgroundColor: 'rgba(23,18,59,0.45)', justifyContent: 'flex-end', alignItems: 'center' }} onPress={onClose}
         accessibilityLabel={t('closeSheet')}>
         <Pressable onPress={() => undefined} accessible={false}
@@ -2186,11 +2223,14 @@ export function ToastHost() {
   const { theme } = useTheme();
   const { state, actions } = useApp();
   if (!state.toast) return null;
-  const colors = state.toast.kind === 'error' ? theme.gradients.coral
-    : state.toast.kind === 'info' ? ['#3B3BD6', '#7C3AED'] : ['#0E9F6E', '#3ED6A4'];
+  // White toast text must clear 4.5:1 at both stops: success was
+  // #0E9F6E->#3ED6A4 (3.39->1.85:1, audit 71 K1); error uses deep
+  // coral in both themes instead of dark-mode bright coral.
+  const colors = state.toast.kind === 'error' ? ['#B42318', '#D92D20']
+    : state.toast.kind === 'info' ? ['#3B3BD6', '#7C3AED'] : ['#065F46', '#067647'];
   return (
     <Pressable onPress={actions.dismissToast} accessibilityRole="button" accessibilityLiveRegion="polite" accessibilityLabel={t('notification', { v0: state.toast.message })}
-      style={{ position: 'absolute', left: 28, right: 28, top: 14, zIndex: 20 }}>
+      style={{ position: 'absolute', left: 28, right: 28, top: 64, zIndex: 20 }}>
       <Gradient colors={colors} direction="diagonal"
         style={{
           borderRadius: 24, paddingVertical: 13, paddingHorizontal: 16,

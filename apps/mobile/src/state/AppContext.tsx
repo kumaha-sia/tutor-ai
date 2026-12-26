@@ -28,12 +28,12 @@ import {
 } from '../domain/adaptive';
 import { newIdempotencyKey } from '../data/httpClient';
 import { setAppLanguage, setConnectivityHandler, setSessionExpiredHandler } from '../data/httpClient';
-import { appLanguageKey, bootstrapSnapshotKey, clearDraft, onboardingDraftKey, readDraft, readDraftSync, writeDraft } from '../data/localDrafts';
-import { DEFAULT_NOTIFICATION_PREFS, avatarInitials, consentToggleAfterFailure, parseBootstrapSnapshot, parseOnboardingDraft, serializeBootstrapSnapshot } from '../domain/format';
+import { appLanguageKey, bootstrapSnapshotKey, clearDraft, onboardingDraftKey, readDraft, readDraftSync, reducedMotionKey, writeDraft } from '../data/localDrafts';
+import { DEFAULT_NOTIFICATION_PREFS, avatarInitials, consentToggleAfterFailure, deviceLanguage, parseBootstrapSnapshot, parseOnboardingDraft, serializeBootstrapSnapshot } from '../domain/format';
 import { RepositoryError } from '../data/repository';
 import { DEFAULT_THEME_MODE } from '../theme/tokens';
 import { setCurrentLanguage, t } from '../i18n/strings';
-import { Platform } from 'react-native';
+import { AccessibilityInfo, Platform } from 'react-native';
 import {
   initialPushUiState, PushUiKind, PushUiState, resolvePushUiKind,
 } from '../data/pushCore';
@@ -108,10 +108,44 @@ const demoSkills = (): ProgressState['skills'] => [
   { skill: 'pronunciation', score: 57, trend: [42, 47, 50, 54, 57], evidence: t('phrasePracticeClarityImproving'), nextStep: t('practisePoliteRequestIntonation') },
 ];
 
+/** OS reduced-motion preference, read synchronously on web so the
+ *  first paint already honours it (audit 71 B4). Native resolves async
+ *  in AppProvider. An explicit in-app choice (local draft) wins. */
+export function osReducedMotionSync(): boolean {
+  const explicit = readDraftSync(reducedMotionKey);
+  if (explicit === '1') return true;
+  if (explicit === '0') return false;
+  try {
+    return typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch { return false; }
+}
+
+/** Device locale for the first-run UI language (doc 72 P0-1): web
+ *  navigator languages, native Intl locale; Indonesian timezone is
+ *  the home-market fallback. Only a default — a saved in-app or
+ *  server language choice always wins over it. */
+export function deviceLanguageSync(): 'id' | 'en' {
+  const locales: string[] = [];
+  let timeZone: string | null = null;
+  try {
+    const nav = (globalThis as { navigator?: { languages?: readonly string[]; language?: string } }).navigator;
+    if (nav?.languages?.length) locales.push(...nav.languages);
+    else if (nav?.language) locales.push(nav.language);
+  } catch { /* no navigator (native): Intl below */ }
+  try {
+    const opts = Intl.DateTimeFormat().resolvedOptions();
+    if (opts.locale) locales.push(opts.locale);
+    timeZone = opts.timeZone ?? null;
+  } catch { /* Intl unavailable: market fallback in deviceLanguage */ }
+  return deviceLanguage(locales, timeZone);
+}
+
 const defaultPrefs = () => ({
   notificationPrefs: { ...DEFAULT_NOTIFICATION_PREFS } as NotificationPrefs,
   learningPrefs: { dailyGoalMinutes: 10, topics: [] as string[], targetAccent: 'American', correctionStyle: 'balanced' as const, difficulty: 'A1' as const } as LearningPrefs,
-  accessibility: { appLanguage: 'en' as const, learningLanguage: 'English', subtitles: true, textScale: 1, reducedMotion: false, captions: true, audioSpeed: 1 } as AccessibilityPrefs,
+  accessibility: { appLanguage: deviceLanguageSync(), learningLanguage: 'English', subtitles: true, textScale: 1, reducedMotion: osReducedMotionSync(), captions: true, audioSpeed: 1 } as AccessibilityPrefs,
   privacy: { analyticsConsent: false, recordingRetention: 'session-only' as const, aiProcessingConsent: false, marketingConsent: false } as PrivacyPrefs,
 });
 
@@ -224,22 +258,34 @@ const initialState = (): AppState => {
     // too, so Accept-Language/UI never start in the wrong language.
     const demo = demoState();
     const saved = readDraftSync(appLanguageKey);
-    if (saved === 'id' || saved === 'en') {
-      demo.accessibility = { ...demo.accessibility, appLanguage: saved };
-      setAppLanguage(saved);
-      setCurrentLanguage(saved);
-    }
+    const lang = saved === 'id' || saved === 'en' ? saved : demo.accessibility.appLanguage;
+    demo.accessibility = { ...demo.accessibility, appLanguage: lang };
+    setAppLanguage(lang);
+    setCurrentLanguage(lang);
+    // Design-review preview only (?firstDay=1, demo build): the
+    // brand-new learner Home state, zero activity (doc 75).
+    try {
+      if (typeof window !== 'undefined'
+        && new URLSearchParams(window.location.search).get('firstDay') === '1') {
+        demo.progress = { ...emptyProgress(), xp: 10, xpGoal: 500 };
+        demo.conversations = [];
+        demo.history = [];
+        demo.notifications = [];
+        demo.savedVocabularyIds = [];
+        demo.user = { ...demo.user, estimatedLevel: 'Pre-A1' };
+      }
+    } catch { /* preview param is optional */ }
     return demo;
   }
   const base = emptyState();
   // Refresh mid-onboarding must not silently lose answers (audit T2):
   // restore the local draft before first render on web.
   const savedLang = readDraftSync(appLanguageKey);
-  if (savedLang === 'id' || savedLang === 'en') {
-    base.accessibility = { ...base.accessibility, appLanguage: savedLang };
-    setAppLanguage(savedLang);
-    setCurrentLanguage(savedLang);
-  }
+  const initialLang = savedLang === 'id' || savedLang === 'en'
+    ? savedLang : base.accessibility.appLanguage;
+  base.accessibility = { ...base.accessibility, appLanguage: initialLang };
+  setAppLanguage(initialLang);
+  setCurrentLanguage(initialLang);
   const draft = parseOnboardingDraft(readDraftSync(onboardingDraftKey));
   if (draft) {
     const { savedAt: _savedAt, reminderTime, ...answers } = draft;
@@ -345,6 +391,12 @@ export function AppProvider({ children }: React.PropsWithChildren) {
   const stateRef = useRef(state);
   stateRef.current = state;
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // True once reducedMotion came from an explicit in-app toggle or a
+  // stored server preference; OS changes then no longer override it.
+  const reducedMotionExplicit = useRef(readDraftSync(reducedMotionKey) !== null);
+  // True once the language came from an explicit toggle or the server
+  // preference; the async native restore below then never overrides.
+  const languageExplicit = useRef(readDraftSync(appLanguageKey) !== null);
   const pendingPrefs = useRef<PreferencesPayload>({});
   // Owner of queued prefs/drafts: work queued by account A must never
   // flush into account B on the same device (audit H-8).
@@ -376,7 +428,9 @@ export function AppProvider({ children }: React.PropsWithChildren) {
   const showToast = useCallback((message: string, kind: ToastState['kind'] = 'success') => {
     if (toastTimer.current) clearTimeout(toastTimer.current);
     patch((s) => ({ ...s, toast: { id: Date.now(), message, kind } }));
-    toastTimer.current = setTimeout(() => patch((s) => ({ ...s, toast: null })), 3200);
+    // Errors stay readable (audit 71 B1); success/info stay brief.
+    toastTimer.current = setTimeout(
+      () => patch((s) => ({ ...s, toast: null })), kind === 'error' ? 7000 : 3200);
   }, [patch]);
 
   const applyBootstrap = useCallback((data: BootstrapData, session?: AuthSession, snapshotSavedAt: number | null = null) => {
@@ -389,8 +443,12 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         if (raw.length < 400000) writeDraft(bootstrapSnapshotKey, raw);
       } catch { /* storage full: offline restore just unavailable */ }
     }
+    if (data.preferences.accessibility
+      && 'reducedMotion' in data.preferences.accessibility) {
+      reducedMotionExplicit.current = true;
+    }
     const bootLang = data.preferences.accessibility?.appLanguage;
-    if (bootLang === 'id' || bootLang === 'en') { setAppLanguage(bootLang); setCurrentLanguage(bootLang); writeDraft(appLanguageKey, bootLang); }
+    if (bootLang === 'id' || bootLang === 'en') { languageExplicit.current = true; setAppLanguage(bootLang); setCurrentLanguage(bootLang); writeDraft(appLanguageKey, bootLang); }
     patch((s) => ({
       ...s,
       user: data.user,
@@ -599,6 +657,49 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       throw e;
     }
   }, [applyBootstrap, patch]);
+
+  // Reduced motion follows the OS until the learner chooses in-app
+  // (audit 71 B4): web matchMedia + native AccessibilityInfo, live.
+  useEffect(() => {
+    const applyOs = (reduced: boolean) => {
+      if (reducedMotionExplicit.current) return;
+      patch((s) => (s.accessibility.reducedMotion === reduced ? s
+        : { ...s, accessibility: { ...s.accessibility, reducedMotion: reduced } }));
+    };
+    if (Platform.OS === 'web' && typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function') {
+      const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+      applyOs(query.matches);
+      const onChange = (e: MediaQueryListEvent) => applyOs(e.matches);
+      query.addEventListener?.('change', onChange);
+      return () => query.removeEventListener?.('change', onChange);
+    }
+    let alive = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((reduced) => { if (alive) applyOs(reduced); })
+      .catch(() => undefined);
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', applyOs);
+    return () => { alive = false; sub.remove(); };
+  }, [patch]);
+
+  // Native saved language restores async (SecureStore has no sync
+  // read): until it lands the device-locale default shows; a saved
+  // choice then wins, unless the learner already toggled this
+  // session or the server preference arrived first (doc 75).
+  useEffect(() => {
+    if (languageExplicit.current) return;
+    let alive = true;
+    void readDraft(appLanguageKey).then((saved) => {
+      if (!alive || languageExplicit.current) return;
+      if (saved !== 'id' && saved !== 'en') return;
+      languageExplicit.current = true;
+      setAppLanguage(saved);
+      setCurrentLanguage(saved);
+      patch((s) => (s.accessibility.appLanguage === saved ? s
+        : { ...s, accessibility: { ...s.accessibility, appLanguage: saved } }));
+    }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [patch]);
 
   // Startup: restore persisted session (API mode only).
   const startedRef = useRef(false);
@@ -1358,7 +1459,13 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       queuePrefs({ learning: p });
     },
     setAccessibility: (p) => {
+      if (typeof p.reducedMotion === 'boolean') {
+        // In-app toggle wins over the OS preference from now on.
+        reducedMotionExplicit.current = true;
+        writeDraft(reducedMotionKey, p.reducedMotion ? '1' : '0');
+      }
       if (p.appLanguage === 'id' || p.appLanguage === 'en') {
+        languageExplicit.current = true;
         setAppLanguage(p.appLanguage);
         setCurrentLanguage(p.appLanguage);
         writeDraft(appLanguageKey, p.appLanguage);

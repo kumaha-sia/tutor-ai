@@ -53,10 +53,28 @@ export function Field({
   );
 }
 
+const PLAN_LABELS: Record<string, string> = {
+  free: "Gratis",
+  premium: "Premium",
+  premium_monthly: "Premium bulanan",
+  premium_yearly: "Premium tahunan",
+  premium_annual: "Premium tahunan",
+};
+
+export function planLabel(plan: unknown): string {
+  const p = String(plan || "free").toLowerCase();
+  return PLAN_LABELS[p] ?? p.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+}
+
+export const roleLabel = (role: unknown): string => {
+  const r = String(role ?? "learner").toLowerCase();
+  return r === "learner" ? "Pembelajar" : r === "admin" ? "Admin" : r.replace(/_/g, " ");
+};
+
 export function PlanBadge({ plan }: { plan: unknown }) {
   const p = String(plan || "free").toLowerCase();
-  if (p === "free") return <span className="badge plain no-dot">Free</span>;
-  return <span className="badge premium no-dot">♛ {p.charAt(0).toUpperCase() + p.slice(1)}</span>;
+  if (p === "free") return <span className="badge plain no-dot">Gratis</span>;
+  return <span className="badge premium no-dot">♛ {planLabel(p)}</span>;
 }
 
 export function UserCell({ user }: { user: AdminUser }) {
@@ -74,8 +92,10 @@ export function UserCell({ user }: { user: AdminUser }) {
 }
 
 /* Modal generik: onSubmit boleh async; lempar Error untuk menampilkan
-   pesan dan membiarkan modal terbuka. Fokus awal ke field pertama,
-   Escape/backdrop menutup, fokus kembali ke pemicu. */
+   pesan dan membiarkan modal terbuka. Fokus awal ke field pertama
+   (dialog danger tanpa field: ke tombol Batal), Tab terperangkap di
+   dalam dialog (focus trap), Escape/backdrop menutup, fokus kembali
+   ke pemicu. */
 export function Modal({
   title, bodyText, submitLabel, danger, onClose, onSubmit, children,
 }: {
@@ -88,16 +108,38 @@ export function Modal({
   children?: ReactNode;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const prevFocus = document.activeElement as HTMLElement | null;
     const first = formRef.current?.querySelector<HTMLElement>("input,select,textarea");
-    (first ?? formRef.current?.querySelector<HTMLElement>("[type=submit]"))?.focus();
+    const fallback = danger
+      ? formRef.current?.querySelector<HTMLElement>("[type=button]")
+      : formRef.current?.querySelector<HTMLElement>("[type=submit]");
+    (first ?? fallback)?.focus();
     if (first instanceof HTMLInputElement) first.select();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
+      if (e.key !== "Tab" || !dialogRef.current) return;
+      const focusable = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => el.offsetParent !== null);
+      if (!focusable.length) return;
+      const firstEl = focusable[0]!;
+      const lastEl = focusable[focusable.length - 1]!;
+      const active = document.activeElement;
+      if (e.shiftKey && (active === firstEl || !dialogRef.current.contains(active))) {
+        e.preventDefault();
+        lastEl.focus();
+      } else if (!e.shiftKey && (active === lastEl || !dialogRef.current.contains(active))) {
+        e.preventDefault();
+        firstEl.focus();
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => {
@@ -127,8 +169,9 @@ export function Modal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="card modal" role="dialog" aria-modal="true" aria-label={title}>
-        <h2>{title}</h2>
+      <div ref={dialogRef} className="card modal" role="dialog" aria-modal="true"
+        aria-labelledby={titleId} aria-busy={busy}>
+        <h2 id={titleId}>{title}</h2>
         {bodyText ? <p className="body">{bodyText}</p> : null}
         <form ref={formRef} className="form" noValidate onSubmit={handleSubmit}>
           {children}
@@ -140,7 +183,7 @@ export function Modal({
               Batal
             </button>
             <button type="submit" className={"btn " + (danger ? "btn-danger" : "btn-primary")} disabled={busy}>
-              {submitLabel ?? "Simpan"}
+              {busy ? "Memproses…" : (submitLabel ?? "Simpan")}
             </button>
           </div>
         </form>

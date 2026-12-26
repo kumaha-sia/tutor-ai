@@ -5,7 +5,7 @@
 // (EXPO_PUBLIC_DEMO_MODE=1); API builds never seed preview data.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, BackHandler, Platform, StatusBar, Text, useWindowDimensions, View,
+  ActivityIndicator, BackHandler, Image, Platform, StatusBar, Text, useWindowDimensions, View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
@@ -330,6 +330,27 @@ function AppShell() {
   // PF01: arm the press guard on every screen change so the tail of
   // a double-tap cannot activate the new screen's controls.
   useEffect(() => { noteScreenChange(); }, [phase, activeTab, route.name]);
+  // Audit 71 A3: on web, moving to a new screen moves keyboard/SR
+  // focus to the screen heading instead of dropping it on <body>.
+  // First render is exempt (no focus steal on load).
+  const focusFirstRenderRef = useRef(true);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
+    if (focusFirstRenderRef.current) { focusFirstRenderRef.current = false; return undefined; }
+    const id = window.setTimeout(() => {
+      const heading = document.querySelector<HTMLElement>('[role="heading"]');
+      if (!heading) return;
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }, 60);
+    return () => window.clearTimeout(id);
+  }, [phase, activeTab, route.name]);
+  // Document language follows the UI language (audit 71 C2).
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      document.documentElement.lang = state.accessibility.appLanguage;
+    }
+  }, [state.accessibility.appLanguage]);
 
   const setStack = useCallback((updater: (s: Route[]) => Route[]) => {
     if (phase === 'auth') setAuthStack(updater);
@@ -549,12 +570,13 @@ function AppShell() {
               <LogoMark size={46} wordmark onDark={theme.mode === 'dark'} />
               <View style={{ height: 14 }} />
               {([
-                ['home', 'home-outline', 'Home'],
-                ['learn', 'book-outline', 'Learn'],
-                ['tutor', 'mic-outline', 'Speak'],
-                ['progress', 'stats-chart-outline', 'Progress'],
-                ['profile', 'person-outline', 'Profile'],
-              ] as const).map(([tab, icon, label]) => {
+                ['home', 'home-outline', 'tabHome'],
+                ['learn', 'book-outline', 'tabLearn'],
+                ['tutor', 'mic-outline', 'tabTutor'],
+                ['progress', 'stats-chart-outline', 'tabProgress'],
+                ['profile', 'person-outline', 'tabProfile'],
+              ] as const).map(([tab, icon, labelKey]) => {
+                const label = t(labelKey);
                 const active = activeTab === tab;
                 return (
                   <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={label}
@@ -608,7 +630,7 @@ function AppShell() {
           }}>
             <LogoMark size={54} wordmark onDark={theme.mode === 'dark'} />
             <Illustration variant="welcome" width={300} height={252} />
-            <AppText variant="h1" color={theme.mode === 'dark' ? '#FFFFFF' : undefined}>
+            <AppText variant="h1" accessibilityRole="header" color={theme.mode === 'dark' ? '#FFFFFF' : undefined}>
               {t('speakEnglishWithConfidence')} </AppText>
             <AppText variant="bodyLarge" color={theme.mode === 'dark' ? '#D8CCFF' : 'secondary'}>
               {t('shortDailyLessonsRealConversationPracticeWithEC99')} </AppText>
@@ -706,6 +728,8 @@ class StartupErrorBoundary extends React.Component<
         flex: 1, backgroundColor: '#17123B', alignItems: 'center',
         justifyContent: 'center', padding: 28, gap: 16,
       }}>
+        <Image source={require('./assets/brand/lerivo-symbol.png')}
+          style={{ width: 72, height: 72 }} resizeMode="contain" />
         <Text style={{ color: '#FFFFFF', fontSize: 28, fontWeight: '800' }}>LERIVO</Text>
         <Text style={{ color: '#FFB59E', fontSize: 16, textAlign: 'center' }}>
           {t('somethingWentWrongOnThisScreenNo')} </Text>
@@ -713,7 +737,7 @@ class StartupErrorBoundary extends React.Component<
           accessibilityRole="button"
           onPress={() => this.setState((s) => ({ error: null, attempt: s.attempt + 1 }))}
           style={{
-            backgroundColor: '#FF7A59', borderRadius: 999,
+            backgroundColor: '#D92D20', borderRadius: 999,
             paddingHorizontal: 28, paddingVertical: 14,
           }}
         >

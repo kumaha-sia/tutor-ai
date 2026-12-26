@@ -14,7 +14,7 @@ function Sparkline({ values, color }: { values: number[]; color: string }) {
   );
   const line = "M" + pts.map((p) => p.map((n) => n.toFixed(1)).join(",")).join(" L");
   return (
-    <svg className="kpi-spark" viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
+    <svg className="kpi-spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
       <path d={`${line} L${w},${h} L0,${h} Z`} fill={color} opacity="0.20" />
       <path d={line} fill="none" stroke={color} strokeWidth="2.2" strokeLinejoin="round" />
     </svg>

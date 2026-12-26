@@ -236,13 +236,18 @@ func TestWave1CatalogStaticAndMilestones(t *testing.T) {
 	access, _, userID := register(t, ts, "static@example.com")
 
 	code, body, raw := do(t, ts, "GET", "/v1/milestones", access, nil, nil)
-	if code != 200 || len(body["items"].([]any)) != 7 {
+	// 7 milestone awal + 2 milestone hari pertama doc 75 (target 1).
+	if code != 200 || len(body["items"].([]any)) != 9 {
 		t.Fatalf("milestones %d %s", code, raw)
 	}
 	_, body, _ = do(t, ts, "GET", "/v1/me/milestones", access, nil, nil)
 	first := body["items"].([]any)[0].(map[string]any)
 	if first["value"].(float64) != 0 || first["achieved"] != false {
 		t.Fatalf("milestone pengguna baru harus 0/jujur: %v", first)
+	}
+	// Milestone hari pertama (doc 75) memimpin daftar, target 1.
+	if first["target"].(float64) != 1 {
+		t.Fatalf("milestone pertama harus target hari pertama: %v", first)
 	}
 	// Reach 500 XP through a ledger event -> granted once + notified.
 	if _, err := testPool.Exec(context.Background(),
@@ -251,9 +256,14 @@ func TestWave1CatalogStaticAndMilestones(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, body, _ = do(t, ts, "GET", "/v1/me/milestones", access, nil, nil)
-	first = body["items"].([]any)[0].(map[string]any)
-	if first["achieved"] != true || first["achievedAt"] == nil || first["value"].(float64) != 500 {
-		t.Fatalf("milestone 500 XP tidak diberikan: %v", first)
+	var xp500 map[string]any
+	for _, item := range body["items"].([]any) {
+		if item.(map[string]any)["id"] == "m-xp-500" {
+			xp500 = item.(map[string]any)
+		}
+	}
+	if xp500 == nil || xp500["achieved"] != true || xp500["achievedAt"] == nil || xp500["value"].(float64) != 500 {
+		t.Fatalf("milestone 500 XP tidak diberikan: %v", xp500)
 	}
 	_, notifs, _ := do(t, ts, "GET", "/v1/me/notifications", access, nil, nil)
 	count := 0
@@ -276,12 +286,18 @@ func TestWave1CatalogStaticAndMilestones(t *testing.T) {
 	}
 
 	code, body, _ = do(t, ts, "GET", "/v1/faqs", "", nil, nil)
-	if code != 200 || len(body["items"].([]any)) != 7 {
+	// 7 FAQ awal + FAQ pembayaran Midtrans doc 75.
+	if code != 200 || len(body["items"].([]any)) != 8 {
 		t.Fatalf("faqs publik %d %v", code, body)
 	}
 	code, body, _ = do(t, ts, "GET", "/v1/legal/terms", "", nil, nil)
-	if code != 200 || !strings.Contains(body["version"].(string), "draft") || body["body"] == "" {
-		t.Fatalf("legal terms draft: %d %v", code, body)
+	// Doc 75: legal versi 0.2 menyatakan checkout Midtrans Rp49.000
+	// apa adanya, bukan lagi "checkout belum tersedia".
+	if code != 200 || body["version"].(string) != "0.2" ||
+		!strings.Contains(body["body"].(string), "Midtrans") ||
+		!strings.Contains(body["body"].(string), "Rp49.000") ||
+		strings.Contains(body["body"].(string), "checkout pembayaran belum tersedia") {
+		t.Fatalf("legal terms 0.2: %d %v", code, body)
 	}
 	code, _, _ = do(t, ts, "GET", "/v1/legal/bogus", "", nil, nil)
 	if code != 404 {

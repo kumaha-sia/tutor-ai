@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, ScrollView, View } from 'react-native';
 import { Pressable } from '../components/pressable';
 import Svg, { Ellipse, Path as SvgPath } from 'react-native-svg';
-import { formatNumber, t } from '../i18n/strings';
+import { formatNumber, t, tPhrase } from '../i18n/strings';
 
 const AnimatedSvgPath = Animated.createAnimatedComponent(SvgPath);
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -21,8 +21,8 @@ import { Course, Lesson, LessonBlock, PathNodeState, SkillKey } from '../domain/
 import { formatDurationMinutes, lessonRoute, ScreenProps, skillLabel } from './shared';
 import {
   achievementsView, catalogFilterVisibility, clampedStep, courseIconForLevel, courseLevelRangeLabel,
-  greetingKeyForHour, homeDailyGoalButtonLabel, homeLevelCardLabel,
-  homeOfflineView, homeWeekBadge, isWritingLesson, lastDays, lessonActiveSeconds, lessonHistoryXp,
+  dayShortLabel, greetingKeyForHour, homeDailyGoalButtonLabel, homeLevelCardLabel,
+  homeOfflineView, homeWeekBadge, isFirstDayHome, isWritingLesson, lastDays, lessonActiveSeconds, lessonHistoryXp,
   lessonAnswersFromServer, lessonKindHonesty, lessonListenText, lessonLockView, lessonModeMismatch, lessonModuleGroups,
   mergeLessonAnswers, nextLevelLabel, normalizeCatalogQuery,
   levelDisplayLabel, nextLessonCourseAware, pickActiveCourse, recommendedCourseRank, restoredBannerVisible,
@@ -76,6 +76,10 @@ export function HomeScreen({ nav }: ScreenProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.offline]);
   const levelCard = homeLevelCardLabel(state.user.estimatedLevel, state.user.levelSource);
+  // Doc 75 (72 P1-5): a brand-new learner sees one main call to
+  // action, not a report of zeroes. Metrics, daily goal, competing
+  // recommendations and empty skills appear after real activity.
+  const firstDay = isFirstDayHome(state.progress);
   const weekBadge = homeWeekBadge(state.progress.minutesToday, goal);
   return (
     <Page gap={14}>
@@ -87,6 +91,7 @@ export function HomeScreen({ nav }: ScreenProps) {
         </View>
         <IconButton icon="notifications-outline" label={t('notificationsUnread', { v0: unread })} badge={unread || undefined}
           onPress={() => nav.navigate({ name: 'Notifications' })} />
+        {state.progress.streakDays > 0 ? (
         <Gradient colors={['#FFF1E6', theme.colors.peachSoft]} direction="diagonal"
           style={{
             flexDirection: 'row', alignItems: 'center', gap: 5,
@@ -95,8 +100,18 @@ export function HomeScreen({ nav }: ScreenProps) {
           <Ionicons name="flame" size={18} color={theme.colors.coral} />
           <AppText variant="bodyMedium" color="coral" style={{ fontWeight: '800' }}>{state.progress.streakDays}</AppText>
         </Gradient>
+        ) : null}
       </View>
 
+      {firstDay ? (
+        <Card tone="soft" style={{ gap: 4, paddingVertical: 14 }}>
+          <AppText variant="h4">{t('firstDayTitle')}</AppText>
+          <AppText color="secondary">{t('firstDayBody')}</AppText>
+          <AppText variant="caption" color="primary" style={{ fontWeight: '700' }}>
+            {t('firstDayBadgeHint')}
+          </AppText>
+        </Card>
+      ) : (
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <Card style={{ flex: 1, alignItems: 'center', paddingVertical: 12, gap: 4 }}>
           <AppText variant="label" color="primary" style={{ textAlign: 'center' }}>{levelCard.eyebrow}</AppText>
@@ -117,7 +132,7 @@ export function HomeScreen({ nav }: ScreenProps) {
         <Card style={{ flex: 1, paddingVertical: 12, gap: 4 }}>
           <AppText variant="label" color="coral">{t('thisWeek')}</AppText>
           <BarChart height={80} showValues={false}
-            data={week.map((d) => ({ label: d.day.slice(0, 2), value: d.minutes }))} />
+            data={week.map((d) => ({ label: dayShortLabel(d.day, true), value: d.minutes }))} />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <AppText variant="caption" color="secondary" style={{ flex: 1 }}>
               {weeklyGoalLabel(week.filter((d) => d.minutes >= goal).length, week.length)}
@@ -128,6 +143,7 @@ export function HomeScreen({ nav }: ScreenProps) {
           </View>
         </Card>
       </View>
+      )}
 
       {offlineView.showSingleOfflineCard ? (
         <Card tone="soft" style={{ alignItems: 'center', paddingVertical: 18, gap: 8 }}>
@@ -157,6 +173,7 @@ export function HomeScreen({ nav }: ScreenProps) {
       </HeroCard>
       ) : null}
 
+      {!firstDay ? (<>
       <SectionHeader title={t('quickPractice')} actionLabel={t('seeAll')}
         onAction={() => nav.switchTab('tutor')} />
       <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -169,12 +186,14 @@ export function HomeScreen({ nav }: ScreenProps) {
             style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
             <Gradient colors={item.grad} direction="diagonal"
               style={{
-                borderRadius: 26, padding: 13, gap: 5, minHeight: 108, overflow: 'hidden',
+                borderRadius: 26, padding: 13, gap: 5, minHeight: 154, overflow: 'hidden',
                 borderWidth: 1, borderColor: 'rgba(255,255,255,0.85)', ...theme.shadows.card,
               }}>
               <IconTile icon={item.icon} size={42} toneKey={item.label} />
-              <AppText variant="bodyMedium" numberOfLines={1} style={{ fontWeight: '800', fontSize: 13.5 }}>{item.label}</AppText>
-              <AppText variant="caption" color="secondary">{item.sub}</AppText>
+              {/* Two lines: "Latihan pelafalan" / "Pronunciation
+                  practice" must never ellipsis-truncate (69 M11). */}
+              <AppText variant="bodyMedium" numberOfLines={2} style={{ fontWeight: '800', fontSize: 13.5, lineHeight: 17 }}>{item.label}</AppText>
+              <AppText variant="caption" color="secondary" numberOfLines={2}>{item.sub}</AppText>
             </Gradient>
           </Pressable>
         ))}
@@ -239,6 +258,8 @@ export function HomeScreen({ nav }: ScreenProps) {
         ) : skills.map((s) => <SkillBar key={s.skill} label={skillLabel(s.skill)} score={s.score} />)}
       </Card>
 
+      </>) : null}
+
       <SectionHeader title={t('achievements')} actionLabel={t('viewAll')}
         onAction={() => nav.navigate({ name: 'Milestones' })} />
       <Card>
@@ -254,7 +275,7 @@ export function HomeScreen({ nav }: ScreenProps) {
                       {t('noBadgesEarnedYetYourFirstOne')} </AppText>
                     {view.next ? (
                       <AppText variant="caption" color="tertiary">
-                        {t('next')} {view.next.title} · {view.next.value ?? 0}/{view.next.target}
+                        {t('next')} {tPhrase(view.next.title)} · {view.next.value ?? 0}/{view.next.target}
                       </AppText>
                     ) : null}
                   </View>
@@ -264,12 +285,12 @@ export function HomeScreen({ nav }: ScreenProps) {
                 <View style={{ gap: 8 }}>
                   <View style={{ flexDirection: 'row', gap: 6 }}>
                     {view.earned.slice(0, 4).map((m) => (
-                      <AchievementBadge key={m.id} icon={m.icon as never} label={m.title} earned />
+                      <AchievementBadge key={m.id} icon={m.icon as never} label={tPhrase(m.title)} earned />
                     ))}
                   </View>
                   {view.next ? (
                     <AppText variant="caption" color="tertiary">
-                      {t('next')} {view.next.title} · {view.next.value ?? 0}/{view.next.target}
+                      {t('next')} {tPhrase(view.next.title)} · {view.next.value ?? 0}/{view.next.target}
                     </AppText>
                   ) : null}
                 </View>
@@ -726,6 +747,10 @@ export function CourseCatalogScreen({ nav }: ScreenProps) {
   const [level, setLevel] = useState<string>('all');
   const [topic, setTopic] = useState('all');
   const [savedOnly, setSavedOnly] = useState(false);
+  // Audit 69 M1 / 71 C3: filters start collapsed behind one toggle so
+  // the first viewport holds courses, not three chip groups.
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const { theme } = useTheme();
   const [sort, setSort] = useState<'recommended' | 'shortest' | 'title'>('recommended');
   const topics = useMemo(() => [...new Set((courses.data ?? []).flatMap((c) => c.topics))], [courses.data]);
   const levels = useMemo(
@@ -751,36 +776,70 @@ export function CourseCatalogScreen({ nav }: ScreenProps) {
   const reset = () => { setQuery(''); setSkill('all'); setLevel('all'); setTopic('all'); setSavedOnly(false); };
   const filterVis = catalogFilterVisibility(courses.data ?? []);
   const isPro = state.subscription.planId !== 'free';
+  const activeFilters = (skill !== 'all' ? 1 : 0) + (level !== 'all' ? 1 : 0)
+    + (topic !== 'all' ? 1 : 0) + (savedOnly ? 1 : 0);
+  const chipRow = (label: string, chips: React.ReactNode) => (
+    <View style={{ gap: 6 }}>
+      <AppText variant="caption" color="secondary" style={{ fontWeight: '800' }}>{label}</AppText>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ flexDirection: 'row', gap: 8, paddingRight: 4 }}>
+        {chips}
+      </ScrollView>
+    </View>
+  );
   return (
-    <Page>
+    <Page gap={12}>
       <ScreenHeader title={t('tabLearn')} subtitle={t('catalogSubtitle')} eyebrow={t('eXPLORE')}
         right={<IconButton icon="map-outline" label={t('openLearningPath')} onPress={() => nav.navigate({ name: 'LearningPath' })} />} />
-      {!query.trim() ? (
-        <HeroCard variant="soft" illustration="reading" minHeight={96}
-          title={t('smallLessonsBigConfidence')}
-          subtitle={t('pickACourseAndLeriWillGuide')} />
+      {/* No hero above the catalog (69 M1/M4): search + filter toggle,
+          then courses in the first viewport. */}
+      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+        <View style={{ flex: 1 }}>
+          <SearchField value={query} onChangeText={setQuery} placeholder={t('searchCourses')} />
+        </View>
+        <Pressable onPress={() => setFiltersOpen((v) => !v)}
+          accessibilityRole="button" accessibilityLabel={t('phraseFilter')}
+          accessibilityState={{ expanded: filtersOpen }}
+          style={({ pressed }) => ({
+            flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 56,
+            paddingHorizontal: 16, borderRadius: 999,
+            backgroundColor: filtersOpen || activeFilters ? theme.colors.lavenderSoft : theme.colors.surface,
+            borderWidth: 1.5, borderColor: theme.colors.borderControl,
+            opacity: pressed ? 0.85 : 1, ...theme.shadows.soft,
+          })}>
+          <Ionicons name="options-outline" size={19} color={theme.colors.violet} />
+          <AppText variant="bodyMedium" color="primary">{t('phraseFilter')}</AppText>
+          {activeFilters ? <Badge label={`${activeFilters}`} tone="coral" /> : null}
+        </Pressable>
+      </View>
+      {filtersOpen ? (
+        <View style={{ gap: 10 }}>
+          {filterVis.showSkills ? chipRow(t('skill'), (<>
+            <Chip label={t('allSkills')} selected={skill === 'all'} onPress={() => setSkill('all')} />
+            {skillOptions.map((s) => (
+              <Chip key={s} label={skillLabel(s)} selected={skill === s} onPress={() => setSkill(s)} />
+            ))}
+          </>)) : null}
+          {chipRow(t('anyLevel'), (<>
+            {(['all', ...levels]).map((l) => (
+              <Chip key={l} label={l === 'all' ? t('anyLevel') : l} selected={level === l} onPress={() => setLevel(l)} />
+            ))}
+            <Chip label={t('savedLabel')} icon="bookmark-outline" selected={savedOnly} onPress={() => setSavedOnly((v) => !v)} />
+          </>))}
+          {filterVis.showTopics ? chipRow(t('phraseTopic'), (<>
+            <Chip label={t('phraseAllTopics')} selected={topic === 'all'} onPress={() => setTopic('all')} />
+            {topics.map((tp) => <Chip key={tp} label={tPhrase(tp)} selected={topic === tp} onPress={() => setTopic(topic === tp ? 'all' : tp)} />)}
+          </>)) : null}
+          {activeFilters ? (
+            <Button title={t('resetFilters')} variant="tertiary" size="medium" onPress={reset} />
+          ) : null}
+        </View>
       ) : null}
-      <SearchField value={query} onChangeText={setQuery} placeholder={t('searchCourses')} />
       {courses.data && filtered.length === 0 ? (
         <EmptyState compact icon="search-outline" title={t('noCoursesMatch')}
           body={t('nothingMatchesTryADifferentSearchOr', { v0: query.trim() || t('theseFilters') })}
           actionLabel={t('resetFilters')} onAction={reset} />
       ) : null}
-      {filterVis.showSkills ? (
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <Chip label={t('allSkills')} selected={skill === 'all'} onPress={() => setSkill('all')} />
-        {skillOptions.map((s) => (
-          <Chip key={s} label={skillLabel(s)} selected={skill === s} onPress={() => setSkill(s)} />
-        ))}
-      </View>
-      ) : null}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {(['all', ...levels]).map((l) => (
-          <Chip key={l} label={l === 'all' ? t('anyLevel') : l} selected={level === l} onPress={() => setLevel(l)} />
-        ))}
-        <Chip label={t('savedLabel')} icon="bookmark-outline" selected={savedOnly} onPress={() => setSavedOnly((v) => !v)} />
-        {filterVis.showTopics ? topics.map((tp) => <Chip key={tp} label={tp} selected={topic === tp} onPress={() => setTopic(topic === tp ? 'all' : tp)} />) : null}
-      </View>
       <SegmentedControl value={sort} onChange={setSort} options={[
         { value: 'recommended', label: t('sortRecommended') }, { value: 'shortest', label: t('sortShortest') }, { value: 'title', label: 'A–Z' },
       ]} />
@@ -876,7 +935,7 @@ export function CourseDetailScreen({ nav, courseId }: ScreenProps & { courseId: 
       <View style={{ gap: 8 }}>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           {c.skills.map((s) => <Badge key={s} label={skillLabel(s)} />)}
-          {c.topics.map((tp) => <Badge key={tp} label={tp} tone="info" />)}
+          {c.topics.map((tp) => <Badge key={tp} label={tPhrase(tp)} tone="info" />)}
         </View>
         <AppText variant="caption" color="secondary">{t('beforeYouStartE481')} {c.prerequisites}</AppText>
       </View>
@@ -1641,11 +1700,17 @@ export function WritingLessonScreen({ nav, lessonId }: ScreenProps & { lessonId:
   const [submitting, setSubmitting] = useState(false);
   const [draftLoaded, setDraftLoaded] = useState(DEMO_MODE);
   const [consentNeeded, setConsentNeeded] = useState(false);
+  // Audit 69 C1: every hook lives above the early returns below —
+  // startedAtRef/checkAnswers used to sit after them, so the hook
+  // count changed when lesson data arrived (React #310 crash).
+  const startedAtRef = useRef(Date.now());
+  const [checkAnswers, setCheckAnswers] = useState<Record<string, number>>({});
   // PF10: feedback/error belong to one lesson; never carry them into
   // another writing lesson opened in the same mount.
   useEffect(() => {
     setFeedback(null); setOriginal(null); setError(null);
     setConsentNeeded(false); setDraftLoaded(DEMO_MODE);
+    setCheckAnswers({}); startedAtRef.current = Date.now();
   }, [lessonId]);
   const lessonIsWriting = lesson.data ? isWritingLesson(lesson.data) : null;
   useEffect(() => {
@@ -1677,8 +1742,6 @@ export function WritingLessonScreen({ nav, lessonId }: ScreenProps & { lessonId:
   const words = writingWordCount(draft);
   const draftStatus = state.writingDraftStatus[l.id];
   const prompt = writingPromptView(l);
-  const startedAtRef = useRef(Date.now());
-  const [checkAnswers, setCheckAnswers] = useState<Record<string, number>>({});
   const checkBlocks = (l.blocks ?? []).filter((b) => b.kind === 'question' && b.question);
   const requestFeedback = async () => {
     if (loading || submitting) return;

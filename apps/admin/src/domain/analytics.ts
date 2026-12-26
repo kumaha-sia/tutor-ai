@@ -63,7 +63,7 @@ export interface FunnelStage {
 const FUNNEL_DEFS: { key: keyof AnalyticsFunnel; label: string; hint: string }[] = [
   { key: "registered", label: "Terdaftar", hint: "Akun dibuat dalam rentang" },
   { key: "onboardingCompleted", label: "Onboarding selesai", hint: "Menyelesaikan onboarding" },
-  { key: "lessonCompleted", label: "Lesson selesai", hint: "Minimal 1 lesson tuntas" },
+  { key: "lessonCompleted", label: "Pelajaran selesai", hint: "Minimal 1 pelajaran tuntas" },
   { key: "voiceCompleted", label: "Sesi voice selesai", hint: "Minimal 1 sesi voice tuntas" },
   { key: "premiumPaid", label: "Premium terbayar", hint: "Pembayaran premium berhasil" },
   { key: "premiumActive", label: "Premium aktif", hint: "Entitlement premium masih aktif" },
@@ -170,8 +170,8 @@ export function eventRows(events: AnalyticsEventCount[] | null | undefined): Eve
 export const DAILY_SERIES = [
   { key: "registered", label: "Terdaftar" },
   { key: "activeUsers", label: "Pengguna aktif" },
-  { key: "lessonCompleted", label: "Lesson selesai" },
-  { key: "voiceCompleted", label: "Voice selesai" },
+  { key: "lessonCompleted", label: "Pelajaran selesai" },
+  { key: "voiceCompleted", label: "Sesi voice selesai" },
   { key: "premiumPaid", label: "Premium terbayar" },
 ] as const;
 
@@ -238,13 +238,13 @@ const PUSH_STATUS_LABELS: Record<string, string> = {
   pending: "Menunggu",
   claimed: "Diproses",
   sending: "Mengirim",
-  sent: "Terkirim ke provider",
+  sent: "Terkirim ke penyedia",
   delivered: "Terkirim",
   failed: "Gagal",
   skipped: "Dilewati",
-  not_configured: "Provider belum dikonfigurasi",
+  not_configured: "Penyedia belum dikonfigurasi",
   invalid_token: "Token tidak valid",
-  opted_out: "Opt-out",
+  opted_out: "Menolak (opt-out)",
 };
 
 const PUSH_KIND_LABELS: Record<string, string> = {

@@ -22,10 +22,9 @@ export function CurriculumPage() {
     <>
       <div className="card-head">
         <div className="grow">
-          <h2>Curriculum</h2>
           <p>
-            Kurikulum CEFR A1–C1 dari file authoring tervalidasi. Validate memeriksa
-            file; Import menerbitkannya ke katalog learner (idempoten, tercatat di
+            Kurikulum CEFR A1–C1 dari file authoring tervalidasi. Validasi memeriksa
+            file; Impor menerbitkannya ke katalog learner (idempoten, tercatat di
             audit log). Direktori file: <span className="mono">{dir || "—"}</span>
           </p>
         </div>
@@ -55,7 +54,7 @@ export function CurriculumPage() {
             <span>
               {fmtNum(summary.inSync)} dari {fmtNum(summary.total)} level sinkron
               (file = impor terakhir) · {fmtNum(summary.valid)} file valid ·{" "}
-              {fmtNum(summary.lessonsInDb)} lesson terbit terjangkau learner.
+              {fmtNum(summary.lessonsInDb)} pelajaran terbit terjangkau learner.
             </span>
           </div>
           <div className="level-grid">
@@ -76,12 +75,12 @@ export function CurriculumPage() {
 
       {confirming ? (
         <Modal
-          title={`Import kurikulum ${confirming.level}?`}
+          title={`Impor kurikulum ${confirming.level}?`}
           bodyText={
             `File ${confirming.file.name ?? confirming.level} (hash ${shortHash(confirming.file.hash)}) ` +
             `diterbitkan ke katalog learner ` +
-            `(${fmtNum(confirming.file.counts?.lessons ?? 0)} lesson, ` +
-            `${fmtNum(confirming.file.counts?.assessmentQuestions ?? 0)} soal assessment). ` +
+            `(${fmtNum(confirming.file.counts?.lessons ?? 0)} pelajaran, ` +
+            `${fmtNum(confirming.file.counts?.assessmentQuestions ?? 0)} soal asesmen). ` +
             "Konten lama level ini yang tidak ada lagi di file diarsipkan." +
             (confirming.level === "A1"
               ? " Course starter english-a1-foundations juga diarsipkan dari katalog learner."
@@ -90,7 +89,7 @@ export function CurriculumPage() {
               ? ""
               : " Perhatian: status terakhir file ini tidak valid; server akan menolak impor.")
           }
-          submitLabel={`Import ${confirming.level}`}
+          submitLabel={`Impor ${confirming.level}`}
           onClose={() => setConfirmingLevel(null)}
           onSubmit={async () => {
             await importLevel(confirming.level);

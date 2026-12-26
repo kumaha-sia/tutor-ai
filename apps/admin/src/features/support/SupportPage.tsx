@@ -1,6 +1,17 @@
 import { Icon } from "../../shared/components/Icon";
 import { EmptyView, ErrorView, LoadingView } from "../../shared/components/ui";
 import { fmtDateTime } from "../../shared/lib/format";
+
+/* Status pesan: label Indonesia + warna semantik; tak dikenal apa adanya. */
+const STATUS_META: Record<string, { label: string; cls: string }> = {
+  received: { label: "Diterima", cls: "info" },
+  in_progress: { label: "Diproses", cls: "warn" },
+  replied: { label: "Dibalas", cls: "ok" },
+  resolved: { label: "Selesai", cls: "ok" },
+  closed: { label: "Ditutup", cls: "plain" },
+};
+const statusMeta = (s?: string) =>
+  STATUS_META[s || "received"] ?? { label: (s || "received").replace(/_/g, " "), cls: "plain" };
 import { useSupportMessages } from "./useSupportMessages";
 
 export function SupportPage() {
@@ -13,9 +24,8 @@ export function SupportPage() {
     <>
       <div className="card-head">
         <div className="grow">
-          <h2>Support</h2>
           <p>
-            Pesan bantuan dari pengguna, terbaru di atas. Read-only: balas/ubah status
+            Pesan bantuan dari pengguna, terbaru di atas. Hanya-baca: balas/ubah status
             belum ada endpoint backend, tindak lanjuti lewat kanal di luar panel ini.
             {loadedAt ? ` Dimuat ${loadedAt.toLocaleTimeString("id-ID")}.` : ""}
           </p>
@@ -30,12 +40,12 @@ export function SupportPage() {
       </div>
       <section className="card">
         {loading && !started ? (
-          <LoadingView label="Memuat pesan support…" />
+          <LoadingView label="Memuat pesan dukungan…" />
         ) : error && !started ? (
           <ErrorView error={error} onRetry={retry} />
         ) : !items.length ? (
           <EmptyView
-            title="Tidak ada pesan support"
+            title="Tidak ada pesan dukungan"
             text="Belum ada pengguna yang mengirim pesan bantuan."
           />
         ) : (
@@ -43,7 +53,7 @@ export function SupportPage() {
             <article key={(m.createdAt ?? "") + i} className="support-item">
               <div className="meta">
                 <b>{m.email || m.userId || "—"}</b>
-                <span className="badge plain">{m.status || "received"}</span>
+                <span className={"badge " + statusMeta(m.status).cls}>{statusMeta(m.status).label}</span>
                 <span className="tiny">{fmtDateTime(m.createdAt)}</span>
               </div>
               <p className="msg">{m.message || ""}</p>

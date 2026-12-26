@@ -64,6 +64,28 @@ export function lastDays<T>(week: T[], count = 5): T[] {
   return week.slice(-count);
 }
 
+/** Short weekday label in the app language (audit 69 M3: Home showed
+ *  "Mo Tu We" and Progress "Mon Tue" in Indonesian mode). Server/demo
+ *  series carry English day names; unknown values pass through. */
+export function dayShortLabel(day: string, compact = false): string {
+  const key = day.trim().slice(0, 3).toLowerCase();
+  if (compact) {
+    // Narrow Home week card: two letters, still unambiguous in ID
+    // (Sn/Sl/Rb/Km/Jm/Sb/Mg) and EN (Mo/Tu/We/Th/Fr/Sa/Su).
+    const compactLabels: Record<string, string> = {
+      mon: t('dayMonCompact'), tue: t('dayTueCompact'), wed: t('dayWedCompact'),
+      thu: t('dayThuCompact'), fri: t('dayFriCompact'), sat: t('daySatCompact'),
+      sun: t('daySunCompact'),
+    };
+    return compactLabels[key] ?? day.slice(0, 2);
+  }
+  const labels: Record<string, string> = {
+    mon: t('dayMon'), tue: t('dayTue'), wed: t('dayWed'), thu: t('dayThu'),
+    fri: t('dayFri'), sat: t('daySat'), sun: t('daySun'),
+  };
+  return labels[key] ?? day;
+}
+
 /** Real device label for the session list (audit S5), from platform +
  *  user agent instead of a hardcoded "LERIVO mobile (mobile)". */
 export function deviceLabel(platformOS: string, userAgent = '', osVersion = ''): { deviceName: string; platform: string } {
@@ -899,13 +921,16 @@ export const ASSESSMENT_PAUSE_BODY_DEMO =
   + 'from the same question; in the real app they autosave to the '
   + 'server. Pausing does not stop the deadline.';
 
-/** Q34-R2: the scroll hint hugs the right edge as a small chevron
- *  disc instead of a centred pill, so it can never cover a CTA
- *  label in the middle of the fold. */
-export function scrollHintPlacement(hasFooter: boolean): {
-  right: number; bottom: number; size: number;
+/** Scroll affordance placement (Q34-R2 disc replaced by the audit
+ *  69 M5 bottom fade; see Page in components/ui.tsx). */
+export function scrollHintPlacement(footerHeight: number): {
+  bottom: number; height: number;
 } {
-  return { right: 14, bottom: hasFooter ? 118 : 104, size: 38 };
+  // Audit 69 M5: bottom fade (not a disc). It sits directly above the
+  // sticky footer when there is one, so it can never cover footer CTA
+  // labels; without a footer it ends at the page bottom, above the
+  // bottom navigation.
+  return { bottom: Math.max(0, footerHeight), height: 46 };
 }
 
 /** Q34-R3: support copy must not promise an email reply while
@@ -1100,7 +1125,7 @@ export function assessmentRuleLines(type: {
     type.timed ? tPhrase(ASSESSMENT_TIMED_RULE) : t('ruleUntimed'),
     t('ruleGoBack'),
   ];
-  if (type.retakePolicy?.trim()) lines.push(type.retakePolicy.trim());
+  if (type.retakePolicy?.trim()) lines.push(tPhrase(type.retakePolicy.trim()));
   if (level) {
     lines.push(t('ruleLevelMcq', { v0: level }));
   } else {
@@ -1121,7 +1146,16 @@ export function assessmentDescriptionCopy(type: { id: string; description: strin
   if (type.id === 'skill-check') return t('descSkillCheck');
   const level = levelAssessmentLevel(type.id);
   if (level) return t('descLevelCheck', { v0: level });
-  return type.description;
+  return tPhrase(type.description);
+}
+
+/** Assessment type title in the app language (audit 69 M3): level
+ *  finals follow the localized pattern, catalogue titles go through
+ *  the phrase map. */
+export function assessmentTitleLabel(type: { id: string; title: string }): string {
+  const level = levelAssessmentLevel(type.id);
+  if (level) return t('assessmentLevelLabel', { v0: level });
+  return tPhrase(type.title);
 }
 
 /** H1/M9: the active course follows the in-progress lesson, else the
@@ -1394,4 +1428,122 @@ export function lessonModuleGroups<T>(lessons: T[]): { label: string | null; les
 export function clampedStep(step: number, blockCount: number): number {
   if (blockCount <= 0) return 0;
   return Math.max(0, Math.min(step, blockCount - 1));
+}
+
+/* ---------- Doc 75: kacamata pengguna (pure, testable) ---------- */
+
+/** Default UI language from the device (doc 72 P0-1): the first
+ *  device locale we serve wins (id/in -> Indonesian, en -> English);
+ *  a locale from Indonesia in another language (jv-ID, su-ID) or an
+ *  Indonesian timezone falls back to Indonesian, our home market;
+ *  anything else falls back to English. A saved in-app/server choice
+ *  always wins over this — callers only use it when none exists. */
+export function deviceLanguage(
+  locales: readonly (string | null | undefined)[],
+  timeZone?: string | null,
+): 'id' | 'en' {
+  for (const raw of locales) {
+    const tag = (raw ?? '').trim().toLowerCase().replace(/_/g, '-');
+    if (!tag) continue;
+    const [primary, region] = tag.split('-');
+    if (primary === 'id' || primary === 'in') return 'id';
+    if (primary === 'en') return 'en';
+    if (region === 'id') return 'id';
+  }
+  if (timeZone && /^Asia\/(Jakarta|Makassar|Jayapura|Pontianak)$/.test(timeZone)) return 'id';
+  return 'en';
+}
+
+/** First-day Home (doc 72 P1-5): no lesson finished and no activity
+ *  minutes yet this week. Onboarding XP alone does not count as
+ *  activity, so a brand-new learner is not greeted by 0% metrics. */
+export function isFirstDayHome(progress: {
+  completedLessonIds: readonly string[];
+  minutesToday: number;
+  weeklyMinutes: readonly { minutes: number }[];
+}): boolean {
+  return progress.completedLessonIds.length === 0
+    && progress.minutesToday <= 0
+    && progress.weeklyMinutes.every((d) => d.minutes <= 0);
+}
+
+/** Honest per-day framing for a paid IDR plan (doc 72 P1-8): the
+ *  monthly price spread over 30 days / the yearly over 365, always
+ *  stating the real one-time charge so it never reads as daily
+ *  billing. Null for free or non-IDR plans (no invented framing). */
+export function planPerDayLabel(plan: {
+  amountMinor?: number; currency?: string; interval?: string;
+}): string | null {
+  const amount = plan.amountMinor ?? 0;
+  if (amount <= 0 || plan.currency !== 'IDR') return null;
+  if (plan.interval === 'month') {
+    return t('planPerDayMonth', {
+      v0: formatPlanMoney('IDR', Math.round(amount / 30)),
+      v1: formatPlanMoney('IDR', amount),
+    });
+  }
+  if (plan.interval === 'year') {
+    return t('planPerDayYear', {
+      v0: formatPlanMoney('IDR', Math.round(amount / 365)),
+      v1: formatPlanMoney('IDR', amount),
+    });
+  }
+  return null;
+}
+
+/** "300 voice minutes a month ≈ 10 minutes of speaking a day", read
+ *  from the plan's own limit row — never a hardcoded quota claim. */
+export function planVoicePerDayLabel(
+  limits: readonly { label: string; value: string }[] | undefined,
+): string | null {
+  const row = (limits ?? []).find((l) => /voice|tutor minutes/i.test(l.label));
+  const minutes = row ? Number((row.value.match(/\d+/) ?? [])[0]) : NaN;
+  if (!Number.isFinite(minutes) || minutes <= 0) return null;
+  return t('planMinutesPerDay', { v0: minutes, v1: Math.round(minutes / 30) });
+}
+
+/** Date-of-birth parts (doc 72 P1-9): the form asks day/month/year
+ *  in Indonesian order; the API still receives strict YYYY-MM-DD.
+ *  Incomplete parts yield '' (the enter-your-date error); complete
+ *  but impossible dates yield the ISO string so dateOfBirthError
+ *  reports a real-calendar-date error. */
+export function isoFromDobParts(day: string, month: string, year: string): string {
+  const d = day.replace(/\D/g, ''), m = month.replace(/\D/g, ''), y = year.replace(/\D/g, '');
+  if (!d || !m || y.length !== 4) return '';
+  return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+}
+
+export function dobPartsFromIso(iso: string): { day: string; month: string; year: string } {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  return m ? { day: m[3], month: m[2], year: m[1] } : { day: '', month: '', year: '' };
+}
+
+export interface LastVoiceSetup {
+  modeId: string; scenarioId: string; difficulty: string;
+  style: 'guided' | 'free-flow'; voice: string; accent: string;
+  correction: 'gentle' | 'balanced' | 'detailed'; durationMinutes: number;
+}
+
+/** Parse the persisted last voice setup (doc 72 P1-6). Anything
+ *  malformed returns null so the caller falls back to defaults —
+ *  a corrupt draft must never block speaking. */
+export function parseLastVoiceSetup(raw: string | null | undefined): LastVoiceSetup | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as Record<string, unknown>;
+    const str = (k: string) => (typeof v[k] === 'string' && (v[k] as string).trim() ? v[k] as string : null);
+    const modeId = str('modeId'), scenarioId = str('scenarioId');
+    if (!modeId || !scenarioId) return null;
+    const difficulty = str('difficulty');
+    const duration = Number(v.durationMinutes);
+    return {
+      modeId, scenarioId,
+      difficulty: difficulty && ['A1', 'A2', 'B1', 'B2', 'C1'].includes(difficulty) ? difficulty : 'B1',
+      style: v.style === 'free-flow' ? 'free-flow' : 'guided',
+      voice: str('voice') ?? 'Warm',
+      accent: str('accent') ?? 'American',
+      correction: v.correction === 'gentle' || v.correction === 'detailed' ? v.correction : 'balanced',
+      durationMinutes: [3, 5, 10].includes(duration) ? duration : 5,
+    };
+  } catch { return null; }
 }
