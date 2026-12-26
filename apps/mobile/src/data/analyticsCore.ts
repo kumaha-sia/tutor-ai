@@ -11,11 +11,16 @@
 
 export const ANALYTICS_EVENTS = [
   'app_opened',
+  'onboarding_started',
   'onboarding_completed',
+  'lesson_started',
   'lesson_completed',
+  'voice_started',
   'voice_completed',
   'paywall_viewed',
   'checkout_started',
+  'premium_activated',
+  'review_completed',
   'notification_opened',
 ] as const;
 
@@ -46,6 +51,20 @@ export const ANALYTICS_PROPERTY_KEYS = [
 
 const PROPERTY_KEY_SET: ReadonlySet<string> = new Set(ANALYTICS_PROPERTY_KEYS);
 
+/** Locked enum values for context properties (M3) — mirrors the
+ *  server analyticsEnumProperties; anything else is dropped here
+ *  instead of rejecting the whole batch server-side. */
+export const ANALYTICS_PROPERTY_ENUMS: Record<string, readonly string[]> = {
+  source: ['app', 'home', 'onboarding', 'lesson', 'voice', 'review',
+    'paywall', 'checkout', 'notification', 'profile'],
+  surface: ['plan-overview', 'plan-comparison', 'home', 'lesson',
+    'voice', 'review', 'onboarding', 'profile', 'notifications',
+    'subscription'],
+  kind: ['reminder', 'streak', 'review', 'recommendation',
+    'subscription', 'payment', 'product', 'system'],
+  deepLink: ['inbox', 'review', 'subscription', 'home'],
+};
+
 export type AnalyticsPropertyValue = string | number | boolean;
 export type AnalyticsProperties = Record<string, AnalyticsPropertyValue>;
 
@@ -74,6 +93,8 @@ export function sanitizeAnalyticsProperties(
       const trimmed = value.trim();
       if (!trimmed || trimmed.length > MAX_STRING_LENGTH) continue;
       if (/\s/.test(trimmed) || trimmed.includes('@')) continue;
+      const enumValues = ANALYTICS_PROPERTY_ENUMS[key];
+      if (enumValues && !enumValues.includes(trimmed)) continue;
       out[key] = trimmed;
     }
     // Objects/arrays/null/undefined never leave the device.

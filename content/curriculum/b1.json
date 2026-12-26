@@ -3,7 +3,18 @@
   "course": {
     "slug": "b1-independent-english",
     "title": "B1 Independent English",
-    "description": "An intermediate course for learners aged 16 and above, developing independent opinions, media literacy, career language, narrative storytelling, environmental writing, wellbeing vocabulary and balanced debate."
+    "description": "An intermediate course for learners aged 16 and above, developing independent opinions, media literacy, career language, narrative storytelling, environmental writing, wellbeing vocabulary and balanced debate.",
+    "outcome": "Give and support opinions, follow media critically, plan a career, tell stories, and debate pros and cons independently.",
+    "topics": [
+      "Opinions",
+      "Media literacy",
+      "Career",
+      "Storytelling",
+      "Environment",
+      "Wellbeing",
+      "Debate"
+    ],
+    "prerequisites": "English at A2 level (pass the A2 assessment or place at B1)."
   },
   "modules": [
     {
@@ -16,6 +27,14 @@
           "kind": "speaking",
           "skill": "speaking",
           "body": "Express, support and soften opinions.\n\nAt B1 level, stating an opinion is only the beginning; you should support it with reasons and examples. Useful frames include 'In my opinion,' 'I believe that,' and 'From my point of view.' Follow with because or for example: 'Online learning is effective because students can review lessons, and for example, recordings help before exams.' Acknowledge other views politely with 'I see your point, but' or 'That is true; however.' Avoid sounding absolute by using may, might, and tend to. End by summarising: 'Overall, the benefits outweigh the drawbacks.' This structure makes discussions clearer, more balanced, and more persuasive for listeners.",
+          "vocabulary": [
+            "opinion",
+            "evidence",
+            "sustainable",
+            "consider",
+            "avoid",
+            "support"
+          ],
           "questions": [
             {
               "prompt": "Which phrase introduces an opinion?",
@@ -80,6 +99,14 @@
           "kind": "reading",
           "skill": "reading",
           "body": "Read news critically and spot misleading headlines.\n\nReading news critically means separating facts from opinions. A headline is designed to attract attention, so it may exaggerate or leave out important details. Check who wrote the article, when it was published, and whether other reliable sources report the same information. Facts can be verified, such as dates, numbers, and direct quotations, while opinions use judgement words like terrible, wonderful, or obviously. Photographs and short video clips can also mislead when they are taken out of context. Before sharing a story, ask three questions: Who is the source? What evidence is given? Who benefits if I believe this? These habits protect you from misinformation.",
+          "vocabulary": [
+            "opinion",
+            "evidence",
+            "media",
+            "headline",
+            "source",
+            "reliable"
+          ],
           "questions": [
             {
               "prompt": "Why can headlines mislead?",
@@ -144,6 +171,14 @@
           "kind": "grammar",
           "skill": "grammar",
           "body": "Talk about real future conditions and results.\n\nThe first conditional describes a real possible future situation and its result. The structure is if plus present simple, then will plus base verb: 'If it rains tomorrow, we will stay at home.' The if clause can come second without a comma: 'We will stay at home if it rains.' Use unless to mean if not: 'Unless you hurry, you will miss the bus.' For advice and warnings, the result clause may use an imperative or modal: 'If you feel dizzy, sit down' or 'If the price rises, we might buy less.' Do not use will in the if clause for future conditions; say 'If he comes,' not 'If he will come.'",
+          "vocabulary": [
+            "advantage",
+            "cause",
+            "qualification",
+            "achievement",
+            "government",
+            "prevent"
+          ],
           "questions": [
             {
               "prompt": "Choose the correct sentence.",
@@ -214,6 +249,14 @@
           "kind": "vocabulary",
           "skill": "vocabulary",
           "body": "Talk about careers, skills and workplace benefits.\n\nChoosing a career involves more than salary. Consider your interests, strengths, values, and the lifestyle you want. Some people prefer a stable full-time position with benefits such as health insurance and paid leave, while others value flexibility and choose freelance or remote work. A career path may include promotion to senior roles, retraining for a new field, or starting a business. Employers increasingly look for transferable skills: communication, problem-solving, teamwork, and digital literacy. When researching a job, read the responsibilities carefully, check required qualifications, and talk to people already doing the work. A realistic plan includes short-term steps and long-term goals. Employers value responsibility and leadership, a flexible attitude to new tasks, and a deadline-driven way of working; every achievement and every challenge you handled is evidence you can describe.",
+          "vocabulary": [
+            "evidence",
+            "benefit",
+            "career",
+            "responsibility",
+            "promotion",
+            "flexible"
+          ],
           "questions": [
             {
               "prompt": "What does 'freelance' work usually mean?",
@@ -278,6 +321,14 @@
           "kind": "grammar",
           "skill": "grammar",
           "body": "Choose between present perfect and past simple.\n\nThe present perfect connects the past with the present. Use have or has plus the past participle: 'I have worked here since 2021' and 'She has just finished the report.' Use since with a starting point and for with a duration: since Monday, for three years. The past simple describes a finished time with no present connection: 'I worked in Surabaya in 2019.' Time expressions guide your choice: already, yet, ever, and never often appear with the present perfect, while yesterday, last week, and ago require the past simple. Ask 'Have you ever tried sushi?' for life experience, but 'When did you try it?' for a specific past moment.",
+          "vocabulary": [
+            "disadvantage",
+            "effect",
+            "deadline-driven",
+            "challenge",
+            "policy",
+            "increase"
+          ],
           "questions": [
             {
               "prompt": "Choose the correct sentence.",
@@ -342,6 +393,14 @@
           "kind": "writing",
           "skill": "writing",
           "body": "Write formal emails with a clear purpose.\n\nFormal emails require a clear purpose, respectful tone, and careful structure. Use a specific subject such as 'Request for Internship Information' rather than 'Hello.' Address the reader appropriately: 'Dear Professor Hartono' or 'Dear Hiring Manager.' In the opening paragraph, introduce yourself and state why you are writing. Keep the body focused, with one main point per paragraph and polite request forms such as 'I would be grateful if you could send the details' instead of direct commands. Avoid contractions, slang, and excessive exclamation marks. Close with 'Yours sincerely' or 'Kind regards,' followed by your full name and contact information. Proofread before sending.",
+          "vocabulary": [
+            "leadership",
+            "opportunity",
+            "delay",
+            "argue",
+            "avoid",
+            "compare"
+          ],
           "questions": [
             {
               "prompt": "Which subject line is most formal and specific?",
@@ -412,6 +471,13 @@
           "kind": "listening",
           "skill": "listening",
           "body": "Deal with travel problems politely and firmly.\n\nTravel problems are easier to solve when you stay calm and explain clearly. At an airport, listen for announcements about delays, gate changes, and boarding times. If your flight is cancelled, ask 'What are my options?' and 'Will the airline provide a hotel?' For lost luggage, describe the bag's colour, size, and any distinctive features, and keep the baggage tag. In a hotel, report problems politely but firmly: 'The air conditioning is not working, and I reported it yesterday. Could someone fix it today?' Always note names, times, and reference numbers. Clear records help staff help you and support a refund or compensation claim later.",
+          "vocabulary": [
+            "cancel",
+            "refund",
+            "compensation",
+            "persuade",
+            "support"
+          ],
           "questions": [
             {
               "prompt": "If a flight is cancelled, a useful question is:",
@@ -476,6 +542,14 @@
           "kind": "reading",
           "skill": "reading",
           "body": "Understand cultural differences with respect.\n\nCulture shapes everyday behaviour, from greetings and meals to attitudes about time and personal space. In some places, arriving exactly on time shows respect, while elsewhere a relaxed schedule is normal for social events. Direct communication is valued in some workplaces, but in others people prefer indirect language to avoid embarrassment. Neither approach is automatically better; understanding the context matters. Travellers and colleagues can avoid misunderstandings by observing first, asking respectful questions, and not assuming their own habits are universal. Learning a few local phrases, accepting hospitality graciously, and apologising sincerely when mistakes happen all build trust across cultural differences. A local tradition may look strange at first, so ask what it means before you judge it; compare it with a custom from your own country.",
+          "vocabulary": [
+            "culture",
+            "tradition",
+            "custom",
+            "respect",
+            "hospitality",
+            "avoid"
+          ],
           "questions": [
             {
               "prompt": "What is the main idea?",
@@ -540,6 +614,13 @@
           "kind": "speaking",
           "skill": "speaking",
           "body": "Tell stories with narrative tenses.\n\nGood stories combine background, events, and a result. Use the past continuous for actions in progress: 'It was raining when we left the station.' Use the past simple for main events: 'Suddenly, the lights went out.' The past perfect shows an earlier action: 'We realised we had left the tickets at home.' Time linkers guide listeners: while, when, suddenly, meanwhile, and eventually. Add sensory details and feelings to make scenes vivid, but avoid listing every minor action. A strong ending explains why the story matters: 'That day taught me to check my bag twice.' Practise telling a two-minute story with a clear beginning, problem, and resolution.",
+          "vocabulary": [
+            "misinformation",
+            "goal",
+            "announcement",
+            "conclude",
+            "avoid"
+          ],
           "questions": [
             {
               "prompt": "Which tense describes background in progress?",
@@ -610,6 +691,14 @@
           "kind": "writing",
           "skill": "writing",
           "body": "Write about environmental problems and solutions.\n\nWriting about environmental problems requires a clear structure: describe the problem, explain its causes and effects, then propose realistic solutions. For example, plastic waste pollutes rivers because single-use packaging is cheap and recycling facilities are limited. As a result, wildlife is harmed and flooding worsens when drains are blocked. Solutions can operate at different levels: individuals can carry reusable bottles, businesses can redesign packaging, and governments can invest in collection systems. Use linking words such as therefore, however, and in addition to connect ideas. Support claims with evidence where possible, and end with a practical conclusion rather than only repeating the problem. Protecting a habitat through conservation work keeps wildlife safe and rivers clean.",
+          "vocabulary": [
+            "evidence",
+            "solution",
+            "environmental",
+            "conservation",
+            "wildlife",
+            "habitat"
+          ],
           "questions": [
             {
               "prompt": "What structure does the lesson recommend?",
@@ -674,6 +763,14 @@
           "kind": "listening",
           "skill": "listening",
           "body": "Understand stress, warning signs and wellbeing advice.\n\nStress is a normal response to pressure, but long-term stress can affect sleep, concentration, appetite, and the immune system. In a health talk, listen for warning signs such as constant tiredness, headaches, irritability, and difficulty making decisions. Speakers often recommend regular exercise, consistent sleep, limiting caffeine, and scheduling breaks during demanding work. Social support matters too; talking to trusted friends or a counsellor can reduce isolation. Mindfulness techniques, including slow breathing and focusing on present sensations, help some people manage anxiety. If symptoms persist or worsen, professional medical advice is important. Understanding stress early makes it easier to choose effective coping strategies.",
+          "vocabulary": [
+            "stress",
+            "anxiety",
+            "wellbeing",
+            "counsellor",
+            "mindfulness",
+            "reduce"
+          ],
           "questions": [
             {
               "prompt": "Long-term stress can affect:",
@@ -738,6 +835,14 @@
           "kind": "speaking",
           "skill": "speaking",
           "body": "Debate pros and cons in a balanced way.\n\nA balanced debate examines advantages and disadvantages before reaching a conclusion. Begin by defining the issue: 'Today we are discussing whether remote work should become permanent.' Present benefits with evidence, such as saved commuting time and wider job access, then address drawbacks like isolation and weaker teamwork. Use concession language: 'Although remote work offers flexibility, it can reduce spontaneous collaboration.' Respond to opponents respectfully by summarising their point before answering it. Signpost your speech with firstly, secondly, on the other hand, and in conclusion so listeners can follow. The strongest debaters do not merely win points; they show they have considered complexity and trade-offs honestly. When you argue a point, use evidence to persuade listeners, then conclude by restating your main idea clearly.",
+          "vocabulary": [
+            "evidence",
+            "benefit",
+            "drawback",
+            "issue",
+            "remote",
+            "teamwork"
+          ],
           "questions": [
             {
               "prompt": "What should a debate begin with?",

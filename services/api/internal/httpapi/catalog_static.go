@@ -6,6 +6,8 @@ package httpapi
 
 import (
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -153,27 +155,63 @@ func (s *Server) getLegal(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) listPronunciationPhrases(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.pool.Query(r.Context(), `SELECT slug,phrase,focus,level
-		FROM pronunciation_phrases WHERE status='published' ORDER BY sort_order,slug`)
+	// Paginated like every other list: limit is honoured and the
+	// composite cursor "<sortOrder>|<slug>" walks the whole bank
+	// (the mobile apiList helper follows nextCursor).
+	cursor, limit, ok := paginationOK(w, r)
+	if !ok {
+		return
+	}
+	cursorOrder, cursorSlug := -1, ""
+	if cursor != "" {
+		orderStr, slug, found := strings.Cut(cursor, "|")
+		if !found {
+			writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid cursor", nil)
+			return
+		}
+		n, err := strconv.Atoi(orderStr)
+		if err != nil {
+			writeErr(w, r, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid cursor", nil)
+			return
+		}
+		cursorOrder, cursorSlug = n, slug
+	}
+	rows, err := s.pool.Query(r.Context(), `SELECT slug,phrase,focus,level,sort_order
+		FROM pronunciation_phrases WHERE status='published'
+		AND ($1<0 OR (sort_order,slug)>($1,$2))
+		ORDER BY sort_order,slug LIMIT $3`, cursorOrder, cursorSlug, limit+1)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	defer rows.Close()
 	items := []map[string]any{}
+	type stamp struct {
+		order int
+		slug  string
+	}
+	var stamps []stamp
 	for rows.Next() {
 		var slug, phrase, focus, level string
-		if err := rows.Scan(&slug, &phrase, &focus, &level); err != nil {
+		var sortOrder int
+		if err := rows.Scan(&slug, &phrase, &focus, &level, &sortOrder); err != nil {
 			s.fail(w, r, err)
 			return
 		}
 		items = append(items, map[string]any{
 			"id": slug, "phrase": phrase, "focus": focus, "level": level,
 		})
+		stamps = append(stamps, stamp{sortOrder, slug})
 	}
 	if err := rows.Err(); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": nil})
+	var next any
+	if len(items) > limit {
+		items = items[:limit]
+		last := stamps[limit-1]
+		next = strconv.Itoa(last.order) + "|" + last.slug
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": next})
 }

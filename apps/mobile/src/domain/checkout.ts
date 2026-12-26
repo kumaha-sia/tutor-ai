@@ -11,7 +11,8 @@
 
 /** Order statuses the backend reports (webhook-mapped). */
 export type CheckoutOrderStatus =
-  | 'pending' | 'paid' | 'failed' | 'expired' | 'cancelled' | 'refunded';
+  | 'pending' | 'paid' | 'failed' | 'expired' | 'cancelled'
+  | 'refund_requested' | 'refunded' | 'partially_refunded';
 
 export interface CheckoutOrder {
   orderId: string;
@@ -28,21 +29,26 @@ export interface CheckoutOrder {
 }
 
 /**
- * Only ever hand an https URL to Linking: the checkout page takes
- * real payment details, so a plaintext or non-web scheme coming back
- * from the server must be refused, never opened.
+ * Only ever hand a Midtrans hosted-checkout URL to Linking: the page
+ * takes real payment details, so anything but https on the Midtrans
+ * app hosts (production or sandbox) coming back from the server must
+ * be refused, never opened. Same allowlist the server enforces.
  */
 export function isSafeCheckoutUrl(url: unknown): url is string {
   if (typeof url !== 'string' || url.length === 0) return false;
   try {
-    return new URL(url).protocol === 'https:';
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:'
+      && (parsed.hostname === 'app.midtrans.com'
+        || parsed.hostname === 'app.sandbox.midtrans.com');
   } catch {
     return false;
   }
 }
 
 export type CheckoutOutcome =
-  | 'paid' | 'pending' | 'failed' | 'expired' | 'cancelled' | 'unknown';
+  | 'paid' | 'pending' | 'failed' | 'expired' | 'cancelled'
+  | 'partially_refunded' | 'refund_requested' | 'unknown';
 
 /** Map a raw order status to what the UI may claim. Unknown statuses
  *  are never presented as success or failure. */
@@ -56,6 +62,12 @@ export function checkoutOutcome(status: string | undefined | null): CheckoutOutc
     // A refunded order is not an active purchase; treat like failed
     // for the "try again" copy, entitlement is the server's call.
     case 'refunded': return 'failed';
+    // Partial refund: money partly returned, Premium from this order
+    // stays active server-side — say exactly that, not "failed".
+    case 'partially_refunded': return 'partially_refunded';
+    // Admin asked the gateway for a refund; final status comes from
+    // the gateway webhook, so this is a waiting state.
+    case 'refund_requested': return 'refund_requested';
     default: return 'unknown';
   }
 }

@@ -1374,6 +1374,7 @@ export function LiveVoiceActiveScreen({ nav, setup }: ScreenProps & { setup: Con
         setStatusLine(t('connectingToLeri'));
         await client.connect(created);
         if (cancelled) { client.dispose(); return; }
+        trackAnalyticsEvent('voice_started', { source: 'voice' });
       } catch (e) {
         if (cancelled) { client.dispose(); return; }
         // A replayed session that already ran has no fresh token; the

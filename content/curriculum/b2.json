@@ -3,7 +3,16 @@
   "course": {
     "slug": "b2-upper-intermediate",
     "title": "B2 Upper Intermediate English",
-    "description": "Original CEFR B2 course for learners aged 16+: work, media, travel, health and environment, with speaking, writing, listening, reading, grammar and vocabulary practice."
+    "description": "Original CEFR B2 course for learners aged 16+: work, media, travel, health and environment, with speaking, writing, listening, reading, grammar and vocabulary practice.",
+    "outcome": "Interview and write professionally, analyse media bias, debate issues, and discuss health, climate and future cities fluently.",
+    "topics": [
+      "Work and ambition",
+      "Society and media",
+      "Travel and culture",
+      "Health and environment",
+      "Debate"
+    ],
+    "prerequisites": "English at B1 level (pass the B1 assessment or place at B2)."
   },
   "modules": [
     {
@@ -16,6 +25,14 @@
           "kind": "speaking",
           "skill": "speaking",
           "body": "Speak with confidence and evidence in job interviews.\n\nA strong interview answer does more than list experience; it connects evidence to the needs of the role. Use the STAR pattern: describe the Situation, the Task you faced, the Action you personally took, and the Result. Keep each part brief so the listener can follow the story. Instead of saying 'I am a good team player', explain how you helped a colleague meet a deadline and what changed afterwards. Prepare examples for challenges, mistakes, and leadership, but avoid memorising whole speeches, which can sound unnatural. If a question is unclear, politely ask for clarification rather than guessing. At the end, ask thoughtful questions about priorities, training, and how success is measured. This shows curiosity and helps you decide whether the job genuinely suits your goals. A strong candidate shows they are adaptable, can manage a heavy workload, and can set a clear priority when several tasks compete; recruitment teams look for exactly this evidence.",
+          "vocabulary": [
+            "workload",
+            "clarify",
+            "priority",
+            "adaptable",
+            "recruitment",
+            "candidate"
+          ],
           "questions": [
             {
               "prompt": "What does the R in STAR stand for?",
@@ -80,6 +97,13 @@
           "kind": "writing",
           "skill": "writing",
           "body": "Write clear, polite and direct workplace emails.\n\nEffective workplace email respects the reader's time. Begin with a subject line that states the purpose, such as 'Decision needed: venue for June workshop'. In the opening sentence, say why you are writing instead of hiding the request at the end. Short paragraphs and bullet points make actions, dates, and responsibilities easy to scan. Choose a tone that is polite but direct: 'Could you send the figures by Thursday?' is clearer than a long apology. Avoid writing in capital letters, which can look like shouting, and check names, attachments, and figures before sending. If the message involves disagreement, focus on facts and propose a next step rather than blaming a person. A final line such as 'Please let me know if this timing works' invites a useful reply and keeps the exchange moving.",
+          "vocabulary": [
+            "lapse",
+            "appliance",
+            "resident",
+            "attachment",
+            "receipt"
+          ],
           "questions": [
             {
               "prompt": "What should a subject line do?",
@@ -144,6 +168,13 @@
           "kind": "reading",
           "skill": "reading",
           "body": "Weigh career trade-offs and choose a next step.\n\nChoosing a career is rarely a choice between a perfect job and a terrible one. Most options involve trade-offs: a higher salary may come with longer hours, while meaningful work may offer slower promotion. To compare options fairly, list what matters most to you now, such as income, learning, location, flexibility, and values. Then gather evidence rather than relying on job titles or other people's opinions. Talk to people doing the work, try a short project, or take a course before making a major change. Remember that priorities can shift over time; a decision that suits you at twenty-two may not suit you at thirty-five. The goal is not to predict the whole future, but to choose a next step that keeps useful doors open while building skills you can transfer elsewhere.",
+          "vocabulary": [
+            "income",
+            "trade-off",
+            "transferable",
+            "colleague",
+            "queue"
+          ],
           "questions": [
             {
               "prompt": "What is a 'trade-off'?",
@@ -214,6 +245,14 @@
           "kind": "listening",
           "skill": "listening",
           "body": "Spot framing, loaded language and bias in news.\n\nEvery news report selects some facts and leaves others out, so listeners need to ask how a story is being framed. Pay attention to loaded words: describing the same group as 'protesters', 'activists', or 'a mob' creates different feelings. Check who is quoted and who is missing; a report about a new transport plan should include passengers and residents, not only officials. Numbers also need context. A rise from two cases to four is a doubling, but it may still be a very small change. Compare at least two reliable sources, notice where they agree, and be cautious when a headline promises more certainty than the evidence supports. Bias does not always mean a report is false, but recognising perspective helps you judge how much trust a claim deserves. Coverage of an issue should be consistent with the evidence, and a hypothesis about causes needs testing, not just repetition.",
+          "vocabulary": [
+            "hypothesis",
+            "bias",
+            "coverage",
+            "consistent",
+            "loaded",
+            "perspective"
+          ],
           "questions": [
             {
               "prompt": "What does 'framing' mean here?",
@@ -278,6 +317,13 @@
           "kind": "grammar",
           "skill": "grammar",
           "body": "Talk precisely about habits, past and present.\n\nTo talk about habits, English offers several forms with different shades of meaning. The present simple describes routines: 'I check messages before breakfast.' The present continuous can describe a temporary pattern or an annoying repeated action: 'She is always checking her phone during meals.' For past habits that no longer happen, use 'used to': 'We used to write letters every week.' Compare that with 'would', which describes repeated past actions but not past states, so we say 'He would visit every summer' but not 'He would be shy'. When discussing screen time, precision matters. Saying 'I spend about an hour a day scrolling' is more useful than 'I am addicted', unless there is real harm. Accurate language helps people set realistic limits, protect sleep, and choose when technology genuinely adds value.",
+          "vocabulary": [
+            "routine",
+            "scroll",
+            "emission",
+            "ownership",
+            "harmony"
+          ],
           "questions": [
             {
               "prompt": "Which sentence describes a routine?",
@@ -342,6 +388,13 @@
           "kind": "speaking",
           "skill": "speaking",
           "body": "Debate issues respectfully and answer real points.\n\nA good debate is not a contest to speak loudest; it is a shared attempt to test ideas. Start by defining the issue and separating facts from opinions. State your position in one sentence, then support it with reasons and examples. Strong speakers also acknowledge the other side: 'I understand the concern about cost, but the long-term savings are significant.' This concession makes your argument sound fair rather than defensive. Listen for the real point behind an opponent's words and respond to that, not to a weaker version you invent. Ask questions that clarify evidence, such as 'What data supports that claim?' Finally, summarise areas of agreement before restating your conclusion. Respectful language keeps relationships intact and makes it more likely that listeners will seriously consider changing their minds.",
+          "vocabulary": [
+            "clarify",
+            "debate",
+            "concession",
+            "alternative",
+            "interpretation"
+          ],
           "questions": [
             {
               "prompt": "What is the purpose of a concession?",
@@ -412,6 +465,13 @@
           "kind": "vocabulary",
           "skill": "vocabulary",
           "body": "Plan journeys that leave room for spontaneity.\n\nPlanning a journey well means balancing ambition with energy. Travellers often list every famous sight, then spend the trip rushing between queues. A better approach is to choose one main experience each day and leave space for wandering, rest, and unexpected discoveries. Check opening days, travel time between places, and whether tickets must be booked in advance. Keep essential documents, medication, and a change of clothes in hand luggage in case checked bags are delayed. A small emergency fund prevents a missed train or cancelled ferry from ruining the whole budget. Learn a few polite phrases in the local language; even imperfect attempts usually earn warmer responses. Finally, share your itinerary with someone you trust, especially when travelling alone. Good planning does not remove spontaneity — it protects it by reducing avoidable stress.",
+          "vocabulary": [
+            "ambition",
+            "itinerary",
+            "delayed",
+            "spontaneity",
+            "apologise"
+          ],
           "questions": [
             {
               "prompt": "What does the writer recommend each day?",
@@ -476,6 +536,14 @@
           "kind": "reading",
           "skill": "reading",
           "body": "Interpret cultural differences without stereotypes.\n\nCultural differences are easiest to notice in visible customs such as greetings, food, and clothing, but deeper values shape how people interpret time, authority, and disagreement. In some workplaces, directly challenging a manager in a meeting shows engagement; in others, concerns are raised privately to protect harmony. Neither approach is automatically rude or honest — context gives behaviour its meaning. Travellers and colleagues should observe before judging, ask respectful questions, and avoid treating one person as a spokesperson for an entire nation. Stereotypes may contain a grain of observed pattern, yet they fail when applied to individuals. The most useful skill is cultural humility: recognising that your own habits are learned, not universal. When misunderstanding occurs, describe what you observed, check your interpretation, and apologise for impact even if your intention was friendly. Every group has a norm for greeting or disagreeing, and the norm can differ between generations.",
+          "vocabulary": [
+            "norm",
+            "stereotype",
+            "humility",
+            "spokesperson",
+            "misunderstanding",
+            "authority"
+          ],
           "questions": [
             {
               "prompt": "What shapes interpretation of disagreement?",
@@ -540,6 +608,13 @@
           "kind": "speaking",
           "skill": "speaking",
           "body": "Solve travel problems calmly and keep evidence.\n\nWhen travel goes wrong, clear communication can turn a crisis into an inconvenience. First, gather the key facts: booking reference, departure time, and what exactly has changed. Then explain the problem briefly and state what outcome you need, such as the next available train, a hotel for the night, or a refund. Polite firmness works better than shouting at staff who may not have caused the delay. Useful phrases include 'Could you check what alternatives are available?' and 'Please confirm that in writing.' Keep receipts for extra meals or transport, because compensation claims usually require evidence. If language is a barrier, show the relevant details on your phone and speak in short sentences. Finally, tell anyone waiting for you what is happening. People are generally more patient when they receive honest updates instead of silence. Keep your belongings with you, save receipts for any reimbursement claim, and ask how a settlement will be paid if the company accepts responsibility.",
+          "vocabulary": [
+            "belongings",
+            "reimbursement",
+            "settlement",
+            "outcome",
+            "timeline"
+          ],
           "questions": [
             {
               "prompt": "What should you gather first?",
@@ -610,6 +685,12 @@
           "kind": "listening",
           "skill": "listening",
           "body": "Build healthy routines that survive bad weeks.\n\nHealthy routines fail when they depend on motivation alone. A more reliable method is to attach a new habit to something you already do: stretch while the kettle boils, walk after lunch, or prepare tomorrow's bag before brushing your teeth. Start smaller than you think necessary, because consistency beats intensity in the early weeks. Sleep deserves special attention, since tired people find exercise, concentration, and sensible eating much harder. Regular movement does not require a gym; cycling to work, gardening, dancing, and climbing stairs all count. Track progress in a simple way and expect occasional lapses without treating them as total failure. If pain, persistent fatigue, or low mood continues, seek qualified medical advice rather than following random online remedies. Sustainable health is built from ordinary days repeated, not from one dramatic week.",
+          "vocabulary": [
+            "habit",
+            "routine",
+            "consistency",
+            "fatigue"
+          ],
           "questions": [
             {
               "prompt": "Why attach a habit to an existing routine?",
@@ -674,6 +755,14 @@
           "kind": "writing",
           "skill": "writing",
           "body": "Write about climate action beyond individual habits.\n\nClimate action works at several levels at once. Individuals can reduce waste, choose efficient appliances, eat more plant-based meals, and travel by public transport where it is practical. Yet personal choices alone cannot redesign energy systems, housing, or agriculture. Governments set standards, businesses invest in cleaner technology, and communities organise local solutions such as repair cafes and shared gardens. Effective writing about climate avoids both panic and complacency. It explains evidence, acknowledges costs, and shows who benefits from change. For example, insulating homes cuts emissions and lowers heating bills, particularly for low-income families. Writers should distinguish between reducing emissions and adapting to impacts already happening, like floods and heatwaves. Hope is most persuasive when it is attached to concrete steps, honest timelines, and examples of progress that readers can verify for themselves. Renewable energy works best when homes also insulate walls and roofs, so less heat escapes in winter.",
+          "vocabulary": [
+            "income",
+            "renewable",
+            "insulate",
+            "adaptation",
+            "complacency",
+            "verify"
+          ],
           "questions": [
             {
               "prompt": "What can individuals alone not do?",
@@ -738,6 +827,14 @@
           "kind": "grammar",
           "skill": "grammar",
           "body": "Imagine future cities and argue for better design.\n\nFuture cities will need to house more people without consuming endless land or energy. Urban planners are experimenting with compact neighbourhoods where homes, schools, shops, and workplaces sit within walking distance. If streets are designed for people rather than only cars, public space becomes safer and more social. Green roofs and street trees will not solve flooding by themselves, but they can cool districts and absorb some rainwater. Technology may help buses arrive exactly when needed, although data collection raises privacy questions that residents should debate openly. The key grammar here is conditionals: 'If rents keep rising, young workers will move away' describes a real possibility, while 'If I were mayor, I would protect parks' imagines a different present. Cities improve when technical plans are combined with democratic choices about fairness, beauty, and belonging. Ownership of a home is only one option; secure renting can also give families stability near work and schools.",
+          "vocabulary": [
+            "debate",
+            "neighbourhood",
+            "urban",
+            "privacy",
+            "fairness",
+            "belonging"
+          ],
           "questions": [
             {
               "prompt": "What is a compact neighbourhood?",

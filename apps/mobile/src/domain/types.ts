@@ -85,6 +85,12 @@ export interface Lesson {
   proOnly?: boolean;
   /** Server lock state (QA29 K1): locked lessons carry no blocks. */
   locked?: boolean;
+  /** Inter-level gate (server): course above estimated level until
+   *  the previous level assessment is passed or placement places
+   *  the learner there. Existing progress stays open. */
+  levelLocked?: boolean;
+  requiredLevel?: string;
+  unlockAssessmentTypeId?: string;
   /** Q34-S1: own saved draft answers by question id (API mode), so a
    *  fresh context resumes with answers selected. No answer keys. */
   draftAnswers?: Record<string, string>;
@@ -104,6 +110,11 @@ export interface Course {
   prerequisites: string;
   icon: string;
   proOnly: boolean;
+  /** Server inter-level gate verdict for this learner. */
+  levelLocked?: boolean;
+  locked?: boolean;
+  requiredLevel?: string;
+  unlockAssessmentTypeId?: string;
 }
 
 export type PathNodeState = 'completed' | 'in-progress' | 'available' | 'locked' | 'review';
@@ -318,7 +329,8 @@ export interface AppNotification {
   body: string;
   at: string;
   read: boolean;
-  kind: 'reminder' | 'recommendation' | 'subscription' | 'product';
+  kind: 'reminder' | 'recommendation' | 'subscription' | 'product'
+    | 'streak' | 'review' | 'payment' | 'system';
 }
 
 export interface FaqItem {

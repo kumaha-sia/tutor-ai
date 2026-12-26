@@ -111,6 +111,17 @@ func (s *Server) getPreferences(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	prefs["privacy"] = privacy
+	// M1: productUpdates mengikuti marketing consent terkini (satu
+	// sumber kebenaran), bukan pref lama yang bisa tertinggal true
+	// sesudah consent dicabut / policy version naik.
+	if marketing, ok := privacy["marketingConsent"].(bool); ok {
+		notif, _ := prefs["notifications"].(map[string]any)
+		if notif == nil {
+			notif = map[string]any{}
+		}
+		notif["productUpdates"] = marketing
+		prefs["notifications"] = notif
+	}
 	writeJSON(w, http.StatusOK, prefs)
 }
 
@@ -271,6 +282,21 @@ func (s *Server) patchPreferences(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	merged := deepMergePrefs(current, patch)
+	// M1: marketing consent menulis pref productUpdates yang sama
+	// (kecuali patch ini secara eksplisit mengatur productUpdates).
+	if privacy, ok := patch["privacy"].(map[string]any); ok {
+		if granted, ok := privacy["marketingConsent"].(bool); ok {
+			notifPatch, _ := patch["notifications"].(map[string]any)
+			if _, explicit := notifPatch["productUpdates"]; !explicit {
+				notif, _ := merged["notifications"].(map[string]any)
+				if notif == nil {
+					notif = map[string]any{}
+				}
+				notif["productUpdates"] = granted
+				merged["notifications"] = notif
+			}
+		}
+	}
 	mergedRaw, _ := json.Marshal(merged)
 	if _, err := tx.Exec(ctx, `INSERT INTO user_preferences(user_id,prefs) VALUES($1,$2)
 		ON CONFLICT (user_id) DO UPDATE SET prefs=EXCLUDED.prefs,updated_at=now()`,

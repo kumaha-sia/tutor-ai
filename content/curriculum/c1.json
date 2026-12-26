@@ -3,7 +3,16 @@
   "course": {
     "slug": "c1-advanced",
     "title": "C1 Advanced English",
-    "description": "Original CEFR C1 course for learners aged 16+: academic argument, professional influence, culture and identity, and global futures at advanced level."
+    "description": "Original CEFR C1 course for learners aged 16+: academic argument, professional influence, culture and identity, and global futures at advanced level.",
+    "outcome": "Argue with evidence, evaluate research, negotiate and lead meetings, and discuss identity, ethics and global futures at advanced level.",
+    "topics": [
+      "Academic thinking",
+      "Professional influence",
+      "Culture and identity",
+      "Global futures",
+      "Ethics"
+    ],
+    "prerequisites": "English at B2 level (pass the B2 assessment or place at C1)."
   },
   "modules": [
     {
@@ -16,6 +25,14 @@
           "kind": "writing",
           "skill": "writing",
           "body": "Argue with evidence, warrants and honest qualification.\n\nAdvanced argument begins by distinguishing a claim from the grounds offered for it. A claim answers 'what do you believe?', while evidence answers 'why should anyone else believe it?' Strong writers make the warrant explicit: they explain why a statistic, example, or expert view actually supports the conclusion, rather than assuming the connection is obvious. They also qualify claims where evidence is limited, using language such as 'suggests', 'tends to', or 'in this context', instead of overstating certainty. Counterarguments are treated as material to engage with, not obstacles to hide. If a critic raises a valid limitation, acknowledge it and show whether it weakens the whole position or only narrows its scope. Precision about scope is a sign of intellectual confidence. Readers trust writers who can say exactly what they know, what they infer, and what remains uncertain. A coherent argument states its premise clearly, so the inference from evidence to claim is plausible rather than a leap; close scrutiny should still leave it standing.",
+          "vocabulary": [
+            "claim",
+            "warrant",
+            "qualify",
+            "scope",
+            "explicit",
+            "premise"
+          ],
           "questions": [
             {
               "prompt": "What is a 'warrant' in argument?",
@@ -80,6 +97,14 @@
           "kind": "reading",
           "skill": "reading",
           "body": "Evaluate research, samples and sources critically.\n\nEvaluating research requires more than checking whether a source looks professional. Ask who produced it, what method was used, and whether the sample can support the conclusion drawn. A survey of fifty university students cannot by itself describe an entire country's behaviour. Look for peer review, transparent data, and funding that might create a conflict of interest. Correlation deserves particular caution: ice-cream sales and sunburn rise together in summer, but neither causes the other; a third factor, hot weather, explains both. Reputable researchers report limitations and invite replication, whereas sensational claims often rely on a single dramatic study. When sources disagree, compare their methods and dates rather than choosing the conclusion you prefer. Critical reading is not cynicism. It is the disciplined habit of granting belief in proportion to the quality of evidence available. An implicit assumption can distort results, so researchers should not generalise beyond their sample without further evidence.",
+          "vocabulary": [
+            "sample",
+            "correlation",
+            "causation",
+            "replication",
+            "cynicism",
+            "assumption"
+          ],
           "questions": [
             {
               "prompt": "Why is sample important?",
@@ -144,6 +169,14 @@
           "kind": "speaking",
           "skill": "speaking",
           "body": "Discuss abstract ideas precisely and fairly.\n\nAbstract discussion becomes productive when speakers define terms instead of assuming shared meanings. Words such as freedom, fairness, and success can carry several interpretations in one conversation. A useful move is to offer a working definition: 'By fairness, I mean equal access to opportunity, not identical outcomes.' Examples then test the definition; if a case feels unfair under your rule, the definition may need revision. Thought experiments can expose hidden assumptions, provided they remain connected to real consequences. Hedging language also matters. Saying 'It could be argued that...' invites exploration, while 'Obviously...' often closes it. Advanced speakers summarise another person's position accurately before disagreeing, a practice sometimes called steelmanning. The aim is not to win by definition, but to discover where genuine disagreement lies and what evidence or values would change each participant's mind. A small nuance in wording can change what a speaker is really committing to.",
+          "vocabulary": [
+            "counterargument",
+            "abstract",
+            "hedging",
+            "nuance",
+            "rigorous",
+            "scrutiny"
+          ],
           "questions": [
             {
               "prompt": "Why define abstract terms?",
@@ -214,6 +247,13 @@
           "kind": "speaking",
           "skill": "speaking",
           "body": "Negotiate durable outcomes beyond win-lose.\n\nSkilled negotiation separates positions from interests. A position is what someone demands, such as a lower price; an interest is the reason behind it, perhaps protecting a tight budget or reducing risk. Once interests are visible, creative options emerge: phased payments, a longer contract, training, or a trial period may satisfy both sides better than a simple discount. Prepare by identifying your best alternative if no agreement is reached, because that alternative determines how much pressure you should accept. During discussion, ask diagnostic questions and summarise frequently to prevent false agreement. Avoid ultimatums unless you genuinely intend to walk away, since empty threats damage credibility. When agreement is reached, record responsibilities, dates, and review points in writing. A durable deal is not one where the other side feels defeated; it is one both parties can implement without resentment or hidden costs.",
+          "vocabulary": [
+            "negotiation",
+            "ultimatum",
+            "credibility",
+            "objection",
+            "generalise"
+          ],
           "questions": [
             {
               "prompt": "What is an 'interest' in negotiation?",
@@ -278,6 +318,13 @@
           "kind": "listening",
           "skill": "listening",
           "body": "Lead meetings that end in clear decisions.\n\nA meeting earns its time when participants leave knowing what was decided, who owns each action, and when progress will be reviewed. Leaders should circulate an agenda and relevant material beforehand, distinguishing items for information, discussion, and decision. During the meeting, invite quieter voices explicitly, because the first confident speaker can anchor the whole group. Summarising at intervals — 'So we agree on the goal but differ on timing' — prevents people talking past each other. If discussion circles, name the unresolved question and propose a way to settle it, such as a small test or a decision deadline. Dissent should be recorded respectfully rather than smoothed away; it may contain the warning the group most needs. End five minutes early with actions read aloud. Follow-up notes sent promptly turn conversation into accountability, while vague goodwill evaporates by the next morning.",
+          "vocabulary": [
+            "agenda",
+            "anchor",
+            "dissent",
+            "accountability",
+            "implicit"
+          ],
           "questions": [
             {
               "prompt": "What should participants know when leaving?",
@@ -342,6 +389,13 @@
           "kind": "writing",
           "skill": "writing",
           "body": "Write persuasively for busy professional readers.\n\nProfessional persuasion respects a reader who is busy, sceptical, and responsible for consequences. Open with the decision or benefit, not with background the reader already knows. Then present evidence in the order the reader cares about: impact first, method second, detail last. Anticipate objections and answer them before they harden into rejection, especially objections about cost, risk, and implementation effort. Concrete language persuades more than adjectives; 'cuts processing time from three days to four hours' beats 'dramatically improves efficiency'. A clear call to action should name the person, action, and date: 'Please approve the pilot by Friday so recruitment can begin.' Tone matters too. Confidence without arrogance signals competence, while excessive hedging makes even strong proposals sound doubtful. The best persuasive documents make saying yes feel like the reasonable, well-supported choice.",
+          "vocabulary": [
+            "hedging",
+            "sceptical",
+            "arrogance",
+            "exporter",
+            "inference"
+          ],
           "questions": [
             {
               "prompt": "Where should benefit appear?",
@@ -412,6 +466,13 @@
           "kind": "reading",
           "skill": "reading",
           "body": "Explore how language signals identity and belonging.\n\nLanguage does far more than transfer information; it signals belonging. Accent, vocabulary, and even humour can mark someone as an insider or outsider within seconds. For multilingual people, switching languages may also mean shifting persona: more formal in one, more playful in another, closer to family in a third. This flexibility is an asset, yet institutions sometimes treat a standard accent as a proxy for intelligence, penalising speakers whose knowledge is identical but whose voice differs. Debates about language policy therefore involve power as well as communication. Preserving a minority language can protect stories, ecological knowledge, and ways of categorising the world that translation only partly captures. At the same time, learning a widely spoken language can widen access to education and work. A mature view holds both truths together: linguistic diversity is valuable, and shared languages can be bridges rather than threats. An affiliation with a place or community can be signalled by accent, vocabulary, and choice of language.",
+          "vocabulary": [
+            "affiliation",
+            "multilingual",
+            "proxy",
+            "minority",
+            "diversity"
+          ],
           "questions": [
             {
               "prompt": "Besides information, language signals...",
@@ -476,6 +537,13 @@
           "kind": "vocabulary",
           "skill": "vocabulary",
           "body": "Interpret art without reducing it to one message.\n\nInterpreting a work of art involves balancing observation, context, and personal response. Begin with what is actually present: colour, composition, sound, structure, or language. Then consider context — when the work was made, for whom, and against which conventions it may have been reacting. Only then articulate your interpretation, distinguishing 'the painting shows' from 'the painting suggests to me'. Ambiguity is not a failure in art; a poem or film may deliberately sustain several readings, and forcing one message can flatten its power. Critics earn trust by pointing to specific details that support their reading and by acknowledging details that complicate it. Personal taste also deserves honesty: disliking a celebrated work is permissible, but 'I dislike it' and 'it is badly made' are different claims requiring different kinds of justification from the speaker.",
+          "vocabulary": [
+            "composition",
+            "ambiguity",
+            "reading",
+            "indicator",
+            "coherent"
+          ],
           "questions": [
             {
               "prompt": "What should interpretation begin with?",
@@ -540,6 +608,13 @@
           "kind": "grammar",
           "skill": "grammar",
           "body": "Reason about ethics in everyday decisions.\n\nEthical reasoning becomes clearer when we separate consequences, duties, and character. A consequentialist asks which action produces the best overall outcome; a duty-based view asks whether anyone's rights are being violated, even for a good result; virtue ethics asks what kind of person the action helps you become. Real dilemmas often pull these lenses apart. Telling a painful truth may respect autonomy while causing distress, whereas a kind lie may protect feelings but undermine trust if discovered. Grammar supports precision here: modal verbs calibrate obligation, from 'must' through 'should' to 'might consider'. Conditional sentences test principles: 'If everyone did this, would the practice still work?' That question exposes free-riding, where one person benefits only because others follow the rule. Ethics is not merely abstract theory; it shapes promises, privacy, fairness at work, and how we treat strangers.",
+          "vocabulary": [
+            "abstract",
+            "consequentialist",
+            "autonomy",
+            "obligation",
+            "free-riding"
+          ],
           "questions": [
             {
               "prompt": "Consequentialism focuses on...",
@@ -610,6 +685,13 @@
           "kind": "listening",
           "skill": "listening",
           "body": "Analyse how technology reshapes work.\n\nAutomation rarely replaces whole occupations at once; more often it reshapes tasks within them. Software may draft routine documents while humans handle judgement, relationships, and exceptions. This distinction matters because policy should target task change, not only job titles. Workers need opportunities to reskill before displacement, not sympathy afterwards. Employers who introduce technology transparently, consult staff, and share productivity gains tend to maintain trust better than those who present change as a surprise. New tools also create new forms of oversight: who checks an algorithm's recommendation, and who is accountable when it errs? Listening carefully to workers on the ground reveals practical knowledge that dashboards miss. The future of work will be negotiated through technology, labour law, education, and bargaining power together, not determined by invention alone in a laboratory somewhere far away.",
+          "vocabulary": [
+            "automation",
+            "displacement",
+            "transparently",
+            "oversight",
+            "bargaining"
+          ],
           "questions": [
             {
               "prompt": "Automation usually...",
@@ -674,6 +756,13 @@
           "kind": "reading",
           "skill": "reading",
           "body": "Read the global economy critically and in context.\n\nEconomic headlines often compress complex systems into a single number, so critical readers ask what the number excludes. Gross domestic product measures market output, but says little about unpaid care, environmental damage, or how income is distributed. Inflation affects households differently: a renter facing higher housing costs experiences a different economy from a homeowner with a fixed mortgage. Exchange rates can help exporters while raising import prices for consumers. Even unemployment figures depend on definitions, such as whether discouraged workers who stopped searching are counted. None of this makes statistics useless; it makes definitions and context essential. Compare indicators over time, look at who gains and who loses, and beware explanations that credit or blame a single leader for global forces. Economic literacy means holding several measures in view before reaching a confident conclusion.",
+          "vocabulary": [
+            "reading",
+            "inflation",
+            "mortgage",
+            "unemployment",
+            "plausible"
+          ],
           "questions": [
             {
               "prompt": "GDP says little about...",
@@ -738,6 +827,13 @@
           "kind": "speaking",
           "skill": "speaking",
           "body": "Design sustainable futures with systems thinking.\n\nSustainable futures require systems thinking, because solutions in one area create effects elsewhere. Electric vehicles reduce tailpipe emissions, yet they still demand minerals, electricity, road space, and safe recycling. A city that prioritises walking, cycling, and reliable transit may cut emissions more equitably than one where only wealthy drivers can afford cleaner cars. Similarly, renewable energy succeeds when grids, storage, land use, and community consent are planned together rather than treated as afterthoughts. Speakers advocating change should name trade-offs honestly and identify who bears transition costs, since workers and regions dependent on older industries deserve support, not dismissal. Long-term thinking also means designing for repair and reuse instead of disposable convenience. The persuasive core is not sacrifice for its own sake, but a better quality of life: cleaner air, quieter streets, resilient food systems, and time returned from congestion.",
+          "vocabulary": [
+            "equitably",
+            "resilient",
+            "congestion",
+            "transition",
+            "disposable"
+          ],
           "questions": [
             {
               "prompt": "Systems thinking means...",

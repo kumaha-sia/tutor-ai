@@ -168,6 +168,15 @@ func (s *Server) submitAttempt(w http.ResponseWriter, r *http.Request) {
 		}
 		given[a.ExerciseID] = a.SelectedIndex
 	}
+	// Same rule as lesson complete: an empty/partial submit reveals
+	// no correctIndex and records no score/activity evidence; the
+	// attempt stays active for a real submission.
+	if len(order) > 0 && len(given) < len(order) {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
+			"Answer every question before submitting this attempt",
+			map[string]any{"answered": len(given), "total": len(order)})
+		return
+	}
 	correctCount := 0
 	detail := []map[string]any{}
 	for _, slug := range order {

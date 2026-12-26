@@ -60,7 +60,7 @@ func setupTextTutor(t *testing.T, handler http.HandlerFunc) (*Server, *httptest.
 		t.Fatalf("create conversation %d %s", code, raw)
 	}
 	do(t, ts, "POST", "/v1/me/consents", access, map[string]any{
-		"kind": "ai_processing", "granted": true, "policyVersion": "ai-processing-v1"}, nil)
+		"kind": "ai_processing", "granted": true, "policyVersion": aiPolicyVersion}, nil)
 	return s, ts, access, conv["id"].(string) + "|" + userID
 }
 
@@ -786,7 +786,7 @@ func TestOnboardingLevelNotOverwritten(t *testing.T) {
 	access, _, _ := register(t, ts, "level@example.com")
 	code, _, raw := do(t, ts, "PUT", "/v1/me/onboarding", access, map[string]any{
 		"goals": []string{"work"}, "experience": "beginner",
-		"dailyMinutes": 15, "interests": []string{"music"},
+		"dailyMinutes": 15, "interests": []string{"Entertainment"},
 		"notificationsChoice": "enabled", "microphoneChoice": "text-only",
 		"completed": true}, nil)
 	if code != 200 {

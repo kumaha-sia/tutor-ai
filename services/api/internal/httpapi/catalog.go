@@ -120,6 +120,10 @@ func (s *Server) listCourses(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if err := s.annotateCourseLevelLocks(r, items); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": next})
 }
 
@@ -183,6 +187,10 @@ func (s *Server) getCourse(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if err := s.annotateCourseLevelLocks(r, []map[string]any{course}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	course["modules"] = modules
 	course["lessonIds"] = lessonIDs
 	writeJSON(w, http.StatusOK, course)
@@ -207,8 +215,8 @@ func scanLesson(scan func(...any) error) (map[string]any, error) {
 	}, nil
 }
 
-// annotateLessonLocks adds locked/prerequisiteLessonId to lesson
-// maps inside course modules.
+// annotateLessonLocks adds lock fields (prerequisite and/or
+// inter-level gate) to lesson maps inside course modules.
 func (s *Server) annotateLessonLocks(r *http.Request, lessonIDs []string, modules []map[string]any) error {
 	if len(lessonIDs) == 0 {
 		return nil
@@ -218,26 +226,47 @@ func (s *Server) annotateLessonLocks(r *http.Request, lessonIDs []string, module
 		return err
 	}
 	defer tx.Rollback(r.Context())
-	locks := map[string]map[string]any{}
+	locks := map[string]lessonLockInfo{}
 	for _, id := range lessonIDs {
-		locked, prereq, err := s.lessonLockState(r.Context(), tx, claims(r).Subject, id)
+		lock, err := s.getLessonLock(r.Context(), tx, claims(r).Subject, id)
 		if err != nil {
 			return err
 		}
-		entry := map[string]any{"locked": locked}
-		if locked {
-			entry["prerequisiteLessonId"] = prereq
-		}
-		locks[id] = entry
+		locks[id] = lock
 	}
 	for _, mod := range modules {
 		for _, lesson := range mod["lessons"].([]map[string]any) {
-			if entry, ok := locks[lesson["id"].(string)]; ok {
-				lesson["locked"] = entry["locked"]
-				if prereq, ok := entry["prerequisiteLessonId"]; ok {
-					lesson["prerequisiteLessonId"] = prereq
-				}
+			if lock, ok := locks[lesson["id"].(string)]; ok {
+				annotateLockFields(lesson, lock)
 			}
+		}
+	}
+	return tx.Rollback(r.Context())
+}
+
+// annotateCourseLevelLocks marks each course map with the
+// inter-level gate verdict for this learner (server-side truth the
+// catalog UI renders; enforcement is in checkLessonAccess).
+func (s *Server) annotateCourseLevelLocks(r *http.Request, courses []map[string]any) error {
+	if len(courses) == 0 {
+		return nil
+	}
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(r.Context())
+	for _, course := range courses {
+		gate, err := s.courseLevelLock(r.Context(), tx, claims(r).Subject,
+			course["id"].(string), course["level"].(string))
+		if err != nil {
+			return err
+		}
+		course["levelLocked"] = gate.locked
+		course["locked"] = gate.locked
+		if gate.locked {
+			course["requiredLevel"] = gate.requiredLevel
+			course["unlockAssessmentTypeId"] = gate.unlockAssessment
 		}
 	}
 	return tx.Rollback(r.Context())
@@ -321,15 +350,12 @@ func (s *Server) listLessons(w http.ResponseWriter, r *http.Request) {
 		}
 		defer tx.Rollback(r.Context())
 		for _, item := range items {
-			locked, prereq, err := s.lessonLockState(r.Context(), tx, claims(r).Subject, item["id"].(string))
+			lock, err := s.getLessonLock(r.Context(), tx, claims(r).Subject, item["id"].(string))
 			if err != nil {
 				s.fail(w, r, err)
 				return
 			}
-			item["locked"] = locked
-			if locked {
-				item["prerequisiteLessonId"] = prereq
-			}
+			annotateLockFields(item, lock)
 		}
 		_ = tx.Rollback(r.Context())
 	}
@@ -468,15 +494,14 @@ func (s *Server) getLesson(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	locked, prerequisite, err := s.lessonLockState(r.Context(), tx, claims(r).Subject, slug)
+	lock, err := s.getLessonLock(r.Context(), tx, claims(r).Subject, slug)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	_ = tx.Rollback(r.Context())
-	lesson["locked"] = locked
-	if locked {
-		lesson["prerequisiteLessonId"] = prerequisite
+	annotateLockFields(lesson, lock)
+	if lock.locked {
 		lesson["exercises"] = []map[string]any{}
 		lesson["blocks"] = []map[string]any{}
 		lesson["draftAnswers"] = map[string]string{}

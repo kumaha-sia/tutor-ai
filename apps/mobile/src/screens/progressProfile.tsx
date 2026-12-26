@@ -717,7 +717,12 @@ export function NotificationsScreen({ nav }: ScreenProps) {
     void actions.refreshPushStatus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const icons = { reminder: 'alarm-outline', recommendation: 'sparkles-outline', subscription: 'ribbon-outline', product: 'megaphone-outline' } as const;
+  const icons = {
+    reminder: 'alarm-outline', recommendation: 'sparkles-outline',
+    subscription: 'ribbon-outline', product: 'megaphone-outline',
+    streak: 'flame-outline', review: 'layers-outline',
+    payment: 'card-outline', system: 'checkmark-circle-outline',
+  } as const;
   return (
     <Page>
       <ScreenHeader title={t('notifications')} subtitle={t('gentleNudgesUnderYourControl')} onBack={nav.goBack} />
@@ -826,11 +831,11 @@ export function PrivacyDataScreen({ nav }: ScreenProps) {
           value={privacy.aiProcessingConsent}
           onValueChange={(v) => { void actions.setAiProcessingConsent(v).catch(() => undefined); }} />
         <Divider />
-        <SwitchRow title={t('analyticsConsent')} subtitle={t('anonymousUsageAnalyticsOffByDefault')}
+        <SwitchRow title={t('analyticsConsent')} subtitle={t('pseudonymousUsageAnalyticsOffByDefault')}
           value={privacy.analyticsConsent}
           onValueChange={(v) => void actions.setConsent('analytics', v)} />
         <Divider />
-        <SwitchRow title={t('marketingConsent')} subtitle={t('productUpdateEmailsSeparateOptIn')}
+        <SwitchRow title={t('marketingConsent')} subtitle={t('productUpdatesEmailPushSeparateOptIn')}
           value={privacy.marketingConsent}
           onValueChange={(v) => void actions.setConsent('marketing', v)} />
       </Card>

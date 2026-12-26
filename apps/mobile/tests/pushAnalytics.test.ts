@@ -311,3 +311,66 @@ test('wiring: native prompt only from enable paths, contract endpoints used', ()
   assert.ok(appJson.expo.android.permissions.includes('android.permission.POST_NOTIFICATIONS'));
   assert.ok(JSON.stringify(appJson.expo.plugins).includes('expo-notifications'));
 });
+
+test('audit fixes: deepLink per kind, defaults, enum, producers, copy', () => {
+  // H1 contract mirror: server deepLinkForKind values parse per kind.
+  const perKind: Record<string, string> = {
+    reminder: 'home', streak: 'home', recommendation: 'home',
+    review: 'review', subscription: 'subscription', payment: 'subscription',
+    product: 'inbox', system: 'inbox',
+  };
+  for (const [kind, deepLink] of Object.entries(perKind)) {
+    assert.deepEqual(
+      parseNotificationPayload({ deepLink, kind, notificationId: 'n-1' }),
+      { deepLink, kind, notificationId: 'n-1' },
+      kind,
+    );
+  }
+
+  // M1: one default source — 19:00, productUpdates off; AppContext
+  // consumes it and marketing consent writes the pref to the server.
+  const format = read('src/domain/format.ts');
+  assert.ok(format.includes("DEFAULT_REMINDER_TIME = '19:00'"));
+  assert.ok(format.includes('productUpdates: false'));
+  const appContext = read('src/state/AppContext.tsx');
+  assert.ok(appContext.includes('DEFAULT_NOTIFICATION_PREFS'));
+  assert.ok(!appContext.includes("reminderTime: '08:00'"));
+  assert.ok(appContext.includes('notifications: { productUpdates: granted }'));
+
+  // M3: enum property values locked client-side too.
+  assert.deepEqual(
+    sanitizeAnalyticsProperties({
+      source: 'bebas', surface: 'plan-overview', kind: 'promo',
+      deepLink: 'inbox',
+    }),
+    { surface: 'plan-overview', deepLink: 'inbox' },
+  );
+  // Copy is pseudonymous, never anonymous; marketing mentions push.
+  assert.ok(strings.en.pseudonymousUsageAnalyticsOffByDefault.includes('pseudonymous'));
+  assert.ok(strings.id.pseudonymousUsageAnalyticsOffByDefault.includes('pseudonim'));
+  assert.ok(strings.en.productUpdatesEmailPush.includes('push'));
+  assert.ok(strings.id.productUpdatesEmailPushSeparateOptIn.includes('push'));
+
+  // M4: every allowlisted event has a mobile producer.
+  for (const name of [
+    'onboarding_started', 'lesson_started', 'voice_started',
+    'premium_activated', 'review_completed',
+  ]) {
+    assert.ok(isAnalyticsEventName(name), name);
+  }
+  assert.ok(read('src/screens/onboarding.tsx').includes("'onboarding_started'"));
+  assert.ok(appContext.includes("'lesson_started'"));
+  assert.ok(read('src/screens/tutor.tsx').includes("'voice_started'"));
+  assert.ok(appContext.includes("'premium_activated'"));
+  assert.ok(appContext.includes("'review_completed'"));
+
+  // L1: inbox union + icons cover streak/review/payment/system.
+  const types = read('src/domain/types.ts');
+  for (const kind of ['streak', 'review', 'payment', 'system']) {
+    assert.ok(types.includes(`'${kind}'`), kind);
+    assert.ok(
+      read('src/screens/progressProfile.tsx').includes(`${kind}:`),
+      `icon ${kind}`,
+    );
+  }
+});

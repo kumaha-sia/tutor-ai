@@ -62,7 +62,7 @@ func TestWave0ContractFixes(t *testing.T) {
 	// Onboarding contract shape round-trips (goals/interests/choices).
 	code, body, raw = do(t, ts, "PUT", "/v1/me/onboarding", access, map[string]any{
 		"goals": []string{"work", "travel"}, "experience": "intermediate",
-		"dailyMinutes": 15, "interests": []string{"music", "tech"},
+		"dailyMinutes": 15, "interests": []string{"Entertainment", "Technology"},
 		"notificationsChoice": "enabled", "microphoneChoice": "text-only",
 		"completed": true}, nil)
 	if code != 200 || body["completed"] != true || body["xpAwarded"].(float64) != 10 {
@@ -70,7 +70,7 @@ func TestWave0ContractFixes(t *testing.T) {
 	}
 	_, body, _ = do(t, ts, "GET", "/v1/me/onboarding", access, nil, nil)
 	if fmt.Sprint(body["goals"]) != "[work travel]" ||
-		fmt.Sprint(body["interests"]) != "[music tech]" ||
+		fmt.Sprint(body["interests"]) != "[Entertainment Technology]" ||
 		body["notificationsChoice"] != "enabled" || body["microphoneChoice"] != "text-only" {
 		t.Fatalf("onboarding tidak utuh sesudah restart: %v", body)
 	}
@@ -162,12 +162,14 @@ func TestWave0ContractFixes(t *testing.T) {
 		len(progress["skills"].([]any)) != 7 || len(progress["weeklyMinutes"].([]any)) != 7 {
 		t.Fatalf("progress terukur salah: %v", progress)
 	}
-	// Failing complete does not complete the lesson.
+	// Partial complete is rejected unscored (422): it must not
+	// reveal correctIndex or record mastery evidence, and does not
+	// complete the lesson.
 	wrong := []map[string]any{{"questionId": "q-intro-1", "value": "0"}}
-	_, body, _ = do(t, ts, "POST", "/v1/me/lessons/l-a1-introduce/complete", access,
+	code, body, raw = do(t, ts, "POST", "/v1/me/lessons/l-a1-introduce/complete", access,
 		map[string]any{"answers": wrong, "durationSeconds": 60}, nil)
-	if body["passed"] != false || body["xpEarned"].(float64) != 0 {
-		t.Fatalf("complete gagal harus jujur: %v", body)
+	if code != 422 || errCode(body) != "UNPROCESSABLE" || strings.Contains(raw, "correctIndex") {
+		t.Fatalf("complete parsial harus 422 tanpa kunci: %d %s", code, raw)
 	}
 
 	// Bookmarks + drafts readable after "restart" (fresh GET).
@@ -550,7 +552,7 @@ func TestWave3TextTutorAndWriting(t *testing.T) {
 		t.Fatalf("tanpa consent AI = %d %v", code, body)
 	}
 	do(t, ts, "POST", "/v1/me/consents", access, map[string]any{
-		"kind": "ai_processing", "granted": true, "policyVersion": "ai-processing-v1"}, nil)
+		"kind": "ai_processing", "granted": true, "policyVersion": aiPolicyVersion}, nil)
 	code, body, _ = do(t, ts, "POST", "/v1/conversations/"+convID+"/messages", access,
 		map[string]any{"text": "I go to Bandung yesterday"}, nil)
 	if code != 503 || errCode(body) != "SERVICE_UNAVAILABLE" {

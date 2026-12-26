@@ -501,8 +501,15 @@ func TestPushSchedulerReminderStreakReview(t *testing.T) {
 	if n := kindCount(reminderUser, "reminder"); n != 1 {
 		t.Fatalf("reminder = %d, want 1", n)
 	}
-	if n := scalarInt(t, `SELECT COUNT(*) FROM push_deliveries WHERE user_id=$1`, reminderUser); n != 1 {
+	// Delivery reminder tepat 1; recommendation harian (M4) adalah
+	// delivery terpisah yang juga sah untuk pengguna yang sama.
+	if n := scalarInt(t, `SELECT COUNT(*) FROM push_deliveries d
+		JOIN notifications n ON n.id=d.notification_id
+		WHERE d.user_id=$1 AND n.kind='reminder'`, reminderUser); n != 1 {
 		t.Fatalf("delivery reminder = %d, want 1 (skipped not_configured)", n)
+	}
+	if n := kindCount(reminderUser, "recommendation"); n != 1 {
+		t.Fatalf("recommendation = %d, want 1 per hari", n)
 	}
 	if nowLocal.Hour() < 23 {
 		if n := kindCount(notDueUser, "reminder"); n != 0 {

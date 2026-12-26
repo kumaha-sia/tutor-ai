@@ -1,7 +1,8 @@
 /* Pemetaan murni respons overview -> model tampilan (tanpa fetch/DOM).
-   KPI Premium aktif, BUKAN pendapatan — tidak ada field revenue di sini. */
-import type { AdminUser, DailyPoint, Overview } from "../../domain/types";
-import { pick, pickNested } from "../../shared/lib/format";
+   Pendapatan nyata dari payment_orders (net refund) di revenue*Minor;
+   KPI Premium aktif tetap jumlah pengguna, bukan pendapatan. */
+import type { AdminUser, DailyPoint, Overview } from "../../domain/types.ts";
+import { pick, pickNested } from "../../shared/lib/format.ts";
 
 export interface OverviewModel {
   daily: DailyPoint[];
@@ -11,6 +12,8 @@ export interface OverviewModel {
   costTodayMicro: unknown;
   premiumUsers: unknown;
   totalUsers: unknown;
+  revenue7Minor: unknown;
+  revenueTodayMinor: unknown;
   recentUsers: AdminUser[];
 }
 
@@ -53,6 +56,8 @@ export function toOverviewModel(overview: Overview): OverviewModel {
     ]),
     premiumUsers: pickNested(overview, ["premiumUsers", "premiumUserCount", "premiumCount"]),
     totalUsers: pickNested(overview, ["totalUsers", "usersTotal"]),
+    revenue7Minor: pickNested(overview, ["revenue7dMinor"]),
+    revenueTodayMinor: pickNested(overview, ["revenueTodayMinor"]),
     recentUsers: Array.isArray(recent) ? (recent as AdminUser[]) : [],
   };
 }

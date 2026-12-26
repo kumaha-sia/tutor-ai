@@ -299,6 +299,15 @@ func (s *Server) completeLesson(w http.ResponseWriter, r *http.Request) {
 		}
 		given[a.QuestionID] = idx
 	}
+	// An empty/partial submission must never reveal the answer key
+	// or record mastery evidence: scoring only happens for a fully
+	// answered lesson. The attempt stays unscored and retryable.
+	if len(given) < len(order) {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
+			"Answer every question before submitting this lesson",
+			map[string]any{"answered": len(given), "total": len(order)})
+		return
+	}
 	correctCount := 0
 	detail := []map[string]any{}
 	for _, exSlug := range order {

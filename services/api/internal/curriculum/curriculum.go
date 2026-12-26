@@ -10,10 +10,13 @@
 //
 //	{
 //	  "level": "A1",
-//	  "course": {"slug": "...", "title": "...", "description": "..."},
+//	  "course": {"slug": "...", "title": "...", "description": "...",
+//	             "outcome": "...", "topics": ["..."],
+//	             "prerequisites": "..."},
 //	  "modules": [{"slug": "...", "title": "...", "lessons": [
 //	    {"slug": "...", "title": "...", "kind": "grammar",
-//	     "skill": "grammar", "body": "...", "questions": [
+//	     "skill": "grammar", "body": "...", "vocabulary": ["hello"],
+//	     "questions": [
 //	       {"prompt": "...", "options": ["...","...","..."],
 //	        "correctIndex": 0, "explanation": "..."}]}]}],
 //	  "vocabulary": [{"word": "...", "phonetic": "...",
@@ -83,6 +86,13 @@ type Course struct {
 	Slug        string `json:"slug"`
 	Title       string `json:"title"`
 	Description string `json:"description"`
+	// Catalog metadata shown to learners. Optional in the file:
+	// the importer derives topics from module titles, outcome from
+	// the description and prerequisites from the level when absent,
+	// so a course never ships with empty metadata.
+	Outcome       string   `json:"outcome,omitempty"`
+	Topics        []string `json:"topics,omitempty"`
+	Prerequisites string   `json:"prerequisites,omitempty"`
 }
 
 type Module struct {
@@ -98,6 +108,11 @@ type Lesson struct {
 	Skill     string     `json:"skill"`
 	Body      string     `json:"body"`
 	Questions []Question `json:"questions"`
+	// Vocabulary lists words from the document's vocabulary section
+	// taught in this lesson (imported as lessons.vocabulary_ids).
+	// Optional: when absent the importer derives it from vocabulary
+	// words that actually appear in the lesson text.
+	Vocabulary []string `json:"vocabulary,omitempty"`
 }
 
 // Question is a server-graded multiple-choice item. CorrectIndex is
@@ -388,6 +403,34 @@ func Validate(doc *Document) []Issue {
 	checkSlug("course.slug", doc.Course.Slug)
 	checkText("course.title", doc.Course.Title, maxTitleLen)
 	checkText("course.description", doc.Course.Description, maxPromptLen)
+	if doc.Course.Outcome != "" && utf8.RuneCountInString(doc.Course.Outcome) > maxPromptLen {
+		add("course.outcome", "exceeds %d characters", maxPromptLen)
+	}
+	if doc.Course.Prerequisites != "" && utf8.RuneCountInString(doc.Course.Prerequisites) > maxPromptLen {
+		add("course.prerequisites", "exceeds %d characters", maxPromptLen)
+	}
+	if len(doc.Course.Topics) > 12 {
+		add("course.topics", "at most 12 topics are allowed, got %d", len(doc.Course.Topics))
+	}
+	seenTopics := map[string]int{}
+	for i, topic := range doc.Course.Topics {
+		tp := fmt.Sprintf("course.topics[%d]", i)
+		checkText(tp, topic, 80)
+		key := strings.ToLower(strings.TrimSpace(topic))
+		if key == "" {
+			continue
+		}
+		if first, dup := seenTopics[key]; dup {
+			add(tp, "topic duplicates topics[%d]", first)
+		} else {
+			seenTopics[key] = i
+		}
+	}
+	// Lesson vocabulary references resolve against this set.
+	vocabWords := map[string]bool{}
+	for _, v := range doc.Vocabulary {
+		vocabWords[strings.ToLower(strings.TrimSpace(v.Word))] = true
+	}
 
 	if len(doc.Modules) < minModules {
 		add("modules", "at least %d modules are required for a whole level, got %d", minModules, len(doc.Modules))
@@ -439,6 +482,26 @@ func Validate(doc *Document) []Issue {
 			}
 			if len(lesson.Questions) > maxQuestions {
 				add(lp+".questions", "at most %d questions per lesson are allowed, got %d", maxQuestions, len(lesson.Questions))
+			}
+			if len(lesson.Vocabulary) > 20 {
+				add(lp+".vocabulary", "at most 20 vocabulary words per lesson are allowed, got %d", len(lesson.Vocabulary))
+			}
+			seenLessonWords := map[string]int{}
+			for wi, word := range lesson.Vocabulary {
+				wp := fmt.Sprintf("%s.vocabulary[%d]", lp, wi)
+				key := strings.ToLower(strings.TrimSpace(word))
+				if key == "" {
+					add(wp, "must not be empty")
+					continue
+				}
+				if !vocabWords[key] {
+					add(wp, "word %q is not in the document vocabulary section", word)
+				}
+				if first, dup := seenLessonWords[key]; dup {
+					add(wp, "word duplicates vocabulary[%d]", first)
+				} else {
+					seenLessonWords[key] = wi
+				}
 			}
 			for qi, q := range lesson.Questions {
 				checkQuestion(fmt.Sprintf("%s.questions[%d]", lp, qi),

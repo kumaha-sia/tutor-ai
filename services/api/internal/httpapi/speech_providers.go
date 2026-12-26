@@ -130,13 +130,12 @@ func (s *Server) reserveSpeechBudget(ctx context.Context, tx pgx.Tx, capability 
 		"This feature is not available yet (provider disabled or not configured)")
 }
 
-// beginSpeechUsage: consent + daily quota claim + pending usage row,
-// all in the reservation transaction (parallel requests count it).
-func (s *Server) beginSpeechUsage(ctx context.Context, tx pgx.Tx, userID, capability, idem string,
-	cfg *speechProviderCfg, needRecording bool) error {
-	if _, err := tx.Exec(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, userID); err != nil {
-		return err
-	}
+// checkSpeechConsent enforces AI-processing consent (and recording
+// consent for pronunciation) BEFORE any provider routing, so a
+// learner without consent gets the consent prompt, never a bare
+// provider 503 that hides what they must agree to.
+func (s *Server) checkSpeechConsent(ctx context.Context, tx pgx.Tx, userID string,
+	needRecording bool, lang string) error {
 	// AI-processing consent (same registry as text tutor).
 	var granted bool
 	var version string
@@ -151,7 +150,7 @@ func (s *Server) beginSpeechUsage(ctx context.Context, tx pgx.Tx, userID, capabi
 	if !granted || version != aiPolicyVersion {
 		return &apiErr{http.StatusForbidden, "CONSENT_REQUIRED",
 			"AI processing consent is required for this feature",
-			map[string]any{"kind": aiConsentKind, "policyVersion": aiPolicyVersion, "policyText": aiPolicyText}}
+			map[string]any{"kind": aiConsentKind, "policyVersion": aiPolicyVersion, "policyText": aiPolicyTextFor(lang)}}
 	}
 	if needRecording {
 		ok, err := hasRecordingConsent(ctx, tx, userID)
@@ -161,8 +160,19 @@ func (s *Server) beginSpeechUsage(ctx context.Context, tx pgx.Tx, userID, capabi
 		if !ok {
 			return &apiErr{http.StatusForbidden, "CONSENT_REQUIRED",
 				"Recording consent is required for pronunciation assessment",
-				map[string]any{"kind": "recording", "policyVersion": recordingPolicyVersion, "policyText": recordingPolicyText}}
+				map[string]any{"kind": "recording", "policyVersion": recordingPolicyVersion, "policyText": recordingPolicyTextFor(lang)}}
 		}
+	}
+	return nil
+}
+
+// beginSpeechUsage: daily quota claim + pending usage row, all in
+// the reservation transaction (parallel requests count it). Consent
+// is checked earlier by checkSpeechConsent, before provider routing.
+func (s *Server) beginSpeechUsage(ctx context.Context, tx pgx.Tx, userID, capability, idem string,
+	cfg *speechProviderCfg) error {
+	if _, err := tx.Exec(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, userID); err != nil {
+		return err
 	}
 	premium, err := s.isPremiumUser(ctx, tx, userID)
 	if err != nil {
@@ -319,6 +329,10 @@ func (s *Server) assessPronunciation(w http.ResponseWriter, r *http.Request) {
 		writeRawJSON(w, http.StatusOK, resp)
 		return
 	}
+	if err := s.checkSpeechConsent(ctx, tx, userID, true, requestLang(r)); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	cfg, err := s.reserveSpeechBudget(ctx, tx, pronCapability,
 		func(key, model, voice string) bool {
 			a, ok := s.adapters.Pronunciation(key)
@@ -328,7 +342,7 @@ func (s *Server) assessPronunciation(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if err := s.beginSpeechUsage(ctx, tx, userID, pronCapability, idem, cfg, true); err != nil {
+	if err := s.beginSpeechUsage(ctx, tx, userID, pronCapability, idem, cfg); err != nil {
 		// Rollback releases the budget fence with the transaction.
 		s.fail(w, r, err)
 		return
@@ -348,8 +362,23 @@ func (s *Server) assessPronunciation(w http.ResponseWriter, r *http.Request) {
 			"Pronunciation assessment is temporarily unavailable", nil)
 		return
 	}
+	// Real practice event: activity + streak + scored pronunciation
+	// mastery evidence; +5 XP once per day for a score >= 60.
+	score := clampScorePercent(result.PronScore)
+	xpAmount := 0
+	if score >= 60 {
+		xpAmount = 5
+	}
+	phraseKey := req.PhraseID
+	if phraseKey == "" {
+		phraseKey = practiceRefKey(reference)
+	}
+	xpEarned := s.recordPracticeActivity(ctx, userID, "pronunciation",
+		"pron:"+phraseKey, "Pronunciation practice",
+		len(pcm)/32000, &score, "pronunciation",
+		"pronunciation_practice", xpAmount, "")
 	out := map[string]any{
-		"referenceText": reference, "result": result,
+		"referenceText": reference, "result": result, "xpEarned": xpEarned,
 	}
 	raw, _ := json.Marshal(out)
 	s.settleSpeech(ctx, pronCapability, cfg, true, raw)
@@ -397,6 +426,10 @@ func (s *Server) synthesizeTTS(w http.ResponseWriter, r *http.Request) {
 		writeRawJSON(w, http.StatusOK, resp)
 		return
 	}
+	if err := s.checkSpeechConsent(ctx, tx, userID, false, requestLang(r)); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	cfg, err := s.reserveSpeechBudget(ctx, tx, ttsCapability,
 		func(key, model, voice string) bool {
 			a, ok := s.adapters.TTS(key)
@@ -406,7 +439,7 @@ func (s *Server) synthesizeTTS(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if err := s.beginSpeechUsage(ctx, tx, userID, ttsCapability, idem, cfg, false); err != nil {
+	if err := s.beginSpeechUsage(ctx, tx, userID, ttsCapability, idem, cfg); err != nil {
 		s.fail(w, r, err)
 		return
 	}

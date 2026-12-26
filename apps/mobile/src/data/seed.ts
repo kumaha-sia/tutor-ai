@@ -249,21 +249,21 @@ export const plans: Plan[] = [
     benefits: ['All A1–C1 courses', '10 voice tutor minutes per month', '30 text messages per day', 'Placement test (retake every 14 days)'],
     limits: [
       { label: 'Tutor minutes', value: '10 / month' }, { label: 'Voice practice', value: 'Basic phrases' },
-      { label: 'Courses', value: 'Starter A1 course' }, { label: 'Assessments', value: 'Placement + quizzes' },
+      { label: 'Courses', value: 'All A1–C1 courses' }, { label: 'Assessments', value: 'Placement + quizzes' },
       { label: 'Insights', value: 'Basic' }, { label: 'Your path', value: 'Goal-based path' },
     ] },
   { id: 'pro-monthly', name: 'Pro Monthly', tagline: 'Full practice, billed monthly', priceLabel: 'Rp49.000', amountMinor: 49000, currency: 'IDR', interval: 'month',
     benefits: ['300 voice tutor minutes per month', 'Pro tutor modes (Interview, Workplace)', '300 text messages per day', '100 writing feedback per day'],
     limits: [
       { label: 'Tutor minutes', value: '300 / month' }, { label: 'Voice practice', value: 'Full sessions' },
-      { label: 'Courses', value: 'Starter A1 course' }, { label: 'Assessments', value: 'Placement + quizzes' },
+      { label: 'Courses', value: 'All A1–C1 courses' }, { label: 'Assessments', value: 'Placement + quizzes' },
       { label: 'Insights', value: 'Detailed trends' }, { label: 'Your path', value: 'Adaptive path' },
     ] },
   { id: 'pro-annual', name: 'Pro Annual', tagline: 'Best value, billed yearly', priceLabel: 'Rp399.000', amountMinor: 399000, currency: 'IDR', interval: 'year', recommended: true,
     benefits: ['Everything in Pro Monthly', '300 voice tutor minutes every month', 'Pro tutor modes (Interview, Workplace)'],
     limits: [
       { label: 'Tutor minutes', value: '300 / month' }, { label: 'Voice practice', value: 'Full sessions' },
-      { label: 'Courses', value: 'Starter A1 course' }, { label: 'Assessments', value: 'Placement + quizzes' },
+      { label: 'Courses', value: 'All A1–C1 courses' }, { label: 'Assessments', value: 'Placement + quizzes' },
       { label: 'Insights', value: 'Detailed trends' }, { label: 'Your path', value: 'Adaptive path' },
     ] },
 ];

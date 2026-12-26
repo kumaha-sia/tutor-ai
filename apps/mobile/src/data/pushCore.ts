@@ -253,7 +253,8 @@ const DEEP_LINK_ALIASES: Record<string, PushDeepLink> = {
 };
 
 const NOTIFICATION_KINDS = new Set([
-  'reminder', 'streak', 'review', 'recommendation', 'subscription', 'payment', 'product',
+  'reminder', 'streak', 'review', 'recommendation', 'subscription',
+  'payment', 'product', 'system',
 ]);
 
 /**

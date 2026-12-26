@@ -45,17 +45,15 @@ interface ConsentsResponse {
   recordingPolicy?: { version: string; text: string };
 }
 
-const RECORDING_POLICY_EN = 'Session audio is sent directly to the AI provider for processing and is not stored. '
-  + 'The conversation transcript is stored with your account as the session result until you delete it. '
-  + 'Sessions use voice quota based on the active duration measured by the server.';
-
 function toRecordingConsent(raw: ConsentsResponse): RecordingConsent {
   const recording = (raw.consents ?? []).find((c) => c.kind === 'recording');
   const version = raw.recordingPolicy?.version ?? recording?.policyVersion ?? '';
   return {
-    granted: recording?.granted ?? false,
+    // Consent to an older policy text does not carry over: the
+    // server refuses sessions until the current text is accepted.
+    granted: (recording?.granted ?? false) && recording?.policyVersion === version,
     policyVersion: version,
-    policyText: version === 'recording-v1' ? RECORDING_POLICY_EN : (raw.recordingPolicy?.text ?? ''),
+    policyText: raw.recordingPolicy?.text ?? '',
   };
 }
 

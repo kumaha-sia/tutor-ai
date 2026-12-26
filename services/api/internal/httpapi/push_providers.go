@@ -85,6 +85,40 @@ type pushMessage struct {
 	Body           string
 	Kind           string
 	NotificationID string
+	// DeepLink wajib ada di data payload (H1): klien hanya menavigasi
+	// tap notifikasi untuk deep link allowlist.
+	DeepLink string
+}
+
+// pushData adalah data payload bersama Expo/FCM: kind +
+// notificationId + deepLink (kontrak mobile pushCore.ts).
+func pushData(msg pushMessage) map[string]string {
+	deepLink := msg.DeepLink
+	if deepLink == "" {
+		deepLink = deepLinkForKind(msg.Kind)
+	}
+	return map[string]string{
+		"kind": msg.Kind, "notificationId": msg.NotificationID,
+		"deepLink": deepLink,
+	}
+}
+
+func expoPushPayload(msg pushMessage) []map[string]any {
+	return []map[string]any{{
+		"to": msg.Token, "title": msg.Title, "body": msg.Body, "sound": "default",
+		"data": pushData(msg),
+	}}
+}
+
+func fcmPushPayload(msg pushMessage) map[string]any {
+	return map[string]any{"message": map[string]any{
+		"token":        msg.Token,
+		"notification": map[string]string{"title": msg.Title, "body": msg.Body},
+		"data":         pushData(msg),
+		"android":      map[string]any{"priority": "high"},
+		"apns": map[string]any{"payload": map[string]any{
+			"aps": map[string]any{"sound": "default"}}},
+	}}
 }
 
 // pushSendError mengklasifikasikan kegagalan kirim: invalid = token
@@ -199,10 +233,7 @@ func (h *httpPushSender) expoRequest(ctx context.Context, cfg pushProviderConfig
 }
 
 func (h *httpPushSender) sendExpo(ctx context.Context, cfg pushProviderConfig, msg pushMessage) (string, error) {
-	payload := []map[string]any{{
-		"to": msg.Token, "title": msg.Title, "body": msg.Body, "sound": "default",
-		"data": map[string]string{"kind": msg.Kind, "notificationId": msg.NotificationID},
-	}}
+	payload := expoPushPayload(msg)
 	body, status, err := h.expoRequest(ctx, cfg, "/--/api/v2/push/send", payload)
 	if err != nil {
 		return "", err
@@ -398,14 +429,7 @@ func (h *httpPushSender) sendFCM(ctx context.Context, cfg pushProviderConfig, ms
 	if err != nil {
 		return "", err
 	}
-	payload := map[string]any{"message": map[string]any{
-		"token":        msg.Token,
-		"notification": map[string]string{"title": msg.Title, "body": msg.Body},
-		"data":         map[string]string{"kind": msg.Kind, "notificationId": msg.NotificationID},
-		"android":      map[string]any{"priority": "high"},
-		"apns": map[string]any{"payload": map[string]any{
-			"aps": map[string]any{"sound": "default"}}},
-	}}
+	payload := fcmPushPayload(msg)
 	raw, _ := json.Marshal(payload)
 	endpoint := h.fcmBaseURL() + "/v1/projects/" + url.PathEscape(cfg.Model) + "/messages:send"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(raw))

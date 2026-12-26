@@ -31,6 +31,9 @@ func (s *Server) loadProfile(r *http.Request, userID string) (*profile, error) {
 	err := s.pool.QueryRow(r.Context(), `SELECT display_name,goal,self_level,daily_target_minutes,
 		timezone,ui_language,onboarding_status,estimated_level FROM learner_profiles WHERE user_id=$1`, userID).
 		Scan(&p.DisplayName, &p.Goal, &p.SelfLevel, &p.DailyTargetMinutes, &p.Timezone, &p.UILanguage, &p.OnboardingStatus, &p.EstimatedLevel)
+	if err == nil && !onboardingGoalIDs[p.Goal] {
+		p.Goal = "" // pre-allowlist junk is never re-served
+	}
 	return &p, err
 }
 
@@ -71,6 +74,35 @@ type profilePatch struct {
 }
 
 var validLevels = map[string]bool{"Pre-A1": true, "A1": true, "A2": true, "B1": true, "B2": true, "C1": true, "C2": true}
+
+// Onboarding goals/interests are a closed vocabulary (the same ids
+// and labels the mobile onboarding offers): arbitrary strings are
+// rejected server-side and duplicates are removed, so stored
+// answers can never carry spam/injected entries.
+var onboardingGoalIDs = map[string]bool{
+	"daily": true, "work": true, "study": true,
+	"travel": true, "exam": true, "fluency": true,
+}
+
+var onboardingInterests = map[string]bool{
+	"Daily life": true, "Career": true, "Technology": true,
+	"Travel": true, "Culture": true, "Study": true,
+	"Hobbies": true, "Business": true, "Entertainment": true,
+}
+
+// dedupeAllowed keeps first occurrences of allowlisted items only;
+// used to clean answers stored before the allowlist existed.
+func dedupeAllowed(items []string, allowed map[string]bool) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, item := range items {
+		if allowed[item] && !seen[item] {
+			seen[item] = true
+			out = append(out, item)
+		}
+	}
+	return out
+}
 
 var localeRe = regexp.MustCompile(`^[a-z]{2,3}(-[A-Z]{2})?$`)
 
@@ -152,20 +184,28 @@ func validatePatch(p *profilePatch) map[string]string {
 		*p.MicrophoneChoice != "allowed" && *p.MicrophoneChoice != "text-only" {
 		fields["microphoneChoice"] = "Must be allowed or text-only"
 	}
-	if p.Goals != nil && len(*p.Goals) > 20 {
-		fields["goals"] = "Too many goals"
-	}
-	if p.Interests != nil && len(*p.Interests) > 50 {
-		fields["interests"] = "Too many interests"
-	}
-	for _, list := range []*[]string{p.Goals, p.Interests} {
-		if list != nil {
-			for _, item := range *list {
-				if utf8.RuneCountInString(item) > 80 {
-					fields["goals"] = "Items must be at most 80 characters"
-				}
+	if p.Goals != nil {
+		if len(*p.Goals) > len(onboardingGoalIDs) {
+			fields["goals"] = "Too many goals"
+		}
+		for _, item := range *p.Goals {
+			if !onboardingGoalIDs[item] {
+				fields["goals"] = "Unknown goal"
 			}
 		}
+	}
+	if p.Interests != nil {
+		if len(*p.Interests) > len(onboardingInterests) {
+			fields["interests"] = "Too many interests"
+		}
+		for _, item := range *p.Interests {
+			if !onboardingInterests[item] {
+				fields["interests"] = "Unknown interest"
+			}
+		}
+	}
+	if p.Goal != nil && *p.Goal != "" && !onboardingGoalIDs[*p.Goal] {
+		fields["goal"] = "Unknown goal"
 	}
 	if p.Name != nil && utf8.RuneCountInString(*p.Name) > 100 {
 		fields["name"] = "Name is too long"
@@ -224,11 +264,15 @@ func (s *Server) applyPatch(w http.ResponseWriter, r *http.Request, onboarding b
 	}
 	answers := onboardingAnswers{Goals: []string{}, Interests: []string{}}
 	_ = json.Unmarshal(answersRaw, &answers)
-	if answers.Goals == nil {
-		answers.Goals = []string{}
-	}
-	if answers.Interests == nil {
-		answers.Interests = []string{}
+	// Answers stored before the allowlist are cleaned on the way
+	// through, never re-served or re-saved as-is.
+	answers.Goals = dedupeAllowed(answers.Goals, onboardingGoalIDs)
+	answers.Interests = dedupeAllowed(answers.Interests, onboardingInterests)
+	if !onboardingGoalIDs[p.Goal] {
+		p.Goal = ""
+		if len(answers.Goals) > 0 {
+			p.Goal = answers.Goals[0]
+		}
 	}
 	if patch.DisplayName != nil {
 		p.DisplayName = strings.TrimSpace(*patch.DisplayName)
@@ -243,9 +287,11 @@ func (s *Server) applyPatch(w http.ResponseWriter, r *http.Request, onboarding b
 		}
 	}
 	if patch.Goals != nil {
-		answers.Goals = *patch.Goals
+		answers.Goals = dedupeAllowed(*patch.Goals, onboardingGoalIDs)
 		if len(answers.Goals) > 0 {
 			p.Goal = answers.Goals[0]
+		} else {
+			p.Goal = ""
 		}
 	}
 	if patch.SelfLevel != nil {
@@ -273,7 +319,7 @@ func (s *Server) applyPatch(w http.ResponseWriter, r *http.Request, onboarding b
 		answers.DailyMinutes = p.DailyTargetMinutes
 	}
 	if patch.Interests != nil {
-		answers.Interests = *patch.Interests
+		answers.Interests = dedupeAllowed(*patch.Interests, onboardingInterests)
 	}
 	if patch.NotificationsChoice != nil {
 		if *patch.NotificationsChoice == "" {
@@ -450,7 +496,9 @@ func (s *Server) getOnboarding(w http.ResponseWriter, r *http.Request) {
 	}
 	answers := onboardingAnswers{Goals: []string{}, Interests: []string{}, DailyMinutes: 10}
 	_ = json.Unmarshal(raw, &answers)
-	if len(answers.Goals) == 0 && p.Goal != "" {
+	answers.Goals = dedupeAllowed(answers.Goals, onboardingGoalIDs)
+	answers.Interests = dedupeAllowed(answers.Interests, onboardingInterests)
+	if len(answers.Goals) == 0 && onboardingGoalIDs[p.Goal] {
 		answers.Goals = []string{p.Goal}
 	}
 	// QA29 S14: do not present selfLevel as the experience answer.

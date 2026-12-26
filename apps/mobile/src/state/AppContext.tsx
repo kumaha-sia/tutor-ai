@@ -29,7 +29,7 @@ import {
 import { newIdempotencyKey } from '../data/httpClient';
 import { setAppLanguage, setConnectivityHandler, setSessionExpiredHandler } from '../data/httpClient';
 import { appLanguageKey, bootstrapSnapshotKey, clearDraft, onboardingDraftKey, readDraft, readDraftSync, writeDraft } from '../data/localDrafts';
-import { avatarInitials, consentToggleAfterFailure, parseBootstrapSnapshot, parseOnboardingDraft, serializeBootstrapSnapshot } from '../domain/format';
+import { DEFAULT_NOTIFICATION_PREFS, avatarInitials, consentToggleAfterFailure, parseBootstrapSnapshot, parseOnboardingDraft, serializeBootstrapSnapshot } from '../domain/format';
 import { RepositoryError } from '../data/repository';
 import { DEFAULT_THEME_MODE } from '../theme/tokens';
 import { setCurrentLanguage, t } from '../i18n/strings';
@@ -109,7 +109,7 @@ const demoSkills = (): ProgressState['skills'] => [
 ];
 
 const defaultPrefs = () => ({
-  notificationPrefs: { reminders: true, recommendations: true, subscription: true, productUpdates: false, reminderTime: '08:00' } as NotificationPrefs,
+  notificationPrefs: { ...DEFAULT_NOTIFICATION_PREFS } as NotificationPrefs,
   learningPrefs: { dailyGoalMinutes: 10, topics: [] as string[], targetAccent: 'American', correctionStyle: 'balanced' as const, difficulty: 'A1' as const } as LearningPrefs,
   accessibility: { appLanguage: 'en' as const, learningLanguage: 'English', subtitles: true, textScale: 1, reducedMotion: false, captions: true, audioSpeed: 1 } as AccessibilityPrefs,
   privacy: { analyticsConsent: false, recordingRetention: 'session-only' as const, aiProcessingConsent: false, marketingConsent: false } as PrivacyPrefs,
@@ -821,6 +821,18 @@ export function AppProvider({ children }: React.PropsWithChildren) {
   // and permission was granted earlier — never a fresh OS prompt.
   const pushSyncForUser = useRef<string | null>(null);
   const appOpenedForUser = useRef<string | null>(null);
+  // premium_activated: hanya transisi free -> berbayar dalam sesi ini
+  // (muat awal yang sudah premium bukan aktivasi baru).
+  const prevPlanRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!state.session.signedIn || state.bootStatus !== 'ready') return;
+    const planId = state.subscription.planId;
+    const prev = prevPlanRef.current;
+    prevPlanRef.current = planId;
+    if (prev === 'free' && planId !== 'free') {
+      trackAnalyticsEvent('premium_activated', { planId, source: 'checkout' });
+    }
+  }, [state.session.signedIn, state.bootStatus, state.subscription.planId]);
   useEffect(() => {
     const signedIn = state.session.signedIn && state.bootStatus === 'ready';
     setAnalyticsConsent(
@@ -1033,6 +1045,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       };
     },
     startLesson: (lessonId) => {
+      trackAnalyticsEvent('lesson_started', { lessonId, source: 'lesson' });
       if (DEMO_MODE) return;
       lessonApi.start(lessonId)
         .then((r) => {
@@ -1106,6 +1119,11 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         ?? (reviewIntentKeys.current[intent] = newIdempotencyKey());
       const result = await adaptiveApi.reviewVocabulary(id, grade, key);
       delete reviewIntentKeys.current[intent];
+      if (!result.replayed) {
+        trackAnalyticsEvent('review_completed', {
+          source: 'review', passed: grade > 0,
+        });
+      }
       // Apply the server result immediately, then refetch the whole
       // adaptive state (mastery vocabulary evidence changed too).
       patch((s) => (s.adaptive
@@ -1227,7 +1245,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       patch((s) => ({ ...s, privacy: { ...s.privacy, aiProcessingConsent: granted } }));
       if (DEMO_MODE) return;
       try {
-        await userApi.recordConsent('ai_processing', granted, 'ai-processing-v1');
+        await userApi.recordConsent('ai_processing', granted); // server records its current policy version
         queuePrefs({ privacy: { aiProcessingConsent: granted } });
       } catch (e) {
         patch((s) => ({
@@ -1242,6 +1260,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     setConsent: async (kind, granted) => {
       const key = kind === 'analytics' ? 'analyticsConsent' : 'marketingConsent';
       const previous = stateRef.current.privacy[key];
+      const previousProductUpdates = stateRef.current.notificationPrefs.productUpdates;
       // Opting out of analytics drops the queued events immediately,
       // before the server round-trip (docs/bmad/65).
       if (kind === 'analytics') {
@@ -1258,7 +1277,12 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       if (DEMO_MODE) return;
       try {
         await userApi.recordConsent(kind, granted);
-        queuePrefs({ privacy: { [key]: granted } });
+        // M1: marketing consent juga menulis pref productUpdates ke
+        // server, supaya toggle notifikasi dan consent tidak berbeda
+        // sesudah bootstrap berikutnya.
+        queuePrefs(kind === 'marketing'
+          ? { privacy: { [key]: granted }, notifications: { productUpdates: granted } }
+          : { privacy: { [key]: granted } });
       } catch (e) {
         // QA32 S1: revert — the switch must match the server record.
         if (kind === 'analytics') {
@@ -1271,7 +1295,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
           ...s,
           privacy: { ...s.privacy, [key]: consentToggleAfterFailure(previous) },
           notificationPrefs: kind === 'marketing'
-            ? { ...s.notificationPrefs, productUpdates: consentToggleAfterFailure(previous) }
+            ? { ...s.notificationPrefs, productUpdates: previousProductUpdates }
             : s.notificationPrefs,
           offline: isOfflineError(e) ? true : s.offline,
         }));

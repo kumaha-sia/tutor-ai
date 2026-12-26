@@ -311,9 +311,12 @@ func skillLabel(lang, skill string) string {
 }
 
 // recommendLessons orders unlocked, unfinished lessons for this
-// learner. Pure given its inputs, unit-tested directly.
+// learner. Lessons above unlockedRank (estimated level raised by
+// passed level assessments) are never recommended, except courses
+// the learner already has progress in (grandfather/resume). Pure
+// given its inputs, unit-tested directly.
 func recommendLessons(lessons []pathLesson, mastery []skillMastery,
-	estimatedLevel string, premium bool, lang string, limit int) []map[string]any {
+	estimatedLevel string, unlockedRank int, premium bool, lang string, limit int) []map[string]any {
 	masteryOf := map[string]*int{}
 	focusSkill := ""
 	focusMastery := 101
@@ -324,9 +327,15 @@ func recommendLessons(lessons []pathLesson, mastery []skillMastery,
 			focusSkill = m.skill
 		}
 	}
-	estRank, ok := levelRank[estimatedLevel]
-	if !ok || estRank == 0 {
-		estRank = levelRank["A1"]
+	estRank := effectiveLevelRank(estimatedLevel)
+	if unlockedRank < estRank {
+		unlockedRank = estRank
+	}
+	grandfathered := map[string]bool{}
+	for _, l := range lessons {
+		if l.state != "" {
+			grandfathered[l.course] = true
+		}
 	}
 	type cand struct {
 		l          pathLesson
@@ -340,6 +349,10 @@ func recommendLessons(lessons []pathLesson, mastery []skillMastery,
 	for _, l := range lessons {
 		if l.locked || l.state == "selesai" {
 			continue
+		}
+		if rank, ok := levelRank[l.level]; ok && rank > unlockedRank &&
+			l.state == "" && !grandfathered[l.course] {
+			continue // inter-level gate: never recommend above level
 		}
 		c := cand{l: l, group: 1, weakMatch: 1, skillKey: 45}
 		if l.state == "sedang" {
@@ -583,8 +596,13 @@ func (s *Server) getAdaptive(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	unlockedRank, err := s.unlockedLevelRank(ctx, tx, userID, estimatedLevel)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	lang := requestLang(r)
-	recommendations := recommendLessons(lessons, mastery, estimatedLevel, premium, lang, 5)
+	recommendations := recommendLessons(lessons, mastery, estimatedLevel, unlockedRank, premium, lang, 5)
 	var recommended any
 	if len(recommendations) > 0 {
 		recommended = recommendations[0]

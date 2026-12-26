@@ -35,12 +35,13 @@ func TestSpeechProvidersFakeEndToEnd(t *testing.T) {
 	audio := base64.StdEncoding.EncodeToString(make([]byte, 32000))
 
 	// Not configured yet (seed disabled, no key): honest 503.
+	// Consent is checked before provider routing: without consent
+	// the answer is the consent prompt, never a bare provider 503.
 	code, body, raw := do(t, ts, "POST", "/v1/pronunciation/assess", access,
 		map[string]any{"referenceText": "Good morning.", "audioBase64": audio}, nil)
-	if code != 503 {
-		t.Fatalf("belum konfigurasi harus 503, dapat %d %s", code, raw)
+	if code != 403 || errCode(body) != "CONSENT_REQUIRED" {
+		t.Fatalf("tanpa consent harus 403 CONSENT_REQUIRED sebelum 503 provider, dapat %d %s", code, raw)
 	}
-	_ = body
 
 	// Admin: keys + enable (+ Cartesia voice id).
 	for _, p := range []struct{ cap, key string }{

@@ -80,6 +80,125 @@ func objectiveFromBody(body string) string {
 	return ""
 }
 
+// courseTopics prefers authored topics; otherwise the module
+// titles are the honest topic list (extraction, not invention).
+func courseTopics(doc *Document) []string {
+	topics := []string{}
+	seen := map[string]bool{}
+	for _, topic := range doc.Course.Topics {
+		topic = strings.TrimSpace(topic)
+		if topic != "" && !seen[strings.ToLower(topic)] {
+			seen[strings.ToLower(topic)] = true
+			topics = append(topics, topic)
+		}
+	}
+	if len(topics) > 0 {
+		return topics
+	}
+	for _, mod := range doc.Modules {
+		if title := strings.TrimSpace(mod.Title); title != "" {
+			topics = append(topics, title)
+		}
+	}
+	return topics
+}
+
+// courseOutcome prefers the authored outcome; otherwise the first
+// sentence of the authored description.
+func courseOutcome(doc *Document) string {
+	if outcome := strings.TrimSpace(doc.Course.Outcome); outcome != "" {
+		return outcome
+	}
+	desc := strings.TrimSpace(doc.Course.Description)
+	if i := strings.Index(desc, ". "); i > 0 {
+		return desc[:i+1]
+	}
+	return desc
+}
+
+// coursePrerequisites prefers the authored text; otherwise it is
+// derived from the level chain the gating enforces.
+func coursePrerequisites(doc *Document) string {
+	if prereq := strings.TrimSpace(doc.Course.Prerequisites); prereq != "" {
+		return prereq
+	}
+	idx := levelIndex(doc.Level)
+	if idx == 0 {
+		return "No previous English needed — this is the starting level."
+	}
+	return fmt.Sprintf("English at %s level (pass the %s assessment or place at %s).",
+		Levels[idx-1], Levels[idx-1], doc.Level)
+}
+
+// containsWord reports whether word occurs in text (already
+// lowercased) on non-alphanumeric boundaries, so "cat" does not
+// match "category" but "energy-saving" and "don't" still match.
+func containsWord(text, word string) bool {
+	for start := 0; start+len(word) <= len(text); {
+		i := strings.Index(text[start:], word)
+		if i < 0 {
+			return false
+		}
+		i += start
+		before := i == 0 || !isWordByte(text[i-1])
+		after := i+len(word) == len(text) || !isWordByte(text[i+len(word)])
+		if before && after {
+			return true
+		}
+		start = i + 1
+	}
+	return false
+}
+
+func isWordByte(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= '0' && b <= '9'
+}
+
+// lessonVocabularyIDs resolves the lesson's vocabulary_ids:
+// authored words first (validated against the document), otherwise
+// vocabulary words that actually appear in the lesson title, body
+// or questions, in vocabulary order, capped at 8.
+func lessonVocabularyIDs(doc *Document, lesson Lesson) []string {
+	lower := strings.ToLower(doc.Level)
+	ids := []string{}
+	seen := map[string]bool{}
+	add := func(word string) {
+		id := "v-" + lower + "-" + Slugify(word)
+		if id != "v-"+lower+"-" && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	if len(lesson.Vocabulary) > 0 {
+		for _, word := range lesson.Vocabulary {
+			add(strings.TrimSpace(word))
+		}
+		return ids
+	}
+	var text strings.Builder
+	text.WriteString(lesson.Title)
+	text.WriteString("\n")
+	text.WriteString(lesson.Body)
+	for _, q := range lesson.Questions {
+		text.WriteString("\n")
+		text.WriteString(q.Prompt)
+		for _, opt := range q.Options {
+			text.WriteString("\n")
+			text.WriteString(opt)
+		}
+	}
+	haystack := strings.ToLower(text.String())
+	for _, v := range doc.Vocabulary {
+		if len(ids) >= 8 {
+			break
+		}
+		if containsWord(haystack, strings.ToLower(strings.TrimSpace(v.Word))) {
+			add(v.Word)
+		}
+	}
+	return ids
+}
+
 func lessonDurationMinutes(lesson Lesson) int {
 	if lesson.Kind == "writing" && len(lesson.Questions) == 0 {
 		return 8
@@ -100,13 +219,17 @@ func lessonDurationMinutes(lesson Lesson) int {
 // version bump). Mapping:
 //
 //	course      -> courses (level_from/level_to = level; skills
-//	               derived from lessons; outcome/icon/pro_only/
-//	               prerequisites/topics keep existing values)
+//	               derived from lessons; outcome/topics/
+//	               prerequisites from the file, derived from
+//	               description/modules/level when absent;
+//	               icon/pro_only keep existing values)
 //	modules     -> modules, sort_order = file order
 //	lessons     -> lessons, sort_order = global file order (the
 //	               learning-path lock chain), objective derived
 //	               from the first body line, xp_reward 20,
-//	               vocabulary_ids/pro_only keep existing values
+//	               vocabulary_ids from authored lesson vocabulary
+//	               (else words appearing in the lesson text);
+//	               pro_only keeps its existing value
 //	body        -> lesson_blocks "<lesson>-body" (kind writing for
 //	               writing lessons, else explanation)
 //	questions   -> exercises "<lesson>-q<N>" (correct_index stays
@@ -218,14 +341,18 @@ func Import(ctx context.Context, pool *pgxpool.Pool, doc *Document, actorID, sou
 		}
 	}
 	skillsJSON, _ := json.Marshal(skills)
+	topicsJSON, _ := json.Marshal(courseTopics(doc))
 	if _, err := exec(`INSERT INTO courses(slug,version,title,level,description,
 		outcome,level_from,level_to,topics,skills,icon,pro_only,prerequisites,status)
-		VALUES($1,1,$2,$3,$4,'',$3,$3,'[]',$5,'book-outline',false,'','published')
+		VALUES($1,1,$2,$3,$4,$5,$3,$3,$6,$7,'book-outline',false,$8,'published')
 		ON CONFLICT (slug,version) DO UPDATE SET title=EXCLUDED.title,
 		level=EXCLUDED.level,description=EXCLUDED.description,
+		outcome=EXCLUDED.outcome,topics=EXCLUDED.topics,
+		prerequisites=EXCLUDED.prerequisites,
 		level_from=EXCLUDED.level_from,level_to=EXCLUDED.level_to,
 		skills=EXCLUDED.skills,status='published'`,
-		doc.Course.Slug, doc.Course.Title, level, doc.Course.Description, skillsJSON); err != nil {
+		doc.Course.Slug, doc.Course.Title, level, doc.Course.Description,
+		courseOutcome(doc), topicsJSON, skillsJSON, coursePrerequisites(doc)); err != nil {
 		return nil, fmt.Errorf("course: %w", err)
 	}
 
@@ -244,18 +371,21 @@ func Import(ctx context.Context, pool *pgxpool.Pool, doc *Document, actorID, sou
 		for _, lesson := range mod.Lessons {
 			sortOrder++
 			lessonSlugs = append(lessonSlugs, lesson.Slug)
+			vocabIDsJSON, _ := json.Marshal(lessonVocabularyIDs(doc, lesson))
 			if _, err := exec(`INSERT INTO lessons(slug,version,course_slug,module_slug,title,
 				objective,level,sort_order,kind,skill,duration_minutes,xp_reward,
 				vocabulary_ids,pro_only,status)
-				VALUES($1,1,$2,$3,$4,$5,$6,$7,$8,$9,$10,20,'[]',false,'published')
+				VALUES($1,1,$2,$3,$4,$5,$6,$7,$8,$9,$10,20,$11,false,'published')
 				ON CONFLICT (slug,version) DO UPDATE SET course_slug=EXCLUDED.course_slug,
 				module_slug=EXCLUDED.module_slug,title=EXCLUDED.title,
 				objective=EXCLUDED.objective,level=EXCLUDED.level,
 				sort_order=EXCLUDED.sort_order,kind=EXCLUDED.kind,skill=EXCLUDED.skill,
-				duration_minutes=EXCLUDED.duration_minutes,xp_reward=20,status='published'`,
+				duration_minutes=EXCLUDED.duration_minutes,xp_reward=20,
+				vocabulary_ids=EXCLUDED.vocabulary_ids,status='published'`,
 				lesson.Slug, doc.Course.Slug, mod.Slug, lesson.Title,
 				objectiveFromBody(lesson.Body), level, sortOrder,
-				lesson.Kind, lesson.Skill, lessonDurationMinutes(lesson)); err != nil {
+				lesson.Kind, lesson.Skill, lessonDurationMinutes(lesson),
+				vocabIDsJSON); err != nil {
 				return nil, fmt.Errorf("lesson %s: %w", lesson.Slug, err)
 			}
 

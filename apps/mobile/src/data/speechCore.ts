@@ -244,6 +244,8 @@ export interface PronunciationResult {
   pronScore: number;
   recognizedText: string;
   words: PronunciationWord[];
+  /** Server-awarded XP (at most once per day, score >= 60). */
+  xpEarned?: number;
 }
 
 function num(value: unknown): number | null {
@@ -251,7 +253,7 @@ function num(value: unknown): number | null {
 }
 
 export function parsePronunciationResponse(raw: unknown): PronunciationResult {
-  const body = raw as { referenceText?: unknown; result?: Record<string, unknown> } | null;
+  const body = raw as { referenceText?: unknown; result?: Record<string, unknown>; xpEarned?: unknown } | null;
   const result = body?.result;
   if (!body || typeof body.referenceText !== 'string' || !result) {
     throw new RepositoryError('SERVICE_UNAVAILABLE', t('speechBadResponse'));
@@ -284,6 +286,7 @@ export function parsePronunciationResponse(raw: unknown): PronunciationResult {
     pronScore: pron,
     recognizedText: typeof result.recognizedText === 'string' ? result.recognizedText : '',
     words,
+    ...(num(body.xpEarned) !== null ? { xpEarned: num(body.xpEarned) as number } : {}),
   };
 }
 

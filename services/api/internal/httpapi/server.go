@@ -37,7 +37,10 @@ type Server struct {
 	adapters   *voiceprovider.Registry
 	payAdapter paymentAdapter // tests inject a fake gateway
 	pushSender pushSender     // tests inject a fake Expo/FCM sender
-	live       *liveRegistry
+	// pushCursor: keyset rotation scheduler push (L2, push.go).
+	pushCursorMu sync.Mutex
+	pushCursor   string
+	live         *liveRegistry
 	// mailSender, when set (tests), replaces the SMTP sender and
 	// counts as configured delivery. Production uses env SMTP only.
 	mailSender func(to, subject, body string) error

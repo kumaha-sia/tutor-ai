@@ -238,11 +238,17 @@ const cefrIndex = (level: string): number => {
  *  payloads without the flag) when the previous lesson in course
  *  order is not completed. Completed lessons are never locked. */
 export function lessonLockView(
-  lesson: { id: string; locked?: boolean; prerequisiteLessonId?: string; blocks?: unknown[] },
+  lesson: { id: string; locked?: boolean; levelLocked?: boolean; requiredLevel?: string;
+    unlockAssessmentTypeId?: string; prerequisiteLessonId?: string; blocks?: unknown[] },
   completedIds: string[],
   courseLessonIds?: string[],
-): { locked: boolean; prerequisiteLessonId?: string } {
+): { locked: boolean; prerequisiteLessonId?: string; levelLocked?: boolean;
+  requiredLevel?: string; unlockAssessmentTypeId?: string } {
   if (completedIds.includes(lesson.id)) return { locked: false };
+  if (lesson.levelLocked) {
+    return { locked: true, levelLocked: true, requiredLevel: lesson.requiredLevel,
+      unlockAssessmentTypeId: lesson.unlockAssessmentTypeId };
+  }
   if (lesson.locked) return { locked: true, prerequisiteLessonId: lesson.prerequisiteLessonId };
   if (courseLessonIds) {
     const i = courseLessonIds.indexOf(lesson.id);
@@ -251,6 +257,12 @@ export function lessonLockView(
     }
   }
   return { locked: false };
+}
+
+/** "level-a1" -> "A1" for level-lock copy; "" when not a level assessment. */
+export function unlockLevelLabel(typeId?: string): string {
+  if (!typeId || !typeId.startsWith('level-')) return '';
+  return typeId.slice('level-'.length).toUpperCase();
 }
 
 /** T1: reminder preview copy from the chosen goal only — the account
@@ -1115,7 +1127,7 @@ export function assessmentDescriptionCopy(type: { id: string; description: strin
 /** H1/M9: the active course follows the in-progress lesson, else the
  *  course at (or nearest below) the estimated level with open
  *  lessons, else the first course with open lessons. */
-export interface CourseLike { id: string; levelFrom: string; levelTo?: string; lessonIds: string[] }
+export interface CourseLike { id: string; levelFrom: string; levelTo?: string; lessonIds: string[]; levelLocked?: boolean }
 export interface LessonLike { id: string; courseId: string; level: string }
 export function pickActiveCourse<T extends CourseLike>(
   courses: T[], completedIds: string[], inProgressLessonId: string | null | undefined,
@@ -1125,8 +1137,10 @@ export function pickActiveCourse<T extends CourseLike>(
   const inProgress = inProgressLessonId
     ? courses.find((c) => c.lessonIds.includes(inProgressLessonId)) : undefined;
   if (inProgress) return inProgress;
-  const open = courses.filter((c) => c.lessonIds.some((id) => !completedIds.includes(id)));
-  const pool = open.length ? open : courses;
+  const open = courses.filter((c) => !c.levelLocked
+    && c.lessonIds.some((id) => !completedIds.includes(id)));
+  const pool = open.length ? open : courses.filter((c) => !c.levelLocked);
+  if (!pool.length) return courses[0];
   const target = cefrIndex(estimatedLevel);
   return [...pool].sort((a, b) => {
     const da = Math.abs(cefrIndex(a.levelFrom) - target) + (cefrIndex(a.levelFrom) > target ? 0.5 : 0);
@@ -1143,7 +1157,7 @@ export function nextLessonCourseAware<L extends LessonLike, C extends CourseLike
 ): L | undefined {
   const byId = new Map(lessons.map((l) => [l.id, l]));
   const openIn = (course?: C, fromIndex = 0): L | undefined => {
-    if (!course) return undefined;
+    if (!course || course.levelLocked) return undefined;
     for (let i = fromIndex; i < course.lessonIds.length; i += 1) {
       const lesson = byId.get(course.lessonIds[i]);
       if (lesson && !completedIds.includes(lesson.id) && lesson.id !== opts.afterLessonId) return lesson;
@@ -1350,6 +1364,19 @@ export function lessonActiveSeconds(startedAtMs: number, nowMs: number, estimate
 
 /** L4: one reminder-time list everywhere (onboarding + settings). */
 export const REMINDER_TIMES = ['07:00', '08:00', '12:30', '19:00', '20:30', '21:00'] as const;
+
+/** Satu sumber default notifikasi (M1): sama persis dengan
+ *  defaultNotificationPrefs() server — reminder 19:00 dan
+ *  productUpdates OFF (marketing opt-in). Onboarding menampilkan
+ *  reminderTime ini terpilih sebelum pengguna mengubahnya. */
+export const DEFAULT_REMINDER_TIME = '19:00';
+export const DEFAULT_NOTIFICATION_PREFS = {
+  reminders: true,
+  recommendations: true,
+  subscription: true,
+  productUpdates: false,
+  reminderTime: DEFAULT_REMINDER_TIME,
+} as const;
 
 /** M11: group a 12-lesson course into its 4 modules of 3 (catalog
  *  order); smaller courses stay one unlabelled group. */

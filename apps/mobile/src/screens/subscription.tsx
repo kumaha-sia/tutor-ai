@@ -76,7 +76,13 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
                     ? t('previewOnlyNoPaymentIsTaken')
                     : t('checkoutIsNotAvailableYetSoThere')}
               </AppText>
-              {!current ? (
+              {current && plan.interval !== 'free' ? (
+                // S5: plan yang sedang aktif tetap bisa diperpanjang
+                // (checkout plan yang sama menambah periode berikutnya).
+                <Button variant={plan.recommended ? 'white' : 'primary'}
+                  title={t('renewPlan', { v0: plan.name })}
+                  onPress={() => nav.navigate({ name: 'Checkout', planId: plan.id })} />
+              ) : !current ? (
                 <Button variant={plan.recommended ? 'white' : 'primary'}
                   title={plan.id === 'free' ? t('switchToFree') : DEMO_MODE ? t('choose', { v0: plan.name }) : t('checkoutNotAvailableYetE70A', { v0: plan.name })}
                   onPress={() => plan.id === 'free'
@@ -136,8 +142,10 @@ export function PlanComparisonScreen({ nav }: ScreenProps) {
                 </View>
               ))}
             </Card>
-            {(plans.data ?? []).filter((p) => p.id !== 'free' && p.id !== state.subscription.planId).map((p) => (
-              <Button key={p.id} title={DEMO_MODE ? t('choose9E54', { v0: p.name, v1: p.priceLabel, v2: p.interval }) : t('checkoutNotAvailableYet22D8', { v0: p.name, v1: p.priceLabel, v2: p.interval })}
+            {(plans.data ?? []).filter((p) => p.id !== 'free').map((p) => (
+              <Button key={p.id} title={p.id === state.subscription.planId
+                ? t('renewPlanPrice', { v0: p.name, v1: p.priceLabel, v2: p.interval })
+                : DEMO_MODE ? t('choose9E54', { v0: p.name, v1: p.priceLabel, v2: p.interval }) : t('checkoutNotAvailableYet22D8', { v0: p.name, v1: p.priceLabel, v2: p.interval })}
                 variant={p.recommended ? 'primary' : 'secondary'}
                 onPress={() => nav.navigate({ name: 'Checkout', planId: p.id })} />
             ))}
@@ -282,7 +290,7 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
             })} />
         ) : outcome === 'paid' ? (
           <Button title={t('startLearningWithPremium')} onPress={() => nav.resetToTab('learn')} />
-        ) : order && (outcome === 'pending' || outcome === 'unknown') ? (
+        ) : order && (outcome === 'pending' || outcome === 'unknown' || outcome === 'refund_requested') ? (
           <Button title={checking ? t('checkingPaymentStatus') : t('checkPaymentStatus')}
             loading={checking} disabled={checking}
             onPress={() => void checkPaymentStatus()} />
@@ -334,6 +342,8 @@ export function CheckoutScreen({ nav, planId }: ScreenProps & { planId: string }
           {outcome === 'failed' ? <AppText color="secondary">{t('paymentFailedStatus')}</AppText> : null}
           {outcome === 'expired' ? <AppText color="secondary">{t('paymentExpiredStatus')}</AppText> : null}
           {outcome === 'cancelled' ? <AppText color="secondary">{t('paymentCancelledStatus')}</AppText> : null}
+          {outcome === 'partially_refunded' ? <AppText color="secondary">{t('paymentPartiallyRefundedStatus')}</AppText> : null}
+          {outcome === 'refund_requested' ? <AppText color="secondary">{t('paymentRefundRequestedStatus')}</AppText> : null}
           {(outcome === 'pending' || outcome === 'unknown') && isSafeCheckoutUrl(order.checkoutUrl) ? (
             <Button title={t('reopenCheckout')} variant="secondary"
               onPress={() => void openCheckoutPage(order.checkoutUrl)} />
@@ -557,7 +567,7 @@ export function SubscriptionManageScreen({ nav }: ScreenProps) {
       ) : sub.invoices.map((invoice) => (
         <Card key={invoice.id}>
           <ListRow icon="receipt-outline" title={invoice.amountLabel}
-            subtitle={`${formatDate(invoice.date)} · ${tPhrase(invoice.status.charAt(0).toUpperCase() + invoice.status.slice(1))}`} value="Preview" />
+            subtitle={`${formatDate(invoice.date)} · ${tPhrase(invoice.status.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()))}`} value="Preview" />
         </Card>
       ))}
     </Page>

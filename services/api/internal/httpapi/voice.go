@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/kumaha-sia/tutor-ai/services/api/internal/platform"
 )
 
@@ -22,17 +20,30 @@ import (
 const (
 	voiceCapability        = "realtime_conversation"
 	promptTemplateVersion  = "lerivo-tutor-v1"
-	recordingPolicyVersion = "recording-v1"
-	analyticsPolicyVersion = "analytics-v1"
-	analyticsPolicyText    = "Anonymous usage analytics help us see which lessons and features are used. " +
+	recordingPolicyVersion = "recording-v2"
+	analyticsPolicyVersion = "analytics-v2"
+	analyticsPolicyText    = "Usage analytics linked to your account (pseudonymous, not anonymous) help us see which lessons and features are used. " +
 		"No lesson answers, transcripts, or recordings are included. Off unless you turn it on."
-	marketingPolicyVersion = "marketing-v1"
-	marketingPolicyText    = "Product update emails about new LERIVO features and lessons. " +
+	analyticsPolicyTextID = "Analitik penggunaan yang terikat ke akunmu (pseudonim, bukan anonim) membantu kami melihat pelajaran dan fitur yang dipakai. " +
+		"Tidak termasuk jawaban pelajaran, transkrip, atau rekaman. Mati kecuali kamu menyalakannya."
+	marketingPolicyVersion = "marketing-v2"
+	marketingPolicyText    = "Product update emails and push notifications about new LERIVO features and lessons. " +
 		"Separate opt-in, off by default, and you can turn it off any time."
-	recordingPolicyText = "Session audio is sent directly to the AI provider for processing and is not stored. " +
-		"The conversation transcript is stored with your account as the session result until you delete it. " +
-		"Sessions use voice quota based on the active duration measured by the server."
+	marketingPolicyTextID = "Email dan notifikasi push info produk tentang fitur dan pelajaran baru LERIVO. " +
+		"Pilihan terpisah, mati secara bawaan, dan bisa dimatikan kapan saja."
+	recordingPolicyText = "Your microphone audio in live voice sessions and pronunciation practice is sent to the AI provider for processing and is not stored by LERIVO. " +
+		"The live-session transcript and your pronunciation scores are stored with your account until you delete them. " +
+		"Live sessions use voice quota based on the active duration measured by the server. " +
+		"You can turn this off any time; turning it off ends a live session in progress."
+	recordingPolicyTextID = "Audio mikrofonmu di sesi suara langsung dan latihan pengucapan dikirim ke penyedia AI untuk diproses dan tidak disimpan oleh LERIVO. " +
+		"Transkrip sesi langsung dan skor pengucapanmu disimpan di akunmu sampai kamu menghapusnya. " +
+		"Sesi langsung memakai kuota suara berdasarkan durasi aktif yang diukur server. " +
+		"Kamu bisa mematikannya kapan saja; mematikannya mengakhiri sesi langsung yang sedang berjalan."
 )
+
+func recordingPolicyTextFor(lang string) string {
+	return pick(lang, recordingPolicyTextID, recordingPolicyText)
+}
 
 var validCorrectionStyles = map[string]bool{"gentle": true, "balanced": true, "strict": true}
 
@@ -129,11 +140,48 @@ func (s *Server) postConsent(w http.ResponseWriter, r *http.Request) {
 			"policyVersion does not match the current policy", nil)
 		return
 	}
-	if _, err := s.pool.Exec(r.Context(), `INSERT INTO consents(id,user_id,kind,granted,policy_version,source)
+	ctx := r.Context()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `INSERT INTO consents(id,user_id,kind,granted,policy_version,source)
 		VALUES($1,$2,$3,$4,$5,'mobile')`,
 		platform.NewUUID(), claims(r).Subject, req.Kind, req.Granted, req.PolicyVersion); err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if req.Kind == "marketing" {
+		// M1 satu sumber: marketing consent menulis pref
+		// productUpdates yang sama di transaksi yang sama.
+		if _, err := tx.Exec(ctx, `INSERT INTO user_preferences(user_id,prefs)
+			VALUES($1, jsonb_build_object('notifications',
+				jsonb_build_object('productUpdates', $2::boolean)))
+			ON CONFLICT (user_id) DO UPDATE SET
+				prefs = jsonb_set(
+					jsonb_set(user_preferences.prefs, '{notifications}',
+						COALESCE(user_preferences.prefs->'notifications', '{}'::jsonb), true),
+					'{notifications,productUpdates}', to_jsonb($2::boolean), true),
+				updated_at=now()`,
+			claims(r).Subject, req.Granted); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// Revoking recording consent cuts the learner's live voice
+	// session immediately; reserved sessions then fail the consent
+	// re-check at replay/connect.
+	if req.Kind == "recording" && !req.Granted {
+		if killed := s.live.killUser(claims(r).Subject); killed > 0 {
+			s.log.Info("recording consent revoked: live sessions cut",
+				"user_id", claims(r).Subject, "sessions", killed)
+		}
 	}
 	s.getConsents(w, r)
 }
@@ -162,24 +210,28 @@ func (s *Server) getConsents(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	lang := requestLang(r)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"consents": items,
 		"recordingPolicy": map[string]any{
-			"version": recordingPolicyVersion, "text": recordingPolicyText,
+			"version": recordingPolicyVersion, "text": recordingPolicyTextFor(lang),
 		},
 		"aiProcessingPolicy": map[string]any{
-			"version": aiPolicyVersion, "text": aiPolicyText,
+			"version": aiPolicyVersion, "text": aiPolicyTextFor(lang),
 		},
 		"analyticsPolicy": map[string]any{
-			"version": analyticsPolicyVersion, "text": analyticsPolicyText,
+			"version": analyticsPolicyVersion,
+			"text":    pick(lang, analyticsPolicyTextID, analyticsPolicyText),
 		},
 		"marketingPolicy": map[string]any{
-			"version": marketingPolicyVersion, "text": marketingPolicyText,
+			"version": marketingPolicyVersion,
+			"text":    pick(lang, marketingPolicyTextID, marketingPolicyText),
 		},
 	})
 }
 
-func hasRecordingConsent(ctx context.Context, tx pgx.Tx, userID string) (bool, error) {
+// hasRecordingConsent accepts a tx or the pool (rowQuerier).
+func hasRecordingConsent(ctx context.Context, tx rowQuerier, userID string) (bool, error) {
 	var granted bool
 	var version string
 	err := tx.QueryRow(ctx, `SELECT granted,policy_version FROM consents WHERE user_id=$1 AND kind='recording'
@@ -923,6 +975,7 @@ func (s *Server) reapOnce(ctx context.Context) {
 	s.reapTextReservations(ctx)
 	s.purgeExpiredExports(ctx)
 	s.purgeRetainedTranscripts(ctx)
+	s.reapDisabledProviders(ctx)
 	rows, err := s.pool.Query(ctx, `SELECT id FROM voice_sessions
 		WHERE status='reserved' AND stream_token_expires_at < $1`, s.now())
 	if err == nil {

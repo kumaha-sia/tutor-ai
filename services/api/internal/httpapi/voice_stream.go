@@ -28,9 +28,11 @@ var errKillSwitch = errors.New("kill switch admin")
 var errProviderDisabledAtConnect = errors.New("provider disabled or out of budget at connect")
 
 type liveSession struct {
-	id         string
-	capability string
-	cancel     context.CancelCauseFunc
+	id          string
+	userID      string
+	capability  string
+	providerKey string
+	cancel      context.CancelCauseFunc
 }
 
 type liveRegistry struct {
@@ -83,10 +85,30 @@ func (r *liveRegistry) killSession(id string) {
 // killCapability disconnects every active session of a capability
 // (admin kill switch). Returns how many were cut.
 func (r *liveRegistry) killCapability(capability string) int {
+	return r.killWhere(func(ls *liveSession) bool { return ls.capability == capability })
+}
+
+// killProvider disconnects active sessions of ONE provider, even
+// when other providers for the capability stay enabled: disabling
+// a provider must cut its own live sessions, not only refuse new
+// ones. Returns how many were cut.
+func (r *liveRegistry) killProvider(capability, providerKey string) int {
+	return r.killWhere(func(ls *liveSession) bool {
+		return ls.capability == capability && ls.providerKey == providerKey
+	})
+}
+
+// killUser disconnects every active session of one learner
+// (recording consent revoked, account deletion).
+func (r *liveRegistry) killUser(userID string) int {
+	return r.killWhere(func(ls *liveSession) bool { return ls.userID == userID })
+}
+
+func (r *liveRegistry) killWhere(match func(*liveSession) bool) int {
 	r.mu.Lock()
 	var victims []*liveSession
 	for _, ls := range r.byID {
-		if ls.capability == capability {
+		if match(ls) {
 			victims = append(victims, ls)
 		}
 	}
@@ -95,6 +117,57 @@ func (r *liveRegistry) killCapability(capability string) int {
 		ls.cancel(errKillSwitch)
 	}
 	return len(victims)
+}
+
+// reapDisabledProviders enforces the per-provider kill switch on
+// sessions that already exist: live sessions of a disabled provider
+// are disconnected (other providers' sessions keep running) and
+// reserved-but-never-connected sessions of that provider settle 0.
+// Runs on the reaper tick; the stream heartbeat enforces the same
+// rule between ticks.
+func (s *Server) reapDisabledProviders(ctx context.Context) {
+	rows, err := s.pool.Query(ctx, `SELECT provider_key FROM provider_configs
+		WHERE capability=$1 AND enabled=false`, voiceCapability)
+	if err != nil {
+		return
+	}
+	var disabled []string
+	for rows.Next() {
+		var key string
+		if rows.Scan(&key) == nil {
+			disabled = append(disabled, key)
+		}
+	}
+	rows.Close()
+	for _, key := range disabled {
+		if killed := s.live.killProvider(voiceCapability, key); killed > 0 {
+			s.log.Info("kill switch: live sessions cut for disabled provider",
+				"provider", key, "sessions", killed)
+		}
+	}
+	if len(disabled) == 0 {
+		return
+	}
+	rows, err = s.pool.Query(ctx, `SELECT id FROM voice_sessions
+		WHERE status='reserved' AND capability=$1 AND provider_key=ANY($2)`,
+		voiceCapability, disabled)
+	if err != nil {
+		return
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+	for _, id := range ids {
+		if _, _, err := s.closeVoiceSession(ctx, id, "cutoff", "kill_switch", 0, -1); err != nil {
+			s.log.Error("reap reserved session of disabled provider",
+				"session_id", id, "err", err.Error())
+		}
+	}
 }
 
 type streamControl struct {
@@ -194,7 +267,7 @@ func (s *Server) voiceStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	streamCtx, cancel := context.WithCancelCause(context.Background())
-	ls := &liveSession{id: sessionID, capability: voiceCapability, cancel: cancel}
+	ls := &liveSession{id: sessionID, userID: userID, capability: voiceCapability, providerKey: providerKey, cancel: cancel}
 	if !s.live.add(ls) {
 		cancel(nil)
 		w.Header().Set("Retry-After", "30")
@@ -232,7 +305,7 @@ func (s *Server) voiceStream(w http.ResponseWriter, r *http.Request) {
 	defer conn.CloseNow()
 
 	run := &streamRun{
-		s: s, conn: conn, sessionID: sessionID, reservationID: reservationID,
+		s: s, conn: conn, sessionID: sessionID, userID: userID, reservationID: reservationID,
 		providerKey: providerKey, model: model, voice: voice,
 		reservedSeconds: reservedSeconds, setupRaw: setupRaw,
 	}
@@ -263,6 +336,7 @@ type streamRun struct {
 	s               *Server
 	conn            *websocket.Conn
 	sessionID       string
+	userID          string
 	reservationID   string
 	providerKey     string
 	model, voice    string
@@ -298,6 +372,14 @@ type mobileMsg struct {
 func (run *streamRun) execute(streamCtx context.Context) {
 	s := run.s
 	ctx := context.Background()
+	// Recording consent may have been revoked inside the token
+	// window: never open the provider without current consent.
+	if consent, err := hasRecordingConsent(ctx, s.pool, run.userID); err != nil || !consent {
+		s.log.Info("voice connect refused: recording consent not current",
+			"session_id", run.sessionID)
+		run.finish("failed", "consent_required", 0, true)
+		return
+	}
 	// Revalidate at connect time (H-11): the provider may have been
 	// disabled, repriced to zero, or had its budget cut inside the
 	// stream-token window. Model/voice/cost were pinned to the
@@ -441,9 +523,27 @@ func (run *streamRun) execute(streamCtx context.Context) {
 			_, err := s.pool.Exec(hctx, `UPDATE quota_reservations SET heartbeat_at=$2,
 				expires_at=$3 WHERE id=$1 AND status='active'`,
 				run.reservationID, now, now.Add(s.cfg.ReservationTTL))
-			cancel()
 			if err != nil {
 				s.log.Error("voice heartbeat", "session_id", run.sessionID, "err", err.Error())
+			}
+			// Per-provider kill switch + consent revocation are
+			// enforced on the live session itself, not only at
+			// creation: disabling THIS provider (even while another
+			// stays enabled) or revoking recording consent cuts the
+			// session at the next heartbeat.
+			var providerEnabled bool
+			perr := s.pool.QueryRow(hctx, `SELECT enabled FROM provider_configs
+				WHERE capability=$1 AND provider_key=$2`,
+				voiceCapability, run.providerKey).Scan(&providerEnabled)
+			consent, cerr := hasRecordingConsent(hctx, s.pool, run.userID)
+			cancel()
+			if perr == nil && !providerEnabled {
+				run.finish("cutoff", "kill_switch", run.elapsedUsed(), false)
+				return
+			}
+			if cerr == nil && !consent {
+				run.finish("cutoff", "consent_revoked", run.elapsedUsed(), false)
+				return
 			}
 		case <-idleTick.C:
 			idle := s.now().Sub(run.lastActivity)

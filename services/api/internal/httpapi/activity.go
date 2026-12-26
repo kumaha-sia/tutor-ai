@@ -197,7 +197,7 @@ func (s *Server) evaluateMilestones(ctx context.Context, tx pgx.Tx, userID strin
 			return err
 		}
 		if tag.RowsAffected() == 1 {
-			if err := s.notify(ctx, tx, userID, "product",
+			if err := s.notify(ctx, tx, userID, "system",
 				"Milestone reached: "+m.title,
 				"You reached the "+m.title+" milestone. Keep going!"); err != nil {
 				return err

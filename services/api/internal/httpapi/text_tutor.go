@@ -27,8 +27,9 @@ const (
 	textCapability  = "text_generation"
 	defaultTextBase = "https://generativelanguage.googleapis.com"
 	aiConsentKind   = "ai_processing"
-	aiPolicyVersion = "ai-processing-v1"
-	aiPolicyText    = "Your conversation text and writing are sent to the AI provider to generate tutor replies and feedback. The transcript is stored with your account."
+	aiPolicyVersion = "ai-processing-v2"
+	aiPolicyText    = "Your conversation text, writing, pronunciation audio and the text you ask LERIVO to read aloud are sent to the AI provider to generate tutor replies, writing feedback, pronunciation scores and speech audio. Transcripts, feedback and scores are stored with your account until you delete them. The audio itself is not stored."
+	aiPolicyTextID  = "Teks percakapan, tulisan, audio pengucapan, dan teks yang kamu minta dibacakan LERIVO dikirim ke penyedia AI untuk membuat balasan tutor, umpan balik tulisan, skor pengucapan, dan audio suara. Transkrip, umpan balik, dan skor disimpan di akunmu sampai kamu menghapusnya. Audionya sendiri tidak disimpan."
 	maxTextChars    = 2000
 	maxContextMsgs  = 12
 	// One user request may make at most two billed provider calls
@@ -41,6 +42,10 @@ const (
 	// released, quota claim marked failed (audit H-3).
 	textReservationTTL = 10 * time.Minute
 )
+
+func aiPolicyTextFor(lang string) string {
+	return pick(lang, aiPolicyTextID, aiPolicyText)
+}
 
 func textQuotaLimits(premium bool) (messages, writing int) {
 	if premium {
@@ -252,14 +257,16 @@ func (s *Server) lookupTextUsageIdem(ctx context.Context, tx pgx.Tx,
 }
 
 // reapTextReservations releases budget + quota claims from pending
-// text reservations that never settled (crash, phase-3 failure).
+// AI reservations (text, pronunciation, TTS) that never settled
+// (crash, phase-3 failure). The budget fence is released back to
+// the reservation's OWN capability, never assumed to be text.
 func (s *Server) reapTextReservations(ctx context.Context) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return
 	}
 	defer tx.Rollback(ctx)
-	rows, err := tx.Query(ctx, `SELECT id,provider_key,reserved_micro_usd,spend_date
+	rows, err := tx.Query(ctx, `SELECT id,capability,provider_key,reserved_micro_usd,spend_date
 		FROM ai_usage_events WHERE status='pending' AND created_at < $1
 		ORDER BY created_at LIMIT 50 FOR UPDATE SKIP LOCKED`,
 		s.now().Add(-textReservationTTL))
@@ -268,14 +275,14 @@ func (s *Server) reapTextReservations(ctx context.Context) {
 		return
 	}
 	type pending struct {
-		id, provider string
-		reserved     int64
-		spendDate    *time.Time
+		id, capability, provider string
+		reserved                 int64
+		spendDate                *time.Time
 	}
 	var items []pending
 	for rows.Next() {
 		var it pending
-		if err := rows.Scan(&it.id, &it.provider, &it.reserved, &it.spendDate); err == nil {
+		if err := rows.Scan(&it.id, &it.capability, &it.provider, &it.reserved, &it.spendDate); err == nil {
 			items = append(items, it)
 		}
 	}
@@ -285,7 +292,7 @@ func (s *Server) reapTextReservations(ctx context.Context) {
 			if _, err := tx.Exec(ctx, `UPDATE provider_daily_spend
 				SET reserved_micro_usd=GREATEST(0,reserved_micro_usd-$4)
 				WHERE spend_date=$1 AND capability=$2 AND provider_key=$3`,
-				*it.spendDate, textCapability, it.provider, it.reserved); err != nil {
+				*it.spendDate, it.capability, it.provider, it.reserved); err != nil {
 				s.log.Error("reap text reservation release", "err", err.Error())
 				return
 			}
@@ -306,7 +313,7 @@ func (s *Server) reapTextReservations(ctx context.Context) {
 
 // checkAIConsentAndQuota enforces consent + daily per-plan quota.
 // Returns premium flag for later use.
-func (s *Server) checkAIConsentAndQuota(ctx context.Context, tx pgx.Tx, userID, kind string) (bool, error) {
+func (s *Server) checkAIConsentAndQuota(ctx context.Context, tx pgx.Tx, userID, kind, lang string) (bool, error) {
 	// Serialize per-user quota claims: the pending usage row written
 	// later in this same transaction is the claim, and this lock
 	// makes check-then-claim atomic against parallel requests.
@@ -328,7 +335,7 @@ func (s *Server) checkAIConsentAndQuota(ctx context.Context, tx pgx.Tx, userID, 
 	if !granted {
 		return false, &apiErr{http.StatusForbidden, "CONSENT_REQUIRED",
 			"AI processing consent is required before your first text tutor session",
-			map[string]any{"kind": aiConsentKind, "policyVersion": aiPolicyVersion, "policyText": aiPolicyText}}
+			map[string]any{"kind": aiConsentKind, "policyVersion": aiPolicyVersion, "policyText": aiPolicyTextFor(lang)}}
 	}
 	premium, err := s.isPremiumUser(ctx, tx, userID)
 	if err != nil {
@@ -941,7 +948,7 @@ func (s *Server) postConversationMessage(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
-	if _, err := s.checkAIConsentAndQuota(ctx, tx, userID, "text_message"); err != nil {
+	if _, err := s.checkAIConsentAndQuota(ctx, tx, userID, "text_message", requestLang(r)); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -1179,6 +1186,10 @@ type writingFeedbackJSON struct {
 	Summary     string   `json:"summary"`
 	Strengths   []string `json:"strengths"`
 	Suggestions []string `json:"suggestions"`
+	// Score is the provider's rubric score (0-100) for this text at
+	// the learner's level; absent from older providers, in which
+	// case no mastery evidence is recorded (never invented).
+	Score *float64 `json:"score,omitempty"`
 }
 
 func (s *Server) writingFeedback(w http.ResponseWriter, r *http.Request) {
@@ -1258,7 +1269,7 @@ func (s *Server) writingFeedback(w http.ResponseWriter, r *http.Request) {
 			"A request with this Idempotency-Key is already in progress", nil)
 		return
 	}
-	if _, err := s.checkAIConsentAndQuota(ctx, tx, userID, "writing_feedback"); err != nil {
+	if _, err := s.checkAIConsentAndQuota(ctx, tx, userID, "writing_feedback", requestLang(r)); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -1279,7 +1290,8 @@ func (s *Server) writingFeedback(w http.ResponseWriter, r *http.Request) {
 	}
 	system := fmt.Sprintf("You are Leri, an English writing tutor for an Indonesian learner at CEFR %s. "+
 		"Give kind, specific feedback on the learner's writing for the prompt. "+
-		"Respond with ONLY a JSON object: {\"summary\": string, \"strengths\": [string], \"suggestions\": [string]}. "+
+		"Respond with ONLY a JSON object: {\"summary\": string, \"strengths\": [string], \"suggestions\": [string], \"score\": number}. "+
+		"score is your rubric score from 0 to 100 for this writing at the learner's level (task completion, grammar, vocabulary, organisation). "+
 		"2-3 strengths and 2-3 concrete suggestions with corrected examples.", estimated)
 	turns := []chatTurn{{Role: "learner",
 		Text: "Prompt: " + req.Prompt + "\n\nMy writing:\n" + req.Text}}
@@ -1318,9 +1330,29 @@ func (s *Server) writingFeedback(w http.ResponseWriter, r *http.Request) {
 	if feedback.Suggestions == nil {
 		feedback.Suggestions = []string{}
 	}
+	// Real practice event: activity + streak, scored writing
+	// mastery evidence when the provider returned a rubric score,
+	// +5 XP at most once per day.
+	var score *int
+	if feedback.Score != nil {
+		v := clampScorePercent(*feedback.Score)
+		score = &v
+	}
+	xpEarned, err := s.recordPracticeActivityTx(ctx, tx2, userID, "writing",
+		"writing:"+practiceRefKey(req.LessonID+"\n"+req.Text),
+		"Writing feedback", 0, score, "writing",
+		"writing_feedback", 5, req.LessonID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	out := map[string]any{
 		"summary": feedback.Summary, "strengths": feedback.Strengths,
 		"suggestions": feedback.Suggestions, "wordCount": words,
+		"xpEarned": xpEarned,
+	}
+	if score != nil {
+		out["score"] = *score
 	}
 	outRaw, _ := json.Marshal(out)
 	if err := finalizeTextUsage(ctx, tx2, cfg, "completed", inTok, outTok, billed, outRaw); err != nil {

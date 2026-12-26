@@ -31,6 +31,11 @@ import (
 //     starts_at<=now<ends_at (cancelled-but-not-ended still counts,
 //     matching isPremiumUser). Plan is reported normalized as
 //     "premium"/"free", never the raw slug (premium-annual etc.).
+//   - revenue: payment_orders with paid_at set, net of refunds
+//     (amount_minor - refund_amount_minor), attributed to the UTC
+//     paid_at date. A later refund restates the paid day; an order
+//     in refund_requested still counts until the gateway webhook
+//     confirms the refund. Manual grants are not revenue.
 //   - lastActiveAt: MAX(auth_sessions.last_active_at), null when the
 //     user has no auth session.
 //   - displayName: learner_profiles.display_name, falling back to
@@ -89,6 +94,7 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 	var totalUsers, activeToday, active7d, premiumUsers int64
 	var voiceSecToday, voiceSec7d, sessionsToday, sessions7d int64
 	var costToday, cost7d int64
+	var revenueToday, revenue7d, revenueTotal int64
 	err := s.pool.QueryRow(ctx, `
 		SELECT
 		  (SELECT COUNT(*) FROM users),
@@ -117,11 +123,19 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		  COALESCE((SELECT SUM(spent_micro_usd) FROM provider_daily_spend
 		     WHERE spend_date=$1),0),
 		  COALESCE((SELECT SUM(spent_micro_usd) FROM provider_daily_spend
-		     WHERE spend_date BETWEEN $2 AND $1),0)`,
+		     WHERE spend_date BETWEEN $2 AND $1),0),
+		  COALESCE((SELECT SUM(amount_minor-refund_amount_minor) FROM payment_orders
+		     WHERE paid_at IS NOT NULL
+		       AND (paid_at AT TIME ZONE 'UTC')::date=$1),0),
+		  COALESCE((SELECT SUM(amount_minor-refund_amount_minor) FROM payment_orders
+		     WHERE paid_at IS NOT NULL
+		       AND (paid_at AT TIME ZONE 'UTC')::date BETWEEN $2 AND $1),0),
+		  COALESCE((SELECT SUM(amount_minor-refund_amount_minor) FROM payment_orders
+		     WHERE paid_at IS NOT NULL),0)`,
 		today, weekStart, now).Scan(
 		&totalUsers, &activeToday, &active7d, &premiumUsers,
 		&voiceSecToday, &voiceSec7d, &sessionsToday, &sessions7d,
-		&costToday, &cost7d)
+		&costToday, &cost7d, &revenueToday, &revenue7d, &revenueTotal)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -132,7 +146,7 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		SELECT d::date,
 		  COALESCE(a.active_users,0), COALESCE(n.new_users,0),
 		  COALESCE(v.voice_seconds,0), COALESCE(vs.voice_sessions,0),
-		  COALESCE(c.est_cost,0)
+		  COALESCE(c.est_cost,0), COALESCE(rv.revenue,0)
 		FROM generate_series($1::date,$2::date,interval '1 day') AS d
 		LEFT JOIN (SELECT activity_date, COUNT(*) AS active_users
 		             FROM daily_activity
@@ -159,6 +173,12 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		             FROM provider_daily_spend
 		             WHERE spend_date BETWEEN $1 AND $2
 		             GROUP BY spend_date) c ON c.spend_date=d::date
+		LEFT JOIN (SELECT (paid_at AT TIME ZONE 'UTC')::date AS day,
+		                  SUM(amount_minor-refund_amount_minor) AS revenue
+		             FROM payment_orders
+		             WHERE paid_at IS NOT NULL
+		               AND (paid_at AT TIME ZONE 'UTC')::date BETWEEN $1 AND $2
+		             GROUP BY day) rv ON rv.day=d::date
 		ORDER BY d`, start, today)
 	if err != nil {
 		s.fail(w, r, err)
@@ -167,8 +187,8 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 	daily := []map[string]any{}
 	for rows.Next() {
 		var date time.Time
-		var active, newUsers, voiceSec, sessions, cost int64
-		if err := rows.Scan(&date, &active, &newUsers, &voiceSec, &sessions, &cost); err != nil {
+		var active, newUsers, voiceSec, sessions, cost, revenue int64
+		if err := rows.Scan(&date, &active, &newUsers, &voiceSec, &sessions, &cost, &revenue); err != nil {
 			rows.Close()
 			s.fail(w, r, err)
 			return
@@ -177,6 +197,7 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 			"date": date.Format("2006-01-02"), "activeUsers": active,
 			"newUsers": newUsers, "voiceMinutes": voiceMinutes(voiceSec),
 			"voiceSessions": sessions, "estCostMicroUsd": cost,
+			"revenueMinor": revenue,
 		})
 	}
 	rows.Close()
@@ -202,6 +223,8 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 			"voiceMinutes7d":     voiceMinutes(voiceSec7d),
 			"voiceSessionsToday": sessionsToday, "voiceSessions7d": sessions7d,
 			"estCostTodayMicroUsd": costToday, "estCost7dMicroUsd": cost7d,
+			"revenueTodayMinor": revenueToday, "revenue7dMinor": revenue7d,
+			"revenueTotalMinor": revenueTotal, "revenueCurrency": "IDR",
 		},
 		"daily":       daily,
 		"recentUsers": recent,

@@ -26,7 +26,7 @@ import {
   lessonAnswersFromServer, lessonKindHonesty, lessonListenText, lessonLockView, lessonModeMismatch, lessonModuleGroups,
   mergeLessonAnswers, nextLevelLabel, normalizeCatalogQuery,
   levelDisplayLabel, nextLessonCourseAware, pickActiveCourse, recommendedCourseRank, restoredBannerVisible,
-  trustedLessonCompletion, vocabularyDetailView,
+  trustedLessonCompletion, unlockLevelLabel, vocabularyDetailView,
   nextSavedWordId, weeklyGoalLabel, wordOfDayFor, writingDraftHint, writingFeedbackGate, writingPromptView,
   writingSubmitGate, writingWordCount,
 } from '../domain/format';
@@ -313,6 +313,7 @@ export function LearningPathScreen({ nav }: ScreenProps) {
     if (state.progress.completedLessonIds.includes(lesson.id)) return 'completed';
     if (state.progress.inProgressLessonId === lesson.id) return 'in-progress';
     if (course.proOnly && !isPro) return 'locked';
+    if (course.levelLocked) return 'locked';
     const prev = course.lessonIds[index - 1];
     if (index > 0 && prev && !state.progress.completedLessonIds.includes(prev)) return 'locked';
     return 'available';
@@ -371,6 +372,7 @@ export function LearningPathScreen({ nav }: ScreenProps) {
       return {
         title: lesson.title,
         subtitle: done ? t('doneTapToReview')
+          : lock.levelLocked ? t('lockedAboveYourLevel')
           : lock.locked ? t('lockedFinishThePreviousLesson')
           : recommended && lesson.id === recommended.lessonId ? recommended.reason
           : t('minXP', { v0: lesson.level, v1: lesson.durationMinutes, v2: lesson.xpReward }),
@@ -383,6 +385,13 @@ export function LearningPathScreen({ nav }: ScreenProps) {
         current: isCurrent,
         labelSide: (i % 2 === 0 ? 'right' : 'left') as 'right' | 'left',
         onPress: () => {
+          if (lock.levelLocked) {
+            showLocked(t('levelLockedPassAssessment', {
+              v0: unlockLevelLabel(lock.unlockAssessmentTypeId),
+              v1: lock.requiredLevel ?? lesson.level,
+            }));
+            return;
+          }
           if (lock.locked) {
             showLocked(t('finishThePreviousLessonToUnlock', { v0: lesson.title }));
             return;
@@ -682,7 +691,12 @@ export function LearningPathScreen({ nav }: ScreenProps) {
                       : st === 'locked' ? t('lockedTapToSeeHowToUnlock') : t('availableNow'), v1: lesson.durationMinutes, v2: lesson.xpReward })}
                     onPress={() => {
                       if (st === 'locked') {
-                        showLocked(course.proOnly && !isPro
+                        showLocked(course.levelLocked
+                          ? t('levelLockedPassAssessment', {
+                            v0: unlockLevelLabel(course.unlockAssessmentTypeId),
+                            v1: course.requiredLevel ?? course.levelFrom,
+                          })
+                          : course.proOnly && !isPro
                           ? (DEMO_MODE
                             ? t('isPartOfProOpenPlansTo', { v0: course.title })
                             : t('isPartOfProOpenPlansTo', { v0: course.title }))
@@ -832,6 +846,7 @@ export function CourseDetailScreen({ nav, courseId }: ScreenProps & { courseId: 
   if (course.error || !course.data) return <Page><ScreenHeader title={t('course')} onBack={nav.goBack} /><ErrorState message={course.error ?? t('courseNotFound')} onRetry={course.retry} /></Page>;
   const c = course.data;
   const locked = c.proOnly && !isPro;
+  const levelLocked = Boolean(c.levelLocked);
   const levelWords = (vocab.data ?? []).filter((v) => v.level === c.levelFrom);
   const levelAssessment = (assessmentTypes.data ?? []).find(
     (t) => t.id === `level-${c.levelFrom.toLowerCase()}`,
@@ -840,6 +855,9 @@ export function CourseDetailScreen({ nav, courseId }: ScreenProps & { courseId: 
   return (
     <Page footer={locked ? (
       <Button title={t('seeProPlans')} onPress={() => nav.navigate({ name: 'PlanOverview' })} />
+    ) : levelLocked && c.unlockAssessmentTypeId ? (
+      <Button title={t('unlockWithAssessment', { v0: unlockLevelLabel(c.unlockAssessmentTypeId) })}
+        onPress={() => nav.navigate({ name: 'AssessmentInstructions', typeId: c.unlockAssessmentTypeId as string })} />
     ) : next ? (
       <Button title={state.progress.completedLessonIds.includes(next.id) ? t('reviewFirstLesson') : t('startNextLesson')}
         onPress={() => nav.navigate({ name: 'LessonOverview', lessonId: next.id })} />
@@ -850,6 +868,11 @@ export function CourseDetailScreen({ nav, courseId }: ScreenProps & { courseId: 
         title={c.title} subtitle={c.description} />
       {locked ? <Banner tone="warning" icon="lock-closed-outline" title={t('partOfPro')}
         body={t('thisCourseIsIncludedWithProFree')} /> : null}
+      {levelLocked ? <Banner tone="warning" icon="lock-closed-outline" title={t('lockedAboveYourLevel')}
+        body={t('levelLockedPassAssessment', {
+          v0: unlockLevelLabel(c.unlockAssessmentTypeId),
+          v1: c.requiredLevel ?? c.levelFrom,
+        })} /> : null}
       <View style={{ gap: 8 }}>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           {c.skills.map((s) => <Badge key={s} label={skillLabel(s)} />)}
@@ -883,7 +906,9 @@ export function CourseDetailScreen({ nav, courseId }: ScreenProps & { courseId: 
                 <AppText variant="bodyMedium">{lesson.title}</AppText>
                 <AppText variant="caption" color="secondary">{lesson.objective}</AppText>
                 <AppText variant="caption" color="tertiary">
-                  {lock.locked
+                  {lock.levelLocked
+                    ? t('lockedAboveYourLevel')
+                    : lock.locked
                     ? t('lockedFinishFirst', { v0: prereq?.title ?? t('thePreviousLesson') })
                     : t('minXPCFA1', { v0: lesson.durationMinutes, v1: lesson.xpReward, v2: skillLabel(lesson.skill) })}
                 </AppText>
@@ -947,6 +972,9 @@ export function LessonOverviewScreen({ nav, lessonId }: ScreenProps & { lessonId
   return (
     <Page footer={proLocked ? (
       <Button title={t('seeProPlans')} onPress={() => nav.navigate({ name: 'PlanOverview' })} />
+    ) : lock.levelLocked && lock.unlockAssessmentTypeId ? (
+      <Button title={t('unlockWithAssessment', { v0: unlockLevelLabel(lock.unlockAssessmentTypeId) })}
+        onPress={() => nav.navigate({ name: 'AssessmentInstructions', typeId: lock.unlockAssessmentTypeId as string })} />
     ) : lock.locked ? (
       <Button title={t('goToPreviousLesson')}
         onPress={() => lock.prerequisiteLessonId
@@ -978,7 +1006,12 @@ export function LessonOverviewScreen({ nav, lessonId }: ScreenProps & { lessonId
       ) : null; })()}
       {lock.locked && !proLocked ? (
         <Banner tone="warning" icon="lock-closed-outline" title={t('thisLessonIsLocked')}
-          body={t('finishThePreviousLessonInThisCourse08C6')} />
+          body={lock.levelLocked
+            ? t('levelLockedPassAssessment', {
+              v0: unlockLevelLabel(lock.unlockAssessmentTypeId),
+              v1: lock.requiredLevel ?? l.level,
+            })
+            : t('finishThePreviousLessonInThisCourse08C6')} />
       ) : null}
       {proLocked ? (
         <Banner tone="warning" icon="lock-closed-outline" title={t('partOfPro')}
@@ -1601,7 +1634,7 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
 export function WritingLessonScreen({ nav, lessonId }: ScreenProps & { lessonId: string }) {
   const { state, actions } = useApp();
   const lesson = useAsync(() => repository.getLesson(lessonId), [lessonId]);
-  const [feedback, setFeedback] = useState<{ summary: string; strengths: string[]; suggestions: string[]; wordCount?: number } | null>(null);
+  const [feedback, setFeedback] = useState<{ summary: string; strengths: string[]; suggestions: string[]; wordCount?: number; score?: number; xpEarned?: number } | null>(null);
   const [original, setOriginal] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1768,6 +1801,12 @@ export function WritingLessonScreen({ nav, lessonId }: ScreenProps & { lessonId:
       {feedback ? (
         <Card>
           <AppText variant="h4">{t('feedback')}{feedback.wordCount ? t('words1A8A', { v0: feedback.wordCount }) : ''}</AppText>
+          {typeof feedback.score === 'number' || feedback.xpEarned ? (
+            <AppText variant="caption" color="secondary">
+              {typeof feedback.score === 'number' ? t('score', { v0: feedback.score }) : ''}
+              {feedback.xpEarned ? t('xP', { v0: feedback.xpEarned }) : ''}
+            </AppText>
+          ) : null}
           <AppText>{feedback.summary}</AppText>
           <AppText variant="bodyMedium" color="success">{t('strengths')}</AppText>
           {feedback.strengths.map((s, i) => <AppText key={`st-${i}`} color="secondary">• {s}</AppText>)}

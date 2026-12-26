@@ -13,7 +13,7 @@ code() { curl -s -o /tmp/proof-body.json -w '%{http_code}' "$@"; }
 say "health";            echo "$(code $BASE/v1/health) $(cat /tmp/proof-body.json)"
 say "register"
 echo "$(code -X POST $BASE/v1/auth/register -H 'Content-Type: application/json' \
-  -d "{\"name\":\"Proof\",\"email\":\"$EMAIL\",\"password\":\"$PW\"}")"
+  -d "{\"name\":\"Proof\",\"email\":\"$EMAIL\",\"password\":\"$PW\",\"dateOfBirth\":\"2000-01-01\"}")"
 ACCESS=$(jq -r .accessToken /tmp/proof-body.json); USER_ID=$(jq -r .user.id /tmp/proof-body.json)
 AUTH="Authorization: Bearer $ACCESS"
 say "onboarding selesai"

@@ -44,7 +44,6 @@ export function DashboardPage({
           spark={daily.every((d) => d.costMicro !== undefined) ? daily.map((d) => Number(d.costMicro)) : null}
           sparkColor="#fb923c"
         />
-        {/* Premium aktif, bukan pendapatan (belum ada sistem pembayaran). */}
         <KpiCard
           cls="violet" icon="crown" label="Premium Users" value={fmtNum(model.premiumUsers)}
           sub={
@@ -52,6 +51,13 @@ export function DashboardPage({
               ? `dari ${fmtNum(model.totalUsers)} total pengguna`
               : "Pengguna dengan plan premium aktif"
           }
+        />
+        {/* Pendapatan nyata payment_orders, net refund (bukan estimasi). */}
+        <KpiCard
+          cls="orange" icon="dollar" label="Pendapatan"
+          value={model.revenue7Minor === undefined ? "—" : "Rp" + Number(model.revenue7Minor).toLocaleString("id-ID")}
+          sub={"7 hari terakhir, net refund" + (model.revenueTodayMinor !== undefined
+            ? ` · Rp${Number(model.revenueTodayMinor).toLocaleString("id-ID")} hari ini` : "")}
         />
       </div>
 

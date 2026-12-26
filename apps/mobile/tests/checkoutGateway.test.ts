@@ -19,7 +19,11 @@ const read = (rel: string) => readFileSync(path.join(MOBILE, rel), 'utf8');
 
 test('only https checkout URLs are ever opened', () => {
   assert.equal(isSafeCheckoutUrl('https://app.midtrans.com/snap/v4/redirection/abc'), true);
+  assert.equal(isSafeCheckoutUrl('https://app.sandbox.midtrans.com/snap/v2/vtweb/abc'), true);
   assert.equal(isSafeCheckoutUrl('http://app.midtrans.com/snap/abc'), false);
+  // Host allowlist: https saja tidak cukup untuk halaman pembayaran.
+  assert.equal(isSafeCheckoutUrl('https://evil.example.com/snap/abc'), false);
+  assert.equal(isSafeCheckoutUrl('https://app.midtrans.com.evil.example.com/snap/abc'), false);
   assert.equal(isSafeCheckoutUrl('javascript:alert(1)'), false);
   assert.equal(isSafeCheckoutUrl('lerivo://checkout'), false);
   assert.equal(isSafeCheckoutUrl(''), false);
@@ -35,6 +39,8 @@ test('order status mapping never invents success', () => {
   assert.equal(checkoutOutcome('expired'), 'expired');
   assert.equal(checkoutOutcome('cancelled'), 'cancelled');
   assert.equal(checkoutOutcome('refunded'), 'failed');
+  assert.equal(checkoutOutcome('partially_refunded'), 'partially_refunded');
+  assert.equal(checkoutOutcome('refund_requested'), 'refund_requested');
   assert.equal(checkoutOutcome('challenge'), 'unknown');
   assert.equal(checkoutOutcome(undefined), 'unknown');
   assert.equal(checkoutOutcome(null), 'unknown');
@@ -98,4 +104,18 @@ test('no stale not-available checkout copy in EN or ID catalog', () => {
     assert.notEqual(strings.id[key], strings.en[key], key);
   }
   assert.equal(translate('id', 'payNowTotal', { v0: 'Rp49.000' }), 'Bayar Rp49.000 sekarang');
+});
+
+test('S5: plan aktif yang sama bisa diperpanjang dari overview + comparison', () => {
+  const screen = read('src/screens/subscription.tsx');
+  assert.ok(screen.includes("t('renewPlan', { v0: plan.name })"));
+  assert.ok(screen.includes("t('renewPlanPrice'"));
+  // Comparison tidak lagi menyembunyikan plan yang sedang aktif.
+  assert.ok(!screen.includes("p.id !== state.subscription.planId).map"));
+  for (const key of ['renewPlan', 'renewPlanPrice',
+    'paymentPartiallyRefundedStatus', 'paymentRefundRequestedStatus'] as const) {
+    assert.ok(strings.en[key].length > 0, key);
+    assert.ok(strings.id[key].length > 0, key);
+    assert.notEqual(strings.id[key], strings.en[key], key);
+  }
 });

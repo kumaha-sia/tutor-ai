@@ -52,6 +52,30 @@ var analyticsBoolProperties = map[string]bool{
 	"firstCompletion": true, "passed": true,
 }
 
+// Nilai enum terkunci untuk property konteks (M3): source/surface/
+// kind/deepLink hanya boleh nilai yang benar-benar diproduksi klien,
+// bukan token bebas yang bisa menyelundupkan teks/PII terstruktur.
+var analyticsEnumProperties = map[string]map[string]bool{
+	"source": {
+		"app": true, "home": true, "onboarding": true, "lesson": true,
+		"voice": true, "review": true, "paywall": true, "checkout": true,
+		"notification": true, "profile": true,
+	},
+	"surface": {
+		"plan-overview": true, "plan-comparison": true, "home": true,
+		"lesson": true, "voice": true, "review": true, "onboarding": true,
+		"profile": true, "notifications": true, "subscription": true,
+	},
+	"kind": {
+		"reminder": true, "streak": true, "review": true,
+		"recommendation": true, "subscription": true, "payment": true,
+		"product": true, "system": true,
+	},
+	"deepLink": {
+		"inbox": true, "review": true, "subscription": true, "home": true,
+	},
+}
+
 var (
 	// Nilai property hanya token pendek terstruktur: email, kalimat
 	// bebas, transkrip, dan PII lain tidak lolos pola ini.
@@ -111,9 +135,11 @@ func (ev analyticsEventReq) normalized() (name, key string, props map[string]str
 			}
 		}
 		if value == "" {
+			enum, isEnum := analyticsEnumProperties[storedKey]
 			if err := json.Unmarshal(rawValue, &value); err != nil ||
 				!analyticsPropertyValueRe.MatchString(value) ||
 				(storedKey == "level" && !validLevels[value]) ||
+				(isEnum && !enum[value]) ||
 				(analyticsBoolProperties[storedKey] && value != "true" && value != "false") {
 				badProps = append(badProps, rawKey)
 				continue

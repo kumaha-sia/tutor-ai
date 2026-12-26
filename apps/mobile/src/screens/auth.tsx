@@ -264,7 +264,7 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
         returnKeyType="go" onSubmitEditing={submit} />
       <SwitchRow title={t('ageAttestation')} subtitle={errors.age ?? t('requiredAccountsUnder16CannotBeCreated')}
         value={ageConfirmed} onValueChange={setAgeConfirmed} />
-      <SwitchRow title={t('productUpdatesByEmail')} subtitle={t('optionalMarketingOffUnlessYouTurnIt')}
+      <SwitchRow title={t('productUpdatesEmailPush')} subtitle={t('optionalMarketingOffUnlessYouTurnIt')}
         value={marketing} onValueChange={setMarketing} />
       <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <Illustration variant="welcome" width={92} height={86} radius={18} />

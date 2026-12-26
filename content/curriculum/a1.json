@@ -3,7 +3,18 @@
   "course": {
     "slug": "a1-foundations",
     "title": "A1 Foundations: Everyday English",
-    "description": "A beginner course for learners aged 16 and above, building confidence with introductions, daily routines, shopping, directions, weather, hobbies and health through short practical lessons."
+    "description": "A beginner course for learners aged 16 and above, building confidence with introductions, daily routines, shopping, directions, weather, hobbies and health through short practical lessons.",
+    "outcome": "Introduce yourself, handle daily routines, shop, ask directions and talk about weather, hobbies and health in simple English.",
+    "topics": [
+      "Introductions",
+      "Daily routines",
+      "Shopping",
+      "Directions",
+      "Weather",
+      "Hobbies",
+      "Health"
+    ],
+    "prerequisites": "No previous English needed — this is the starting level."
   },
   "modules": [
     {
@@ -16,6 +27,15 @@
           "kind": "speaking",
           "skill": "speaking",
           "body": "Greet people and introduce yourself politely.\n\nWhen you meet someone for the first time, start with a friendly greeting: 'Hello, my name is Dina. Nice to meet you.' The other person usually answers, 'Nice to meet you too.' To ask a name politely, say 'What is your name?' and to ask about wellbeing, say 'How are you?' Common answers are 'I am fine, thank you' or 'Very well, thanks.' Remember the verb be: I am, you are, he or she is, we are, they are. In short forms we say I'm, you're, and she's. Practise introducing yourself slowly and clearly, then ask one question back to keep the conversation going.",
+          "vocabulary": [
+            "hello",
+            "teacher",
+            "morning",
+            "night",
+            "tomorrow",
+            "old",
+            "difficult"
+          ],
           "questions": [
             {
               "prompt": "What is the best reply to 'Nice to meet you'?",
@@ -80,6 +100,15 @@
           "kind": "vocabulary",
           "skill": "vocabulary",
           "body": "Say where you are from and what job people do.\n\nTo say where you are from, use 'I am from Indonesia' or 'I am Indonesian.' Notice the difference: a country is a place, such as Japan, Brazil, or Egypt, while a nationality describes a person, such as Japanese, Brazilian, or Egyptian. For jobs, use a or an before the job name: 'He is a doctor,' 'She is an engineer,' and 'They are teachers.' Use an before vowel sounds, for example an artist or an office worker. Common jobs include nurse, driver, farmer, student, and shop assistant. Ask 'Where are you from?' and 'What do you do?' to learn about another person's background and work.",
+          "vocabulary": [
+            "sister",
+            "student",
+            "book",
+            "chair",
+            "shop",
+            "egg",
+            "beautiful"
+          ],
           "questions": [
             {
               "prompt": "Choose the correct sentence.",
@@ -144,6 +173,14 @@
           "kind": "listening",
           "skill": "listening",
           "body": "Say numbers, days and the time.\n\nNumbers help us talk about age, prices, phone numbers, and time. Learn zero to twenty first, then thirty, forty, fifty, and one hundred. When you listen to a phone number, people often say each digit separately, for example 'zero eight one two.' The days of the week are Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, and Sunday. We use on with days: 'on Friday.' For clock time, say 'It is three o'clock' or 'It is half past three' for 3.30. Ask 'What time is it?' and 'What day is it today?' Listen for small words like at, on, and past because they change the meaning.",
+          "vocabulary": [
+            "door",
+            "today",
+            "week",
+            "vegetable",
+            "small",
+            "old"
+          ],
           "questions": [
             {
               "prompt": "How do you say 3.30?",
@@ -214,6 +251,14 @@
           "kind": "reading",
           "skill": "reading",
           "body": "Talk about your family and your home.\n\nRani lives in a small house near her school. She lives with her mother, father, younger brother, and grandmother. Her mother is a nurse and her father works in a market. Their house has three bedrooms, a kitchen, a bathroom, and a living room. Rani's bedroom is next to her brother's room. In the living room there is a sofa, a table, and some family photos on the wall. Every evening the family eats dinner together and talks about their day. Rani likes her home because it is warm, clean, and close to her friends. Her grandmother often tells stories after dinner. In the living room there is a chair near the door, and a window lets in the morning light.",
+          "vocabulary": [
+            "family",
+            "mother",
+            "father",
+            "brother",
+            "house",
+            "room"
+          ],
           "questions": [
             {
               "prompt": "Who does Rani live with?",
@@ -278,6 +323,14 @@
           "kind": "grammar",
           "skill": "grammar",
           "body": "Describe daily routines with the present simple.\n\nWe use the present simple to talk about habits and routines. For I, you, we, and they, use the base verb: 'I get up at six' and 'They walk to work.' For he, she, and it, add -s or -es: 'She gets up at six' and 'He watches television in the evening.' Adverbs of frequency go before the main verb: always, usually, often, sometimes, and never. For example, 'I usually drink tea in the morning.' To ask questions, use do or does: 'Do you work on Sundays?' and 'Does he speak English?' Answer shortly: 'Yes, I do' or 'No, she doesn't.' Tomorrow is a new day: plan one small task tonight and start early in the morning.",
+          "vocabulary": [
+            "morning",
+            "evening",
+            "tomorrow",
+            "hungry",
+            "small",
+            "new"
+          ],
           "questions": [
             {
               "prompt": "Choose the correct sentence.",
@@ -342,6 +395,14 @@
           "kind": "vocabulary",
           "skill": "vocabulary",
           "body": "Order food and drink politely.\n\nFood words are useful every day. For breakfast, many people eat bread, eggs, rice, or fruit and drink tea, coffee, milk, or water. At lunch and dinner, common foods are chicken, fish, vegetables, soup, and noodles. Use some in positive sentences: 'I would like some rice, please.' Use any in questions and negatives: 'Do you have any sugar?' and 'We don't have any milk.' Countable foods can be one or many, like an apple and two apples. Uncountable foods, like rice and water, do not take a plural -s. When ordering, say 'Can I have a glass of water, please?' When you are hungry, eat slowly; when you are thirsty, drink a glass of water first.",
+          "vocabulary": [
+            "water",
+            "rice",
+            "bread",
+            "fruit",
+            "chicken",
+            "fish"
+          ],
           "questions": [
             {
               "prompt": "Choose the correct sentence.",
@@ -412,6 +473,14 @@
           "kind": "reading",
           "skill": "reading",
           "body": "Name places in town and ask where they are.\n\nEvery town has important places. A bank is where people keep money, a hospital helps sick people, and a library is a quiet place to read and borrow books. You can buy food at a market or supermarket, catch a bus at a bus stop, and watch a film at a cinema. To describe location, use prepositions: next to, opposite, between, behind, and near. For example, 'The pharmacy is next to the bank' and 'The park is opposite the school.' When you visit a new place, look for signs and ask, 'Excuse me, where is the station?' People usually answer with a place and a direction. A small village may have one market and no station, so people travel to the nearest town for work.",
+          "vocabulary": [
+            "school",
+            "village",
+            "market",
+            "bank",
+            "hospital",
+            "station"
+          ],
           "questions": [
             {
               "prompt": "Where can you borrow books?",
@@ -476,6 +545,14 @@
           "kind": "speaking",
           "skill": "speaking",
           "body": "Ask about prices and pay in a shop.\n\nWhen you go shopping, first greet the shop assistant: 'Good morning. Can I help you?' If you are looking for something, say 'I am looking for a blue shirt' or 'Do you have this in a smaller size?' To ask the price, say 'How much is this bag?' The assistant may answer, 'It is fifty thousand rupiah.' For more than one item, ask 'How much are these shoes?' You can also ask about colour, size, and payment: 'Do you take cards?' Before you pay, check the total and say thank you. If something is too expensive, politely say, 'Thank you, I will think about it.'",
+          "vocabulary": [
+            "shop",
+            "morning",
+            "today",
+            "yesterday",
+            "thirsty",
+            "good"
+          ],
           "questions": [
             {
               "prompt": "How do you ask the price of one bag?",
@@ -540,6 +617,14 @@
           "kind": "listening",
           "skill": "listening",
           "body": "Understand directions and use transport.\n\nListen carefully when someone gives directions. Useful phrases are turn left, turn right, go straight, cross the road, and take the second street on the left. Landmarks help you remember the way, for example a bridge, a mosque, a traffic light, or a big tree. For transport, we say go by bus, by train, by car, or on foot. Ask 'How do I get to the airport?' and 'Which bus goes to the city centre?' The answer may include a time: 'The train leaves at nine fifteen from platform two.' Always repeat the key information to check: 'So, turn left at the bank, right?'",
+          "vocabulary": [
+            "city",
+            "bank",
+            "bus",
+            "train",
+            "car",
+            "road"
+          ],
           "questions": [
             {
               "prompt": "What does 'go straight' mean?",
@@ -610,6 +695,14 @@
           "kind": "writing",
           "skill": "writing",
           "body": "Talk about weather and seasons.\n\nWeather words help us plan our day. It can be sunny, cloudy, rainy, windy, hot, cold, or warm. We usually begin with it: 'It is sunny today' and 'It is raining now.' Ask 'What is the weather like?' not 'How is the weather like?' In many countries there are four seasons: spring, summer, autumn, and winter. Indonesia mainly has a rainy season and a dry season. When you write a short message about weather, include the place, the temperature, and your plan: 'It is cloudy in Bandung today, about twenty-four degrees. I am taking an umbrella because it may rain later this afternoon.' On a beautiful morning, a short walk is easy and not difficult at all.",
+          "vocabulary": [
+            "morning",
+            "afternoon",
+            "today",
+            "hot",
+            "cold",
+            "easy"
+          ],
           "questions": [
             {
               "prompt": "Choose the correct question.",
@@ -674,6 +767,14 @@
           "kind": "grammar",
           "skill": "grammar",
           "body": "Talk about likes, hobbies and free time.\n\nTo talk about free time, use like, love, enjoy, and hate with a noun or an -ing verb: 'I like music,' 'She loves reading,' and 'They enjoy playing football.' For ability, use can and cannot: 'I can swim, but I cannot drive.' Ask 'What do you like doing at the weekend?' and 'Can you play the guitar?' Remember, after can we use the base verb without to: 'He can speak English,' not 'He can to speak.' Common hobbies are drawing, cooking, cycling, singing, gardening, and watching films. Say how often you do them: every day, twice a week, or on Sundays.",
+          "vocabulary": [
+            "friend",
+            "kitchen",
+            "pen",
+            "window",
+            "week",
+            "big"
+          ],
           "questions": [
             {
               "prompt": "Choose the correct sentence.",
@@ -738,6 +839,14 @@
           "kind": "speaking",
           "skill": "speaking",
           "body": "Say how you feel and describe simple health problems.\n\nTalking about feelings and health helps people understand and support you. Say 'I feel happy,' 'I am tired,' or 'I feel a little sick today.' For parts of the body, learn head, stomach, back, tooth, arm, and leg. Use have with many health problems: 'I have a headache,' 'She has a fever,' and 'He has a sore throat.' A doctor may ask, 'What is the matter?' or 'Where does it hurt?' Answer simply and honestly: 'My stomach hurts.' Advice often uses should: 'You should rest and drink water.' If you feel very ill, contact a doctor or visit a clinic quickly.",
+          "vocabulary": [
+            "student",
+            "table",
+            "today",
+            "water",
+            "happy",
+            "tired"
+          ],
           "questions": [
             {
               "prompt": "Choose the correct sentence.",

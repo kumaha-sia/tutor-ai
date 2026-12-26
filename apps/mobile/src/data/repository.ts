@@ -45,6 +45,10 @@ export interface WritingFeedback {
   strengths: string[];
   suggestions: string[];
   wordCount: number;
+  /** Provider rubric score 0-100 when returned; server-recorded. */
+  score?: number;
+  /** Server-awarded XP (at most once per day). */
+  xpEarned?: number;
 }
 
 export interface LerivoRepository {

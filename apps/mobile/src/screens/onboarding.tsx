@@ -12,6 +12,7 @@ import { BOOT_GATE_TIMEOUT_MS } from '../data/startupGate';
 import { ScreenProps } from './shared';
 import { firstMissingOnboardingStep, onboardingReminderCopy, REMINDER_TIMES } from '../domain/format';
 import { t, tPhrase } from '../i18n/strings';
+import { trackAnalyticsEvent } from '../data/analytics';
 
 export function SplashScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
@@ -172,6 +173,9 @@ function OnboardingShell({ step, title, subtitle, children, onBack, footer }: Re
 
 export function OnboardingGoalScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
+  useEffect(() => {
+    trackAnalyticsEvent('onboarding_started', { source: 'onboarding' });
+  }, []);
   const selected = state.onboarding.goals;
   const toggle = (id: string) => actions.setOnboarding({
     goals: selected.includes(id) ? selected.filter((g) => g !== id) : [...selected, id],

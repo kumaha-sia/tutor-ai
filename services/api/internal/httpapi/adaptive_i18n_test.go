@@ -146,21 +146,23 @@ func TestRecommendLessonsOrdering(t *testing.T) {
 		{skill: "grammar", mastery: &weak},
 		{skill: "speaking", mastery: nil},
 	}
-	recs := recommendLessons(lessons, mastery, "B1", false, "en", 5)
-	if len(recs) != 3 {
+	recs := recommendLessons(lessons, mastery, "B1", levelRank["B1"], false, "en", 5)
+	if len(recs) != 2 {
 		t.Fatalf("recs %d: %v", len(recs), recs)
 	}
-	// Weak grammar at A1 (unlocked frontier) beats B1 speaking and
-	// the pro-only C1 lesson for a free learner.
+	// Weak grammar at A1 (unlocked frontier) beats B1 speaking.
+	// The C1 lesson is above the learner's level: never recommended.
 	if recs[0]["lessonId"] != "a1-2" || recs[0]["reasonCode"] != "weak_skill_focus" {
 		t.Fatalf("first rec: %v", recs[0])
 	}
-	if recs[2]["lessonId"] != "c1-1" {
-		t.Fatalf("pro lesson must rank last for free user: %v", recs)
+	for _, rec := range recs {
+		if rec["lessonId"] == "c1-1" {
+			t.Fatalf("above-level lesson recommended: %v", recs)
+		}
 	}
 	// Resume beats everything.
 	lessons[3].state = "sedang"
-	recs = recommendLessons(lessons, mastery, "B1", false, "id", 5)
+	recs = recommendLessons(lessons, mastery, "B1", levelRank["B1"], false, "id", 5)
 	if recs[0]["lessonId"] != "b1-1" || recs[0]["reasonCode"] != "resume_in_progress" {
 		t.Fatalf("resume rec: %v", recs[0])
 	}

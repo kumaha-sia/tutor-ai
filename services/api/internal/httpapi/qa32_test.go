@@ -84,7 +84,7 @@ func TestQA32AnalyticsMarketingConsentRecorded(t *testing.T) {
 		for _, c := range body["consents"].([]any) {
 			m := c.(map[string]any)
 			if m["kind"] == kind && m["granted"] == true &&
-				m["policyVersion"] == kind+"-v1" {
+				m["policyVersion"] == kind+"-v2" {
 				found = true
 			}
 		}

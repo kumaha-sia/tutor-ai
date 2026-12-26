@@ -33,14 +33,31 @@ type notificationPrefs struct {
 	DailyGoalMin    int
 }
 
-// defaultNotificationPrefs: kunci yang belum pernah ditulis pengguna
-// mengikuti default UI (semua kategori on, reminder 19:00); product
-// tetap butuh marketing consent terpisah. DailyGoalMin 0 = belum
-// diatur di preferences (fallback daily_target_minutes profil, lalu 20).
+// defaultNotificationPrefs: satu sumber default yang sama dengan UI
+// mobile (DEFAULT_NOTIFICATION_PREFS di domain/format.ts): reminder
+// 19:00, productUpdates OFF (marketing opt-in, tidak pernah default
+// on). DailyGoalMin 0 = belum diatur di preferences (fallback
+// daily_target_minutes profil, lalu 20).
 func defaultNotificationPrefs() notificationPrefs {
 	return notificationPrefs{
 		Reminders: true, Recommendations: true, Subscription: true,
-		ProductUpdates: true, ReminderTime: "19:00", DailyGoalMin: 0,
+		ProductUpdates: false, ReminderTime: "19:00", DailyGoalMin: 0,
+	}
+}
+
+// deepLinkForKind memetakan kind notifikasi ke deep link allowlist
+// mobile (pushCore.ts PushDeepLink). Payload push wajib membawa
+// deepLink ini; tanpa itu tap notifikasi diabaikan klien (H1).
+func deepLinkForKind(kind string) string {
+	switch kind {
+	case "review":
+		return "review"
+	case "subscription", "payment":
+		return "subscription"
+	case "product", "system":
+		return "inbox"
+	default: // reminder, streak, recommendation
+		return "home"
 	}
 }
 
@@ -102,9 +119,13 @@ func currentConsent(ctx context.Context, q rowQuerier, userID, kind string) bool
 // pushCategoryAllowed memetakan kind notifikasi ke preferensi:
 // reminders (reminder/streak/review, dan recommendation yang juga
 // wajib recommendations on), subscription (subscription/payment),
-// product (productUpdates + marketing consent).
+// product (productUpdates + marketing consent). Kind system adalah
+// transaksional (welcome, milestone, export-ready): tidak digerbangi
+// marketing/preferensi kategori, hanya izin perangkat itu sendiri.
 func pushCategoryAllowed(kind string, prefs notificationPrefs, marketingConsent bool) bool {
 	switch kind {
+	case "system":
+		return true
 	case "reminder", "streak", "review":
 		return prefs.Reminders
 	case "recommendation":
@@ -570,10 +591,21 @@ func (s *Server) evaluateReminderNudges(ctx context.Context, userID string) erro
 	if !prefs.Reminders {
 		return nil
 	}
-	var tz string
+	var tz, uiLanguage, locale string
 	var dailyTarget int
-	_ = s.pool.QueryRow(ctx, `SELECT timezone,daily_target_minutes
-		FROM learner_profiles WHERE user_id=$1`, userID).Scan(&tz, &dailyTarget)
+	_ = s.pool.QueryRow(ctx, `SELECT p.timezone,p.daily_target_minutes,
+		COALESCE(p.ui_language,''),COALESCE(u.locale,'')
+		FROM learner_profiles p JOIN users u ON u.id=p.user_id
+		WHERE p.user_id=$1`, userID).Scan(&tz, &dailyTarget, &uiLanguage, &locale)
+	if tz == "" {
+		// Timezone belum diketahui: tunggu sampai perangkat/onboarding
+		// melaporkannya. Reminder pada jam UTC bisa jatuh tengah malam
+		// lokal learner (L3).
+		return nil
+	}
+	if _, err := time.LoadLocation(tz); err != nil {
+		return nil
+	}
 	goalMin := prefs.DailyGoalMin
 	if goalMin <= 0 && dailyTarget > 0 {
 		goalMin = dailyTarget
@@ -622,7 +654,24 @@ func (s *Server) evaluateReminderNudges(ctx context.Context, userID string) erro
 			streak = streakDays(activity, s.now(), loc)
 		}
 	}
-	if goalMet && dueReviews == 0 {
+	// Produsen recommendation (M4): satu per hari lokal dari adaptive
+	// recommendation yang sama dengan GET /v1/me/adaptive, hanya bila
+	// toggle recommendations on dan belum dibuat hari ini (cek dedupe
+	// dulu supaya komputasi mastery tidak jalan tiap tick).
+	recTitle, recBody := "", ""
+	if prefs.Recommendations {
+		var exists bool
+		_ = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM notifications
+			WHERE user_id=$1 AND dedupe_key=$2)`,
+			userID, "recommendation:"+localDate).Scan(&exists)
+		if !exists {
+			if title, body, ok := s.recommendationNudge(ctx, userID,
+				storedLang("", uiLanguage, locale)); ok {
+				recTitle, recBody = title, body
+			}
+		}
+	}
+	if goalMet && dueReviews == 0 && recTitle == "" {
 		return nil
 	}
 	tx, err := s.pool.Begin(ctx)
@@ -652,31 +701,104 @@ func (s *Server) evaluateReminderNudges(ctx context.Context, userID string) erro
 			return err
 		}
 	}
+	if recTitle != "" {
+		if _, err := s.notifyDeduped(ctx, tx, userID, "recommendation",
+			"recommendation:"+localDate, recTitle, recBody); err != nil {
+			return err
+		}
+	}
 	return tx.Commit(ctx)
 }
 
+// recommendationNudge mengambil rekomendasi adaptive teratas learner
+// (mastery + path yang sama dengan endpoint adaptive) dan
+// merendernya sebagai notifikasi. ok=false bila path selesai /
+// tidak ada lesson yang bisa direkomendasikan.
+func (s *Server) recommendationNudge(ctx context.Context, userID, lang string) (string, string, bool) {
+	if lang == "" {
+		lang = langID
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return "", "", false
+	}
+	defer tx.Rollback(ctx)
+	var estimatedLevel string
+	if err := tx.QueryRow(ctx, `SELECT estimated_level FROM learner_profiles
+		WHERE user_id=$1`, userID).Scan(&estimatedLevel); err != nil {
+		return "", "", false
+	}
+	req := (&http.Request{}).WithContext(ctx)
+	mastery, err := s.loadMastery(req, tx, userID)
+	if err != nil {
+		return "", "", false
+	}
+	lessons, err := s.loadPathLessons(req, tx, userID)
+	if err != nil {
+		return "", "", false
+	}
+	premium, err := s.isPremiumUser(ctx, tx, userID)
+	if err != nil {
+		return "", "", false
+	}
+	unlockedRank, err := s.unlockedLevelRank(ctx, tx, userID, estimatedLevel)
+	if err != nil {
+		return "", "", false
+	}
+	recs := recommendLessons(lessons, mastery, estimatedLevel, unlockedRank, premium, lang, 1)
+	if len(recs) == 0 {
+		return "", "", false
+	}
+	title, _ := recs[0]["title"].(string)
+	reason, _ := recs[0]["reason"].(string)
+	if title == "" {
+		return "", "", false
+	}
+	head := pick(lang, "Rekomendasi untukmu", "Recommended for you")
+	body := title
+	if reason != "" {
+		body = title + " — " + reason
+	}
+	return head, body, true
+}
+
+const pushSchedulerBatch = 1000
+
 // schedulePushNotifications berjalan tiap tick StartBackground untuk
 // learner yang reminders-nya tidak mati. Dedupe per hari lokal
-// membuat tick 30 detik aman; batas 1000 pengguna/tick dicatat
-// sebagai batas skala di docs/bmad/64.
+// membuat tick 30 detik aman. Rotasi adil (L2): keyset cursor per
+// proses melanjutkan sesudah pengguna terakhir tick sebelumnya dan
+// membungkus ke awal, jadi >1000 learner tidak starvation di urutan
+// created_at yang sama tiap tick.
 func (s *Server) schedulePushNotifications(ctx context.Context) {
-	rows, err := s.pool.Query(ctx, `SELECT u.id FROM users u
-		LEFT JOIN user_preferences up ON up.user_id=u.id
-		WHERE u.role='learner'
-		  AND COALESCE(up.prefs->'notifications'->>'reminders','true')<>'false'
-		ORDER BY u.created_at LIMIT 1000`)
+	s.pushCursorMu.Lock()
+	cursor := s.pushCursor
+	s.pushCursorMu.Unlock()
+	userIDs, err := s.pushSchedulerCandidates(ctx, cursor, pushSchedulerBatch)
 	if err != nil {
 		s.log.Error("push scheduler candidates", "err", err.Error())
 		return
 	}
-	var userIDs []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err == nil {
-			userIDs = append(userIDs, id)
+	if len(userIDs) < pushSchedulerBatch && cursor != "" {
+		// Bungkus ke awal supaya sisa batch terisi pengguna pertama.
+		more, err := s.pushSchedulerCandidates(ctx, "", pushSchedulerBatch-len(userIDs))
+		if err == nil {
+			seen := map[string]bool{}
+			for _, id := range userIDs {
+				seen[id] = true
+			}
+			for _, id := range more {
+				if !seen[id] {
+					userIDs = append(userIDs, id)
+				}
+			}
 		}
 	}
-	rows.Close()
+	if len(userIDs) > 0 {
+		s.pushCursorMu.Lock()
+		s.pushCursor = userIDs[len(userIDs)-1]
+		s.pushCursorMu.Unlock()
+	}
 	for _, userID := range userIDs {
 		if ctx.Err() != nil {
 			return
@@ -685,6 +807,29 @@ func (s *Server) schedulePushNotifications(ctx context.Context) {
 			s.log.Error("push scheduler", "user_id", userID, "err", err.Error())
 		}
 	}
+}
+
+// pushSchedulerCandidates mengambil batch learner berikutnya sesudah
+// cursor (id), urutan id stabil untuk keyset rotation.
+func (s *Server) pushSchedulerCandidates(ctx context.Context, cursor string, limit int) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT u.id FROM users u
+		LEFT JOIN user_preferences up ON up.user_id=u.id
+		WHERE u.role='learner'
+		  AND COALESCE(up.prefs->'notifications'->>'reminders','true')<>'false'
+		  AND ($1='' OR u.id > $1::uuid)
+		ORDER BY u.id LIMIT $2`, cursor, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var userIDs []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err == nil {
+			userIDs = append(userIDs, id)
+		}
+	}
+	return userIDs, rows.Err()
 }
 
 // --- worker outbox ---
@@ -795,7 +940,7 @@ func (s *Server) deliverPush(ctx context.Context, deliveryID string, attempts in
 	}
 	ticketID, sendErr := s.pushSender.Send(ctx, cfg, pushMessage{
 		Token: token, Title: title, Body: body, Kind: kind,
-		NotificationID: notificationID,
+		NotificationID: notificationID, DeepLink: deepLinkForKind(kind),
 	})
 	now := s.now()
 	if sendErr == nil {

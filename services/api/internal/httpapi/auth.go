@@ -308,11 +308,19 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	// L4: bahasa awal mengikuti Accept-Language register, supaya
+	// welcome (dan notifikasi berikutnya) tidak selalu Indonesia
+	// dari default kolom locale.
+	lang := requestLang(r)
+	locale := "id-ID"
+	if lang == langEN {
+		locale = "en-US"
+	}
 	userID := platform.NewUUID()
-	if _, err := tx.Exec(ctx, `INSERT INTO users(id,email,password_hash,name,date_of_birth)
-		VALUES($1,$2,$3,$4,$5::date)`,
+	if _, err := tx.Exec(ctx, `INSERT INTO users(id,email,password_hash,name,date_of_birth,locale)
+		VALUES($1,$2,$3,$4,$5::date,$6)`,
 		userID, req.Email, hash, strings.TrimSpace(req.Name),
-		strings.TrimSpace(req.DateOfBirth)); err != nil {
+		strings.TrimSpace(req.DateOfBirth), locale); err != nil {
 		if strings.Contains(err.Error(), "users_email_key") {
 			writeErr(w, r, http.StatusConflict, "CONFLICT", "An account with this email already exists", nil)
 			return
@@ -320,8 +328,9 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO learner_profiles(user_id,display_name) VALUES($1,$2)`,
-		userID, strings.TrimSpace(req.Name)); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO learner_profiles(user_id,display_name,ui_language)
+		VALUES($1,$2,$3)`,
+		userID, strings.TrimSpace(req.Name), lang); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -335,8 +344,9 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	// First real notification producer: welcome inbox message.
-	if err := s.notify(ctx, tx, userID, "product", "Welcome to LERIVO",
+	// Welcome transaksional (kind system, bukan marketing); notify
+	// menerjemahkan dari locale yang baru disimpan di atas (L4).
+	if err := s.notify(ctx, tx, userID, "system", "Welcome to LERIVO",
 		"Your account is ready. Take your first lesson whenever you are ready."); err != nil {
 		s.fail(w, r, err)
 		return

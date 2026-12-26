@@ -154,7 +154,7 @@ textarea.input{resize:vertical;min-height:76px}
 .card-head .grow{flex:1;min-width:180px}
 .card-head h2{font-size:1.12rem;font-weight:800}
 .card-head p{color:var(--muted);font-size:.88rem;margin-top:3px}
-.grid-kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-bottom:18px}
+.grid-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px;margin-bottom:18px}
 .kpi{position:relative;overflow:hidden;padding:20px}
 .kpi::before{content:"";position:absolute;inset:0;opacity:.55;pointer-events:none}
 .kpi.violet::before{background:radial-gradient(320px 180px at 88% -20%,rgba(139,92,246,.5),transparent 65%)}

@@ -251,7 +251,7 @@ func (s *Server) requestDataExport(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	_ = s.notify(ctx, tx, userID, "product", "Your data export is ready",
+	_ = s.notify(ctx, tx, userID, "system", "Your data export is ready",
 		"Download it within 7 days from Privacy and data. The link works once.")
 	_ = audit(ctx, tx, userID, "privacy.data_export", requestID, map[string]any{})
 	if err := tx.Commit(ctx); err != nil {
