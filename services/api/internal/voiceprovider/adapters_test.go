@@ -202,7 +202,7 @@ func TestCartesiaAdapterFakeProvider(t *testing.T) {
 	}
 	raw, _ := json.Marshal(gotBody)
 	for _, want := range []string{`"model_id":"sonic-3"`, `"transcript":"Hello learner"`,
-		`"id":"voice-123"`, `"sample_rate":24000`, `"encoding":"pcm_s16le"`} {
+		`"voice":"voice-123"`, `"sample_rate":24000`, `"encoding":"pcm_s16le"`} {
 		if !strings.Contains(string(raw), want) {
 			t.Fatalf("body missing %s: %s", want, raw)
 		}

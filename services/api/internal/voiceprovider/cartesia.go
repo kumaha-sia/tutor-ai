@@ -15,12 +15,12 @@ import (
 // Cartesia TTS (tts_material). Wire protocol (docs.cartesia.ai):
 // POST https://api.cartesia.ai/tts/bytes with Authorization: Bearer
 // key and Cartesia-Version header; JSON body {model_id, transcript,
-// voice:{mode:"id", id:<voice id>}, language, output_format:
+// voice:"<voice id>", language, output_format:
 // {container:"raw", encoding:"pcm_s16le", sample_rate:24000}}.
 // Response body is raw PCM s16le at the requested rate. cfg.Voice
 // holds the Cartesia voice id chosen by admin (required).
 const DefaultCartesiaBaseURL = "https://api.cartesia.ai"
-const cartesiaVersion = "2026-03-01"
+const cartesiaVersion = "2026-08-14"
 
 type CartesiaAdapter struct {
 	BaseURL    string // override for fake provider (dev/test)
@@ -67,7 +67,7 @@ func (a *CartesiaAdapter) Synthesize(ctx context.Context, cfg Config, text strin
 	payload, _ := json.Marshal(map[string]any{
 		"model_id":   cfg.Model,
 		"transcript": text,
-		"voice":      map[string]any{"mode": "id", "id": cfg.Voice},
+		"voice":      cfg.Voice,
 		"language":   "en",
 		"output_format": map[string]any{
 			"container": "raw", "encoding": "pcm_s16le", "sample_rate": 24000,

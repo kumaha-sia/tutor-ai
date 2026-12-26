@@ -10,7 +10,7 @@ kredensial nyata.
 |---|---|---|---|
 | OpenAI Realtime mini | `realtime_conversation` (fallback prioritas 2) | WS `wss://api.openai.com/v1/realtime?model=…`, Bearer key, `session.update` PCM 24 kHz + server VAD + transkripsi input; audio learner 16 kHz di-resample ke 24 kHz; event audio/transkrip/barge-in (`speech_started`)/usage (`response.done`) dinormalisasi ke `voiceprovider.Event` yang sama dengan Gemini | `internal/voiceprovider/openai.go` |
 | Azure Speech | `pronunciation_assessment` | REST short-audio `https://<region>.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=en-US&format=detailed`, `Ocp-Apim-Subscription-Key`, header `Pronunciation-Assessment` base64 JSON (HundredMark, Phoneme, Comprehensive, miscue + prosody `"True"`), body WAV PCM 16 kHz; parser menerima skor flattened REST maupun nested SDK. Field `model` admin = region Azure (seed `southeastasia`) | `internal/voiceprovider/azure.go` |
-| Cartesia | `tts_material` | `POST https://api.cartesia.ai/tts/bytes`, Bearer key + `Cartesia-Version`, `{model_id, transcript, voice:{mode:"id",id}, output_format raw pcm_s16le 24000}`; field `voice` admin = voice id Cartesia (wajib), model seed `sonic-3.6` | `internal/voiceprovider/cartesia.go` |
+| Cartesia | `tts_material` | `POST https://api.cartesia.ai/tts/bytes`, Bearer key + `Cartesia-Version`, `{model_id, transcript, voice:"<id>", output_format raw pcm_s16le 24000}`; field `voice` admin = voice id Cartesia (wajib), model seed `sonic-3.6` | `internal/voiceprovider/cartesia.go` |
 
 Interface baru `PronunciationAdapter`/`TTSAdapter` di
 `voiceprovider/provider.go`; registry lintas kemampuan
@@ -55,7 +55,7 @@ Override endpoint dev/test (diabaikan di produksi):
 
 Catatan model: `gpt-realtime-mini` deprecated (shutdown 20 Jan 2027,
 pengganti resmi `gpt-realtime-2.1-mini` — itu seed sekarang);
-Cartesia-Version dipin `2026-03-01`.
+Cartesia-Version dipin `2026-08-14`, voice sebagai string ID.
 
 ## Batas jujur
 
