@@ -73,6 +73,7 @@ func (s *Server) buildExportBundle(ctx context.Context, tx pgx.Tx, userID string
 		{"notifications", `SELECT title,body,kind,read_at,created_at FROM notifications WHERE user_id=$1 ORDER BY created_at`},
 		{"activity", `SELECT kind,ref,title,duration_seconds,score_percent,skill,xp,lesson_slug,created_at FROM learning_activity_events WHERE user_id=$1 ORDER BY created_at`},
 		{"milestones", `SELECT milestone_slug,achieved_at FROM user_milestones WHERE user_id=$1`},
+		{"paymentOrders", `SELECT plan_slug,provider,provider_order_id,amount_minor,currency,status,payment_type,refund_amount_minor,paid_at,refunded_at,created_at FROM payment_orders WHERE user_id=$1 ORDER BY created_at`},
 		{"entitlements", `SELECT plan_slug,source,reason,starts_at,ends_at,cancelled_at,revoked_at FROM entitlements WHERE user_id=$1 ORDER BY starts_at`},
 		{"quotaLedger", `SELECT kind,seconds,reason,created_at FROM quota_ledger WHERE user_id=$1 ORDER BY created_at`},
 		{"sessions", `SELECT device_name,created_at,last_active_at,revoked_at FROM auth_sessions WHERE user_id=$1 ORDER BY created_at`},
@@ -517,6 +518,7 @@ func (s *Server) deleteMe(w http.ResponseWriter, r *http.Request) {
 			(SELECT id FROM voice_sessions WHERE user_id=$1)`,
 		`DELETE FROM voice_sessions WHERE user_id=$1`,
 		`DELETE FROM quota_reservations WHERE user_id=$1`,
+		`DELETE FROM payment_orders WHERE user_id=$1`,
 		`DELETE FROM entitlements WHERE user_id=$1`,
 		`DELETE FROM users WHERE id=$1`,
 	} {
@@ -666,6 +668,7 @@ func exportContents() []string {
 		"Voice session transcripts (audio is never stored)",
 		"Activity, XP ledger and milestones",
 		"Subscription entitlements and quota ledger",
+		"Payment orders (plan, amount, status; no card data)",
 		"Notifications, support messages and content reports",
 		"Sessions (device names and times)",
 		"Never included: password, tokens, or provider keys",

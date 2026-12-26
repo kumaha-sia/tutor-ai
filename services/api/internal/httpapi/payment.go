@@ -187,6 +187,29 @@ func (s *Server) createCheckout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := claims(r).Subject
+	idem := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if len(idem) > 200 {
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "Idempotency-Key is too long", nil)
+		return
+	}
+	if idem != "" {
+		var exID, exProvider, exPlan, exStatus, exURL string
+		var exAmount int64
+		var exExpires *time.Time
+		err := s.pool.QueryRow(ctx, `SELECT id,provider_order_id,plan_slug,status,amount_minor,checkout_url,expires_at
+			FROM payment_orders WHERE user_id=$1 AND idempotency_key=$2`, userID, idem).
+			Scan(&exID, &exProvider, &exPlan, &exStatus, &exAmount, &exURL, &exExpires)
+		if err == nil && exURL != "" {
+			out := map[string]any{"orderId": exID, "providerOrderId": exProvider, "planId": exPlan,
+				"amountMinor": exAmount, "currency": "IDR", "status": exStatus, "checkoutUrl": exURL,
+				"idempotentReplay": true}
+			if exExpires != nil {
+				out["expiresAt"] = iso(*exExpires)
+			}
+			writeJSON(w, http.StatusOK, out)
+			return
+		}
+	}
 	var planName, interval, email, name string
 	var amount int64
 	var planSecs int
@@ -208,9 +231,13 @@ func (s *Server) createCheckout(w http.ResponseWriter, r *http.Request) {
 	orderUUID := platform.NewUUID()
 	providerOrderID := "LRV-" + strings.ReplaceAll(orderUUID, "-", "")[:24]
 	expires := s.now().Add(24 * time.Hour)
+	var idemVal any
+	if idem != "" {
+		idemVal = idem
+	}
 	if _, err := s.pool.Exec(ctx, `INSERT INTO payment_orders
-		(id,user_id,plan_slug,provider_order_id,amount_minor,expires_at)
-		VALUES($1,$2,$3,$4,$5,$6)`, orderUUID, userID, req.PlanID, providerOrderID, amount, expires); err != nil {
+		(id,user_id,plan_slug,provider_order_id,amount_minor,expires_at,idempotency_key)
+		VALUES($1,$2,$3,$4,$5,$6,$7)`, orderUUID, userID, req.PlanID, providerOrderID, amount, expires, idemVal); err != nil {
 		s.fail(w, r, err)
 		return
 	}

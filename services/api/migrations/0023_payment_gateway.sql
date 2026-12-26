@@ -37,9 +37,11 @@ CREATE TABLE payment_orders (
   refunded_at TIMESTAMPTZ,
   expires_at TIMESTAMPTZ,
   last_notification JSONB,
+  idempotency_key TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX payment_orders_idem_idx ON payment_orders(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
 CREATE INDEX payment_orders_user_idx ON payment_orders(user_id, created_at DESC);
 CREATE INDEX payment_orders_status_idx ON payment_orders(status, created_at DESC);
 
