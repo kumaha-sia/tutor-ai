@@ -11,7 +11,7 @@ import {
   AchievementBadge, AppText, Avatar, Badge, Banner, BarChart, Button, Card,
   Chip, CircularProgress, EmptyState, ErrorState, Field, HeroCard, IconButton,
   Confetti, Floaty, Gradient, IconTile, ListRow, LoadingList, Illustration, Page, PathConnector, PathNode, PulseHalo, RiseIn, Twinkle,
-  ProgressBar, SamplePlayer, ScreenHeader, SearchField, SectionHeader,
+  ListenButton, ProgressBar, SamplePlayer, ScreenHeader, SearchField, SectionHeader,
   SegmentedControl, SkillBar, SpeechBubble, USE_NATIVE_DRIVER,
 } from '../components/ui';
 import { useApp, useAsync, useStrings } from '../state/AppContext';
@@ -23,7 +23,7 @@ import {
   achievementsView, catalogFilterVisibility, clampedStep, courseIconForLevel, courseLevelRangeLabel,
   greetingKeyForHour, homeDailyGoalButtonLabel, homeLevelCardLabel,
   homeOfflineView, homeWeekBadge, isWritingLesson, lastDays, lessonActiveSeconds, lessonHistoryXp,
-  lessonAnswersFromServer, lessonKindHonesty, lessonLockView, lessonModeMismatch, lessonModuleGroups,
+  lessonAnswersFromServer, lessonKindHonesty, lessonListenText, lessonLockView, lessonModeMismatch, lessonModuleGroups,
   mergeLessonAnswers, nextLevelLabel, normalizeCatalogQuery,
   levelDisplayLabel, nextLessonCourseAware, pickActiveCourse, recommendedCourseRank, restoredBannerVisible,
   trustedLessonCompletion, vocabularyDetailView,
@@ -163,7 +163,7 @@ export function HomeScreen({ nav }: ScreenProps) {
         {([
           { label: t('aiTutor'), sub: t('voicePractice'), icon: 'mic' as const, grad: [theme.colors.lavenderSoft, theme.colors.surface] as string[], go: () => nav.switchTab('tutor') },
           { label: t('wordOfDay'), sub: DEMO_MODE ? 'confident' : (wordOfDay?.word ?? t('browseWords')), icon: 'book' as const, grad: [theme.colors.peachSoft, theme.colors.surface] as string[], go: () => (wordOfDay ? nav.navigate({ name: 'VocabularyDetail', vocabularyId: wordOfDay.id }) : nav.switchTab('learn')) },
-          { label: t('typedPronunciation'), sub: t('wordMatchPractice'), icon: 'stats-chart' as const, grad: [theme.colors.pinkSoft, theme.colors.surface] as string[], go: () => nav.navigate({ name: 'Pronunciation', level: state.user.estimatedLevel }) },
+          { label: t('pronunciationPractice'), sub: t('pronunciationQuickSub'), icon: 'stats-chart' as const, grad: [theme.colors.pinkSoft, theme.colors.surface] as string[], go: () => nav.navigate({ name: 'Pronunciation', level: state.user.estimatedLevel }) },
         ]).map((item) => (
           <Pressable key={item.label} onPress={item.go} accessibilityRole="button" accessibilityLabel={item.label}
             style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
@@ -1276,6 +1276,9 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
     goStep(0);
   };
   const vocabItem = block.vocabularyId ? (vocab.data ?? []).find((v) => v.id === block.vocabularyId) : undefined;
+  // QA speech: real API lessons have no transcript field; the TTS
+  // player reads the explanation material (lessonListenText).
+  const listenText = lessonListenText(l);
   const questionUnanswered = block.kind === 'question' && !!block.question && !answered[block.id];
   return (
     <Page footer={(
@@ -1349,9 +1352,9 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
         </Card>
       ) : null}
 
-      {mode === 'listening' && l.transcript ? (
-        <SamplePlayer title={t('listeningSample')} durationSeconds={45} transcript={l.transcript}
-          showTranscript={state.accessibility.captions} />
+      {mode === 'listening' && listenText ? (
+        <SamplePlayer title={t('listeningSample')} durationSeconds={45} transcript={listenText}
+          ttsText={listenText} showTranscript={state.accessibility.captions} />
       ) : null}
       {mode === 'reading' && l.article ? (
         <Card>
@@ -1412,9 +1415,9 @@ export function LessonPlayer({ nav, lessonId, mode }: ScreenProps & { lessonId: 
             <AppText variant="h4">{block.title}</AppText>
             <AppText color="secondary">{block.body}</AppText>
           </Card>
-          {l.transcript ? (
-            <SamplePlayer title={block.title} durationSeconds={45} transcript={l.transcript}
-              showTranscript={state.accessibility.captions} />
+          {listenText ? (
+            <SamplePlayer title={block.title} durationSeconds={45} transcript={listenText}
+              ttsText={listenText} showTranscript={state.accessibility.captions} />
           ) : null}
         </View>
       ) : block.kind === 'writing' ? (
@@ -1525,6 +1528,9 @@ export function VocabularyDetailScreen({ nav, vocabularyId }: ScreenProps & { vo
         </AppText>
         <AppText variant="caption" color="secondary">
           {v.phonetic} {t('noAudioModelForWordsYetSo')} </AppText>
+        <ListenButton text={v.word} label={t('speechListenWord')} />
+        <ListenButton text={saySentence} label={t('speechListenExample')} />
+        <AppText variant="caption" color="tertiary">{t('speechListenQuotaNote')}</AppText>
         <Button title={t('practiseSayingIt')} icon="mic" size="medium"
           onPress={() => nav.navigate({
             name: 'Pronunciation', phrase: saySentence,
