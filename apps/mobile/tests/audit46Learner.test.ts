@@ -8,7 +8,7 @@ import {
   ageOnDate, assessmentDescriptionCopy, assessmentResultView, assessmentRuleLines,
   catalogFilterVisibility, clampedStep, courseDisplayCopy, courseIconForLevel,
   dateOfBirthError, formatDateOfBirthInput, formatPlanMoney, honestPlanBenefits, lessonActiveSeconds,
-  lessonKindHonesty, lessonModuleGroups, nextLessonCourseAware, pickActiveCourse,
+  lessonKindHonesty, lessonListenText, lessonModuleGroups, nextLessonCourseAware, pickActiveCourse,
   pronunciationSet, recommendedCourseRank, REMINDER_TIMES, typedPhraseScore,
   vocabularyDetailView, writingPromptView, writingSubmitGate,
 } from '../src/domain/format';
@@ -102,8 +102,14 @@ test('H6 vocab detail view', () => {
 });
 
 test('H3/M15 lesson honesty, writing prompt/gate', () => {
-  assert.match(lessonKindHonesty({ kind: 'listening', blocks: [{ kind: 'explanation' }, { kind: 'question' }] })?.title ?? '', /Transcript/);
+  // QA speech 2026-12-26: real API lessons have no transcript field;
+  // explanation material is read aloud by TTS and labelled as such.
+  assert.match(lessonKindHonesty({ kind: 'listening', blocks: [{ kind: 'explanation', body: 'Numbers help us.' }, { kind: 'question' }] })?.title ?? '', /text-to-speech/);
+  assert.match(lessonKindHonesty({ kind: 'listening', blocks: [{ kind: 'question' }] })?.title ?? '', /Transcript/);
   assert.equal(lessonKindHonesty({ kind: 'listening', transcript: 'hi', blocks: [] }), null);
+  assert.equal(lessonListenText({ transcript: ' Agent: hello. ', blocks: [{ kind: 'explanation', body: 'body' }] }), 'Agent: hello.');
+  assert.equal(lessonListenText({ blocks: [{ kind: 'question', body: '' }, { kind: 'explanation', body: ' Numbers help us. ' }] }), 'Numbers help us.');
+  assert.equal(lessonListenText({ blocks: [{ kind: 'question', body: '' }] }), null);
   assert.match(lessonKindHonesty({ kind: 'speaking', blocks: [{ kind: 'question' }] })?.title ?? '', /typed/);
   const longBody = 'x'.repeat(600);
   assert.equal(writingPromptView({ objective: 'Write about your day.', blocks: [{ kind: 'writing', body: longBody }] }), 'Write about your day.');
