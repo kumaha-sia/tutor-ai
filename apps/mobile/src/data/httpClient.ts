@@ -93,12 +93,19 @@ function isRetryableTransportError(e: unknown): boolean {
 const NOT_CONFIGURED_MESSAGE =
   'The LERIVO API is not configured in this build (EXPO_PUBLIC_API_URL is not set). No sample data is shown instead.';
 
-interface RequestOptions {
+export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   /** Send Authorization header when a token exists (default true). */
   auth?: boolean;
   idempotencyKey?: string;
+  /**
+   * Per-request timeout override. Speech endpoints (pronunciation
+   * assessment / TTS synthesis) call an upstream provider and may
+   * legitimately take longer than the default 20 s; they pass >30 s
+   * so a slow-but-working provider is not aborted client-side.
+   */
+  timeoutMs?: number;
   /** Internal: prevents refresh loops. */
   isRetry?: boolean;
 }
@@ -118,7 +125,10 @@ async function rawRequest<T>(path: string, opts: RequestOptions): Promise<T> {
 
   const controller = new AbortController();
   let timedOut = false;
-  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(
+    () => { timedOut = true; controller.abort(); },
+    opts.timeoutMs ?? REQUEST_TIMEOUT_MS,
+  );
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
