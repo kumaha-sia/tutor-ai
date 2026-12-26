@@ -1222,16 +1222,41 @@ export function vocabularyDetailView(item: {
   };
 }
 
+/**
+ * Text the lesson SamplePlayer reads aloud via TTS. Real API lessons
+ * carry no `transcript` field (only demo seed does) — the material
+ * lives in the explanation block, so without this fallback the
+ * listening player never appears for real learners (QA speech
+ * 2026-12-26). Prefer an authored transcript, then dialogue/audio
+ * block text, then the explanation body.
+ */
+export function lessonListenText(lesson: {
+  transcript?: string; blocks?: { kind: string; body?: string }[];
+}): string | null {
+  if (lesson.transcript?.trim()) return lesson.transcript.trim();
+  const blocks = lesson.blocks ?? [];
+  for (const kind of ['dialogue', 'audio', 'explanation']) {
+    const block = blocks.find((b) => b.kind === kind && b.body?.trim());
+    if (block?.body) return block.body.trim();
+  }
+  return null;
+}
+
 /** H3: honest practice label when an imported lesson's kind promises
  *  a skill its blocks do not practise. Null when blocks match kind. */
 export function lessonKindHonesty(lesson: {
-  kind: string; blocks?: { kind: string }[]; transcript?: string; article?: string; vocabularyIds?: string[];
+  kind: string; blocks?: { kind: string; body?: string }[]; transcript?: string; article?: string; vocabularyIds?: string[];
 }): { title: string; body: string } | null {
   const kinds = new Set((lesson.blocks ?? []).map((b) => b.kind));
   switch (lesson.kind) {
     case 'listening':
       if (lesson.transcript || kinds.has('audio') || kinds.has('dialogue')) return null;
-      return { title: t('honestyTranscriptTitle'), body: t('honestyTranscriptBody') };
+      // Explanation-body material can be read aloud by TTS (labelled
+      // as such, never as a recorded voice); no text at all keeps
+      // the read-only honesty banner.
+      return lessonListenText(lesson)
+        ? { title: t('honestyTtsTitle'), body: t('honestyTtsBody') }
+        : { title: t('honestyTranscriptTitle'), body: t('honestyTranscriptBody') };
     case 'speaking':
       if (kinds.has('speaking')) return null;
       return { title: t('honestySpeakingTitle'), body: t('honestySpeakingBody') };
