@@ -3,7 +3,7 @@
 // radius-28 soft depth, Plus Jakarta Sans display + Inter body, real
 // LinearGradient surfaces, bundled 3D Leri illustrations, SVG orb /
 // ring / area / radar charts. No vector mascot, no strip gradients.
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   ActivityIndicator, Animated, Image, Modal, Platform, ScrollView,
   StyleProp, StyleSheet, Switch, Text, TextInput, TextInputProps,
@@ -23,6 +23,10 @@ import { DEMO_MODE } from '../data/config';
 import { errorMessage } from '../data/errorCopy';
 import { formatDateTime, pageBottomPadding, scrollAffordanceVisible, scrollHintPlacement } from '../domain/format';
 import { t, tPhrase } from '../i18n/strings';
+import {
+  grantSpeechConsent, speakText, speechErrorInfo, speechSupport, stopSpeechPlayback,
+  SpeechErrorInfo, SpeechFeature,
+} from '../data/speech';
 
 export type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -1960,33 +1964,191 @@ export function VoiceOrb({ size = 190, active = true, icon = null }: {
   );
 }
 
-/** Local sample player: controls advance a progress timer and reveal the
- *  transcript. No audio file is bundled, so it is labelled honestly. */
 /**
- * Transcript reader for listening material. There is no lesson audio
- * file or TTS yet (doc 20 gelombang 8), so this never pretends to
- * play sound: it shows the transcript the server sent, labelled.
+ * Consent gate for speech actions. The server answers 403
+ * CONSENT_REQUIRED with {kind, policyVersion, policyText}
+ * (ai_processing first, then recording for assessment); this shows
+ * that exact policy, grants via POST /v1/me/consents on agreement,
+ * and retries the same action — the learner never re-records or
+ * re-taps because consent was missing. Non-consent errors go to
+ * onError with honest copy from speechErrorInfo.
  */
-export function SamplePlayer({ title, transcript, showTranscript }: {
+export function useSpeechConsentGate(
+  feature: SpeechFeature,
+  onError: (message: string) => void,
+  onCancel?: () => void,
+) {
+  const [pending, setPending] = useState<{
+    info: SpeechErrorInfo;
+    retry: () => Promise<void>;
+  } | null>(null);
+  const [granting, setGranting] = useState(false);
+  const attemptsRef = useRef(0);
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
+
+  const run = useCallback(async (fn: () => Promise<void>): Promise<void> => {
+    try {
+      await fn();
+      attemptsRef.current = 0;
+    } catch (e) {
+      const info = speechErrorInfo(e, feature);
+      if (info.kind === 'consent' && info.consent && attemptsRef.current < 3) {
+        attemptsRef.current += 1;
+        setPending({ info, retry: () => run(fn) });
+        return;
+      }
+      attemptsRef.current = 0;
+      onErrorRef.current(info.message);
+    }
+  }, [feature]);
+
+  const confirm = async () => {
+    if (!pending?.info.consent || granting) return;
+    setGranting(true);
+    try {
+      await grantSpeechConsent(pending.info.consent.kind, pending.info.consent.policyVersion);
+      const retry = pending.retry;
+      setPending(null);
+      await retry();
+    } catch (e) {
+      setPending(null);
+      attemptsRef.current = 0;
+      onErrorRef.current(speechErrorInfo(e, feature).message);
+    } finally {
+      setGranting(false);
+    }
+  };
+
+  const dialog = pending ? (
+    <Dialog
+      visible
+      title={pending.info.consent?.kind === 'recording'
+        ? t('speechConsentTitleRecording') : t('speechConsentTitleAi')}
+      body={pending.info.message}
+      confirmLabel={granting ? t('speechLoadingAudio') : t('speechConsentAgree')}
+      cancelLabel={t('cancel')}
+      onConfirm={() => void confirm()}
+      onCancel={() => { setPending(null); attemptsRef.current = 0; onCancel?.(); }}
+    >
+      {pending.info.consent?.policyText ? (
+        <AppText color="secondary">{tPhrase(pending.info.consent.policyText)}</AppText>
+      ) : null}
+      {pending.info.consent?.policyVersion ? (
+        <AppText variant="caption" color="tertiary">{pending.info.consent.policyVersion}</AppText>
+      ) : null}
+    </Dialog>
+  ) : null;
+
+  return { run, dialog };
+}
+
+/**
+ * Listen button for English material text (word, example, phrase,
+ * lesson transcript): real TTS via the server, cached on this device
+ * so replays are free. Playback never asks for microphone
+ * permission. Unsupported platforms/demo say so instead of faking
+ * audio. Errors (consent, quota, provider not configured) surface
+ * inline with honest copy.
+ */
+export function ListenButton({ text, label, variant = 'secondary', size = 'medium' }: {
+  text: string;
+  label?: string;
+  variant?: 'primary' | 'secondary' | 'tertiary';
+  size?: 'large' | 'medium' | 'small';
+}) {
+  const [phase, setPhase] = useState<'idle' | 'loading' | 'playing'>('idle');
+  const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; stopSpeechPlayback(); };
+  }, []);
+  // A new text (next word/phrase) resets state and stops old audio.
+  useEffect(() => {
+    setPhase('idle');
+    setError(null);
+    stopSpeechPlayback();
+  }, [text]);
+  const gate = useSpeechConsentGate('tts', (message) => {
+    if (mountedRef.current) { setPhase('idle'); setError(message); }
+  }, () => { if (mountedRef.current) setPhase('idle'); });
+  const support = speechSupport();
+  if (!support.playback) {
+    return (
+      <View style={{ gap: 4 }}>
+        <Button title={label ?? t('speechListen')} icon="volume-mute-outline"
+          variant={variant} size={size} disabled onPress={() => undefined} />
+        <AppText variant="caption" color="tertiary">{support.reason}</AppText>
+      </View>
+    );
+  }
+  const onPress = () => {
+    if (phase === 'playing') {
+      stopSpeechPlayback();
+      setPhase('idle');
+      return;
+    }
+    if (phase === 'loading') return;
+    setError(null);
+    void gate.run(async () => {
+      await speakText(text, (next) => {
+        if (!mountedRef.current) return;
+        if (next === 'loading') setPhase('loading');
+        else if (next === 'playing') setPhase('playing');
+      });
+      if (mountedRef.current) setPhase('idle');
+    });
+  };
+  return (
+    <View style={{ gap: 4 }}>
+      <Button
+        title={phase === 'loading' ? t('speechLoadingAudio')
+          : phase === 'playing' ? t('speechPlaying')
+          : (label ?? t('speechListen'))}
+        icon={phase === 'playing' ? 'stop-circle-outline' : 'volume-high-outline'}
+        variant={variant} size={size} loading={phase === 'loading'}
+        onPress={onPress}
+      />
+      {error ? (
+        <AppText variant="caption" color="danger" accessibilityLiveRegion="polite">{error}</AppText>
+      ) : null}
+      {gate.dialog}
+    </View>
+  );
+}
+
+/**
+ * Listening material player. With `ttsText` the transcript is read
+ * aloud by real TTS (cached on device); without it this is an honest
+ * transcript reader and nothing pretends to play sound (assessment
+ * listening and session replay stay transcript-only).
+ */
+export function SamplePlayer({ title, transcript, showTranscript, ttsText }: {
   title: string; durationSeconds?: number; transcript?: string; showTranscript: boolean;
+  ttsText?: string;
 }) {
   const { theme } = useTheme();
   const [revealed, setRevealed] = useState(showTranscript);
+  useEffect(() => { setRevealed(showTranscript); }, [showTranscript, transcript]);
   return (
     <Card>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 13 }}>
         <Gradient colors={theme.gradients.primary} direction="diagonal"
           style={{ width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', borderWidth: 2.5, borderColor: '#FFFFFF', ...theme.shadows.button }}>
           <View style={{ position: 'absolute', top: 6, left: 11, width: 20, height: 9, borderRadius: 99, backgroundColor: 'rgba(255,255,255,0.5)', transform: [{ rotate: '-18deg' }] }} />
-          <Ionicons name="document-text" size={25} color="#FFFFFF" />
+          <Ionicons name={ttsText ? 'volume-high' : 'document-text'} size={25} color="#FFFFFF" />
         </Gradient>
         <View style={{ flex: 1, gap: 5 }}>
           <AppText variant="bodyMedium">{title}</AppText>
           <AppText variant="caption" color="secondary">
-            {t('readAlongLessonAudioIsNotAvailable')}
+            {ttsText ? t('speechSampleListenNote') : t('readAlongLessonAudioIsNotAvailable')}
           </AppText>
         </View>
       </View>
+      {ttsText ? (
+        <ListenButton text={ttsText} label={t('speechListenTranscript')} />
+      ) : null}
       {transcript ? (
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           <Chip label={revealed ? t('hideTranscript') : t('showTranscript')} selected={revealed}
