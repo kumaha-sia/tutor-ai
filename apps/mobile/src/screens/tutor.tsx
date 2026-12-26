@@ -2063,26 +2063,40 @@ export function PronunciationScreen({ nav, phrase: vocabPhrase, focus: vocabFocu
       )}
 
       {speechResult ? (
-        <Card style={{ alignItems: 'center', gap: 10, paddingVertical: 22 }}>
-          <AppText variant="h4">{t('speechScoreOverall')}</AppText>
-          <CircularProgress value={Math.round(speechResult.pronScore)} size={148}
-            label={`${Math.round(speechResult.pronScore)}`} sublabel="/ 100" />
-          {speechResult.recognizedText ? (
-            <AppText color="secondary" style={{ textAlign: 'center' }}>
-              {t('speechRecognized', { v0: speechResult.recognizedText })}
-            </AppText>
+        <Card>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+            <CircularProgress value={Math.round(speechResult.pronScore)} size={96}
+              label={`${Math.round(speechResult.pronScore)}`} sublabel="/ 100" />
+            <View style={{ flex: 1, gap: 4 }}>
+              <AppText variant="h4">{t('speechScoreOverall', { v0: Math.round(speechResult.pronScore) })}</AppText>
+              {speechResult.recognizedText ? (
+                <AppText color="secondary">{t('speechRecognized', { v0: speechResult.recognizedText })}</AppText>
+              ) : null}
+            </View>
+            <Illustration variant="celebrate" width={84} height={64} radius={18} />
+          </View>
+          <SkillBar label={t('speechScoreAccuracy')} score={Math.round(speechResult.accuracyScore)} />
+          <SkillBar label={t('speechScoreFluency')} score={Math.round(speechResult.fluencyScore)} />
+          <SkillBar label={t('speechScoreCompleteness')} score={Math.round(speechResult.completenessScore)} />
+          {typeof speechResult.prosodyScore === 'number' ? (
+            <SkillBar label={t('speechScoreProsody')} score={Math.round(speechResult.prosodyScore)} />
           ) : null}
           {speechResult.words.length ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 }}>
-              {speechResult.words.map((word, i) => {
-                const errorLabel = wordErrorLabel(word.errorType);
-                return (
-                  <Chip key={`${word.word}-${i}`} label={word.word}
-                    selected={!errorLabel && word.accuracyScore >= 60} />
-                );
-              })}
+            <View style={{ gap: 6 }}>
+              <AppText variant="h4">{t('speechWordScores')}</AppText>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {speechResult.words.map((word, i) => {
+                  const errorLabel = wordErrorLabel(word.errorType);
+                  return (
+                    <Chip key={`${word.word}-${i}`}
+                      label={`${word.word} ${Math.round(word.accuracyScore)}${errorLabel ? ` · ${errorLabel}` : ''}`}
+                      selected={!errorLabel && word.accuracyScore >= 60} />
+                  );
+                })}
+              </View>
             </View>
           ) : null}
+          <AppText variant="caption" color="tertiary">{t('noAccentIsBetterTheGoalIs')}</AppText>
         </Card>
       ) : null}
 
