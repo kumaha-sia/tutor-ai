@@ -242,6 +242,11 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 	}{
 		{"realtime_conversation", "gemini_live", "gemini-2.5-flash-native-audio-latest", "Kore", 1, 13000, 50000000, "fallback", true},
 		{"realtime_conversation", "openai_realtime_mini", "gpt-realtime-2.1-mini", "marin", 2, 35000, 20000000, "reject", false},
+		// Deepgram Voice Agent: tambahan untuk testing memakai free
+		// credit (~$200 ≈ 2.666 menit @ $0,075/menit riset 23 Des).
+		// Model = "<think provider>/<llm>", voice = model TTS Deepgram.
+		// Seed disabled prioritas 3; admin enable + key untuk memakai.
+		{"realtime_conversation", "deepgram_voice_agent", "open_ai/gpt-4o-mini", "flux-kit-en", 3, 75000, 20000000, "reject", false},
 		{"pronunciation_assessment", "azure_pronunciation", "southeastasia", "", 1, 22000, 10000000, "reject", false},
 		{"tts_material", "cartesia_tts", "sonic-3.6", "", 1, 30000, 10000000, "reject", false},
 		// text_generation: cost is the per-request estimate (ADR-5).

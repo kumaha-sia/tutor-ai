@@ -12,6 +12,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   openai_realtime_mini: "OpenAI Realtime Mini",
   azure_pronunciation: "Azure Speech",
   cartesia_tts: "Cartesia",
+  deepgram_voice_agent: "Deepgram Voice Agent (testing)",
   gemini_text: "Gemini Text",
 };
 

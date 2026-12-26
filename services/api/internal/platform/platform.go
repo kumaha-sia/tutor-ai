@@ -67,6 +67,7 @@ type Config struct {
 	OpenAIRealtimeWSURL string
 	AzureSpeechBaseURL  string
 	CartesiaBaseURL     string
+	DeepgramAgentWSURL  string
 	// Email delivery (docs/bmad/20 ADR-2): EMAIL_DELIVERY=smtp plus a
 	// complete SMTP_* set enables the stdlib SMTP sender. Anything
 	// else means no delivery: outbox rows stay queued and the API
@@ -216,6 +217,7 @@ func LoadConfig() (*Config, error) {
 		c.OpenAIRealtimeWSURL = os.Getenv("OPENAI_REALTIME_WS_URL")
 		c.AzureSpeechBaseURL = os.Getenv("AZURE_SPEECH_BASE_URL")
 		c.CartesiaBaseURL = os.Getenv("CARTESIA_BASE_URL")
+		c.DeepgramAgentWSURL = os.Getenv("DEEPGRAM_AGENT_WS_URL")
 	}
 	for _, entry := range strings.Split(os.Getenv("TRUSTED_PROXIES"), ",") {
 		entry = strings.TrimSpace(entry)

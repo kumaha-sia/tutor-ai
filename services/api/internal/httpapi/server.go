@@ -60,6 +60,7 @@ func New(cfg *platform.Config, pool *pgxpool.Pool) *Server {
 	registry := voiceprovider.NewRegistry(
 		voiceprovider.NewGemini(cfg.GeminiLiveWSURL),
 		voiceprovider.NewOpenAI(cfg.OpenAIRealtimeWSURL),
+		voiceprovider.NewDeepgram(cfg.DeepgramAgentWSURL),
 	)
 	registry.AddPronunciation(voiceprovider.NewAzure(cfg.AzureSpeechBaseURL))
 	registry.AddTTS(voiceprovider.NewCartesia(cfg.CartesiaBaseURL))
