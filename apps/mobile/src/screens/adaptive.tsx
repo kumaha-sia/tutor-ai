@@ -7,7 +7,7 @@ import { Pressable } from '../components/pressable';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   AppText, Badge, Banner, Button, Card, Chip, EmptyState, ErrorState,
-  Gradient, Illustration, LoadingList, Page, ProgressBar, ScreenHeader,
+  Gradient, Illustration, ListenButton, LoadingList, Page, ProgressBar, ScreenHeader,
   SectionHeader, SkillBar, SpeechBubble,
 } from '../components/ui';
 import { useApp, useStrings } from '../state/AppContext';
@@ -226,6 +226,8 @@ export function VocabularyReviewScreen({ nav }: ScreenProps) {
                 style={{ borderRadius: 18, padding: 14, marginTop: 4 }}>
                 <AppText variant="bodyMedium">{current.example}</AppText>
               </Gradient>
+              <ListenButton text={current.word} label={t('speechListenWord')} />
+              <ListenButton text={current.example} label={t('speechListenExample')} />
               {revealed ? (
                 <View style={{ gap: 4, marginTop: 6 }}>
                   <AppText variant="bodyLarge">{current.definition}</AppText>
