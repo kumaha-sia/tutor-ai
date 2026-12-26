@@ -72,6 +72,9 @@ import {
   ProgressOverviewScreen, SignOutDeleteScreen, SkillDetailScreen,
 } from './src/screens/progressProfile';
 import { t, tPhrase } from './src/i18n/strings';
+import { addNotificationTapListener, lastNotificationTap } from './src/data/push';
+import { ParsedNotificationPayload, routeForDeepLink } from './src/data/pushCore';
+import { trackAnalyticsEvent } from './src/data/analytics';
 
 
 /** Web-only preview routes for design review screenshots. */
@@ -380,6 +383,42 @@ function AppShell() {
     },
     canGoBack: stack.length > 1,
   }), [setStack, stack.length, isWeb]);
+
+  // Push-notification taps (docs/bmad/65): only allowlisted deep
+  // links navigate (inbox/review/subscription/home). A tap that
+  // arrives before sign-in is held and applied once the app is
+  // entered; the analytics event fires once, at tap time.
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
+  const navRef = useRef(nav);
+  navRef.current = nav;
+  const pendingPushLink = useRef<ParsedNotificationPayload | null>(null);
+  useEffect(() => {
+    const apply = (payload: ParsedNotificationPayload) => {
+      const target = routeForDeepLink(payload.deepLink);
+      navRef.current.resetToTab(target.tab, { name: target.routeName } as Route);
+    };
+    const onTap = (payload: ParsedNotificationPayload) => {
+      trackAnalyticsEvent('notification_opened', {
+        deepLink: payload.deepLink, kind: payload.kind,
+      });
+      if (phaseRef.current === 'main') apply(payload);
+      else pendingPushLink.current = payload;
+    };
+    const unsubscribe = addNotificationTapListener(onTap);
+    void lastNotificationTap().then((payload) => {
+      if (payload) onTap(payload);
+    });
+    return unsubscribe;
+  }, []);
+  useEffect(() => {
+    if (phase !== 'main' || !pendingPushLink.current) return;
+    const payload = pendingPushLink.current;
+    pendingPushLink.current = null;
+    const target = routeForDeepLink(payload.deepLink);
+    nav.resetToTab(target.tab, { name: target.routeName } as Route);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {

@@ -21,7 +21,8 @@
       "package": "com.lerivo.app",
       "permissions": [
         "android.permission.RECORD_AUDIO",
-        "android.permission.MODIFY_AUDIO_SETTINGS"
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.POST_NOTIFICATIONS"
       ]
     },
     "plugins": [
@@ -41,7 +42,14 @@
           ]
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/brand/icon.png",
+          "color": "#7C3AED"
+        }
+      ]
     ],
     "icon": "./assets/brand/icon.png",
     "web": {

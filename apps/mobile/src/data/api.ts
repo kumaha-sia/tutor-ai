@@ -20,6 +20,11 @@ import {
 import { RepositoryError } from './repository';
 import { AdaptiveState, ReviewGrade, VocabularyReviewResult } from '../domain/adaptive';
 import { CheckoutOrder } from '../domain/checkout';
+import {
+  parsePushDeviceId, parsePushServerStatus,
+  PushRegistrationPayload, PushServerStatus,
+} from './pushCore';
+import { AnalyticsEvent } from './analyticsCore';
 
 export type { CheckoutOrder } from '../domain/checkout';
 import { Platform } from 'react-native';
@@ -393,6 +398,41 @@ export const userApi = {
   async deleteAccount(password: string): Promise<void> {
     await apiRequest('/me', { method: 'DELETE', body: { password, confirm: true } });
     await setSessionTokens(null);
+  },
+  /**
+   * Push devices (docs/bmad/63): register/refresh this device's Expo
+   * token. Idempotent server-side; the token itself is never returned.
+   * Resolves to the device id when the response carries one.
+   */
+  async registerPushDevice(payload: PushRegistrationPayload): Promise<string | null> {
+    const raw = await apiRequest<unknown>('/me/push-devices', {
+      method: 'PUT', body: payload,
+    });
+    return parsePushDeviceId(raw);
+  },
+  /** Revoke one push device (logout / opt-out). */
+  async deletePushDevice(deviceId: string): Promise<void> {
+    await apiRequest(`/me/push-devices/${encodeURIComponent(deviceId)}`, {
+      method: 'DELETE',
+    });
+  },
+  /** Server push configuration + this account's devices (no tokens). */
+  async pushStatus(): Promise<PushServerStatus> {
+    const raw = await apiRequest<unknown>('/me/push-status');
+    const parsed = parsePushServerStatus(raw);
+    if (!parsed) {
+      throw new RepositoryError('SERVICE_UNAVAILABLE', t('pushStatusError'));
+    }
+    return parsed;
+  },
+  /**
+   * Product analytics batch (docs/bmad/63). Consent-gated on the
+   * server as well as the client; callers treat failure as droppable.
+   */
+  async sendAnalyticsEvents(events: AnalyticsEvent[]): Promise<void> {
+    await apiRequest('/analytics/events', {
+      method: 'POST', body: { events },
+    });
   },
   async sendSupportMessage(message: string): Promise<{ id: string; status: string }> {
     // QA29 S11: stable key per message text — a retry/double-tap
