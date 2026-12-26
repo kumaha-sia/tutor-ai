@@ -117,6 +117,20 @@ class LerivoVoiceAudioModule : Module() {
       engine?.stop()
     }
 
+    // Playback-only (TTS listening): no RECORD_AUDIO check or prompt
+    // on this path — listening must never ask for the microphone.
+    AsyncFunction("startPlaybackOnlyAsync") {
+      try {
+        requireEngine().startPlaybackOnly()
+      } catch (e: VoiceAudioEngine.EngineException) {
+        throw CodedException(e.code, e.message ?: "Audio playback failed to start.", e)
+      }
+    }
+
+    AsyncFunction("stopPlaybackOnlyAsync") {
+      engine?.stopPlaybackOnly()
+    }
+
     Function("setMuted") { muted: Boolean ->
       engine?.setMuted(muted)
     }

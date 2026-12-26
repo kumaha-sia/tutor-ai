@@ -61,6 +61,9 @@ export interface LerivoVoiceAudioNativeModule {
   requestPermissionsAsync: () => Promise<VoicePermissionResponse>;
   startAsync: (options?: VoiceAudioStartOptions) => Promise<VoiceAudioStartResult>;
   stopAsync: () => Promise<void>;
+  /** Playback-only (TTS): present in builds with the Kotlin method. */
+  startPlaybackOnlyAsync?: () => Promise<void>;
+  stopPlaybackOnlyAsync?: () => Promise<void>;
   setMuted: (muted: boolean) => void;
   enqueuePlayback: (pcm: Uint8Array) => void;
   flushPlayback: () => void;
@@ -104,6 +107,26 @@ export function startAsync(
 
 export function stopAsync(): Promise<void> {
   return nativeModule ? nativeModule.stopAsync() : Promise.resolve();
+}
+
+/**
+ * Playback-only start for TTS listening: no microphone permission is
+ * checked or requested. Throws when this build's native module lacks
+ * the method, so the caller can say so honestly instead of falling
+ * back to a mic prompt.
+ */
+export function startPlaybackOnlyAsync(): Promise<void> {
+  const mod = requireModule();
+  if (typeof mod.startPlaybackOnlyAsync !== 'function') {
+    throw new Error('Playback-only audio is not in this build (update the app).');
+  }
+  return mod.startPlaybackOnlyAsync();
+}
+
+export function stopPlaybackOnlyAsync(): Promise<void> {
+  return nativeModule?.stopPlaybackOnlyAsync
+    ? nativeModule.stopPlaybackOnlyAsync()
+    : Promise.resolve();
 }
 
 export function setMuted(muted: boolean): void {

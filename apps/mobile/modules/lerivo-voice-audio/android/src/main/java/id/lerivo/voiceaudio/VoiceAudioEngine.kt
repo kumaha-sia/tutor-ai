@@ -83,6 +83,9 @@ class VoiceAudioEngine(private val context: Context) {
   private var previousSpeakerphone = false
 
   @Volatile private var running = false
+  /** Playback-only mode (TTS listening): AudioTrack, no AudioRecord,
+   *  so no RECORD_AUDIO permission is needed or requested. */
+  @Volatile private var playbackOnly = false
   @Volatile private var muted = false
   @Volatile private var generation = 0L
   private var captureThread: Thread? = null
@@ -122,7 +125,7 @@ class VoiceAudioEngine(private val context: Context) {
   }
 
   private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-    if (!running) return@OnAudioFocusChangeListener
+    if (!running && !playbackOnly) return@OnAudioFocusChangeListener
     when (change) {
       AudioManager.AUDIOFOCUS_LOSS,
       AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
@@ -140,6 +143,8 @@ class VoiceAudioEngine(private val context: Context) {
     if (running) {
       throw EngineException("already_started", "Voice audio is already running.")
     }
+    // A live session supersedes TTS playback-only on the same engine.
+    if (playbackOnly) stopPlaybackOnly()
 
     val minRecordBuffer = AudioRecord.getMinBufferSize(
       INPUT_SAMPLE_RATE,
@@ -172,41 +177,13 @@ class VoiceAudioEngine(private val context: Context) {
       )
     }
 
-    val minTrackBuffer = AudioTrack.getMinBufferSize(
-      OUTPUT_SAMPLE_RATE,
-      AudioFormat.CHANNEL_OUT_MONO,
-      AudioFormat.ENCODING_PCM_16BIT
-    )
-    if (minTrackBuffer <= 0) {
+    val trk = try {
+      // USAGE_VOICE_COMMUNICATION so the platform AEC has the far-end
+      // reference during a live session.
+      createTrack(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+    } catch (e: EngineException) {
       rec.release()
-      throw EngineException(
-        "output_unsupported",
-        "This device does not support 24 kHz mono PCM playback."
-      )
-    }
-    // ~200 ms of 24 kHz PCM16, at least the platform minimum.
-    val trackBuffer = maxOf(minTrackBuffer, OUTPUT_SAMPLE_RATE * 2 / 5)
-    val trk = AudioTrack.Builder()
-      .setAudioAttributes(
-        AudioAttributes.Builder()
-          .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-          .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-          .build()
-      )
-      .setAudioFormat(
-        AudioFormat.Builder()
-          .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-          .setSampleRate(OUTPUT_SAMPLE_RATE)
-          .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-          .build()
-      )
-      .setBufferSizeInBytes(trackBuffer)
-      .setTransferMode(AudioTrack.MODE_STREAM)
-      .build()
-    if (trk.state != AudioTrack.STATE_INITIALIZED) {
-      rec.release()
-      trk.release()
-      throw EngineException("output_unavailable", "Audio playback could not be opened.")
+      throw e
     }
 
     // Platform voice processing on the capture session. Availability is
@@ -285,8 +262,113 @@ class VoiceAudioEngine(private val context: Context) {
     )
   }
 
+  private fun createTrack(usage: Int): AudioTrack {
+    val minTrackBuffer = AudioTrack.getMinBufferSize(
+      OUTPUT_SAMPLE_RATE,
+      AudioFormat.CHANNEL_OUT_MONO,
+      AudioFormat.ENCODING_PCM_16BIT
+    )
+    if (minTrackBuffer <= 0) {
+      throw EngineException(
+        "output_unsupported",
+        "This device does not support 24 kHz mono PCM playback."
+      )
+    }
+    // ~200 ms of 24 kHz PCM16, at least the platform minimum.
+    val trackBuffer = maxOf(minTrackBuffer, OUTPUT_SAMPLE_RATE * 2 / 5)
+    val trk = AudioTrack.Builder()
+      .setAudioAttributes(
+        AudioAttributes.Builder()
+          .setUsage(usage)
+          .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+          .build()
+      )
+      .setAudioFormat(
+        AudioFormat.Builder()
+          .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+          .setSampleRate(OUTPUT_SAMPLE_RATE)
+          .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+          .build()
+      )
+      .setBufferSizeInBytes(trackBuffer)
+      .setTransferMode(AudioTrack.MODE_STREAM)
+      .build()
+    if (trk.state != AudioTrack.STATE_INITIALIZED) {
+      trk.release()
+      throw EngineException("output_unavailable", "Audio playback could not be opened.")
+    }
+    return trk
+  }
+
+  /**
+   * Playback-only start for TTS listening: AudioTrack on the media
+   * route, no AudioRecord, no communication mode, and crucially no
+   * RECORD_AUDIO permission check or prompt. enqueuePlayback /
+   * flushPlayback then work exactly as in a live session, bounded by
+   * the same 2 s queue (the JS side feeds it gradually).
+   */
+  @Synchronized
+  fun startPlaybackOnly() {
+    if (running || playbackOnly) return
+    val trk = createTrack(AudioAttributes.USAGE_MEDIA)
+    val attrs = AudioAttributes.Builder()
+      .setUsage(AudioAttributes.USAGE_MEDIA)
+      .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+      .build()
+    val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+      .setAudioAttributes(attrs)
+      .setOnAudioFocusChangeListener(focusListener, mainHandler)
+      .setWillPauseWhenDucked(true)
+      .build()
+    focusRequest = request
+    audioManager.requestAudioFocus(request)
+    track = trk
+    generation += 1
+    synchronized(queueLock) {
+      queue.clear()
+      queuedBytes = 0
+    }
+    playbackOnly = true
+    trk.play()
+    playbackThread = Thread({ playbackLoop(trk) }, "lerivo-tts-playback").apply {
+      isDaemon = true
+      start()
+    }
+  }
+
+  @Synchronized
+  fun stopPlaybackOnly() {
+    if (!playbackOnly) return
+    playbackOnly = false
+    generation += 1
+    synchronized(queueLock) {
+      queue.clear()
+      queuedBytes = 0
+      queueLock.notifyAll()
+    }
+    playbackThread?.join(500)
+    playbackThread = null
+    track?.let {
+      try {
+        it.pause()
+        it.flush()
+        it.stop()
+      } catch (_: IllegalStateException) {
+      }
+      it.release()
+    }
+    track = null
+    focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+    focusRequest = null
+    outputLevel = 0.0
+  }
+
   @Synchronized
   fun stop() {
+    if (playbackOnly) {
+      stopPlaybackOnly()
+      return
+    }
     if (!running && record == null && track == null) return
     running = false
     generation += 1
@@ -350,7 +432,7 @@ class VoiceAudioEngine(private val context: Context) {
 
   /** Non-blocking. Overflow drops the oldest audio and reports it. */
   fun enqueuePlayback(pcm: ByteArray) {
-    if (!running || pcm.isEmpty()) return
+    if ((!running && !playbackOnly) || pcm.isEmpty()) return
     var droppedMs = 0
     synchronized(queueLock) {
       // Drop whole oldest chunks until the new one fits the bound.
@@ -387,7 +469,7 @@ class VoiceAudioEngine(private val context: Context) {
       try {
         it.pause()
         it.flush()
-        if (running) it.play()
+        if (running || playbackOnly) it.play()
       } catch (_: IllegalStateException) {
         // Track stopped concurrently; stop() owns teardown.
       }
@@ -427,17 +509,17 @@ class VoiceAudioEngine(private val context: Context) {
 
   private fun playbackLoop(trk: AudioTrack) {
     Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-    while (running) {
+    while (running || playbackOnly) {
       val entry: Pair<Long, ByteArray>
       synchronized(queueLock) {
-        while (running && queue.isEmpty()) {
+        while ((running || playbackOnly) && queue.isEmpty()) {
           try {
             queueLock.wait(200)
           } catch (_: InterruptedException) {
             return
           }
         }
-        if (!running) return
+        if (!running && !playbackOnly) return
         entry = queue.removeFirst()
         queuedBytes -= entry.second.size
       }
@@ -446,14 +528,14 @@ class VoiceAudioEngine(private val context: Context) {
       outputLevel = rmsLevel(entry.second)
       emitLevelThrottled()
       var offset = 0
-      while (running && offset < entry.second.size) {
+      while ((running || playbackOnly) && offset < entry.second.size) {
         if (entry.first != generation) break // flushed mid-write
         val written = trk.write(
           entry.second, offset, entry.second.size - offset,
           AudioTrack.WRITE_BLOCKING
         )
         if (written < 0) {
-          if (running) {
+          if (running || playbackOnly) {
             listener?.onError("playback_failed", "Audio playback failed (code $written).")
           }
           return
