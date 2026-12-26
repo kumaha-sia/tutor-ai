@@ -227,7 +227,7 @@ func TestAudit47ProviderGuardsAndSeed(t *testing.T) {
 	if code != 503 {
 		t.Fatalf("reservasi pronunciation tanpa adapter harus 503, dapat %d %v", code, body)
 	}
-	// Seed: adapter-less providers disabled, Gemini rows enabled.
+	// Seed: fallback/speech providers disabled, Gemini rows enabled.
 	rows, err := testPool.Query(context.Background(),
 		`SELECT provider_key,enabled FROM provider_configs`)
 	if err != nil {
@@ -245,7 +245,7 @@ func TestAudit47ProviderGuardsAndSeed(t *testing.T) {
 	}
 	for _, key := range []string{"openai_realtime_mini", "azure_pronunciation", "cartesia_tts"} {
 		if enabled[key] {
-			t.Fatalf("provider tanpa adapter %s masih enabled di seed", key)
+			t.Fatalf("provider fallback/speech %s harus seed disabled sampai admin enable+key", key)
 		}
 	}
 	if !enabled["gemini_live"] || !enabled["gemini_text"] {

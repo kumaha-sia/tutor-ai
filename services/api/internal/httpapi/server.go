@@ -57,9 +57,15 @@ type Server struct {
 }
 
 func New(cfg *platform.Config, pool *pgxpool.Pool) *Server {
+	registry := voiceprovider.NewRegistry(
+		voiceprovider.NewGemini(cfg.GeminiLiveWSURL),
+		voiceprovider.NewOpenAI(cfg.OpenAIRealtimeWSURL),
+	)
+	registry.AddPronunciation(voiceprovider.NewAzure(cfg.AzureSpeechBaseURL))
+	registry.AddTTS(voiceprovider.NewCartesia(cfg.CartesiaBaseURL))
 	return &Server{
 		cfg: cfg, pool: pool, log: slog.Default(), now: time.Now, rl: newRateLimiter(),
-		adapters:      voiceprovider.NewRegistry(voiceprovider.NewGemini(cfg.GeminiLiveWSURL)),
+		adapters:      registry,
 		live:          newLiveRegistry(cfg.VoiceMaxConcurrent),
 		textBaseURL:   cfg.GeminiTextBaseURL,
 		textHTTP:      &http.Client{Timeout: 30 * time.Second},
@@ -158,6 +164,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/faqs", s.rateLimitedIP("public", 120, s.listFaqs))
 	mux.HandleFunc("GET /v1/legal/{doc}", s.rateLimitedIP("public", 120, s.getLegal))
 	mux.HandleFunc("GET /v1/pronunciation/phrases", s.auth(s.listPronunciationPhrases))
+	mux.HandleFunc("POST /v1/pronunciation/assess", s.auth(s.assessPronunciation))
+	mux.HandleFunc("POST /v1/tts/synthesize", s.auth(s.synthesizeTTS))
 	mux.HandleFunc("POST /v1/conversations", s.auth(s.createConversation))
 	mux.HandleFunc("GET /v1/conversations/{id}", s.auth(s.getConversation))
 	mux.HandleFunc("POST /v1/conversations/{id}/messages", s.auth(s.postConversationMessage))

@@ -57,14 +57,19 @@ func (s *Server) providersJSON(r *http.Request) (map[string]any, error) {
 		}
 		// Honest readiness for the live path: a configured provider
 		// without a compiled adapter is not a fallback.
-		adapter, hasAdapter := s.adapters.Get(key)
+		_, isRealtime := s.adapters.Get(key)
+		hasAdapter := s.adapters.HasAdapter(key)
 		keyConfigured := hasKey || ((key == "gemini_live" || key == "gemini_text") && s.cfg.GeminiAPIKey != "")
-		readyForLive := enabled && hasAdapter && keyConfigured && budget > 0 && cost > 0 &&
-			adapter.ValidModel(model)
+		readyForLive := enabled && isRealtime && keyConfigured && budget > 0 && cost > 0 &&
+			s.adapters.ValidModelFor(key, model)
 		// Text generation has no voice adapter; readiness is key +
 		// model + budget. cost_per_minute is read as the per-request
 		// estimate for this capability (ADR-5 alias below).
 		ready := readyForLive
+		if cap == pronCapability || cap == ttsCapability {
+			ready = enabled && hasAdapter && keyConfigured && budget > 0 && cost > 0 &&
+				s.adapters.ValidModelFor(key, model) && (cap != ttsCapability || voice != "")
+		}
 		if cap == textCapability {
 			// Only gemini_text has a compiled text adapter; any
 			// other row is never ready (its key is never routed).

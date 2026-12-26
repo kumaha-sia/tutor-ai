@@ -34,7 +34,8 @@ func setupVoice(t *testing.T, mode fakegemini.Mode) (*Server, *httptest.Server, 
 	t.Cleanup(fts.Close)
 	adapter := voiceprovider.NewGemini("ws" + strings.TrimPrefix(fts.URL, "http"))
 	adapter.HTTPClient = &http.Client{Transport: &http.Transport{Proxy: nil}}
-	s.adapters = voiceprovider.NewRegistry(adapter)
+	s.adapters = voiceprovider.NewRegistry(adapter,
+		voiceprovider.NewOpenAI("ws://127.0.0.1:1"))
 	prevKey := s.cfg.GeminiAPIKey
 	s.cfg.GeminiAPIKey = testGeminiKey
 	t.Cleanup(func() { s.cfg.GeminiAPIKey = prevKey })
@@ -378,15 +379,15 @@ func TestVoiceBudgetAndNoAdapterRejected(t *testing.T) {
 	if reserves != 0 {
 		t.Fatalf("ledger reserve tertinggal sesudah penolakan pagar: %d", reserves)
 	}
-	// Gemini dimatikan; OpenAI enabled+berkey tetapi TANPA adapter tidak
-	// pernah dipilih sebagai fallback palsu.
+	// Gemini dimatikan; OpenAI berkey tetapi masih disabled (seed)
+	// tidak pernah dipilih sebagai fallback.
 	do(t, ts, "PUT", "/v1/admin/providers/realtime_conversation/gemini_live",
 		admin, map[string]any{"dailyBudgetMicroUsd": 50000000, "enabled": false}, nil)
 	do(t, ts, "PUT", "/v1/admin/providers/realtime_conversation/openai_realtime_mini/api-key",
 		admin, map[string]any{"apiKey": "sk-test-openai-123456"}, nil)
 	code, body, _ = createSession(t, ts, access, "b2", nil)
 	if code != 503 || errCode(body) != "SERVICE_UNAVAILABLE" {
-		t.Fatalf("tanpa adapter harus 503 SERVICE_UNAVAILABLE, dapat %d %v", code, body)
+		t.Fatalf("provider disabled harus 503 SERVICE_UNAVAILABLE, dapat %d %v", code, body)
 	}
 	// Admin melihat kesiapan jujur per provider.
 	_, body, raw = do(t, ts, "GET", "/v1/admin/providers", admin, nil, nil)

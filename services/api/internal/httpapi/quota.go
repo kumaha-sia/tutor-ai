@@ -353,14 +353,11 @@ func (s *Server) createReservation(w http.ResponseWriter, r *http.Request) {
 		req.Capability = "realtime_conversation"
 	}
 	switch req.Capability {
-	case "realtime_conversation":
-	case "pronunciation_assessment", "tts_material":
-		// No adapter is compiled for these capabilities yet
-		// (audit 47 M16): reserving would debit voice quota and
-		// provider budget for a service that cannot run.
-		writeErr(w, r, http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE",
-			"This capability is not available yet (no provider adapter)", nil)
-		return
+	case "realtime_conversation", "pronunciation_assessment", "tts_material":
+		// Adapters are compiled for all three; routing below only
+		// picks enabled + adapter-registered + valid-model + keyed
+		// providers, so quota/budget is never reserved for a
+		// service that cannot run.
 	default:
 		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE", "Unknown capability", nil)
 		return
@@ -431,20 +428,21 @@ func (s *Server) createReservation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Provider routing + daily budget fence, same transaction.
-	rows, err := tx.Query(ctx, `SELECT provider_key,cost_per_minute_micro_usd,daily_budget_micro_usd,on_budget_exceeded
+	rows, err := tx.Query(ctx, `SELECT provider_key,model,voice,cost_per_minute_micro_usd,daily_budget_micro_usd,on_budget_exceeded,api_key_ciphertext IS NOT NULL
 		FROM provider_configs WHERE capability=$1 AND enabled=true ORDER BY priority,provider_key FOR UPDATE`, req.Capability)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	type prov struct {
-		key, onBudget string
-		cost, budget  int64
+		key, model, voice, onBudget string
+		cost, budget                int64
+		hasKey                      bool
 	}
 	var provs []prov
 	for rows.Next() {
 		var p prov
-		if err := rows.Scan(&p.key, &p.cost, &p.budget, &p.onBudget); err != nil {
+		if err := rows.Scan(&p.key, &p.model, &p.voice, &p.cost, &p.budget, &p.onBudget, &p.hasKey); err != nil {
 			rows.Close()
 			s.fail(w, r, err)
 			return
@@ -468,6 +466,17 @@ func (s *Server) createReservation(w http.ResponseWriter, r *http.Request) {
 		p := &provs[i]
 		if p.cost <= 0 || p.budget <= 0 {
 			continue // zero cost/budget is misconfiguration, not unlimited
+		}
+		if !s.adapters.HasAdapter(p.key) || !s.adapters.ValidModelFor(p.key, p.model) {
+			continue
+		}
+		if req.Capability == ttsCapability && p.voice == "" {
+			continue
+		}
+		// Gemini key may come from dev env override at stream time;
+		// every other provider must have its encrypted key stored.
+		if !p.hasKey && p.key != "gemini_live" {
+			continue
 		}
 		est := int64(reserve) * p.cost / 60
 		if _, err := tx.Exec(ctx, `INSERT INTO provider_daily_spend(spend_date,capability,provider_key)

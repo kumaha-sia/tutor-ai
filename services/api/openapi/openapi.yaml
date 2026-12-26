@@ -128,6 +128,10 @@ paths:
     get: { summary: "Dokumen legal terms|privacy berversi (draft berlabel), selain itu 404", security: [], responses: { '200': { description: version+title+body+updatedAt }, '404': { description: tidak ada } } }
   /v1/pronunciation/phrases:
     get: { summary: Frasa pronunciation dari server, responses: { '200': { description: items } } }
+  /v1/pronunciation/assess:
+    post: { summary: "Nilai pengucapan Azure {phraseId|referenceText,audioBase64 PCM16k} (consent AI+recording, kuota harian, pagar biaya; belum konfigurasi 503 jujur)", responses: { '200': { description: skor + per kata }, '403': { description: CONSENT_REQUIRED / QUOTA_EXHAUSTED }, '503': { description: SERVICE_UNAVAILABLE / PROVIDER_BUDGET_EXHAUSTED } } }
+  /v1/tts/synthesize:
+    post: { summary: "Sintesis TTS Cartesia {text} -> audioBase64 PCM24k (consent AI, kuota harian, pagar biaya; belum konfigurasi 503 jujur)", responses: { '200': { description: audioBase64 + metadata }, '403': { description: CONSENT_REQUIRED / QUOTA_EXHAUSTED }, '503': { description: SERVICE_UNAVAILABLE / PROVIDER_BUDGET_EXHAUSTED } } }
   /v1/conversations:
     get: { summary: Percakapan teks + voice gabungan (judul skenario nyata), responses: { '200': { description: items } } }
     post: { summary: "Buat percakapan teks {setup} (Idempotency-Key; mode Pro 403 PRO_REQUIRED untuk free)", responses: { '201': { description: Conversation + pesan pembuka }, '403': { description: PRO_REQUIRED } } }

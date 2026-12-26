@@ -87,17 +87,96 @@ type Adapter interface {
 // configuration, never a fallback that routing may silently pick.
 type Registry struct {
 	byKey map[string]Adapter
+	pron  map[string]PronunciationAdapter
+	tts   map[string]TTSAdapter
 }
 
 func NewRegistry(adapters ...Adapter) *Registry {
-	r := &Registry{byKey: map[string]Adapter{}}
+	r := &Registry{byKey: map[string]Adapter{},
+		pron: map[string]PronunciationAdapter{}, tts: map[string]TTSAdapter{}}
 	for _, a := range adapters {
 		r.byKey[a.ProviderKey()] = a
 	}
 	return r
 }
 
+func (r *Registry) AddPronunciation(a PronunciationAdapter) { r.pron[a.ProviderKey()] = a }
+func (r *Registry) AddTTS(a TTSAdapter)                     { r.tts[a.ProviderKey()] = a }
+
 func (r *Registry) Get(providerKey string) (Adapter, bool) {
 	a, ok := r.byKey[providerKey]
 	return a, ok
+}
+
+func (r *Registry) Pronunciation(providerKey string) (PronunciationAdapter, bool) {
+	a, ok := r.pron[providerKey]
+	return a, ok
+}
+
+func (r *Registry) TTS(providerKey string) (TTSAdapter, bool) {
+	a, ok := r.tts[providerKey]
+	return a, ok
+}
+
+// HasAdapter reports whether any compiled adapter exists for the key,
+// across capabilities (admin readiness label).
+func (r *Registry) HasAdapter(providerKey string) bool {
+	if _, ok := r.byKey[providerKey]; ok {
+		return true
+	}
+	if _, ok := r.pron[providerKey]; ok {
+		return true
+	}
+	_, ok := r.tts[providerKey]
+	return ok
+}
+
+// ValidModelFor checks the model against whichever adapter is
+// registered for the key.
+func (r *Registry) ValidModelFor(providerKey, model string) bool {
+	if a, ok := r.byKey[providerKey]; ok {
+		return a.ValidModel(model)
+	}
+	if a, ok := r.pron[providerKey]; ok {
+		return a.ValidModel(model)
+	}
+	if a, ok := r.tts[providerKey]; ok {
+		return a.ValidModel(model)
+	}
+	return false
+}
+
+// --- pronunciation_assessment capability ---
+
+type WordScore struct {
+	Word          string  `json:"word"`
+	AccuracyScore float64 `json:"accuracyScore"`
+	ErrorType     string  `json:"errorType,omitempty"`
+}
+
+type PronunciationResult struct {
+	AccuracyScore     float64     `json:"accuracyScore"`
+	FluencyScore      float64     `json:"fluencyScore"`
+	CompletenessScore float64     `json:"completenessScore"`
+	ProsodyScore      *float64    `json:"prosodyScore,omitempty"`
+	PronScore         float64     `json:"pronScore"`
+	RecognizedText    string      `json:"recognizedText"`
+	Words             []WordScore `json:"words"`
+}
+
+type PronunciationAdapter interface {
+	ProviderKey() string
+	ValidModel(model string) bool
+	// Assess scores learner PCM s16le 16 kHz mono against referenceText.
+	Assess(ctx context.Context, cfg Config, referenceText string, pcm16k []byte) (*PronunciationResult, error)
+}
+
+// --- tts_material capability ---
+
+type TTSAdapter interface {
+	ProviderKey() string
+	ValidModel(model string) bool
+	// Synthesize returns PCM s16le 24 kHz mono. cfg.Voice is the
+	// provider voice id configured by admin.
+	Synthesize(ctx context.Context, cfg Config, text string) ([]byte, error)
 }

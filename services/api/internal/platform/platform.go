@@ -62,6 +62,11 @@ type Config struct {
 	// GeminiTextBaseURL overrides the Gemini generateContent base URL
 	// (dev/test only, e.g. a fake provider). Ignored in production.
 	GeminiTextBaseURL string
+	// Dev/test endpoint overrides for OpenAI/Azure/Cartesia adapters,
+	// same rule as Gemini: ignored in production.
+	OpenAIRealtimeWSURL string
+	AzureSpeechBaseURL  string
+	CartesiaBaseURL     string
 	// Email delivery (docs/bmad/20 ADR-2): EMAIL_DELIVERY=smtp plus a
 	// complete SMTP_* set enables the stdlib SMTP sender. Anything
 	// else means no delivery: outbox rows stay queued and the API
@@ -208,6 +213,9 @@ func LoadConfig() (*Config, error) {
 		c.GeminiAPIKey = os.Getenv("GEMINI_API_KEY")
 		c.GeminiLiveWSURL = os.Getenv("GEMINI_LIVE_WS_URL")
 		c.GeminiTextBaseURL = os.Getenv("GEMINI_TEXT_BASE_URL")
+		c.OpenAIRealtimeWSURL = os.Getenv("OPENAI_REALTIME_WS_URL")
+		c.AzureSpeechBaseURL = os.Getenv("AZURE_SPEECH_BASE_URL")
+		c.CartesiaBaseURL = os.Getenv("CARTESIA_BASE_URL")
 	}
 	for _, entry := range strings.Split(os.Getenv("TRUSTED_PROXIES"), ",") {
 		entry = strings.TrimSpace(entry)
