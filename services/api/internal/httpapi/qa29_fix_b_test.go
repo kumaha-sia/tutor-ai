@@ -39,7 +39,7 @@ func TestQA29BLockedSideDoorsAndVocab(t *testing.T) {
 
 func TestQA29BPlanHonestyAndFreePeriod(t *testing.T) {
 	_, ts := reset(t)
-	access, _, _ := register(t, ts, "qa29b-plan@example.com")
+	access, _, planUserID := register(t, ts, "qa29b-plan@example.com")
 	code, body, raw := do(t, ts, "GET", "/v1/plans", access, nil, nil)
 	if code != 200 {
 		t.Fatalf("plans %d %s", code, raw)
@@ -52,16 +52,26 @@ func TestQA29BPlanHonestyAndFreePeriod(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("subscription %d %s", code, raw)
 	}
-	// S13: Free has no subscription period; quota reset stays real.
-	if sub["periodStart"] != nil || sub["periodEnd"] != nil {
-		t.Fatalf("free period invented: %v .. %v", sub["periodStart"], sub["periodEnd"])
+	// Akun baru: trial Premium 7 hari, periode nyata.
+	if sub["status"] != "trial" || sub["periodStart"] == nil || sub["periodEnd"] == nil {
+		t.Fatalf("trial period: status=%v %v .. %v", sub["status"], sub["periodStart"], sub["periodEnd"])
+	}
+	expireTrial(t, planUserID)
+	code, sub, raw = do(t, ts, "GET", "/v1/me/subscription", access, nil, nil)
+	if code != 200 {
+		t.Fatalf("subscription free %d %s", code, raw)
+	}
+	// S13: Free-once has no subscription period and no quota reset
+	// (20 menit sekali, bukan bulanan).
+	if sub["planId"] != "free" || sub["periodStart"] != nil || sub["periodEnd"] != nil {
+		t.Fatalf("free period invented: plan=%v %v .. %v", sub["planId"], sub["periodStart"], sub["periodEnd"])
 	}
 	usage, _ := sub["usage"].(map[string]any)
 	if usage["assessmentsUnlimited"] != false {
 		t.Fatalf("assessmentsUnlimited = %v, want false (14-day cooldown)", usage["assessmentsUnlimited"])
 	}
-	if usage["resetDate"] == nil || usage["resetDate"] == "" {
-		t.Fatal("usage resetDate (voice quota) must stay")
+	if usage["resetDate"] != nil || usage["voiceQuotaKind"] != "one-time" {
+		t.Fatalf("free-once resetDate=%v kind=%v, want null/one-time", usage["resetDate"], usage["voiceQuotaKind"])
 	}
 }
 

@@ -27,7 +27,7 @@ import {
   mergeLessonAnswers, nextLevelLabel, normalizeCatalogQuery,
   levelDisplayLabel, nextLessonCourseAware, pickActiveCourse, recommendedCourseRank, restoredBannerVisible,
   trustedLessonCompletion, unlockLevelLabel, vocabularyDetailView,
-  nextSavedWordId, weeklyGoalLabel, wordOfDayFor, writingDraftHint, writingFeedbackGate, writingPromptView,
+  nextSavedWordId, trialBannerView, weeklyGoalLabel, wordOfDayFor, writingDraftHint, writingFeedbackGate, writingPromptView,
   writingSubmitGate, writingWordCount,
 } from '../domain/format';
 import { clearDraft, lessonDraftKey, readDraft, readDraftSync, writeDraft } from '../data/localDrafts';
@@ -80,6 +80,9 @@ export function HomeScreen({ nav }: ScreenProps) {
   // action, not a report of zeroes. Metrics, daily goal, competing
   // recommendations and empty skills appear after real activity.
   const firstDay = isFirstDayHome(state.progress);
+  // Activation: trial banner (first-day variant on a brand-new
+  // Home), tap opens SubscriptionManage.
+  const trialBanner = trialBannerView(state.subscription, { firstDay });
   const weekBadge = homeWeekBadge(state.progress.minutesToday, goal);
   return (
     <Page gap={14}>
@@ -92,16 +95,35 @@ export function HomeScreen({ nav }: ScreenProps) {
         <IconButton icon="notifications-outline" label={t('notificationsUnread', { v0: unread })} badge={unread || undefined}
           onPress={() => nav.navigate({ name: 'Notifications' })} />
         {state.progress.streakDays > 0 ? (
-        <Gradient colors={['#FFF1E6', theme.colors.peachSoft]} direction="diagonal"
-          style={{
-            flexDirection: 'row', alignItems: 'center', gap: 5,
-            borderRadius: 999, paddingHorizontal: 13, paddingVertical: 9, ...theme.shadows.soft,
-          }}>
-          <Ionicons name="flame" size={18} color={theme.colors.coral} />
-          <AppText variant="bodyMedium" color="coral" style={{ fontWeight: '800' }}>{state.progress.streakDays}</AppText>
-        </Gradient>
+        <Pressable onPress={() => nav.navigate({ name: 'Milestones' })}
+          accessibilityRole="button"
+          accessibilityLabel={t('streakChipLabel', { v0: state.progress.streakDays })}
+          hitSlop={6}
+          style={({ pressed }) => ({ opacity: pressed ? 0.9 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] })}>
+          <Gradient colors={['#FFF1E6', theme.colors.peachSoft]} direction="diagonal"
+            style={{
+              flexDirection: 'row', alignItems: 'center', gap: 5,
+              borderRadius: 999, paddingHorizontal: 13, paddingVertical: 9, ...theme.shadows.soft,
+            }}>
+            <Ionicons name="flame" size={18} color={theme.colors.coral} />
+            <AppText variant="bodyMedium" color="coral" style={{ fontWeight: '800' }}>{state.progress.streakDays}</AppText>
+          </Gradient>
+        </Pressable>
         ) : null}
       </View>
+
+      {trialBanner ? (
+        <Card tone="peach" onPress={() => nav.navigate({ name: 'SubscriptionManage' })}
+          accessibilityLabel={`${trialBanner.title}. ${trialBanner.body}`}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 }}>
+          <IconTile icon="ribbon" size={44} toneKey="trial" />
+          <View style={{ flex: 1, gap: 2 }}>
+            <AppText variant="bodyMedium" style={{ fontWeight: '800' }}>{trialBanner.title}</AppText>
+            <AppText variant="caption" color="secondary">{trialBanner.body}</AppText>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={theme.colors.coral} />
+        </Card>
+      ) : null}
 
       {firstDay ? (
         <Card tone="soft" style={{ gap: 4, paddingVertical: 14 }}>

@@ -94,8 +94,14 @@ test('[API] subscription: plans, checkout fake Midtrans, webhook settlement -> P
   expect(premium, JSON.stringify(planItems).slice(0, 300)).toBeTruthy();
   expect(premium.amountMinor).toBe(49000);
 
+  // Aktivasi 27 Des 2026: akun baru langsung trial Premium 7 hari,
+  // jadi sebelum checkout statusnya trial (bukan free, bukan
+  // berbayar). Membeli saat trial memperpanjang dari akhir trial.
   const before = mustOk(await api('GET', '/v1/me/subscription', { token }), 'GET subscription before');
-  expect(JSON.stringify(before)).not.toMatch(/"planId"\s*:\s*"premium"/);
+  expect(before.planId).toBe('premium');
+  expect(before.status).toBe('trial');
+  expect(before.isTrial).toBe(true);
+  expect(before.source).toBe('trial');
 
   const checkout = mustOk(await api('POST', '/v1/me/subscription/checkout', {
     token, idem: true, body: { planId: 'premium' },
@@ -135,7 +141,13 @@ test('[API] subscription: plans, checkout fake Midtrans, webhook settlement -> P
   expect(JSON.stringify(order)).toMatch(/paid|settlement|success/i);
 
   const after = mustOk(await api('GET', '/v1/me/subscription', { token }), 'GET subscription after');
-  expect(JSON.stringify(after)).toMatch(/premium/i);
+  expect(after.planId).toBe('premium');
+  expect(after.status).toBe('active');
+  expect(after.isTrial).toBe(false);
+  expect(after.source).toBe('midtrans');
+  // Perpanjangan dari akhir trial, bukan dari hari pembayaran.
+  expect(new Date(after.periodEnd).getTime())
+    .toBeGreaterThan(new Date(before.trialEndsAt).getTime() + 27 * 24 * 3600 * 1000);
 });
 
 test('[API] notifikasi pembayaran masuk inbox + push terkirim ke fake Expo', async () => {

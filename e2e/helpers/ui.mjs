@@ -31,7 +31,7 @@ export async function fillByPlaceholder(page, placeholder, value) {
  * butuh sesi; alur persisnya (tombol Masuk -> form) diverifikasi di
  * 01-auth, helper ini hanya mengulang jalur yang sama.
  */
-export async function loginLearnerUI(page) {
+export async function loginLearnerUI(page, creds = LEARNER) {
   await page.goto('/');
   // State machine tahan-animasi: welcome -> form login -> home.
   // Splash/welcome bisa lambat render; jangan putuskan dari satu cek.
@@ -41,11 +41,14 @@ export async function loginLearnerUI(page) {
   while (Date.now() < deadline) {
     if (await emailInput.isVisible().catch(() => false)) {
       if (!filled) {
-        await emailInput.fill(LEARNER.email);
-        await page.locator('input[type="password"]').first().fill(LEARNER.password);
+        await emailInput.fill(creds.email);
+        await page.locator('input[type="password"]').first().fill(creds.password);
         filled = true;
       }
-      await page.getByRole('button', { name: /sign in|masuk/i }).first().click()
+      // Nama tombol harus persis: regex longgar /masuk/ cocok lebih
+      // dulu ke "Masuk dengan Google / Apple" (layar Masuk sosial)
+      // daripada submit "Masuk" — bug helper yang ditemukan QA 77.
+      await page.getByRole('button', { name: /^(sign in|masuk)$/i }).first().click()
         .catch(() => {});
       const gone = await emailInput.waitFor({ state: 'hidden', timeout: 10_000 })
         .then(() => true).catch(() => false);
@@ -56,6 +59,13 @@ export async function loginLearnerUI(page) {
     const masuk = page.getByText(/I already have an account|Sudah punya akun/i).first();
     if (await masuk.isVisible().catch(() => false)) {
       await masuk.click().catch(() => {});
+      await page.waitForTimeout(800);
+      continue;
+    }
+    // Pulih bila terlanjur di layar Masuk sosial.
+    const emailWay = page.getByRole('button', { name: /masuk dengan email|sign in with email/i }).first();
+    if (await emailWay.isVisible().catch(() => false)) {
+      await emailWay.click().catch(() => {});
       await page.waitForTimeout(800);
       continue;
     }
@@ -75,7 +85,7 @@ export async function loginAdminUI(page, email, password) {
   if (await emailInput.isVisible({ timeout: 10_000 }).catch(() => false)) {
     await emailInput.fill(email);
     await page.locator('input[type="password"]').first().fill(password);
-    await page.getByRole('button', { name: /masuk|login|sign in/i }).first().click();
+    await page.getByRole('button', { name: /^(masuk|login|sign in)$/i }).first().click();
     await page.waitForLoadState('networkidle').catch(() => {});
   }
 }

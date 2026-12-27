@@ -132,6 +132,8 @@ export function WelcomeScreen({ nav }: ScreenProps) {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Chip label={t('cEFRPath')} icon="map-outline" /><Chip label={t('voicePractice')} icon="mic-outline" /><Chip label={t('dailyGoals')} icon="flag-outline" />
       </View>
+      <Banner tone="success" icon="ribbon-outline" title={t('welcomeTrialTitle')}
+        body={t('welcomeTrialBody')} />
       <SpeechBubble text="“I would like a coffee with oat milk, please.” — you, in week one." />
       <Card>
         <AppText variant="h4">{t('aSmarterWayToLearnEnglish')}</AppText>

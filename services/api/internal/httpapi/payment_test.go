@@ -95,8 +95,8 @@ func TestPaymentGatewayFlow(t *testing.T) {
 		t.Fatalf("webhook pending = %d %s", code, raw)
 	}
 	_, sub, _ := do(t, ts, "GET", "/v1/me/subscription", access, nil, nil)
-	if sub["planId"] != "free" {
-		t.Fatalf("pending mengaktifkan premium: %v", sub["planId"])
+	if sub["status"] != "trial" || sub["source"] != "trial" {
+		t.Fatalf("pending mengaktifkan berbayar: status=%v source=%v", sub["status"], sub["source"])
 	}
 	// Settlement mengaktifkan tepat sekali; replay duplikat aman.
 	settle := webhookBody(providerOrderID, "settlement", "200", "49000.00", "sig-secret-test-123")
@@ -132,8 +132,8 @@ func TestPaymentGatewayFlow(t *testing.T) {
 		t.Fatalf("webhook refund = %d %s", code, raw)
 	}
 	_, sub, _ = do(t, ts, "GET", "/v1/me/subscription", access, nil, nil)
-	if sub["planId"] != "free" {
-		t.Fatalf("refund tidak mencabut premium: %v", sub["planId"])
+	if sub["status"] != "trial" || sub["source"] != "trial" {
+		t.Fatalf("refund tidak mencabut berbayar/memulihkan trial: status=%v source=%v", sub["status"], sub["source"])
 	}
 	// Order expire jujur.
 	code, body, _ = do(t, ts, "POST", "/v1/me/subscription/checkout", access,

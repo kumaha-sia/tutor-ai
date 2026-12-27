@@ -7,7 +7,11 @@
      Logika murni + tes: apiBase.ts, tests/apiBase.test.ts.
      (Proxy dev /v1 via VITE_API_BASE ada di vite.config.ts, bukan di sini.)
    - 401 -> satu kali refresh rotasi single-flight, lalu ulang request;
-     gagal -> sesi dibersihkan + callback onSessionExpired.
+     gagal -> sesi dibersihkan + callback onSessionExpired. Kecuali
+     401 INVALID_CREDENTIALS/INVALID_MFA_CODE (kredensial MFA salah,
+     bukan sesi mati) yang dilempar apa adanya.
+   - 403 MFA_REQUIRED -> callback onMfaRequired (kembali ke layar
+     kode MFA), error tetap dilempar ke pemanggil.
    - Semua fetch dibatasi timeout (audit 47 M9): request biasa 30 dtk,
      refresh 15 dtk, mencakup baca body; lewat batas -> ApiError
      status 0 code "timeout", bukan loading selamanya. */
@@ -94,6 +98,14 @@ export class ApiError extends Error {
 let onSessionExpired: (() => void) | null = null;
 export function setSessionExpiredHandler(fn: (() => void) | null): void {
   onSessionExpired = fn;
+}
+
+/* 403 MFA_REQUIRED dari endpoint admin mana pun: sesi valid tapi
+   belum terverifikasi MFA -> UI kembali ke layar kode (useAuth).
+   Request tetap dilempar sebagai ApiError ke pemanggilnya. */
+let onMfaRequired: (() => void) | null = null;
+export function setMfaRequiredHandler(fn: (() => void) | null): void {
+  onMfaRequired = fn;
 }
 
 function parseErrorText(status: number, text: string): ApiError {
@@ -199,11 +211,23 @@ export async function api<T>(path: string, opts: RequestOptions = {}, retried = 
     throw new ApiError(0, `Tidak bisa terhubung ke API di ${apiBaseLabel()}. Periksa server / API base.`);
   }
   if (status === 401 && !opts.noAuth && !retried) {
+    /* 401 kredensial MFA (kata sandi salah saat enroll/disable,
+       kode TOTP/pemulihan salah saat verify) BUKAN sesi kedaluwarsa:
+       jangan refresh, jangan buang token — lempar apa adanya agar
+       modal/layar kode bisa menampilkan pesannya. */
+    const peek = parseErrorText(status, text);
+    if (peek.code === "INVALID_CREDENTIALS" || peek.code === "INVALID_MFA_CODE") {
+      throw peek;
+    }
     if (await tryRefresh()) return api<T>(path, opts, true);
     sessionExpired();
     throw new ApiError(401, "Sesi berakhir. Silakan masuk lagi.");
   }
-  if (status < 200 || status >= 300) throw parseErrorText(status, text);
+  if (status < 200 || status >= 300) {
+    const err = parseErrorText(status, text);
+    if (status === 403 && err.code === "MFA_REQUIRED") onMfaRequired?.();
+    throw err;
+  }
   if (!text) return null as T;
   try {
     return JSON.parse(text) as T;

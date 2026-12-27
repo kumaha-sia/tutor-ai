@@ -63,6 +63,7 @@ export function UsersPage({ initialQuery }: { initialQuery: string }) {
                 <option value="">Semua paket</option>
                 <option value="free">Gratis</option>
                 <option value="premium">Premium</option>
+                <option value="trial">Trial</option>
               </select>
             )}
           </Field>

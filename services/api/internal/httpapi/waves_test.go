@@ -44,7 +44,7 @@ func grantPlan(t *testing.T, ts *httptest.Server, adminToken, userID, plan strin
 
 func TestWave0ContractFixes(t *testing.T) {
 	_, ts := reset(t)
-	access, _, _ := register(t, ts, "g6@example.com")
+	access, _, g6ID := register(t, ts, "g6@example.com")
 
 	// G6: PATCH /me {name, locale} returns UserProfile.
 	code, body, raw := do(t, ts, "PATCH", "/v1/me", access,
@@ -189,6 +189,7 @@ func TestWave0ContractFixes(t *testing.T) {
 		t.Fatalf("draft GET: %v", draft)
 	}
 
+	expireTrial(t, g6ID) // free sesudah trial
 	// Pro gating enforced server-side.
 	if _, err := testPool.Exec(context.Background(),
 		`UPDATE lessons SET pro_only=true WHERE slug='l-a1-numbers'`); err != nil {
@@ -286,18 +287,20 @@ func TestWave1CatalogStaticAndMilestones(t *testing.T) {
 	}
 
 	code, body, _ = do(t, ts, "GET", "/v1/faqs", "", nil, nil)
-	// 7 FAQ awal + FAQ pembayaran Midtrans doc 75.
-	if code != 200 || len(body["items"].([]any)) != 8 {
+	// 7 FAQ awal + pembayaran Midtrans + trial + streak freeze.
+	if code != 200 || len(body["items"].([]any)) != 10 {
 		t.Fatalf("faqs publik %d %v", code, body)
 	}
 	code, body, _ = do(t, ts, "GET", "/v1/legal/terms", "", nil, nil)
-	// Doc 75: legal versi 0.2 menyatakan checkout Midtrans Rp49.000
-	// apa adanya, bukan lagi "checkout belum tersedia".
-	if code != 200 || body["version"].(string) != "0.2" ||
+	// Legal 0.3-draft: checkout Midtrans Rp49.000 apa adanya +
+	// klausul trial, tetap berlabel draf belum final.
+	if code != 200 || body["version"].(string) != "0.3-draft" ||
+		!strings.Contains(body["body"].(string), "trial") ||
+		!strings.Contains(body["body"].(string), "draf") ||
 		!strings.Contains(body["body"].(string), "Midtrans") ||
 		!strings.Contains(body["body"].(string), "Rp49.000") ||
 		strings.Contains(body["body"].(string), "checkout pembayaran belum tersedia") {
-		t.Fatalf("legal terms 0.2: %d %v", code, body)
+		t.Fatalf("legal terms 0.3-draft: %d %v", code, body)
 	}
 	code, _, _ = do(t, ts, "GET", "/v1/legal/bogus", "", nil, nil)
 	if code != 404 {
@@ -538,6 +541,7 @@ func TestWave3TextTutorAndWriting(t *testing.T) {
 	access, _, userID := register(t, ts, "tutor@example.com")
 	admin := makeAdmin(t, ts)
 
+	expireTrial(t, userID) // free sesudah trial
 	// Create conversation: opening from scenario, Pro mode gated.
 	code, body, _ := do(t, ts, "POST", "/v1/conversations", access, map[string]any{
 		"setup": map[string]any{"modeId": "interview", "scenarioId": "s-interview-1"}}, nil)

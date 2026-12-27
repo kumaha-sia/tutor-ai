@@ -90,6 +90,32 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 			loc = l
 		}
 	}
+	// Aktivasi lazy: trial pengguna lama mulai pada ensure pertama,
+	// streak freeze kemarin diterapkan saat streak dibaca.
+	var freezeState map[string]any
+	{
+		tx, err := s.pool.Begin(ctx)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		ent, err := ensureEntitlement(ctx, tx, userID, s.now())
+		if err == nil {
+			_, err = s.maybeApplyStreakFreeze(ctx, tx, userID, loc)
+		}
+		if err == nil {
+			freezeState, err = s.streakFreezeJSON(ctx, tx, userID, ent.PlanSlug != "free", loc)
+		}
+		if err != nil {
+			_ = tx.Rollback(ctx)
+			s.fail(w, r, err)
+			return
+		}
+		if err := tx.Commit(ctx); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	rows, err := s.pool.Query(ctx, `SELECT activity_date::text FROM daily_activity WHERE user_id=$1`, userID)
 	if err != nil {
 		s.fail(w, r, err)
@@ -400,10 +426,21 @@ func (s *Server) getProgress(w http.ResponseWriter, r *http.Request) {
 			"minutes": monthly[i]})
 	}
 	today := nowLocal.Format("2006-01-02")
+	// Freeze digabung hanya untuk hitungan streak; activeToday
+	// tetap aktivitas nyata hari ini.
+	streakActivity := map[string]bool{}
+	for d := range activity {
+		streakActivity[d] = true
+	}
+	if err := freezeDates(ctx, s.pool, userID, streakActivity); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"xp": xp, "xpGoal": xpGoal, "gems": milestonesEarned,
 		"milestonesEarned":      milestonesEarned,
-		"streakDays":            streakDays(activity, s.now(), loc),
+		"streakDays":            streakDays(streakActivity, s.now(), loc),
+		"streakFreeze":          freezeState,
 		"speakingMinutes":       speakingSeconds / 60,
 		"speakingGrowthPercent": growth,
 		"weeklySpeakingMinutes": weeklySpeakingMinutes,
@@ -574,6 +611,8 @@ func billingSourceLabel(source, planSlug string) string {
 		return "Free"
 	}
 	switch source {
+	case "trial":
+		return "Trial"
 	case "manual_grant":
 		return "Manual grant"
 	case "app_store":
@@ -616,6 +655,25 @@ func (s *Server) subscriptionJSON(ctx context.Context, tx pgx.Tx, userID string,
 		if ent.CancelledAt != nil {
 			status = "cancelled"
 		}
+		if ent.isTrial() {
+			// FE menggerbangi Premium dari planId!=='free'; status
+			// 'trial' membedakan trial dari Premium berbayar.
+			status = "trial"
+		}
+	}
+	isTrial := ent.isTrial()
+	var trialEndsAt any
+	trialDaysLeft := 0
+	if isTrial {
+		trialEndsAt = iso(ent.EndsAt)
+		if left := ent.EndsAt.Sub(s.now()); left > 0 {
+			trialDaysLeft = int((left + 24*time.Hour - time.Second) / (24 * time.Hour))
+		}
+	}
+	loc := userTimezoneTx(ctx, tx, userID)
+	freezeState, err := s.streakFreezeJSON(ctx, tx, userID, premium, loc)
+	if err != nil {
+		return nil, err
 	}
 	// Honest renewal (audit 47 H6): only store-billed entitlements
 	// auto-renew. A manual grant simply ends — renewalDate stays
@@ -680,7 +738,9 @@ func (s *Server) subscriptionJSON(ctx context.Context, tx pgx.Tx, userID string,
 	}
 	out := map[string]any{
 		"planId": ent.PlanSlug, "planName": ent.PlanName, "status": status,
-		"source": ent.Source, "billingSource": billingSourceLabel(ent.Source, ent.PlanSlug),
+		"isTrial": isTrial, "trialEndsAt": trialEndsAt, "trialDaysLeft": trialDaysLeft,
+		"streakFreeze": freezeState,
+		"source":       ent.Source, "billingSource": billingSourceLabel(ent.Source, ent.PlanSlug),
 		"periodStart": periodStart, "periodEnd": periodEnd,
 		"renewalDate": renewal, "autoRenew": autoRenew,
 		"accessUntil": accessUntil,
@@ -696,7 +756,8 @@ func (s *Server) subscriptionJSON(ctx context.Context, tx pgx.Tx, userID string,
 			"assessmentsUnlimited": false, "assessmentsNote": translate(lang, "Placement: retake 14 days after submitting (abandoning never locks you out); skill checks any time."),
 			"textMessagesUsedToday": textToday, "textMessagesLimitPerDay": msgLimit,
 			"writingFeedbackUsedToday": writingToday, "writingFeedbackLimitPerDay": writingLimit,
-			"resetDate": voiceResetDate(ent, s.now()),
+			"voiceQuotaKind": ent.voiceQuotaKind(),
+			"resetDate":      voiceResetDate(ent, s.now()),
 		},
 		"invoices":     invoices,
 		"invoicesNote": invoicesNote,
@@ -724,6 +785,10 @@ func (s *Server) getSubscription(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	ent, err := ensureEntitlement(ctx, tx, userID, s.now())
 	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if _, err := s.maybeApplyStreakFreeze(ctx, tx, userID, userTimezoneTx(ctx, tx, userID)); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -769,6 +834,13 @@ func (s *Server) cancelSubscription(w http.ResponseWriter, r *http.Request) {
 	if ent.PlanSlug == "free" {
 		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
 			"No paid subscription to cancel", nil)
+		return
+	}
+	if ent.isTrial() {
+		// Trial tidak ditagih apa pun: tidak ada yang dibatalkan,
+		// trial berakhir sendiri sesudah 7 hari.
+		writeErr(w, r, http.StatusUnprocessableEntity, "UNPROCESSABLE",
+			"The Premium trial cannot be cancelled because nothing is billed; it ends on its own after 7 days", nil)
 		return
 	}
 	if ent.Source == "app_store" || ent.Source == "google_play" {

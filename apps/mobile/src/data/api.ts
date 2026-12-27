@@ -11,6 +11,7 @@ import {
   LearningPrefs, Milestone, NotificationPrefs, OnboardingAnswers,
   PrivacyPrefs, ProgressState, SessionState, SkillKey, SkillProgress,
   SubscriptionState, ThemeMode, UserProfile, VocabularyItem,
+  VoiceQuotaKind,
 } from '../domain/types';
 import {
   apiDownloadText, apiList, apiRequest, getAccessTokenExpiresAt,
@@ -28,7 +29,9 @@ import { AnalyticsEvent } from './analyticsCore';
 
 export type { CheckoutOrder } from '../domain/checkout';
 import { Platform } from 'react-native';
-import { deviceLabel, historyEntryView } from '../domain/format';
+import { deviceLabel, historyEntryView, normalizeStreakFreeze, normalizeSubscription } from '../domain/format';
+
+export { normalizeStreakFreeze, normalizeSubscription } from '../domain/format';
 import { t } from '../i18n/strings';
 
 export interface AuthSession {
@@ -157,11 +160,29 @@ function toProgress(raw: ProgressState & { gems?: number }): ProgressState {
     ...raw,
     // Server sends both; milestonesEarned is the honest name.
     milestonesEarned: raw.milestonesEarned ?? raw.gems ?? 0,
+    streakFreeze: normalizeStreakFreeze(raw.streakFreeze),
     skills: (raw.skills ?? []).map((s) => ({ ...s, trend: s.trend ?? [] })),
     lessonStep: raw.lessonStep ?? {},
     completedLessonIds: raw.completedLessonIds ?? [],
   };
 }
+
+export interface LegalDocument {
+  doc: 'terms' | 'privacy';
+  version?: string;
+  title?: string;
+  body: string;
+  updatedAt?: string;
+}
+
+/** Public legal documents (GET /v1/legal/{doc}, no auth): readable
+ *  before sign-up from CreateAccount, draft banner included. */
+export const legalApi = {
+  async get(doc: 'terms' | 'privacy'): Promise<LegalDocument> {
+    const raw = await apiRequest<LegalDocument>(`/legal/${doc}`, { auth: false });
+    return { ...raw, doc };
+  },
+};
 
 /** Strip any answer key a payload should not contain (defence in depth). */
 export function stripQuestionKey<T extends AssessmentQuestion>(q: T): T {
@@ -311,7 +332,9 @@ export const userApi = {
     return toProgress(await apiRequest<ProgressState & { gems?: number }>('/me/progress'));
   },
   async subscription(): Promise<SubscriptionState> {
-    return apiRequest<SubscriptionState>('/me/subscription');
+    return normalizeSubscription(
+      await apiRequest<SubscriptionState>('/me/subscription'),
+    );
   },
   async cancelSubscription(reason?: string): Promise<{
     status: string; accessUntil?: string | null; manageUrl?: string | null;

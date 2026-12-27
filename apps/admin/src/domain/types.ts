@@ -5,6 +5,11 @@
 export interface AuthSession {
   accessToken: string;
   refreshToken?: string;
+  /** MFA admin (toggle per admin): aktif, sesi ini wajib verifikasi,
+   *  dan apakah sesi ini sudah terverifikasi. Absen di backend lama. */
+  mfaEnabled?: boolean;
+  mfaRequired?: boolean;
+  mfaSessionVerified?: boolean;
   [key: string]: unknown;
 }
 
@@ -13,7 +18,61 @@ export interface Me {
   name?: string;
   email?: string;
   role?: string;
+  mfaEnabled?: boolean;
+  mfaRequired?: boolean;
+  mfaSessionVerified?: boolean;
   [key: string]: unknown;
+}
+
+/* ---------- MFA admin (/v1/admin/mfa) ----------
+   Secret enroll dan recovery codes hanya tampil sekali dari server;
+   tidak ada endpoint untuk membacanya lagi. */
+
+export interface MfaStatus {
+  enabled: boolean;
+  pending: boolean;
+  pendingExpiresAt: string | null;
+  enabledAt: string | null;
+  recoveryCodesRemaining: number;
+  lockedUntil: string | null;
+  sessionVerified?: boolean;
+  mfaEnabled?: boolean;
+  mfaRequired?: boolean;
+  mfaSessionVerified?: boolean;
+  [key: string]: unknown;
+}
+
+export interface MfaEnrollResponse {
+  secret: string;
+  otpauthUri: string;
+  expiresAt: string;
+}
+
+export interface MfaConfirmResponse {
+  enabled: boolean;
+  recoveryCodes: string[];
+  mfaEnabled?: boolean;
+  mfaRequired?: boolean;
+  mfaSessionVerified?: boolean;
+}
+
+export interface MfaVerifyResponse {
+  ok: boolean;
+  method: "totp" | "recovery" | string;
+  mfaEnabled?: boolean;
+  mfaRequired?: boolean;
+  mfaSessionVerified?: boolean;
+}
+
+export interface MfaDisableResponse {
+  enabled: boolean;
+  mfaEnabled?: boolean;
+  mfaRequired?: boolean;
+  mfaSessionVerified?: boolean;
+}
+
+export interface MfaRecoveryCodesResponse {
+  recoveryCodes: string[];
 }
 
 /* ---------- overview ---------- */

@@ -114,10 +114,7 @@ func awardXP(ctx context.Context, tx pgx.Tx, userID string, delta int, reason, r
 }
 
 // milestoneValues computes the real metric values for one user.
-func (s *Server) milestoneValues(ctx context.Context, q interface {
-	QueryRow(context.Context, string, ...any) pgx.Row
-	Query(context.Context, string, ...any) (pgx.Rows, error)
-}, userID string) (map[string]int, error) {
+func (s *Server) milestoneValues(ctx context.Context, q pgx.Tx, userID string) (map[string]int, error) {
 	vals := map[string]int{"xp": 0, "lessons": 0, "streak": 0, "conversations": 0, "words": 0}
 	var xp, lessons, words, convs int
 	err := q.QueryRow(ctx, `SELECT
@@ -153,6 +150,14 @@ func (s *Server) milestoneValues(ctx context.Context, q interface {
 		activity[d] = true
 	}
 	rows.Close()
+	// Streak freeze lazy: hari terlewat kemarin diselamatkan dulu
+	// (bila berhak), lalu freeze digabung ke hitungan streak.
+	if _, err := s.maybeApplyStreakFreeze(ctx, q, userID, loc); err != nil {
+		return nil, err
+	}
+	if err := freezeDates(ctx, q, userID, activity); err != nil {
+		return nil, err
+	}
 	vals["streak"] = streakDays(activity, s.now(), loc)
 	return vals, nil
 }

@@ -146,7 +146,8 @@ func adminToken(t *testing.T, ts *httptest.Server) string {
 
 func TestVoiceLiveHappyPathSettleTranscript(t *testing.T) {
 	_, ts, fake := setupVoice(t, fakegemini.ModeNormal)
-	access, _, _ := register(t, ts, "voice@example.com")
+	access, _, voiceUserID := register(t, ts, "voice@example.com")
+	expireTrial(t, voiceUserID)
 
 	// Tanpa consent: 403, tanpa reservasi tertinggal.
 	code, body, _ := createSession(t, ts, access, "s1", nil)
@@ -223,7 +224,7 @@ func TestVoiceLiveHappyPathSettleTranscript(t *testing.T) {
 	if ended["reason"] != "completed" || settled < 1 || settled > 120 {
 		t.Fatalf("session_ended %v", ended)
 	}
-	if int(ended["quota"].(map[string]any)["availableSeconds"].(float64)) != 600-settled {
+	if int(ended["quota"].(map[string]any)["availableSeconds"].(float64)) != 1200-settled {
 		t.Fatalf("quota sesudah settle %v settled=%d", ended["quota"], settled)
 	}
 
@@ -288,7 +289,8 @@ func TestVoiceCutoffAndWrapUp(t *testing.T) {
 	s.minSessionSecs = 1
 	s.wrapUpSecs = 1
 	s.heartbeatEvery = 100 * time.Millisecond
-	access, _, _ := register(t, ts, "cutoff@example.com")
+	access, _, cutoffUserID := register(t, ts, "cutoff@example.com")
+	expireTrial(t, cutoffUserID)
 	grantConsent(t, ts, access)
 	code, body, raw := createSession(t, ts, access, "c1", map[string]any{"requestedSeconds": 2})
 	if code != 201 {
@@ -312,7 +314,7 @@ func TestVoiceCutoffAndWrapUp(t *testing.T) {
 	code, body, _ = do(t, ts, "GET", "/v1/voice/sessions/"+body["sessionId"].(string), access, nil, nil)
 	_ = code
 	if body["status"] != "cutoff" ||
-		int(body["quota"].(map[string]any)["availableSeconds"].(float64)) != 598 {
+		int(body["quota"].(map[string]any)["availableSeconds"].(float64)) != 1198 {
 		t.Fatalf("hasil cutoff %v", body)
 	}
 }
@@ -330,8 +332,9 @@ func TestVoiceQuotaExhaustedRejected(t *testing.T) {
 	// Tutup reservasi awal lewat reaper token kedaluwarsa tidak perlu:
 	// pakai user kedua dengan saldo dikuras sebelum sesi pertama.
 	access2, _, userID2 := register(t, ts, "quota2@example.com")
+	expireTrial(t, userID2)
 	grantConsent(t, ts, access2)
-	// Paksa entitlement user2 ada via subscription, lalu adjust -550.
+	// Paksa entitlement free-once user2 ada via subscription, lalu adjust -1150.
 	do(t, ts, "GET", "/v1/me/subscription", access2, nil, nil)
 	var entID string
 	if err := testPool.QueryRow(context.Background(),
@@ -341,7 +344,7 @@ func TestVoiceQuotaExhaustedRejected(t *testing.T) {
 	}
 	if _, err := testPool.Exec(context.Background(),
 		`INSERT INTO quota_ledger(id,user_id,entitlement_id,kind,seconds,reason)
-		 VALUES(gen_random_uuid(),$1,$2,'adjust',-550,'test kuras saldo')`,
+		 VALUES(gen_random_uuid(),$1,$2,'adjust',-1150,'test kuras saldo')`,
 		userID2, entID); err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +354,7 @@ func TestVoiceQuotaExhaustedRejected(t *testing.T) {
 		t.Fatalf("quota habis harus 403 QUOTA_EXHAUSTED, dapat %d %s", code, raw)
 	}
 	details := body["error"].(map[string]any)["details"].(map[string]any)
-	if details["resetDate"] == "" || int(details["availableSeconds"].(float64)) != 50 {
+	if details["resetDate"] != nil || int(details["availableSeconds"].(float64)) != 50 {
 		t.Fatalf("details quota %v", details)
 	}
 }
@@ -448,7 +451,8 @@ func TestVoiceKillSwitchDisconnectsActive(t *testing.T) {
 
 func TestVoiceProviderFailureSettlesZero(t *testing.T) {
 	_, ts, _ := setupVoice(t, fakegemini.ModeFailSetup)
-	access, _, _ := register(t, ts, "fail@example.com")
+	access, _, failUserID := register(t, ts, "fail@example.com")
+	expireTrial(t, failUserID)
 	grantConsent(t, ts, access)
 	code, body, raw := createSession(t, ts, access, "f1", map[string]any{"requestedSeconds": 120})
 	if code != 201 {
@@ -466,7 +470,7 @@ func TestVoiceProviderFailureSettlesZero(t *testing.T) {
 	}
 	ended := frames[len(frames)-1].json
 	if ended["reason"] != "provider_error" || int(ended["settledSeconds"].(float64)) != 0 ||
-		int(ended["quota"].(map[string]any)["availableSeconds"].(float64)) != 600 {
+		int(ended["quota"].(map[string]any)["availableSeconds"].(float64)) != 1200 {
 		t.Fatalf("gagal provider harus settle 0 quota utuh: %v", ended)
 	}
 	code, body, _ = do(t, ts, "GET", "/v1/voice/sessions/"+sessionID, access, nil, nil)
@@ -477,7 +481,8 @@ func TestVoiceProviderFailureSettlesZero(t *testing.T) {
 
 func TestVoiceTokenExpiryReaperAndEncryptedKey(t *testing.T) {
 	s, ts, fake := setupVoice(t, fakegemini.ModeNormal)
-	access, _, _ := register(t, ts, "reap@example.com")
+	access, _, reapUserID := register(t, ts, "reap@example.com")
+	expireTrial(t, reapUserID)
 	grantConsent(t, ts, access)
 	s.streamTokenTTL = 150 * time.Millisecond
 	code, body, raw := createSession(t, ts, access, "r1", map[string]any{"requestedSeconds": 60})
@@ -490,7 +495,7 @@ func TestVoiceTokenExpiryReaperAndEncryptedKey(t *testing.T) {
 	code, body, _ = do(t, ts, "GET", "/v1/voice/sessions/"+sessionID, access, nil, nil)
 	if code != 200 || body["status"] != "expired" ||
 		int(body["settledSeconds"].(float64)) != 0 ||
-		int(body["quota"].(map[string]any)["availableSeconds"].(float64)) != 600 {
+		int(body["quota"].(map[string]any)["availableSeconds"].(float64)) != 1200 {
 		t.Fatalf("reservasi tak tersambung harus expired settle 0: %v", body)
 	}
 

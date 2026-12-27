@@ -825,10 +825,9 @@ func (s *Server) getVoiceSession(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	var endsAt time.Time
-	var interval string
-	_ = tx.QueryRow(ctx, `SELECT e.ends_at,p.billing_interval FROM entitlements e
-		JOIN plans p ON p.slug=e.plan_slug WHERE e.id=$1`, entID).Scan(&endsAt, &interval)
+	var sessEnt entitlement
+	_ = scanEntitlement(tx.QueryRow(ctx, `SELECT `+entitlementCols+` FROM entitlements e
+		JOIN plans p ON p.slug=e.plan_slug WHERE e.id=$1`, entID), &sessEnt)
 	_ = tx.Rollback(ctx)
 	out := map[string]any{
 		"sessionId": vs.ID, "reservationId": vs.ReservationID,
@@ -836,7 +835,7 @@ func (s *Server) getVoiceSession(w http.ResponseWriter, r *http.Request) {
 		"reservedSeconds": vs.ReservedSeconds,
 		"activeSeconds":   vs.ActiveSeconds,
 		"quota": map[string]any{"availableSeconds": q.Available,
-			"resetDate": voiceResetDate(&entitlement{EndsAt: endsAt, Interval: interval}, s.now())},
+			"resetDate": voiceResetDate(&sessEnt, s.now())},
 		"transcript": transcript,
 		"audio": map[string]any{"inputSampleRateHz": 16000, "outputSampleRateHz": 24000,
 			"encoding": "pcm_s16le", "channels": 1},

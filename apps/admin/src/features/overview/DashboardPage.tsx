@@ -47,9 +47,12 @@ export function DashboardPage({
         <KpiCard
           cls="violet" icon="crown" label="Pengguna Premium" value={fmtNum(model.premiumUsers)}
           sub={
-            model.totalUsers !== undefined
+            (model.totalUsers !== undefined
               ? `dari ${fmtNum(model.totalUsers)} total pengguna`
-              : "Pengguna dengan paket Premium aktif"
+              : "Pengguna dengan paket Premium aktif") +
+            (model.trialUsers !== undefined
+              ? ` · ${fmtNum(model.trialUsers)} trial aktif`
+              : "")
           }
         />
         {/* Pendapatan nyata payment_orders, net refund (bukan estimasi). */}

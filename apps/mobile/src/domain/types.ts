@@ -263,6 +263,22 @@ export interface Plan {
   recommended?: boolean;
 }
 
+/** Which voice-quota regime the server is enforcing (activation,
+ *  27 Dec 2026): the 7-day Premium trial, the one-time 20 free
+ *  minutes after it (never refills), or a paid monthly refill. */
+export type VoiceQuotaKind = 'trial' | 'one-time' | 'monthly';
+
+/** Premium streak freeze state shared by subscription + progress:
+ *  1 per local calendar month, applied automatically server-side.
+ *  resetDate is the 1st of next local month for Premium, null on
+ *  Free; usedOn is the rescued local date when already spent. */
+export interface StreakFreezeState {
+  available: boolean;
+  usedThisMonth: boolean;
+  usedOn: string | null;
+  resetDate: string | null;
+}
+
 export interface SubscriptionUsage {
   /** Legacy alias from the server: text messages today / daily limit (not minutes). */
   tutorMinutesUsed: number;
@@ -277,13 +293,28 @@ export interface SubscriptionUsage {
   textMessagesLimitPerDay?: number;
   writingFeedbackUsedToday?: number;
   writingFeedbackLimitPerDay?: number;
-  resetDate: string;
+  /** Voice-quota regime; absent only in old snapshots/demo seeds
+   *  that predate the field (derive from plan/status then). */
+  voiceQuotaKind?: VoiceQuotaKind;
+  /** Next voice refill date; null for the one-time free quota —
+   *  the UI must never promise a reset there. */
+  resetDate: string | null;
 }
 
 export interface SubscriptionState {
   planId: string;
   planName?: string;
-  status: 'active' | 'cancelled' | 'free';
+  /** 'trial' = the free 7-day Premium trial from sign-up (planId is
+   *  still the Premium slug, so Premium gating stays plan-based). */
+  status: 'active' | 'cancelled' | 'free' | 'trial';
+  /** True only during the free trial — never billed, never
+   *  cancellable (the API answers cancel with 422). */
+  isTrial?: boolean;
+  /** ISO end of the trial; null outside it. */
+  trialEndsAt?: string | null;
+  /** Whole days left in the trial (server-computed, ceil). */
+  trialDaysLeft?: number;
+  streakFreeze?: StreakFreezeState;
   renewalDate: string | null;
   accessUntil?: string | null;
   billingSource: string;
@@ -382,6 +413,8 @@ export interface ProgressState {
   /** Milestones earned so far (server count; formerly mislabelled gems). */
   milestonesEarned: number;
   streakDays: number;
+  /** Same streak-freeze state as the subscription payload. */
+  streakFreeze?: StreakFreezeState;
   speakingMinutes: number;
   speakingGrowthPercent: number;
   weeklySpeakingMinutes: { day: string; minutes: number }[];

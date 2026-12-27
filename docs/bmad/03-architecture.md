@@ -26,7 +26,7 @@ implementasi; nama package/tabel/endpoint adalah keputusan rancangan.
 | Queue/cache | Belum ada Redis/queue eksternal: transactional outbox + worker polling PostgreSQL (`FOR UPDATE SKIP LOCKED`). Redis hanya bila ada bukti kebutuhan (ADR) |
 | Object storage | S3-compatible privat untuk audio materi (TTS cache), rekaman pronunciation bila retensi mengizinkan, ekspor data |
 | AI service Python | **Tidak dibangun dulu** `[ASSUMPTION #11]`: orkestrasi LLM teks + provider voice lewat adapter di Go. Python/FastAPI masuk hanya bila ada workload yang membuktikan perlu |
-| Auth | Argon2id; access token JWT EdDSA 15 menit; refresh token opaque berotasi dengan deteksi reuse; MFA TOTP wajib untuk admin |
+| Auth | Argon2id; access token JWT EdDSA 15 menit; refresh token opaque berotasi dengan deteksi reuse; MFA TOTP bisa di-on/off oleh admin sendiri (keputusan Juragan 27 Des 2026, doc 77) — bila aktif, sesi admin wajib verifikasi kode |
 | Quota voice | Ledger append-only + entitas reservasi dengan heartbeat dan cutoff server (menjawab audit kritis #4 dan keputusan terbuka #5) |
 | Provider | Konfigurasi per kemampuan di admin, satu interface adapter di Go, pagar biaya harian per provider (keputusan terkunci 23 Des 2026) |
 | ID | UUIDv7 untuk data pengguna/transaksi; slug stabil untuk konten published (cocok dengan id seed mobile seperti `c-everyday`, `l-daily-1`) |
@@ -358,9 +358,13 @@ migrasi + update dokumen kontrak, tidak pernah diganti maknanya.
   penyesuaian quota). Role hanya bisa diberikan lewat CLI `adminctl`
   atau oleh admin lain (tercatat audit), tidak pernah dari payload
   register.
-- Admin wajib MFA TOTP (menyelesaikan kontradiksi audit #9: MFA
-  "future" vs "MFA-capable" → wajib untuk admin, opsional learner
-  fase lanjut). Secret TOTP terenkripsi at-rest (§9.4).
+- MFA TOTP admin bisa di-on/off oleh admin sendiri (keputusan
+  Juragan 27 Des 2026, doc 77; menggantikan "wajib permanen" yang
+  dulu menyelesaikan kontradiksi audit #9). Default off; admin yang
+  mengaktifkan wajib memasukkan kode TOTP/kode pemulihan untuk
+  membuka permukaan admin pada tiap sesi baru. Secret TOTP
+  terenkripsi at-rest (§9.4), kode pemulihan hanya tersimpan
+  sebagai hash.
 - Semua endpoint `/v1/admin/*`: deny-by-default, cek role di middleware
   + cek sesi aktif, setiap mutasi menulis `audit_log`. Admin tidak bisa
   membaca password hash, API key provider (hanya `last4`), atau isi
@@ -695,7 +699,7 @@ dicatat sebagai pemilik: `notification`).
 | Konkurensi quota | N goroutine reserve bersamaan untuk pengguna yang sama; assert total ter-reserve ≤ limit dan ledger konsisten | test integrasi khusus, wajib hijau sebelum voice dirilis |
 | Kontrak API | respons endpoint cocok `openapi.yaml`; contoh JSON dokumen kontrak jadi fixture | validasi skema di test handler |
 | Adapter provider | fake adapter untuk semua kemampuan; test kontrak terhadap sandbox provider hanya di spike/manual, tidak di CI | interface §9.1 membuat ini mungkin tanpa biaya |
-| Keamanan | akses lintas pengguna 404, token kedaluwarsa/dicabut ditolak, quota tidak bisa dilewati dari mobile, answer key tidak ada di payload, admin tanpa MFA ditolak | suite test keamanan memetakan security gate |
+| Keamanan | akses lintas pengguna 404, token kedaluwarsa/dicabut ditolak, quota tidak bisa dilewati dari mobile, answer key tidak ada di payload, admin yang mengaktifkan MFA ditolak membuka panel sebelum verifikasi kode sesi itu | suite test keamanan memetakan security gate |
 | E2E slice | register→verifikasi→onboarding→placement→lesson→feedback→progress; voice dengan fake provider reserve→heartbeat→cutoff | test HTTP terhadap server + DB ephemeral |
 | Evaluasi AI | golden dataset untuk koreksi teks/writing/pronunciation dengan rubrik dan ambang | di luar CI unit; prasyarat sebelum fitur AI dinyatakan selesai (audit #12) — dataset & ambang `[NEEDS CLARIFICATION]` mengikuti segmen/bahasa target |
 | Beban asap | dashboard & katalog pada data seed besar; target P95 non-AI ≤500 ms | k6/vegeta manual sebelum rilis, bukan gerbang CI awal |

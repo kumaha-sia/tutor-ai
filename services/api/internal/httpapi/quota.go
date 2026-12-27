@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -31,6 +32,35 @@ type entitlement struct {
 	Price       int64
 	Interval    string
 	CancelledAt *time.Time
+	// GrantKey is grant_idempotency_key: 'trial:<userID>' marks the
+	// once-per-account trial (it survives buying during the trial,
+	// when source flips to midtrans), 'free-once:<userID>' marks
+	// the one-time free quota after the trial.
+	GrantKey string
+}
+
+// isTrial: the active 7-day Premium trial (source flips away from
+// 'trial' when the learner buys during it, so source is the test).
+func (e *entitlement) isTrial() bool { return e.Source == "trial" }
+
+// isFreeOnce: the one-time 20-minute free quota after the trial.
+func (e *entitlement) isFreeOnce() bool {
+	return e.PlanSlug == "free" && strings.HasPrefix(e.GrantKey, "free-once:")
+}
+
+// voiceQuotaKind names the voice-quota regime for the client:
+// 'trial' (7 hari, kuota Premium penuh), 'one-time' (20 menit
+// sekali sesudah trial, tanpa refill), 'monthly' (Premium berbayar
+// / grant manual / legacy free bulanan admin).
+func (e *entitlement) voiceQuotaKind() string {
+	switch {
+	case e.isTrial():
+		return "trial"
+	case e.isFreeOnce():
+		return "one-time"
+	default:
+		return "monthly"
+	}
 }
 
 // monthlyRefill reports whether an entitlement refills voice
@@ -38,6 +68,9 @@ type entitlement struct {
 // longer than a single period (audit 47 H5 — a 365-day grant of the
 // monthly plan must not strand the learner after month one).
 func monthlyRefill(ent *entitlement) bool {
+	if ent.isTrial() || ent.isFreeOnce() {
+		return false // trial 7 hari / free-once: tidak pernah refill
+	}
 	return ent.Interval == "year" ||
 		(ent.PlanSlug != "free" && ent.EndsAt.Sub(ent.StartsAt) > 35*24*time.Hour)
 }
@@ -45,7 +78,11 @@ func monthlyRefill(ent *entitlement) bool {
 // voiceResetDate (PF13): when the current voice-quota window ends.
 // Monthly-refill entitlements reset on the 1st of next month
 // (capped at entitlement end), not at the end of the grant.
-func voiceResetDate(ent *entitlement, now time.Time) string {
+// One-time free quota never refills: resetDate is null, honestly.
+func voiceResetDate(ent *entitlement, now time.Time) any {
+	if ent.isFreeOnce() {
+		return nil
+	}
 	end := ent.EndsAt
 	if monthlyRefill(ent) {
 		next := time.Date(now.UTC().Year(), now.UTC().Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, 1, 0)
@@ -56,63 +93,109 @@ func voiceResetDate(ent *entitlement, now time.Time) string {
 	return end.UTC().Format("2006-01-02")
 }
 
-// ensureEntitlement returns the entitlement covering now: an active
-// premium grant wins, otherwise the free plan for the current UTC
-// calendar month (created + granted lazily, idempotently). An expired
-// premium therefore falls back to free with no manual step.
+// Aktivasi (keputusan Juragan 27 Des 2026):
+//   - Trial Premium 7x24 jam sejak register, sekali seumur akun:
+//     entitlement plan 'premium', source 'trial',
+//     grant_idempotency_key 'trial:<userID>' (marker tetap ada
+//     walau source berubah saat beli di tengah trial), kuota voice
+//     Premium penuh. Pengguna lama learner yang belum pernah trial
+//     dan belum pernah membayar mendapat trial lazy pada
+//     ensureEntitlement pertama sesudah deploy; admin tidak dapat
+//     trial; Premium aktif tidak ditumpuk trial; pernah membayar
+//     tidak dapat trial.
+//   - Sesudah trial: free-once, entitlement free/auto mulai tepat
+//     di akhir trial sampai 9999, grant 20 menit sekali saja
+//     (key 'free-once:<userID>'), tanpa refill bulanan.
+//   - Ordering: Premium aktif > free-once > legacy free bulanan.
+//     Legacy hanya tersisa untuk admin (tanpa trial); learner yang
+//     sudah masuk rezim baru tidak pernah kembali ke legacy.
+const trialDuration = 7 * 24 * time.Hour
+
+var freeOnceEndsAt = time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
+
+const entitlementCols = `e.id,e.plan_slug,e.source,e.starts_at,e.ends_at,
+	p.voice_seconds,p.name,p.price_minor,p.billing_interval,e.cancelled_at,
+	COALESCE(e.grant_idempotency_key,'')`
+
+func scanEntitlement(row pgx.Row, e *entitlement) error {
+	return row.Scan(&e.ID, &e.PlanSlug, &e.Source, &e.StartsAt, &e.EndsAt,
+		&e.PlanSecs, &e.PlanName, &e.Price, &e.Interval, &e.CancelledAt, &e.GrantKey)
+}
+
+// everPaid reports whether the account has ever paid for Premium
+// (order pernah paid — termasuk yang kemudian di-refund — atau
+// entitlement store/midtrans pernah ada). Pembayar tidak dapat trial.
+func everPaid(ctx context.Context, tx pgx.Tx, userID string) (bool, error) {
+	var paid bool
+	err := tx.QueryRow(ctx, `SELECT
+		EXISTS(SELECT 1 FROM payment_orders WHERE user_id=$1 AND paid_at IS NOT NULL)
+		OR EXISTS(SELECT 1 FROM entitlements WHERE user_id=$1
+			AND source IN ('midtrans','app_store','google_play'))`,
+		userID).Scan(&paid)
+	return paid, err
+}
+
+// ensureEntitlement returns the entitlement covering now, creating
+// the trial / free-once / legacy-free entitlement lazily and
+// idempotently when the regime requires it (see block above).
 func ensureEntitlement(ctx context.Context, tx pgx.Tx, userID string, now time.Time) (*entitlement, error) {
 	// Serialize per-user quota decisions on the user row.
-	if _, err := tx.Exec(ctx, `SELECT id FROM users WHERE id=$1 FOR UPDATE`, userID); err != nil {
+	var role string
+	if err := tx.QueryRow(ctx, `SELECT role FROM users WHERE id=$1 FOR UPDATE`, userID).Scan(&role); err != nil {
 		return nil, err
 	}
 	var e entitlement
-	err := tx.QueryRow(ctx, `SELECT e.id,e.plan_slug,e.source,e.starts_at,e.ends_at,
-		p.voice_seconds,p.name,p.price_minor,p.billing_interval,e.cancelled_at
+	err := scanEntitlement(tx.QueryRow(ctx, `SELECT `+entitlementCols+`
 		FROM entitlements e JOIN plans p ON p.slug=e.plan_slug
 		WHERE e.user_id=$1 AND e.revoked_at IS NULL AND e.starts_at<=$2 AND e.ends_at>$2
-		ORDER BY (e.plan_slug<>'free') DESC, e.created_at DESC LIMIT 1`,
-		userID, now).Scan(&e.ID, &e.PlanSlug, &e.Source, &e.StartsAt, &e.EndsAt,
-		&e.PlanSecs, &e.PlanName, &e.Price, &e.Interval, &e.CancelledAt)
-	if err == nil {
-		// Monthly-refill entitlements (annual plans and long manual
-		// grants) grant voice seconds per month, not per period:
-		// top up the current month's grant idempotently. PF13: unused
-		// seconds from earlier months expire at the rollover instead
-		// of silently accumulating past the advertised monthly limit
-		// (available excludes active reservations, so a live session
-		// crossing midnight on the 1st keeps its reserved seconds).
-		// Cancelled entitlements keep access (and monthly grants)
-		// until ends_at.
-		if monthlyRefill(&e) {
-			idem := "grant:" + e.ID + ":" + now.UTC().Format("2006-01")
-			var granted bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM quota_ledger
-				WHERE idempotency_key=$1)`, idem).Scan(&granted); err != nil {
-				return nil, err
-			}
-			if !granted {
-				q, err := quotaOf(ctx, tx, e.ID)
-				if err != nil {
-					return nil, err
-				}
-				if q.Available > 0 {
-					if err := ledgerInsert(ctx, tx, userID, e.ID, "", "adjust", -q.Available,
-						"expire:"+e.ID+":"+now.UTC().Format("2006-01"),
-						"sisa kuota bulan sebelumnya kedaluwarsa"); err != nil {
-						return nil, err
-					}
-				}
-				if err := ledgerInsert(ctx, tx, userID, e.ID, "", "grant", e.PlanSecs, idem,
-					"grant bulanan plan tahunan"); err != nil {
-					return nil, err
-				}
-			}
+		ORDER BY (e.plan_slug<>'free') DESC,
+			(COALESCE(e.grant_idempotency_key,'') LIKE 'free-once:%') DESC,
+			e.created_at DESC LIMIT 1`,
+		userID, now), &e)
+	if err != nil && !isNoRows(err) {
+		return nil, err
+	}
+	if err == nil && (e.PlanSlug != "free" || e.isFreeOnce()) {
+		// Premium aktif (termasuk trial) atau free-once: rezim
+		// berjalan, tidak ditumpuk apa pun.
+		if err := monthlyRefillGrant(ctx, tx, userID, &e, now); err != nil {
+			return nil, err
 		}
 		return &e, nil
 	}
-	if !isNoRows(err) {
-		return nil, err
+	// Tidak ada Premium/free-once aktif. Legacy free bulanan yang
+	// masih aktif (pengguna lama / admin) hanya dipertahankan untuk
+	// admin; learner masuk rezim baru sekarang juga (trial lazy
+	// atau free-once mengalahkan legacy).
+	if role != "admin" {
+		var trialEnds *time.Time
+		err := tx.QueryRow(ctx, `SELECT ends_at FROM entitlements
+			WHERE user_id=$1 AND grant_idempotency_key=$2`,
+			userID, "trial:"+userID).Scan(&trialEnds)
+		if err != nil && !isNoRows(err) {
+			return nil, err
+		}
+		paid, err := everPaid(ctx, tx, userID)
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case trialEnds == nil && !paid:
+			return createTrial(ctx, tx, userID, now)
+		default:
+			// Pernah trial (berakhir/dicabut) atau pernah membayar:
+			// free-once sekali saja, mulai di akhir trial.
+			start := now
+			if trialEnds != nil && trialEnds.Before(now) {
+				start = *trialEnds
+			}
+			return createFreeOnce(ctx, tx, userID, start, trialEnds != nil)
+		}
 	}
+	if err == nil {
+		return &e, nil // legacy free admin yang masih aktif
+	}
+	// Legacy free bulanan (admin saja): plan free bulan berjalan.
 	start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
 	end := start.AddDate(0, 1, 0)
 	e = entitlement{ID: platform.NewUUID(), PlanSlug: "free", Source: "auto", StartsAt: start, EndsAt: end}
@@ -128,6 +211,122 @@ func ensureEntitlement(ctx context.Context, tx pgx.Tx, userID string, now time.T
 		return nil, err
 	}
 	return &e, nil
+}
+
+// createTrial grants the once-per-account 7-day Premium trial.
+// Caller holds the user-row lock; the unique grant_idempotency_key
+// is the second fence against a duplicate trial.
+func createTrial(ctx context.Context, tx pgx.Tx, userID string, now time.Time) (*entitlement, error) {
+	e := entitlement{
+		ID: platform.NewUUID(), PlanSlug: "premium", Source: "trial",
+		StartsAt: now, EndsAt: now.Add(trialDuration), GrantKey: "trial:" + userID,
+	}
+	if err := tx.QueryRow(ctx, `SELECT voice_seconds,name,price_minor,billing_interval FROM plans WHERE slug='premium'`).
+		Scan(&e.PlanSecs, &e.PlanName, &e.Price, &e.Interval); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO entitlements
+		(id,user_id,plan_slug,source,reason,starts_at,ends_at,grant_idempotency_key)
+		VALUES($1,$2,'premium','trial','trial Premium 7 hari',$3,$4,$5)`,
+		e.ID, userID, e.StartsAt, e.EndsAt, e.GrantKey); err != nil {
+		return nil, err
+	}
+	if err := ledgerInsert(ctx, tx, userID, e.ID, "", "grant", e.PlanSecs,
+		"grant:"+e.ID, "trial Premium 7 hari"); err != nil {
+		return nil, err
+	}
+	if err := recordServerAnalytics(ctx, tx, userID, "trial_started",
+		"trial_started:"+userID); err != nil {
+		return nil, err
+	}
+	return &e, nil
+}
+
+// createFreeOnce grants the one-time post-trial free quota
+// (20 menit, tanpa refill). hadTrial distinguishes trial_ended
+// analytics from the ever-paid-without-trial path.
+func createFreeOnce(ctx context.Context, tx pgx.Tx, userID string, start time.Time, hadTrial bool) (*entitlement, error) {
+	// Baris free-once yang sudah ada (mis. pernah dicabut manual di
+	// DB) dipakai lagi, bukan insert kedua yang menabrak unique key.
+	var existing entitlement
+	err := scanEntitlement(tx.QueryRow(ctx, `SELECT `+entitlementCols+`
+		FROM entitlements e JOIN plans p ON p.slug=e.plan_slug
+		WHERE e.user_id=$1 AND e.grant_idempotency_key=$2`,
+		userID, "free-once:"+userID), &existing)
+	if err == nil {
+		if _, err := tx.Exec(ctx, `UPDATE entitlements
+			SET revoked_at=NULL, starts_at=LEAST(starts_at,$2) WHERE id=$1`,
+			existing.ID, start); err != nil {
+			return nil, err
+		}
+		if existing.StartsAt.After(start) {
+			existing.StartsAt = start
+		}
+		return &existing, nil
+	} else if !isNoRows(err) {
+		return nil, err
+	}
+	e := entitlement{
+		ID: platform.NewUUID(), PlanSlug: "free", Source: "auto",
+		StartsAt: start, EndsAt: freeOnceEndsAt, GrantKey: "free-once:" + userID,
+	}
+	if err := tx.QueryRow(ctx, `SELECT voice_seconds,name,price_minor,billing_interval FROM plans WHERE slug='free'`).
+		Scan(&e.PlanSecs, &e.PlanName, &e.Price, &e.Interval); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO entitlements
+		(id,user_id,plan_slug,source,reason,starts_at,ends_at,grant_idempotency_key)
+		VALUES($1,$2,'free','auto','kuota gratis 20 menit sekali sesudah trial',$3,$4,$5)`,
+		e.ID, userID, e.StartsAt, e.EndsAt, e.GrantKey); err != nil {
+		return nil, err
+	}
+	if err := ledgerInsert(ctx, tx, userID, e.ID, "", "grant", e.PlanSecs,
+		"free-once:"+userID, "kuota gratis 20 menit sekali sesudah trial"); err != nil {
+		return nil, err
+	}
+	if hadTrial {
+		if err := recordServerAnalytics(ctx, tx, userID, "trial_ended",
+			"trial_ended:"+userID); err != nil {
+			return nil, err
+		}
+	}
+	return &e, nil
+}
+
+// monthlyRefillGrant tops up the current month's voice grant for
+// monthly-refill entitlements (annual plans and long manual
+// grants), idempotently. PF13: unused seconds from earlier months
+// expire at the rollover instead of silently accumulating past the
+// advertised monthly limit (available excludes active
+// reservations, so a live session crossing midnight on the 1st
+// keeps its reserved seconds). Cancelled entitlements keep access
+// (and monthly grants) until ends_at.
+func monthlyRefillGrant(ctx context.Context, tx pgx.Tx, userID string, e *entitlement, now time.Time) error {
+	if !monthlyRefill(e) {
+		return nil
+	}
+	idem := "grant:" + e.ID + ":" + now.UTC().Format("2006-01")
+	var granted bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM quota_ledger
+		WHERE idempotency_key=$1)`, idem).Scan(&granted); err != nil {
+		return err
+	}
+	if granted {
+		return nil
+	}
+	q, err := quotaOf(ctx, tx, e.ID)
+	if err != nil {
+		return err
+	}
+	if q.Available > 0 {
+		if err := ledgerInsert(ctx, tx, userID, e.ID, "", "adjust", -q.Available,
+			"expire:"+e.ID+":"+now.UTC().Format("2006-01"),
+			"sisa kuota bulan sebelumnya kedaluwarsa"); err != nil {
+			return err
+		}
+	}
+	return ledgerInsert(ctx, tx, userID, e.ID, "", "grant", e.PlanSecs, idem,
+		"grant bulanan plan tahunan")
 }
 
 func ledgerInsert(ctx context.Context, tx pgx.Tx, userID, entID, reservationID, kind string, seconds int, idem, reason string) error {

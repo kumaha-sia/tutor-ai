@@ -3,7 +3,7 @@ import { apiBaseLabel } from "../infrastructure/api/client";
 import { Icon, Logo, type IconName } from "../shared/components/Icon";
 import { initials } from "../shared/lib/format";
 
-export type PageId = "dashboard" | "analytics" | "users" | "providers" | "payments" | "curriculum" | "audit" | "support";
+export type PageId = "dashboard" | "analytics" | "users" | "providers" | "payments" | "curriculum" | "audit" | "security" | "support";
 
 /* Bahasa admin: Indonesia; istilah teknis baku (API key, webhook,
    refund, checkout, voice, event, push) tetap apa adanya. */
@@ -15,6 +15,7 @@ export const PAGES: { id: PageId; label: string; icon: IconName }[] = [
   { id: "payments", label: "Pembayaran", icon: "dollar" },
   { id: "curriculum", label: "Kurikulum", icon: "book" },
   { id: "audit", label: "Log Audit", icon: "scroll" },
+  { id: "security", label: "Keamanan", icon: "shield" },
   { id: "support", label: "Dukungan", icon: "headset" },
 ];
 

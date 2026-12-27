@@ -21,7 +21,8 @@ import { seedConversations, seedHistory, seedUser } from '../data/seed';
 import { DEMO_MODE, repository } from '../data/index';
 import {
   AuthSession, BootstrapData, DataExportResult, PreferencesPayload, adaptiveApi, authApi,
-  emptyProgress, errorMessage, fetchBootstrap, lessonApi, userApi,
+  emptyProgress, errorMessage, fetchBootstrap, lessonApi, normalizeStreakFreeze,
+  normalizeSubscription, userApi,
 } from '../data/api';
 import {
   AdaptiveState, ReviewGrade, VocabularyReviewResult, applyReviewResult,
@@ -29,7 +30,7 @@ import {
 import { newIdempotencyKey } from '../data/httpClient';
 import { setAppLanguage, setConnectivityHandler, setSessionExpiredHandler } from '../data/httpClient';
 import { appLanguageKey, bootstrapSnapshotKey, clearDraft, onboardingDraftKey, readDraft, readDraftSync, reducedMotionKey, writeDraft } from '../data/localDrafts';
-import { DEFAULT_NOTIFICATION_PREFS, avatarInitials, consentToggleAfterFailure, deviceLanguage, parseBootstrapSnapshot, parseOnboardingDraft, serializeBootstrapSnapshot } from '../domain/format';
+import { DEFAULT_NOTIFICATION_PREFS, avatarInitials, consentToggleAfterFailure, deviceLanguage, isPremiumActivationTransition, isTrialSubscription, parseBootstrapSnapshot, parseOnboardingDraft, serializeBootstrapSnapshot } from '../domain/format';
 import { RepositoryError } from '../data/repository';
 import { DEFAULT_THEME_MODE } from '../theme/tokens';
 import { setCurrentLanguage, t } from '../i18n/strings';
@@ -170,10 +171,14 @@ const emptyState = (): AppState => ({
   savedVocabularyIds: [],
   bookmarkedLessonIds: [],
   subscription: {
-    planId: 'free', status: 'free', renewalDate: null, billingSource: '',
+    planId: 'free', status: 'free', isTrial: false, trialEndsAt: null,
+    trialDaysLeft: 0,
+    streakFreeze: { available: false, usedThisMonth: false, usedOn: null, resetDate: null },
+    renewalDate: null, billingSource: '',
     usage: {
       tutorMinutesUsed: 0, tutorMinutesLimit: 0, voiceMinutesUsed: 0,
-      voiceMinutesLimit: 0, assessmentsUsed: 0, assessmentsLimit: 0, resetDate: '',
+      voiceMinutesLimit: 0, assessmentsUsed: 0, assessmentsLimit: 0,
+      voiceQuotaKind: 'one-time', resetDate: null,
     },
     invoices: [],
   },
@@ -194,6 +199,22 @@ const emptyState = (): AppState => ({
   adaptive: null,
   adaptiveError: null,
   push: initialPushUiState(),
+});
+
+// Demo trial dates are relative to "now" so the trial banner,
+// Profile badge and quota copy always show a live trial instead of
+// a stale hardcoded date (activation demo state).
+const demoIsoPlusDays = (days: number): string =>
+  new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+const demoFreezeResetDate = (): string => {
+  const now = new Date();
+  const next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}`;
+};
+const demoTrialFreeze = () => ({
+  available: true, usedThisMonth: false, usedOn: null,
+  resetDate: demoFreezeResetDate(),
 });
 
 const demoState = (): AppState => ({
@@ -228,16 +249,24 @@ const demoState = (): AppState => ({
     completedLessonIds: ['l-daily-1', 'l-travel-1'],
     inProgressLessonId: 'l-daily-2',
     lessonStep: { 'l-daily-2': 1 },
+    streakFreeze: demoTrialFreeze(),
     skills: demoSkills(),
   },
   savedVocabularyIds: ['v-confident', 'v-schedule'],
+  // Demo mirrors a new account inside its 7-day Premium trial
+  // (5 days left): Premium slug, status 'trial', trial quota kind,
+  // streak freeze available — same shape the API returns.
   subscription: {
-    planId: 'free', status: 'free', renewalDate: null, billingSource: 'None (Free plan)',
+    planId: 'premium', planName: 'Premium Monthly', status: 'trial',
+    isTrial: true, trialEndsAt: demoIsoPlusDays(5), trialDaysLeft: 5,
+    streakFreeze: demoTrialFreeze(),
+    renewalDate: null, accessUntil: demoIsoPlusDays(5), billingSource: 'Trial',
     usage: {
-      tutorMinutesUsed: 7, tutorMinutesLimit: 30, voiceMinutesUsed: 4, voiceMinutesLimit: 10,
+      tutorMinutesUsed: 7, tutorMinutesLimit: 300, voiceMinutesUsed: 42, voiceMinutesLimit: 300,
       assessmentsUsed: 1, assessmentsLimit: 0, assessmentsUnlimited: false,
-      textMessagesUsedToday: 7, textMessagesLimitPerDay: 30,
-      writingFeedbackUsedToday: 1, writingFeedbackLimitPerDay: 10, resetDate: '',
+      textMessagesUsedToday: 7, textMessagesLimitPerDay: 300,
+      writingFeedbackUsedToday: 1, writingFeedbackLimitPerDay: 100,
+      voiceQuotaKind: 'trial', resetDate: demoIsoPlusDays(5).slice(0, 10),
     },
     invoices: [],
   },
@@ -267,7 +296,21 @@ const initialState = (): AppState => {
     try {
       if (typeof window !== 'undefined'
         && new URLSearchParams(window.location.search).get('firstDay') === '1') {
-        demo.progress = { ...emptyProgress(), xp: 10, xpGoal: 500 };
+        demo.progress = {
+          ...emptyProgress(), xp: 10, xpGoal: 500,
+          streakFreeze: demoTrialFreeze(),
+        };
+        demo.subscription = {
+          ...demo.subscription,
+          trialEndsAt: demoIsoPlusDays(7), trialDaysLeft: 7,
+          accessUntil: demoIsoPlusDays(7),
+          usage: {
+            ...demo.subscription.usage,
+            voiceMinutesUsed: 0, tutorMinutesUsed: 0,
+            textMessagesUsedToday: 0, writingFeedbackUsedToday: 0,
+            resetDate: demoIsoPlusDays(7).slice(0, 10),
+          },
+        };
         demo.conversations = [];
         demo.history = [];
         demo.notifications = [];
@@ -466,8 +509,10 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         devices: data.devices,
       },
       onboarding: data.onboarding,
-      progress: data.progress,
-      subscription: data.subscription,
+      progress: data.progress
+        ? { ...data.progress, streakFreeze: normalizeStreakFreeze(data.progress.streakFreeze) }
+        : data.progress,
+      subscription: normalizeSubscription(data.subscription),
       savedVocabularyIds: data.savedVocabularyIds,
       bookmarkedLessonIds: data.bookmarkedLessonIds,
       notifications: data.notifications,
@@ -922,18 +967,19 @@ export function AppProvider({ children }: React.PropsWithChildren) {
   // and permission was granted earlier — never a fresh OS prompt.
   const pushSyncForUser = useRef<string | null>(null);
   const appOpenedForUser = useRef<string | null>(null);
-  // premium_activated: hanya transisi free -> berbayar dalam sesi ini
-  // (muat awal yang sudah premium bukan aktivasi baru).
-  const prevPlanRef = useRef<string | null>(null);
+  // premium_activated: hanya aktivasi berbayar nyata dalam sesi ini.
+  // Awal trial (free -> trial, atau muat pertama sudah trial) BUKAN
+  // aktivasi; trial -> berbayar adalah konversi dan tetap terhitung.
+  const prevSubscriptionRef = useRef<SubscriptionState | null>(null);
   useEffect(() => {
     if (!state.session.signedIn || state.bootStatus !== 'ready') return;
-    const planId = state.subscription.planId;
-    const prev = prevPlanRef.current;
-    prevPlanRef.current = planId;
-    if (prev === 'free' && planId !== 'free') {
-      trackAnalyticsEvent('premium_activated', { planId, source: 'checkout' });
+    const prev = prevSubscriptionRef.current;
+    const next = state.subscription;
+    prevSubscriptionRef.current = next;
+    if (isPremiumActivationTransition(prev, next)) {
+      trackAnalyticsEvent('premium_activated', { planId: next.planId, source: 'checkout' });
     }
-  }, [state.session.signedIn, state.bootStatus, state.subscription.planId]);
+  }, [state.session.signedIn, state.bootStatus, state.subscription]);
   useEffect(() => {
     const signedIn = state.session.signedIn && state.bootStatus === 'ready';
     setAnalyticsConsent(
@@ -1284,19 +1330,41 @@ export function AppProvider({ children }: React.PropsWithChildren) {
       }
       patch((s) => {
         const pro = planId !== 'free';
+        const renewalDate = pro
+          ? (planId === 'premium-annual' ? '2027-12-24' : '2027-01-24')
+          : null;
         return {
           ...s,
           subscription: {
-            planId, status: pro ? 'active' : 'free',
-            renewalDate: pro ? (planId === 'pro-annual' ? '2027-12-24' : '2027-01-24') : null,
+            planId,
+            planName: planId === 'premium-annual' ? 'Premium Annual'
+              : pro ? 'Premium Monthly' : 'Free',
+            status: pro ? 'active' : 'free',
+            // Buying during the demo trial ends the trial state,
+            // exactly like the server conversion.
+            isTrial: false, trialEndsAt: null, trialDaysLeft: 0,
+            streakFreeze: pro
+              ? { available: true, usedThisMonth: false, usedOn: null, resetDate: demoFreezeResetDate() }
+              : { available: false, usedThisMonth: false, usedOn: null, resetDate: null },
+            renewalDate,
+            accessUntil: renewalDate,
             billingSource: pro ? t('demoCheckoutNoPaymentProcessed') : 'None (Free plan)',
             usage: {
               ...s.subscription.usage,
-              tutorMinutesLimit: pro ? 300 : 30, voiceMinutesLimit: pro ? 300 : 10,
+              tutorMinutesLimit: pro ? 300 : 30, voiceMinutesLimit: pro ? 300 : 20,
               textMessagesLimitPerDay: pro ? 300 : 30,
               writingFeedbackLimitPerDay: pro ? 100 : 10,
+              // Free after the trial is the one-time quota: no refill.
+              voiceQuotaKind: pro ? 'monthly' : 'one-time',
+              resetDate: pro ? renewalDate : null,
             },
-            invoices: pro ? [{ id: 'preview-receipt', date: today(), amountLabel: planId === 'pro-annual' ? 'Rp399.000' : 'Rp49.000', status: 'Preview receipt' }, ...s.subscription.invoices] : s.subscription.invoices,
+            invoices: pro ? [{ id: 'preview-receipt', date: today(), amountLabel: planId === 'premium-annual' ? 'Rp399.000' : 'Rp49.000', status: 'Preview receipt' }, ...s.subscription.invoices] : s.subscription.invoices,
+          },
+          progress: {
+            ...s.progress,
+            streakFreeze: pro
+              ? { available: true, usedThisMonth: false, usedOn: null, resetDate: demoFreezeResetDate() }
+              : { available: false, usedThisMonth: false, usedOn: null, resetDate: null },
           },
           notifications: [{ id: uid('n'), title: pro ? t('proIsActive') : t('youAreOnFree'), body: pro ? t('fullVoiceSessionsAndProTutorModes') : t('theStarterCourseRemainsAvailable'), at: t('justNow'), read: false, kind: 'subscription' as const }, ...s.notifications],
         };
@@ -1304,6 +1372,15 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     },
     cancelSubscription: async (reason) => {
       if (DEMO_MODE) {
+        // Trial tidak bisa dibatalkan (server: 422) — tidak ada
+        // tagihan, trial berakhir sendiri.
+        if (isTrialSubscription(stateRef.current.subscription)) {
+          showToast(t('trialNoCancelNote'), 'info');
+          return {
+            status: 'trial',
+            accessUntil: stateRef.current.subscription.trialEndsAt ?? null,
+          };
+        }
         patch((s) => ({ ...s, subscription: { ...s.subscription, status: 'cancelled' } }));
         return { status: 'cancelled', accessUntil: stateRef.current.subscription.renewalDate };
       }
@@ -1313,6 +1390,7 @@ export function AppProvider({ children }: React.PropsWithChildren) {
     },
     uncancelSubscription: async () => {
       if (DEMO_MODE) {
+        if (stateRef.current.subscription.status !== 'cancelled') return;
         patch((s) => ({ ...s, subscription: { ...s.subscription, status: 'active' } }));
         return;
       }

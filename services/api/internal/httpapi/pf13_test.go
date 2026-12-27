@@ -39,6 +39,7 @@ func TestPF13AnnualQuotaWindowAndPrices(t *testing.T) {
 		t.Fatalf("prices drifted from agreed Rp49.000/Rp399.000: %v", prices)
 	}
 
+	expireTrial(t, userID) // free sesudah trial
 	// Free user is gated out of Premium modes server-side.
 	code, body, _ := do(t, ts, "POST", "/v1/conversations", access, map[string]any{
 		"setup": map[string]any{"modeId": "interview", "scenarioId": "s-interview-1"}}, nil)

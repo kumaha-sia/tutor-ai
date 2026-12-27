@@ -28,9 +28,11 @@ import (
 //     all capabilities (voice + text + ...); reserved is not spent yet
 //     and is excluded.
 //   - premium: an entitlement with plan_slug<>'free', not revoked, and
-//     starts_at<=now<ends_at (cancelled-but-not-ended still counts,
-//     matching isPremiumUser). Plan is reported normalized as
-//     "premium"/"free", never the raw slug (premium-annual etc.).
+//     starts_at<=now<ends_at (cancelled-but-not-ended still counts),
+//     EXCLUDING the free trial (source='trial' is counted separately
+//     as trialUsers; buying during the trial flips source to
+//     midtrans and then counts as premium). Plan is reported
+//     normalized as "premium"/"trial"/"free", never the raw slug.
 //   - revenue: payment_orders with paid_at set, net of refunds
 //     (amount_minor - refund_amount_minor), attributed to the UTC
 //     paid_at date. A later refund restates the paid day; an order
@@ -42,7 +44,13 @@ import (
 //     users.name.
 
 const adminPremiumExists = `EXISTS(SELECT 1 FROM entitlements e
-	WHERE e.user_id=u.id AND e.plan_slug<>'free' AND e.revoked_at IS NULL
+	WHERE e.user_id=u.id AND e.plan_slug<>'free' AND e.source<>'trial'
+	AND e.revoked_at IS NULL
+	AND e.starts_at<=$NOW AND e.ends_at>$NOW)`
+
+const adminTrialExists = `EXISTS(SELECT 1 FROM entitlements e
+	WHERE e.user_id=u.id AND e.plan_slug<>'free' AND e.source='trial'
+	AND e.revoked_at IS NULL
 	AND e.starts_at<=$NOW AND e.ends_at>$NOW)`
 
 // adminUserCols is the shared user-row projection; $NOW must be bound by
@@ -50,7 +58,8 @@ const adminPremiumExists = `EXISTS(SELECT 1 FROM entitlements e
 // parameter position.
 const adminUserCols = `u.id,u.email,
 	COALESCE(NULLIF(p.display_name,''),u.name),u.role,
-	CASE WHEN ` + adminPremiumExists + ` THEN 'premium' ELSE 'free' END,
+	CASE WHEN ` + adminPremiumExists + ` THEN 'premium'
+	     WHEN ` + adminTrialExists + ` THEN 'trial' ELSE 'free' END,
 	u.created_at,
 	(SELECT MAX(s.last_active_at) FROM auth_sessions s WHERE s.user_id=u.id)`
 
@@ -91,7 +100,7 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 
 	// Totals. Voice/cost windows use spend_date; the 7d window is
 	// today-6..today inclusive, same as the daily series would sum.
-	var totalUsers, activeToday, active7d, premiumUsers int64
+	var totalUsers, activeToday, active7d, premiumUsers, trialUsers int64
 	var voiceSecToday, voiceSec7d, sessionsToday, sessions7d int64
 	var costToday, cost7d int64
 	var revenueToday, revenue7d, revenueTotal int64
@@ -102,7 +111,12 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		  (SELECT COUNT(DISTINCT user_id) FROM daily_activity
 		     WHERE activity_date BETWEEN $2 AND $1),
 		  (SELECT COUNT(DISTINCT e.user_id) FROM entitlements e
-		     WHERE e.plan_slug<>'free' AND e.revoked_at IS NULL
+		     WHERE e.plan_slug<>'free' AND e.source<>'trial'
+		       AND e.revoked_at IS NULL
+		       AND e.starts_at<=$3 AND e.ends_at>$3),
+		  (SELECT COUNT(DISTINCT e.user_id) FROM entitlements e
+		     WHERE e.plan_slug<>'free' AND e.source='trial'
+		       AND e.revoked_at IS NULL
 		       AND e.starts_at<=$3 AND e.ends_at>$3),
 		  COALESCE((SELECT SUM(q.seconds) FROM quota_ledger q
 		     JOIN quota_reservations qr ON qr.id=q.reservation_id
@@ -133,7 +147,7 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		  COALESCE((SELECT SUM(amount_minor-refund_amount_minor) FROM payment_orders
 		     WHERE paid_at IS NOT NULL),0)`,
 		today, weekStart, now).Scan(
-		&totalUsers, &activeToday, &active7d, &premiumUsers,
+		&totalUsers, &activeToday, &active7d, &premiumUsers, &trialUsers,
 		&voiceSecToday, &voiceSec7d, &sessionsToday, &sessions7d,
 		&costToday, &cost7d, &revenueToday, &revenue7d, &revenueTotal)
 	if err != nil {
@@ -219,6 +233,7 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		"totals": map[string]any{
 			"totalUsers": totalUsers, "activeUsersToday": activeToday,
 			"activeUsers7d": active7d, "premiumUsers": premiumUsers,
+			"trialUsers":         trialUsers,
 			"voiceMinutesToday":  voiceMinutes(voiceSecToday),
 			"voiceMinutes7d":     voiceMinutes(voiceSec7d),
 			"voiceSessionsToday": sessionsToday, "voiceSessions7d": sessions7d,
@@ -235,10 +250,12 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 // $1=now, $2=escaped ILIKE pattern (” = no search), $3=plan filter.
 func adminUserWhere() string {
 	premium := strings.ReplaceAll(adminPremiumExists, "$NOW", "$1")
+	trial := strings.ReplaceAll(adminTrialExists, "$NOW", "$1")
 	return `WHERE ($2='' OR u.email ILIKE $2 ESCAPE '\'
 		OR COALESCE(NULLIF(p.display_name,''),u.name) ILIKE $2 ESCAPE '\')
 	AND ($3='all' OR ($3='premium' AND ` + premium + `)
-		OR ($3='free' AND NOT ` + premium + `))`
+		OR ($3='trial' AND ` + trial + ` AND NOT ` + premium + `)
+		OR ($3='free' AND NOT ` + premium + ` AND NOT ` + trial + `))`
 }
 
 func adminSearchPattern(q string) string {
@@ -251,7 +268,7 @@ func adminSearchPattern(q string) string {
 
 // adminUserRows returns one page of users (created_at DESC, id DESC).
 // q is a case-insensitive substring over email/displayName with LIKE
-// wildcards escaped; plan is all|free|premium (already validated).
+// wildcards escaped; plan is all|free|premium|trial (already validated).
 // withVoiceTotal adds voiceMinutesTotal (all-time settled realtime
 // minutes) to each row.
 func (s *Server) adminUserRows(ctx context.Context, now time.Time, q, plan string, limit, offset int, withVoiceTotal bool) ([]map[string]any, error) {
@@ -299,8 +316,8 @@ func (s *Server) adminListUsers(w http.ResponseWriter, r *http.Request) {
 	if plan == "" {
 		plan = "all"
 	}
-	if plan != "all" && plan != "free" && plan != "premium" {
-		adminParamErr(w, r, "plan must be all, free or premium")
+	if plan != "all" && plan != "free" && plan != "premium" && plan != "trial" {
+		adminParamErr(w, r, "plan must be all, free, premium or trial")
 		return
 	}
 	limit := 25

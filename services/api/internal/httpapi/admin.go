@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/kumaha-sia/tutor-ai/services/api/internal/platform"
 )
 
@@ -426,14 +428,26 @@ func (s *Server) grantPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Replay / overlap check against the active premium grant.
-	var activeID, activePlan string
+	var activeID, activePlan, activeSource string
 	var activeEnds time.Time
 	var activeIdem *string
-	err = tx.QueryRow(ctx, `SELECT id,plan_slug,ends_at,grant_idempotency_key FROM entitlements
+	err = tx.QueryRow(ctx, `SELECT id,plan_slug,ends_at,grant_idempotency_key,source FROM entitlements
 		WHERE user_id=$1 AND plan_slug<>'free' AND revoked_at IS NULL
 		  AND starts_at<=$2 AND ends_at>$2
 		ORDER BY created_at DESC LIMIT 1`, userID, now).
-		Scan(&activeID, &activePlan, &activeEnds, &activeIdem)
+		Scan(&activeID, &activePlan, &activeEnds, &activeIdem, &activeSource)
+	if err == nil && activeSource == "trial" {
+		// Grant manual saat trial bukan konflik: trial dicabut dan
+		// grant manual menggantikannya. Marker trial:<user> tetap
+		// di baris tercabut, jadi trial tidak pernah terbit ulang;
+		// sesudah grant berakhir pengguna turun ke free-once.
+		if _, err := tx.Exec(ctx, `UPDATE entitlements SET revoked_at=$2 WHERE id=$1`,
+			activeID, now); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		err = pgx.ErrNoRows // trial dicabut: lanjut buat grant manual
+	}
 	if err == nil {
 		sameKey := idem != "" && activeIdem != nil && *activeIdem == idem
 		identical := activePlan == req.PlanID &&

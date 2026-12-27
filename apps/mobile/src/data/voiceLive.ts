@@ -186,7 +186,7 @@ export async function getVoiceSessionResult(sessionId: string): Promise<VoiceSes
     activeSeconds?: number;
     settledSeconds?: number;
     releasedSeconds?: number;
-    quota?: { availableSeconds?: number; resetDate?: string };
+    quota?: { availableSeconds?: number; resetDate?: string | null; voiceQuotaKind?: string };
     xpEarned?: number;
     transcript?: VoiceTranscriptSegment[];
   }>(`/voice/sessions/${encodeURIComponent(sessionId)}`);
@@ -233,12 +233,14 @@ export function voiceErrorMessage(error: unknown): string {
   if (error instanceof RepositoryError) {
     const available = error.details?.availableSeconds;
     const resetDate = error.details?.resetDate;
+    // One-time free quota never refills: never promise a reset date.
+    const promisesReset = error.details?.voiceQuotaKind !== 'one-time';
     switch (error.code) {
       case 'CONSENT_REQUIRED':
         return t('recordingConsentIsRequiredBeforeYourFirst');
       case 'QUOTA_EXHAUSTED':
         return t('notEnoughVoiceMinutesLeft', { v0: typeof available === 'number' ? t('secondsAvailable', { v0: available }) : '' })
-          + `${typeof resetDate === 'string' && resetDate ? t('minutesResetOn', { v0: resetDate }) : ''}`
+          + `${promisesReset && typeof resetDate === 'string' && resetDate ? t('minutesResetOn', { v0: resetDate }) : ''}`
           + t('textConversationStaysAvailable');
       case 'SESSION_ALREADY_ACTIVE':
         return t('anotherVoiceSessionIsStillActiveOn');

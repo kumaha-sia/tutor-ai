@@ -21,15 +21,15 @@ paths:
   /v1/health:
     get: { summary: Readiness (ping DB), security: [], responses: { '200': { description: ok }, '503': { description: DB tidak siap } } }
   /v1/auth/register:
-    post: { summary: Register learner (wajib dateOfBirth YYYY-MM-DD, age gate 16+; profil + entitlement free + grant quota), security: [], responses: { '201': { description: sesi }, '409': { description: email duplikat }, '422': { description: validasi } } }
+    post: { summary: "Register learner (wajib dateOfBirth YYYY-MM-DD, age gate 16+; profil + trial Premium 7 hari sekali seumur akun, kuota voice Premium penuh, tanpa kartu/tagihan otomatis; speaking tetap harus daftar)", security: [], responses: { '201': { description: sesi + user + mfaEnabled/mfaRequired/mfaSessionVerified }, '409': { description: email duplikat }, '422': { description: validasi } } }
   /v1/auth/login:
-    post: { summary: Login, security: [], responses: { '200': { description: sesi }, '401': { description: INVALID_CREDENTIALS }, '429': { description: rate limited } } }
+    post: { summary: "Login (sesi tetap terbit; admin dengan MFA aktif mendapat mfaRequired=true sampai POST /v1/admin/mfa/verify)", security: [], responses: { '200': { description: sesi + mfaEnabled/mfaRequired/mfaSessionVerified }, '401': { description: INVALID_CREDENTIALS }, '429': { description: rate limited } } }
   /v1/auth/refresh:
     post: { summary: Refresh berotasi + deteksi reuse, security: [], responses: { '200': { description: sesi baru }, '401': { description: UNAUTHENTICATED / TOKEN_REUSE_DETECTED } } }
   /v1/auth/logout:
     post: { summary: Logout (cabut sesi server), responses: { '204': { description: tercabut } } }
   /v1/me:
-    get: { summary: Profil sendiri, responses: { '200': { description: user + profile } } }
+    get: { summary: "Profil sendiri + mfaEnabled/mfaRequired/mfaSessionVerified sesi ini", responses: { '200': { description: user + profile } } }
     patch: { summary: Ubah profil sebagian (partial), responses: { '200': { description: profile }, '422': { description: validasi } } }
     delete: { summary: "Hapus akun permanen {password|reauthToken, confirm:true}; verifikasi dulu baru sesi voice ditutup + settle terukur, lalu hard delete + tombstone audit tanpa PII", responses: { '204': { description: terhapus }, '401': { description: kredensial salah, tidak menghapus dan sesi tidak disentuh }, '429': { description: rate limited } } }
   /v1/me/onboarding:
@@ -48,7 +48,7 @@ paths:
   /v1/attempts/{id}/submit:
     post: { summary: Submit idempoten (Idempotency-Key), skor server, XP, streak, responses: { '200': { description: hasil + rincian per soal }, '409': { description: sudah dinilai }, '422': { description: jawaban di luar attempt } } }
   /v1/me/progress:
-    get: { summary: XP, streak (timezone learner), progress per lesson, responses: { '200': { description: progress } } }
+    get: { summary: "XP, streak (timezone learner, streak freeze lazy diterapkan), streakFreeze {available,usedThisMonth,usedOn,resetDate}, progress per lesson", responses: { '200': { description: progress } } }
   /v1/me/adaptive:
     get: { summary: "Adaptive engine: mastery per skill dari bukti nyata, rekomendasi lesson, review kosakata jatuh tempo (docs/bmad/52)", responses: { '200': { description: adaptive } } }
   /v1/me/vocabulary-reviews/{id}:
@@ -56,7 +56,7 @@ paths:
   /v1/plans:
     get: { summary: Plan sebagai data, security: [], responses: { '200': { description: items } } }
   /v1/me/subscription:
-    get: { summary: Entitlement + quota turunan ledger, responses: { '200': { description: subscription } } }
+    get: { summary: "Entitlement + quota turunan ledger; status trial|active|cancelled|free, isTrial, trialEndsAt, trialDaysLeft, usage.voiceQuotaKind trial|one-time|monthly (one-time = 20 menit sekali sesudah trial, usage.resetDate null), streakFreeze {available,usedThisMonth,usedOn,resetDate}", responses: { '200': { description: subscription } } }
   /v1/me/quota/ledger:
     get: { summary: Ledger quota append-only (cursor), responses: { '200': { description: items } } }
   /v1/tutor/modes:
@@ -85,9 +85,9 @@ paths:
   /v1/webhooks/voice/{providerKey}:
     post: { summary: Webhook usage provider (HMAC X-Signature, idempoten), security: [], responses: { '200': { description: ok }, '401': { description: tanda tangan salah } } }
   /v1/admin/overview:
-    get: { summary: "Agregat dashboard admin (?days=1..90 default 14): totals (pengguna, aktif hari ini/7 hari, premium aktif, menit+sesi voice settle realtime, biaya estimasi provider), deret harian UTC zero-filled, 10 pengguna terbaru; khusus admin", responses: { '200': { description: generatedAt + days + totals + daily + recentUsers }, '403': { description: khusus admin }, '422': { description: days tidak valid } } }
+    get: { summary: "Agregat dashboard admin (?days=1..90 default 14): totals (pengguna, aktif hari ini/7 hari, premiumUsers berbayar/manual mengecualikan trial, trialUsers terpisah, menit+sesi voice settle realtime, biaya estimasi provider, revenue), deret harian UTC zero-filled, 10 pengguna terbaru; khusus admin (403 MFA_REQUIRED bila MFA aktif dan sesi belum terverifikasi)", responses: { '200': { description: generatedAt + days + totals + daily + recentUsers }, '403': { description: khusus admin / MFA_REQUIRED }, '422': { description: days tidak valid } } }
   /v1/admin/users:
-    get: { summary: "Daftar/cari pengguna admin (?q= substring email/displayName case-insensitive, ?plan=all|free|premium, ?limit=1..100 default 25, ?offset>=0; urut createdAt desc, plan ternormalisasi free/premium, voiceMinutesTotal settle realtime); khusus admin", responses: { '200': { description: users + total + limit + offset }, '403': { description: khusus admin }, '422': { description: plan/limit/offset tidak valid } } }
+    get: { summary: "Daftar/cari pengguna admin (?q= substring email/displayName case-insensitive, ?plan=all|free|premium|trial, ?limit=1..100 default 25, ?offset>=0; urut createdAt desc, plan ternormalisasi free/trial/premium, voiceMinutesTotal settle realtime); khusus admin", responses: { '200': { description: users + total + limit + offset }, '403': { description: khusus admin / MFA_REQUIRED }, '422': { description: plan/limit/offset tidak valid } } }
   /v1/admin/providers:
     get: { summary: Konfigurasi provider per kemampuan (key ter-mask, belanja hari ini, peringatan 80%), responses: { '200': { description: capabilities }, '403': { description: khusus admin } } }
   /v1/admin/providers/{capability}/{providerKey}:
@@ -95,7 +95,7 @@ paths:
   /v1/admin/providers/{capability}/{providerKey}/api-key:
     put: { summary: Tulis API key (terenkripsi, write-only, respons ter-mask), responses: { '200': { description: apiKeyMasked } } }
   /v1/admin/users/{id}/grant-plan:
-    post: { summary: Grant premium manual dengan alasan + masa berlaku, responses: { '201': { description: granted }, '422': { description: tanpa alasan } } }
+    post: { summary: "Grant premium manual dengan alasan + masa berlaku; saat trial aktif trial dicabut dan digantikan grant (bukan 409), grant berbeda saat Premium aktif lain 409", responses: { '201': { description: granted }, '409': { description: Premium aktif lain }, '422': { description: tanpa alasan } } }
   /v1/admin/users/{id}/revoke-plan:
     post: { summary: Cabut premium (turun ke free), responses: { '200': { description: revoked } } }
   /v1/admin/audit-log:
@@ -173,7 +173,7 @@ paths:
   /v1/assessments/results/{id}/review:
     get: { summary: Review jawaban + answer key (hanya sesudah submit, milik sendiri), responses: { '200': { description: items }, '404': { description: tidak ada } } }
   /v1/me/subscription/cancel:
-    post: { summary: "Batalkan langganan {reason?}: manual grant cancelled sampai ends_at; free 422; store pending_store", responses: { '200': { description: status cancelled + accessUntil }, '422': { description: tidak ada langganan berbayar } } }
+    post: { summary: "Batalkan langganan {reason?}: manual grant cancelled sampai ends_at; free 422; trial 422 (tidak ada tagihan, berakhir sendiri); store pending_store", responses: { '200': { description: status cancelled + accessUntil }, '422': { description: tidak ada langganan berbayar / trial tidak bisa dibatalkan } } }
   /v1/me/subscription/uncancel:
     post: { summary: Lanjutkan langganan manual yang terbatalkan belum berakhir, responses: { '200': { description: status active }, '422': { description: tidak ada yang bisa dilanjutkan } } }
   /v1/me/data-export:
@@ -240,9 +240,21 @@ paths:
   /v1/me/push-status:
     get: { summary: "Status push: configured, providers ready, providerDetails, devices sendiri (metadata tanpa token), preferences notifikasi", responses: { '200': { description: push status } } }
   /v1/analytics/events:
-    post: { summary: "Batch event analitik allowlist maks 50, body maks 64KiB, consent analytics terkini wajib; property tersimpan hanya level/lessonSlug/plan/provider/durationBucket/scoreBucket/source string pendek (alias eventId/eventName, lessonId/planId diterima), timestamp server, replay idempotencyKey = duplicates", responses: { '202': { description: accepted + duplicates }, '400': { description: VALIDATION_ERROR }, '403': { description: CONSENT_REQUIRED }, '413': { description: PAYLOAD_TOO_LARGE } } }
+    post: { summary: "Batch event analitik allowlist maks 50 (termasuk trial_started/trial_ended/streak_freeze_used), body maks 64KiB, consent analytics terkini wajib; property tersimpan hanya allowlist string pendek (alias eventId/eventName, lessonId/planId diterima), timestamp server, replay idempotencyKey = duplicates", responses: { '202': { description: accepted + duplicates }, '400': { description: VALIDATION_ERROR }, '403': { description: CONSENT_REQUIRED }, '413': { description: PAYLOAD_TOO_LARGE } } }
   /v1/admin/analytics:
-    get: { summary: "Analitik admin ?days=30 (1-365): funnel cohort dari tabel operasional + premiumActive, retensi D1/D7/D30 exact-day (rate disupresi eligible<5), event counts/users, seri harian, agregat push delivery/device; khusus admin", responses: { '200': { description: analytics }, '400': { description: days tidak valid }, '403': { description: khusus admin } } }
+    get: { summary: "Analitik admin ?days=30 (1-365): funnel cohort dari tabel operasional + premiumActive (mengecualikan trial) + trialActive, retensi D1/D7/D30 exact-day (rate disupresi eligible<5), event counts/users (termasuk trial_started/trial_ended/streak_freeze_used), seri harian, agregat push delivery/device; khusus admin", responses: { '200': { description: analytics }, '400': { description: days tidak valid }, '403': { description: khusus admin / MFA_REQUIRED } } }
+  /v1/admin/mfa:
+    get: { summary: "Status MFA admin sendiri {enabled,pending,pendingExpiresAt,enabledAt,recoveryCodesRemaining,lockedUntil,mfaEnabled,mfaRequired,mfaSessionVerified}; pengecualian step-up (boleh sebelum verifikasi), learner 403, secret tidak pernah keluar", responses: { '200': { description: status MFA }, '403': { description: khusus admin } } }
+  /v1/admin/mfa/enroll:
+    post: { summary: "Mulai enroll MFA {password} hanya saat off; balas sekali {secret, otpauthUri, expiresAt} pending 10 menit", responses: { '200': { description: secret + otpauthUri sekali tampil }, '401': { description: password salah }, '409': { description: MFA sudah aktif } } }
+  /v1/admin/mfa/enroll/confirm:
+    post: { summary: "Konfirmasi enroll {code TOTP}: MFA aktif, balas 10 recoveryCodes sekali tampil, sesi ini terverifikasi, sesi lain dicabut", responses: { '200': { description: enabled + recoveryCodes }, '401': { description: INVALID_MFA_CODE }, '422': { description: tidak ada pending / pending kedaluwarsa } } }
+  /v1/admin/mfa/verify:
+    post: { summary: "Verifikasi step-up sesi ini {code TOTP atau recovery}; pengecualian step-up; anti-replay counter, recovery sekali pakai, 10 gagal lockout 15 menit", responses: { '200': { description: ok + method totp|recovery + mfaSessionVerified }, '401': { description: INVALID_MFA_CODE }, '422': { description: MFA belum aktif }, '429': { description: MFA_LOCKED + lockedUntil } } }
+  /v1/admin/mfa/disable:
+    post: { summary: "Matikan MFA {password, code} (sesi harus sudah terverifikasi): secret + recovery codes dihapus, sesi lain dicabut", responses: { '200': { description: enabled false }, '401': { description: password/kode salah }, '403': { description: MFA_REQUIRED bila sesi belum terverifikasi } } }
+  /v1/admin/mfa/recovery-codes:
+    post: { summary: "Regenerasi recovery codes {password, code} (sesi terverifikasi): 10 kode baru sekali tampil, kode lama mati", responses: { '200': { description: recoveryCodes }, '401': { description: password/kode salah }, '403': { description: MFA_REQUIRED bila sesi belum terverifikasi } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }

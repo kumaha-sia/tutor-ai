@@ -136,9 +136,9 @@ func TestAudit47GrantIdempotentAndDuration(t *testing.T) {
 	}
 	var ents, grants int
 	_ = testPool.QueryRow(context.Background(),
-		`SELECT COUNT(*) FROM entitlements WHERE user_id=$1 AND plan_slug='premium'`, userID).Scan(&ents)
+		`SELECT COUNT(*) FROM entitlements WHERE user_id=$1 AND plan_slug='premium' AND source='manual_grant'`, userID).Scan(&ents)
 	_ = testPool.QueryRow(context.Background(),
-		`SELECT COUNT(*) FROM quota_ledger WHERE user_id=$1 AND kind='grant' AND seconds=18000`, userID).Scan(&grants)
+		`SELECT COUNT(*) FROM quota_ledger q JOIN entitlements e ON e.id=q.entitlement_id WHERE q.user_id=$1 AND q.kind='grant' AND q.seconds=18000 AND e.source='manual_grant'`, userID).Scan(&grants)
 	if ents != 1 || grants != 1 {
 		t.Fatalf("entitlements=%d grants=%d, want 1/1", ents, grants)
 	}

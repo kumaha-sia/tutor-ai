@@ -7,6 +7,7 @@ package httpapi
 // operasional nyata, bukan hanya event client.
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -14,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/kumaha-sia/tutor-ai/services/api/internal/platform"
 )
@@ -23,6 +26,23 @@ var analyticsEventNames = []string{
 	"lesson_started", "lesson_completed", "voice_started", "voice_completed",
 	"paywall_viewed", "checkout_started", "premium_activated",
 	"review_completed", "notification_opened",
+	"trial_started", "trial_ended", "streak_freeze_used",
+}
+
+// recordServerAnalytics mencatat event aktivasi dari server
+// (trial_started/trial_ended/streak_freeze_used) hanya bila consent
+// analytics terkini ada — pola consent yang sama dengan event
+// client; tanpa consent tidak ada baris analitik. Idempotency key
+// deterministik membuat pencatatan sekali per kejadian.
+func recordServerAnalytics(ctx context.Context, tx pgx.Tx, userID, name, idemKey string) error {
+	if !currentConsent(ctx, tx, userID, "analytics") {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO analytics_events
+		(id,user_id,event_name,idempotency_key,properties)
+		VALUES($1,$2,$3,$4,'{}') ON CONFLICT (user_id,idempotency_key) DO NOTHING`,
+		platform.NewUUID(), userID, name, idemKey)
+	return err
 }
 
 var analyticsEventAllowlist = func() map[string]bool {
@@ -312,10 +332,12 @@ func (s *Server) adminAnalytics(w http.ResponseWriter, r *http.Request) {
 		step("voiceCompleted", voiceDone, lessonDone),
 		step("premiumPaid", premiumPaid, voiceDone),
 	}
-	var premiumActive int
-	if err := s.pool.QueryRow(ctx, `SELECT COUNT(DISTINCT user_id)
+	var premiumActive, trialActive int
+	if err := s.pool.QueryRow(ctx, `SELECT
+		COUNT(DISTINCT user_id) FILTER (WHERE source<>'trial'),
+		COUNT(DISTINCT user_id) FILTER (WHERE source='trial')
 		FROM entitlements WHERE plan_slug<>'free' AND revoked_at IS NULL
-		  AND starts_at<=$1 AND ends_at>$1`, now).Scan(&premiumActive); err != nil {
+		  AND starts_at<=$1 AND ends_at>$1`, now).Scan(&premiumActive, &trialActive); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -558,9 +580,11 @@ func (s *Server) adminAnalytics(w http.ResponseWriter, r *http.Request) {
 			"voiceCompleted":      voiceDone,
 			"premiumPaid":         premiumPaid,
 			"premiumActive":       premiumActive,
+			"trialActive":         trialActive,
 			"steps":               funnel,
 		},
 		"premiumActive": premiumActive,
+		"trialActive":   trialActive,
 		"retention": map[string]any{
 			"d1": retention[0], "d7": retention[1], "d30": retention[2],
 			"buckets": retention,

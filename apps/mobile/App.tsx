@@ -146,8 +146,8 @@ function previewRoute(): { route: Route; tab: TabId; main: boolean; theme?: 'lig
     AssessmentResult: { name: 'AssessmentResult', resultId: 'preview-result' },
     AnswerReview: { name: 'AnswerReview', resultId: 'preview-result' },
     PlanOverview: { name: 'PlanOverview' }, PlanComparison: { name: 'PlanComparison' },
-    Checkout: { name: 'Checkout', planId: 'pro-annual' },
-    PaymentProcessing: { name: 'PaymentProcessing', planId: 'pro-annual', outcome: 'success' },
+    Checkout: { name: 'Checkout', planId: 'premium-annual' },
+    PaymentProcessing: { name: 'PaymentProcessing', planId: 'premium-annual', outcome: 'success' },
     SubscriptionManage: { name: 'SubscriptionManage' }, Cancellation: { name: 'Cancellation' },
     UsageQuota: { name: 'UsageQuota' },
     ProgressOverview: { name: 'ProgressOverview' }, SkillDetail: { name: 'SkillDetail', skill: 'speaking' },
@@ -319,7 +319,7 @@ function AppShell() {
         priorities: [t('vocabularyPrecisionPoliteVsQuiet'), t('listeningDetailUnderTimePressure')],
       });
       if (preview.route.name === 'SubscriptionManage' || preview.route.name === 'Cancellation') {
-        actions.setPlan('pro-annual');
+        actions.setPlan('premium-annual');
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

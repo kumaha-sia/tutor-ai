@@ -21,7 +21,7 @@ import { errorMessage, userApi, CheckoutOrder } from '../data/api';
 import { newIdempotencyKey } from '../data/httpClient';
 import { checkoutOutcome, isPaymentNotConfigured, isSafeCheckoutUrl, CheckoutOutcome } from '../domain/checkout';
 import { formatDate, ScreenProps } from './shared';
-import { assessmentUsageView, checkoutPlanState, compareValueLabel, formatPlanMoney, honestPlanBenefits, planPerDayLabel, planVoicePerDayLabel, usageRowView } from '../domain/format';
+import { assessmentUsageView, checkoutPlanState, compareValueLabel, formatPlanMoney, honestPlanBenefits, isTrialSubscription, planPerDayLabel, planVoicePerDayLabel, streakFreezeView, trialBannerView, trialDaysLeftLabel, usageRowView, voiceQuotaView } from '../domain/format';
 import { t, tPhrase } from '../i18n/strings';
 import { trackAnalyticsEvent } from '../data/analytics';
 
@@ -30,6 +30,9 @@ const API_PRICE_NOTE = 'Prices are real — checkout opens a secure Midtrans pag
 
 export function PlanOverviewScreen({ nav }: ScreenProps) {
   const { state } = useApp();
+  const trial = isTrialSubscription(state.subscription);
+  const trialEnds = state.subscription.trialEndsAt
+    ? formatDate(state.subscription.trialEndsAt) : '';
   const plans = useAsync(() => repository.listPlans(), []);
   useEffect(() => {
     trackAnalyticsEvent('paywall_viewed', { surface: 'plan-overview' });
@@ -73,15 +76,24 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
                     ? t('previewOnlyNoPaymentIsTaken')
                     : t('checkoutIsNotAvailableYetSoThere')}
               </AppText>
+              {current && trial && plan.interval !== 'free' ? (
+                <AppText variant="caption" color={featured ? '#EDE9FF' : 'secondary'}>
+                  {t('trialPlanCurrentNote', { v0: trialEnds })}
+                </AppText>
+              ) : null}
               {current && plan.interval !== 'free' ? (
-                // S5: plan yang sedang aktif tetap bisa diperpanjang
-                // (checkout plan yang sama menambah periode berikutnya).
+                // S5: plan berbayar yang sedang aktif tetap bisa
+                // diperpanjang (checkout menambah periode berikutnya).
+                // Saat trial tombolnya "Aktifkan Premium", bukan
+                // "Perpanjang" — belum ada yang pernah dibayar.
                 <Button variant={featured ? 'white' : 'primary'}
-                  title={t('renewPlan', { v0: tPhrase(plan.name) })}
+                  title={trial ? t('activatePremium') : t('renewPlan', { v0: tPhrase(plan.name) })}
                   onPress={() => nav.navigate({ name: 'Checkout', planId: plan.id })} />
               ) : !current ? (
                 <Button variant={featured ? 'white' : 'primary'}
-                  title={plan.id === 'free' ? t('switchToFree') : DEMO_MODE ? t('choose', { v0: tPhrase(plan.name) }) : t('checkoutNotAvailableYetE70A', { v0: tPhrase(plan.name) })}
+                  title={plan.id === 'free' ? t('switchToFree')
+                    : trial ? t('activatePremium')
+                    : DEMO_MODE ? t('choose', { v0: tPhrase(plan.name) }) : t('checkoutNotAvailableYetE70A', { v0: tPhrase(plan.name) })}
                   onPress={() => plan.id === 'free'
                     ? nav.navigate({ name: 'Cancellation' })
                     : nav.navigate({ name: 'Checkout', planId: plan.id })} />
@@ -100,6 +112,7 @@ export function PlanOverviewScreen({ nav }: ScreenProps) {
 
 export function PlanComparisonScreen({ nav }: ScreenProps) {
   const { state } = useApp();
+  const trial = isTrialSubscription(state.subscription);
   const plans = useAsync(() => repository.listPlans(), []);
   useEffect(() => {
     trackAnalyticsEvent('paywall_viewed', { surface: 'plan-comparison' });
@@ -141,7 +154,9 @@ export function PlanComparisonScreen({ nav }: ScreenProps) {
               ))}
             </Card>
             {(plans.data ?? []).filter((p) => p.id !== 'free').map((p) => (
-              <Button key={p.id} title={p.id === state.subscription.planId
+              <Button key={p.id} title={trial
+                ? t('activatePremiumPrice', { v0: p.priceLabel, v1: tPhrase(p.interval) })
+                : p.id === state.subscription.planId
                 ? t('renewPlanPrice', { v0: tPhrase(p.name), v1: p.priceLabel, v2: p.interval })
                 : DEMO_MODE ? t('choose9E54', { v0: tPhrase(p.name), v1: p.priceLabel, v2: p.interval }) : t('checkoutNotAvailableYet22D8', { v0: tPhrase(p.name), v1: p.priceLabel, v2: p.interval })}
                 variant={p.recommended ? 'primary' : 'secondary'}
@@ -510,21 +525,44 @@ export function SubscriptionManageScreen({ nav }: ScreenProps) {
   const plans = useAsync(() => repository.listPlans(), []);
   const plan = (plans.data ?? []).find((p) => p.id === state.subscription.planId);
   const sub = state.subscription;
+  const trial = isTrialSubscription(sub);
+  const freezeView = streakFreezeView(
+    sub.streakFreeze ?? state.progress.streakFreeze,
+    sub.planId !== 'free',
+  );
   return (
     <Page>
       <ScreenHeader title={t('subscription')} subtitle={t('planRenewalReceiptsAndControls')} onBack={nav.goBack} />
-      <HeroCard variant="soft" illustration="celebrate" minHeight={120}
-        title={plan?.name ?? sub.planId}
-        subtitle={sub.status === 'active'
-          ? t('active7CB2', { v0: sub.renewalDate ? t('accessUntil', { v0: formatDate(sub.renewalDate) }) : '' })
-          : sub.status === 'cancelled'
-            ? t('cancelledPremiumUntil', { v0: formatDate((sub.accessUntil ?? sub.renewalDate ?? '').slice(0, 10)) || t('periodEnd') })
-            : t('freePlanNoRenewal')}>
-        <AppText variant="caption" color="secondary">{t('billingSource')} {sub.billingSource}</AppText>
-      </HeroCard>
+      {trial ? (
+        // Trial hero: no billing source, no renewal, no cancel —
+        // the trial ends on its own and nothing is charged.
+        <HeroCard variant="soft" illustration="celebrate" minHeight={120}
+          title={t('trialHeroTitle')}
+          subtitle={t('trialHeroBody', {
+            v0: trialDaysLeftLabel(sub.trialDaysLeft),
+            v1: sub.trialEndsAt ? formatDate(sub.trialEndsAt) : '',
+          })}>
+          <AppText variant="caption" color="secondary">{t('trialNoCancelNote')}</AppText>
+          <Button title={t('activatePremium')} size="medium"
+            onPress={() => nav.navigate({ name: 'PlanOverview' })} />
+        </HeroCard>
+      ) : (
+        <HeroCard variant="soft" illustration="celebrate" minHeight={120}
+          title={plan?.name ?? sub.planId}
+          subtitle={sub.status === 'active'
+            ? t('active7CB2', { v0: sub.renewalDate ? t('accessUntil', { v0: formatDate(sub.renewalDate) }) : '' })
+            : sub.status === 'cancelled'
+              ? t('cancelledPremiumUntil', { v0: formatDate((sub.accessUntil ?? sub.renewalDate ?? '').slice(0, 10)) || t('periodEnd') })
+              : t('freePlanNoRenewal')}>
+          <AppText variant="caption" color="secondary">{t('billingSource')} {sub.billingSource}</AppText>
+        </HeroCard>
+      )}
       <Card>
         <ListRow icon="pie-chart-outline" title={t('usageAndQuota')} subtitle={t('voiceMinutesAndDailyTextLimits')}
           onPress={() => nav.navigate({ name: 'UsageQuota' })} />
+        <ListRow icon="snow-outline" title={t('streakFreezeTitle')}
+          subtitle={freezeView.rowSubtitle}
+          onPress={() => nav.navigate({ name: 'Milestones' })} />
 {DEMO_MODE ? (
           <>
             <ListRow icon="swap-horizontal-outline" title={t('changePlan')} subtitle={t('upgradeOrDowngrade')}
@@ -544,7 +582,7 @@ export function SubscriptionManageScreen({ nav }: ScreenProps) {
             subtitle={t('checkoutIsNotAvailableYetNothingTo')}
             onPress={() => nav.navigate({ name: 'PlanOverview' })} />
         )}
-        {sub.planId !== 'free' && sub.status === 'active' ? (
+        {sub.planId !== 'free' && sub.status === 'active' && !trial ? (
           <ListRow icon="close-circle-outline" title={t('cancelSubscription')} subtitle={t('keepPremiumUntilPeriodEnd')} danger
             onPress={() => nav.navigate({ name: 'Cancellation' })} />
         ) : null}
@@ -602,6 +640,25 @@ export function CancellationScreen({ nav }: ScreenProps) {
         <ScreenHeader title={t('subscriptionCancelled')} onBack={nav.goBack} />
         <Banner tone="info" title={t('cancellationAlreadyConfirmed')}
           body={t('premiumStaysActiveUntilThenYouMove', { v0: until ? formatDate(until) : t('thePeriodEnd') })} />
+      </Page>
+    );
+  }
+  if (isTrialSubscription(sub) && !done) {
+    // Deep link / switch-to-Free during the trial: the API would
+    // answer 422 — explain instead of offering a cancel form.
+    const banner = trialBannerView(sub);
+    return (
+      <Page footer={(
+        <View style={{ gap: 10 }}>
+          <Button title={t('activatePremium')}
+            onPress={() => nav.replace({ name: 'PlanOverview' })} />
+          <Button title={t('backToSubscription')} variant="secondary"
+            onPress={() => nav.replace({ name: 'SubscriptionManage' })} />
+        </View>
+      )}>
+        <ScreenHeader title={t('trialHeroTitle')} onBack={nav.goBack} />
+        <Banner tone="info" title={banner?.title ?? t('trialHeroTitle')}
+          body={t('trialNoCancelNote')} />
       </Page>
     );
   }
@@ -673,10 +730,13 @@ export function CancellationScreen({ nav }: ScreenProps) {
 export function UsageQuotaScreen({ nav }: ScreenProps) {
   const { state } = useApp();
   const usage = state.subscription.usage;
+  // Trial / one-time / monthly copy comes from one helper so the
+  // one-time free quota never promises a refill or reset date.
+  const quota = voiceQuotaView(state.subscription);
   const rows = [
     {
       label: t('voiceMinutes'), used: usage.voiceMinutesUsed,
-      limit: usage.voiceMinutesLimit, unit: t('minutesOfVoiceSessionThisPeriod'),
+      limit: usage.voiceMinutesLimit, unit: quota.unit, voice: true,
       unlimited: false,
     },
     {
@@ -698,11 +758,13 @@ export function UsageQuotaScreen({ nav }: ScreenProps) {
   return (
     <Page footer={state.subscription.planId === 'free'
       ? <Button title={t('seePremiumPlans')} onPress={() => nav.navigate({ name: 'PlanOverview' })} />
-      : <Button title={t('manageSubscription')} variant="secondary" onPress={() => nav.navigate({ name: 'SubscriptionManage' })} />}>
-      <ScreenHeader title={t('usageAndQuota')} subtitle={usage.resetDate ? t('voiceQuotaResets', { v0: formatDate(usage.resetDate) }) : t('dailyLimitsResetAtMidnight')} onBack={nav.goBack} />
+      : isTrialSubscription(state.subscription)
+        ? <Button title={t('activatePremium')} onPress={() => nav.navigate({ name: 'PlanOverview' })} />
+        : <Button title={t('manageSubscription')} variant="secondary" onPress={() => nav.navigate({ name: 'SubscriptionManage' })} />}>
+      <ScreenHeader title={t('usageAndQuota')} subtitle={quota.subtitle} onBack={nav.goBack} />
       <HeroCard variant="soft" illustration="cloud" minHeight={116}
         title={t('voiceMinutesLeft', { v0: Math.max(0, usage.voiceMinutesLimit - usage.voiceMinutesUsed) })}
-        subtitle={t('voiceRefillsOnYourResetDateText')} />
+        subtitle={quota.heroSubtitle} />
       {rows.map((row) => {
         // QA29 DS6/S2: each number appears once (badge = left,
         // body = used/limit); assessments state their cooldown.
@@ -731,13 +793,13 @@ export function UsageQuotaScreen({ nav }: ScreenProps) {
             <AppText color="secondary">{view.body}</AppText>
             {left === 0 ? (
               <AppText variant="caption" color="warning">
-                {t('limitReachedLessonsReviewsAndSavedWords')} </AppText>
+                {'voice' in row && row.voice ? quota.limitReachedNote : t('limitReachedLessonsReviewsAndSavedWords')} </AppText>
             ) : null}
           </Card>
         );
       })}
       <Banner tone="info" title={t('howUsageCounts')}
-        body={t('voiceMinutesCountLiveSessionTimeThis')} />
+        body={quota.howBody} />
     </Page>
   );
 }

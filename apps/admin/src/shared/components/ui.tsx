@@ -55,6 +55,7 @@ export function Field({
 
 const PLAN_LABELS: Record<string, string> = {
   free: "Gratis",
+  trial: "Trial",
   premium: "Premium",
   premium_monthly: "Premium bulanan",
   premium_yearly: "Premium tahunan",
@@ -74,6 +75,9 @@ export const roleLabel = (role: unknown): string => {
 export function PlanBadge({ plan }: { plan: unknown }) {
   const p = String(plan || "free").toLowerCase();
   if (p === "free") return <span className="badge plain no-dot">Gratis</span>;
+  /* Trial = Premium masa percobaan, bukan berbayar: badge amber,
+     tanpa mahkota Premium. */
+  if (p === "trial") return <span className="badge warn no-dot">Trial</span>;
   return <span className="badge premium no-dot">♛ {planLabel(p)}</span>;
 }
 
@@ -92,19 +96,25 @@ export function UserCell({ user }: { user: AdminUser }) {
 }
 
 /* Modal generik: onSubmit boleh async; lempar Error untuk menampilkan
-   pesan dan membiarkan modal terbuka. Fokus awal ke field pertama
-   (dialog danger tanpa field: ke tombol Batal), Tab terperangkap di
-   dalam dialog (focus trap), Escape/backdrop menutup, fokus kembali
-   ke pemicu. */
+   pesan dan membiarkan modal terbuka; kembalikan false untuk lanjut
+   ke langkah berikutnya tanpa menutup (alur multi-langkah MFA).
+   preventClose mengunci Escape/backdrop/tombol Batal (mis. kode
+   pemulihan sekali tampil sampai dicentang sudah disimpan).
+   Fokus awal ke field pertama (dialog danger tanpa field: ke tombol
+   Batal), Tab terperangkap di dalam dialog (focus trap), fokus
+   kembali ke pemicu. */
 export function Modal({
-  title, bodyText, submitLabel, danger, onClose, onSubmit, children,
+  title, bodyText, submitLabel, cancelLabel, danger, preventClose,
+  onClose, onSubmit, children,
 }: {
   title: string;
   bodyText?: string;
   submitLabel?: string;
+  cancelLabel?: string;
   danger?: boolean;
+  preventClose?: boolean;
   onClose: () => void;
-  onSubmit: () => Promise<void>;
+  onSubmit: () => Promise<void | boolean>;
   children?: ReactNode;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
@@ -112,6 +122,10 @@ export function Modal({
   const titleId = useId();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  /* preventClose bisa berubah antar-langkah; handler Escape yang
+     dipasang sekali membaca nilai terbaru lewat ref ini. */
+  const preventCloseRef = useRef(preventClose);
+  preventCloseRef.current = preventClose;
 
   useEffect(() => {
     const prevFocus = document.activeElement as HTMLElement | null;
@@ -122,7 +136,7 @@ export function Modal({
     (first ?? fallback)?.focus();
     if (first instanceof HTMLInputElement) first.select();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !preventCloseRef.current) onClose();
       if (e.key !== "Tab" || !dialogRef.current) return;
       const focusable = Array.from(
         dialogRef.current.querySelectorAll<HTMLElement>(
@@ -154,7 +168,11 @@ export function Modal({
     setError("");
     setBusy(true);
     try {
-      await onSubmit();
+      const keepOpen = (await onSubmit()) === false;
+      if (keepOpen) {
+        setBusy(false);
+        return;
+      }
       onClose();
     } catch (err) {
       setError(errMessage(err));
@@ -166,7 +184,7 @@ export function Modal({
     <div
       className="modal-backdrop"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !preventClose) onClose();
       }}
     >
       <div ref={dialogRef} className="card modal" role="dialog" aria-modal="true"
@@ -179,9 +197,11 @@ export function Modal({
             <div className="alert error" role="alert">{error}</div>
           ) : null}
           <div className="actions">
-            <button type="button" className="btn btn-ghost" disabled={busy} onClick={onClose}>
-              Batal
-            </button>
+            {preventClose ? null : (
+              <button type="button" className="btn btn-ghost" disabled={busy} onClick={onClose}>
+                {cancelLabel ?? "Batal"}
+              </button>
+            )}
             <button type="submit" className={"btn " + (danger ? "btn-danger" : "btn-primary")} disabled={busy}>
               {busy ? "Memproses…" : (submitLabel ?? "Simpan")}
             </button>

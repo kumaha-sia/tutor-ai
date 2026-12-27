@@ -217,7 +217,7 @@ test('analytics queue is consent-gated and opt-out drops the queue', async () =>
   client.setConsent(true);
   assert.equal(client.track('app_opened', { platform: 'web' }), true);
   assert.equal(client.track('paywall_viewed', { surface: 'plan-overview' }), true);
-  assert.equal(client.track('checkout_started', { planId: 'pro-monthly' }), true);
+  assert.equal(client.track('checkout_started', { planId: 'premium' }), true);
   assert.equal(client.track('not_allowlisted'), false);
   const result = await client.flush();
   assert.deepEqual(sent, [['app_opened', 'paywall_viewed'], ['checkout_started']]);

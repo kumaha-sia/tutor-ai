@@ -3,17 +3,18 @@
 // password reset, session list/revoke. The local account store below is
 // used ONLY in the explicit demo build (EXPO_PUBLIC_DEMO_MODE=1).
 import React, { useEffect, useRef, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { ScrollView, TextInput, View } from 'react-native';
+import { Pressable } from '../components/pressable';
 import {
-  AppText, Banner, Button, Card, Dialog, Field, HeroCard, ListRow, LogoMark,
+  AppText, Banner, BottomSheet, Button, Card, Dialog, Field, HeroCard, ListRow, LoadingList, LogoMark,
   IconTile, Illustration, Page, ProgressBar, ScreenHeader, SwitchRow,
 } from '../components/ui';
 import { useApp, useStrings } from '../state/AppContext';
 import { emailError, formatDateTime, passwordError, passwordStrength, ScreenProps } from './shared';
 import { DEMO_MODE } from '../data/index';
-import { AuthSession, authApi, errorMessage, fieldErrors, userApi } from '../data/api';
+import { AuthSession, LegalDocument, authApi, errorMessage, fieldErrors, legalApi, userApi } from '../data/api';
 import { RepositoryError } from '../data/repository';
-import { capProfileNameInput, dateOfBirthError, isoFromDobParts, parseRegisterDraft, serializeRegisterDraft } from '../domain/format';
+import { capProfileNameInput, dateOfBirthError, isDraftLegalVersion, isoFromDobParts, parseRegisterDraft, serializeRegisterDraft } from '../domain/format';
 import { clearDraft, readDraftSync, registerDraftKey, writeDraft } from '../data/localDrafts';
 import { t, tPhrase } from '../i18n/strings';
 
@@ -149,6 +150,68 @@ export function SignInScreen({ nav }: ScreenProps) {
   );
 }
 
+
+/** Legal reader for the auth phase: terms/privacy are public
+ *  (GET /v1/legal/{doc}, no sign-in), so they open in a sheet over
+ *  the half-filled form instead of navigating away and losing it.
+ *  Draft versions (0.3-draft) show the draft banner here too. */
+function LegalSheet({ doc, onClose }: {
+  doc: 'terms' | 'privacy' | null;
+  onClose: () => void;
+}) {
+  const [data, setData] = useState<LegalDocument | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!doc || DEMO_MODE) return undefined;
+    let live = true;
+    setLoading(true); setFailed(false); setData(null);
+    legalApi.get(doc)
+      .then((d) => { if (live) setData(d); })
+      .catch(() => { if (live) setFailed(true); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [doc, attempt]);
+  const title = doc === 'privacy' ? t('legalPrivacyLink') : t('legalTermsLink');
+  return (
+    <BottomSheet visible={doc !== null} title={data?.title ?? title} onClose={onClose}>
+      {DEMO_MODE ? (
+        <ScrollView style={{ maxHeight: 420 }}>
+          <AppText variant="bodyLarge">
+            {doc === 'privacy'
+              ? t('lERIVOPreviewPrivacyNoteInThisPreview')
+              : t('lERIVOPreviewTermsInThisPreviewNo')}
+          </AppText>
+        </ScrollView>
+      ) : loading ? <LoadingList count={2} />
+        : failed ? (
+          <View style={{ gap: 10 }}>
+            <AppText color="secondary">{t('legalLoadFailed')}</AppText>
+            <Button title={t('retry')} variant="secondary" size="medium"
+              onPress={() => setAttempt((n) => n + 1)} />
+          </View>
+        ) : (
+          <ScrollView style={{ maxHeight: 420 }}>
+            <View style={{ gap: 10 }}>
+              {isDraftLegalVersion(data?.version) ? (
+                <Banner tone="warning" icon="document-text-outline" title={t('draftDocument')}
+                  body={t('thisTextIsAWorkingDraftAnd')} />
+              ) : null}
+              <AppText variant="bodyLarge">{data?.body}</AppText>
+              {data?.version || data?.updatedAt ? (
+                <AppText variant="caption" color="tertiary">
+                  {data.version ? t('version', { v0: data.version }) : ''}
+                  {data.updatedAt ? t('updated', { v0: formatWhen(data.updatedAt) }) : ''}
+                </AppText>
+              ) : null}
+            </View>
+          </ScrollView>
+        )}
+    </BottomSheet>
+  );
+}
+
 export function CreateAccountScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
   const t = useStrings();
@@ -191,6 +254,7 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
   }, [name, email, marketing]);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [loading, setLoading] = useState(false);
+  const [legalDoc, setLegalDoc] = useState<'terms' | 'privacy' | null>(null);
   const strength = passwordStrength(password);
 
   const submit = () => {
@@ -257,6 +321,8 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
     <AuthShell title={t('createAccount')} subtitle={t('yourPlanProgressAndTutorStayIn')} onBack={nav.goBack}
       footer={<Button title={t('createAccountButton')} loading={loading} onPress={submit} />}>
       {errors.form ? <Banner tone="danger" icon="alert-circle-outline" title={t('couldNotCreateAccount')} body={errors.form} /> : null}
+      <Banner tone="success" icon="ribbon-outline" title={t('welcomeTrialTitle')}
+        body={t('createTrialNote')} />
       {state.onboardingRestored && state.onboarding.completed ? (
         <Banner tone="info" icon="refresh-outline" title={t('yourPlanWasRestored')}
           body={t('yourOnboardingAnswersSurvivedTheRefreshAnd')} />
@@ -323,9 +389,26 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
           <AppText variant="caption" color="secondary">{t('streakXPSavedWordsAndTutorHistory')}</AppText>
         </View>
       </Card>
-      <AppText variant="caption" color="secondary">
-        {DEMO_MODE ? t('byCreatingAnAccountYouAgreeTo') : t('byCreatingAnAccountYouAgreeTo41AF')}
-      </AppText>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
+        <AppText variant="caption" color="secondary">{t('legalAgreePrefix')} </AppText>
+        <Pressable onPress={() => setLegalDoc('terms')} accessibilityRole="button"
+          accessibilityLabel={t('legalTermsLink')} hitSlop={8}
+          style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1, minHeight: 32, justifyContent: 'center' })}>
+          <AppText variant="caption" color="primary" style={{ fontWeight: '700', textDecorationLine: 'underline' }}>
+            {t('legalTermsLink')}
+          </AppText>
+        </Pressable>
+        <AppText variant="caption" color="secondary"> {t('legalAgreeAnd')} </AppText>
+        <Pressable onPress={() => setLegalDoc('privacy')} accessibilityRole="button"
+          accessibilityLabel={t('legalPrivacyLink')} hitSlop={8}
+          style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1, minHeight: 32, justifyContent: 'center' })}>
+          <AppText variant="caption" color="primary" style={{ fontWeight: '700', textDecorationLine: 'underline' }}>
+            {t('legalPrivacyLink')}
+          </AppText>
+        </Pressable>
+        <AppText variant="caption" color="secondary">{t('legalAgreeSuffix')}</AppText>
+      </View>
+      <LegalSheet doc={legalDoc} onClose={() => setLegalDoc(null)} />
       <Button title={t('iAlreadyHaveAnAccount')} variant="tertiary" size="small"
         onPress={() => nav.navigate({ name: 'SignIn' })} />
     </AuthShell>

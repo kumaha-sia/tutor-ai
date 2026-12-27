@@ -215,7 +215,7 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 		seconds              int
 		price                int64
 	}{
-		{"free", "Free", "free", 600, 0},
+		{"free", "Free", "free", 1200, 0},
 		{"premium", "Premium Monthly", "month", 18000, 49000},
 		{"premium-annual", "Premium Annual", "year", 18000, 399000},
 	}
@@ -471,4 +471,43 @@ func IssueAuthCode(ctx context.Context, pool *pgxpool.Pool, cfg *platform.Config
 		return "", err
 	}
 	return code, nil
+}
+
+// ResetAdminMFA is the operator recovery path for a locked-out
+// admin (lost authenticator + recovery codes): it deletes the MFA
+// enrollment + recovery codes, revokes every session of the
+// account (forcing a fresh login without MFA), and audits the act
+// without any secret. Returns false when no such account exists.
+func ResetAdminMFA(ctx context.Context, pool *pgxpool.Pool, email string) (bool, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	var userID string
+	if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE email=$1 FOR UPDATE`, email).Scan(&userID); err != nil {
+		if err == pgx.ErrNoRows {
+			return false, nil
+		}
+		return false, err
+	}
+	for _, stmt := range []string{
+		`DELETE FROM mfa_recovery_codes WHERE user_id=$1`,
+		`DELETE FROM admin_mfa WHERE user_id=$1`,
+		`UPDATE refresh_tokens SET revoked_at=now()
+			WHERE session_id IN (SELECT id FROM auth_sessions WHERE user_id=$1)`,
+		`UPDATE auth_sessions SET revoked_at=now(),revoke_reason='mfa_reset',mfa_verified_at=NULL
+			WHERE user_id=$1 AND revoked_at IS NULL`,
+	} {
+		if _, err := tx.Exec(ctx, stmt, userID); err != nil {
+			return false, err
+		}
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO audit_log(id,actor_id,action,target,detail)
+		VALUES($1,NULL,'admin_mfa.reset',$2,'{"via":"adminctl"}')`,
+		platform.NewUUID(), userID); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
 }

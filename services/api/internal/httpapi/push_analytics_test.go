@@ -694,7 +694,7 @@ func TestAdminAnalyticsFunnelRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _ = testPool.Exec(ctx, `UPDATE entitlements SET plan_slug='premium',
+	_, _ = testPool.Exec(ctx, `UPDATE entitlements SET plan_slug='premium',source='midtrans',
 		starts_at=$2,ends_at=$3,revoked_at=NULL WHERE id=$1`,
 		entID, created, nowUTC.AddDate(0, 1, 0))
 	// Retensi D1: 3 dari 6 aktif tepat sehari sesudah daftar.
@@ -739,7 +739,7 @@ func TestAdminAnalyticsFunnelRetention(t *testing.T) {
 	funnel := body["funnel"].(map[string]any)
 	for key, want := range map[string]float64{
 		"registered": 6, "onboardingCompleted": 4, "lessonCompleted": 2,
-		"voiceCompleted": 1, "premiumPaid": 1, "premiumActive": 1,
+		"voiceCompleted": 1, "premiumPaid": 1, "premiumActive": 1, "trialActive": 5,
 	} {
 		if funnel[key].(float64) != want {
 			t.Fatalf("funnel %s = %v, want %v (%s)", key, funnel[key], want, raw)

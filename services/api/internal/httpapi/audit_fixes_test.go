@@ -191,6 +191,7 @@ func TestParallelTextQuotaCannotBypass(t *testing.T) {
 	})
 	parts := strings.Split(convUser, "|")
 	convID, userID := parts[0], parts[1]
+	expireTrial(t, userID) // skenario free sesudah trial
 	// Free plan: 30/day. Seed 29 completed so exactly one slot remains.
 	for i := 0; i < 29; i++ {
 		if _, err := testPool.Exec(context.Background(),
@@ -263,7 +264,8 @@ func TestReapStaleTextReservation(t *testing.T) {
 // both text conversations and voice sessions.
 func TestProScenarioOnlyBypassClosed(t *testing.T) {
 	_, ts := reset(t)
-	access, _, _ := register(t, ts, "pro-bypass@example.com")
+	access, _, proUserID := register(t, ts, "pro-bypass@example.com")
+	expireTrial(t, proUserID) // free sesudah trial: Pro tetap tergate
 	code, body, _ := do(t, ts, "POST", "/v1/conversations", access, map[string]any{
 		"setup": map[string]any{"scenarioId": "s-interview-1"}}, nil)
 	if code != 403 || errCode(body) != "PRO_REQUIRED" {

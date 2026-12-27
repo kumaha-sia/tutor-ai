@@ -175,10 +175,19 @@ func (s *Server) issueSession(ctx context.Context, tx pgx.Tx, userID, role, devi
 		return nil, err
 	}
 	access, exp := s.cfg.SignAccess(userID, sessionID, role, s.now())
-	return map[string]any{
+	// Sesi baru belum terverifikasi MFA: admin dengan MFA aktif
+	// harus POST /v1/admin/mfa/verify sebelum endpoint admin lain.
+	var mfaEnabled bool
+	_ = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM admin_mfa
+		WHERE user_id=$1 AND enabled_at IS NOT NULL)`, userID).Scan(&mfaEnabled)
+	out := map[string]any{
 		"accessToken": access, "accessTokenExpiresAt": iso(exp),
 		"refreshToken": refresh,
-	}, nil
+	}
+	for k, v := range mfaFields(mfaEnabled, false) {
+		out[k] = v
+	}
+	return out, nil
 }
 
 // userJSON is the contract-04 UserProfile shape: locale,
@@ -189,16 +198,17 @@ func (s *Server) userJSON(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, userID string) (map[string]any, error) {
 	var id, email, name, role, status, locale, estimated, selfLevel string
-	var assessed bool
+	var assessed, mfaEnabled bool
 	var created time.Time
 	var verifiedAt, dateOfBirth *time.Time
 	err := q.QueryRow(ctx, `SELECT u.id,u.email,u.name,u.role,u.created_at,p.onboarding_status,
 		u.locale,u.email_verified_at,p.estimated_level,p.self_level,
 		EXISTS(SELECT 1 FROM assessment_attempts a WHERE a.user_id=u.id
 			AND a.status='submitted' AND a.type_slug IN ('placement','periodic-review')),
-		u.date_of_birth
+		u.date_of_birth,
+		EXISTS(SELECT 1 FROM admin_mfa m WHERE m.user_id=u.id AND m.enabled_at IS NOT NULL)
 		FROM users u JOIN learner_profiles p ON p.user_id=u.id WHERE u.id=$1`, userID).
-		Scan(&id, &email, &name, &role, &created, &status, &locale, &verifiedAt, &estimated, &selfLevel, &assessed, &dateOfBirth)
+		Scan(&id, &email, &name, &role, &created, &status, &locale, &verifiedAt, &estimated, &selfLevel, &assessed, &dateOfBirth, &mfaEnabled)
 	if err != nil {
 		return nil, err
 	}
@@ -227,6 +237,7 @@ func (s *Server) userJSON(ctx context.Context, q interface {
 		"dateOfBirth":          dob,
 		"joinedAt":             created.UTC().Format("2006-01-02"),
 		"onboardingStatus":     onboardingStatusEN(status), "onboardingCompleted": status == "selesai",
+		"mfaEnabled": mfaEnabled,
 	}, nil
 }
 
@@ -368,6 +379,9 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	for _, k := range []string{"mfaEnabled", "mfaRequired", "mfaSessionVerified"} {
+		user[k] = sess[k]
+	}
 	sess["user"] = user
 	sess["onboardingCompleted"] = user["onboardingCompleted"]
 	sess["emailVerified"] = user["emailVerified"]
@@ -418,6 +432,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if err := tx.Commit(ctx); err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	for _, k := range []string{"mfaEnabled", "mfaRequired", "mfaSessionVerified"} {
+		user[k] = sess[k]
 	}
 	sess["user"] = user
 	sess["onboardingCompleted"] = user["onboardingCompleted"]
@@ -521,13 +538,25 @@ func (s *Server) refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	access, exp := s.cfg.SignAccess(userID, sessionID, role, s.now())
-	writeJSON(w, http.StatusOK, map[string]any{
+	// Refresh mempertahankan sesi yang sama, termasuk status
+	// verifikasi MFA-nya.
+	var mfaEnabled, mfaVerified bool
+	_ = s.pool.QueryRow(ctx, `SELECT
+		EXISTS(SELECT 1 FROM admin_mfa WHERE user_id=$1 AND enabled_at IS NOT NULL),
+		EXISTS(SELECT 1 FROM auth_sessions WHERE id=$2 AND mfa_verified_at IS NOT NULL)`,
+		userID, sessionID).Scan(&mfaEnabled, &mfaVerified)
+	out := map[string]any{
 		"accessToken": access, "accessTokenExpiresAt": iso(exp),
 		"refreshToken": newRefresh, "user": user,
 		"onboardingCompleted":  user["onboardingCompleted"],
 		"emailVerified":        user["emailVerified"],
 		"verificationRequired": user["verificationRequired"],
-	})
+	}
+	for k, v := range mfaFields(mfaEnabled, mfaVerified) {
+		out[k] = v
+		user[k] = v
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {

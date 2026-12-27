@@ -12,6 +12,8 @@ import { DashboardPage } from "../features/overview/DashboardPage";
 import { exportOverviewReport } from "../features/overview/exportReport";
 import { PaymentsPage } from "../features/payments/PaymentsPage";
 import { ProvidersPage } from "../features/providers/ProvidersPage";
+import { MfaVerifyPage } from "../features/security/MfaVerifyPage";
+import { SecurityPage } from "../features/security/SecurityPage";
 import { SupportPage } from "../features/support/SupportPage";
 import { UsersPage } from "../features/users/UsersPage";
 import { Icon } from "../shared/components/Icon";
@@ -35,7 +37,7 @@ function pageFromHash(): PageId {
 
 function Shell() {
   const toast = useToast();
-  const { phase, me, loginNotice, login, logout } = useAuth();
+  const { phase, me, loginNotice, login, logout, verifyMfa, refreshMe } = useAuth();
   const [page, setPage] = useState<PageId>(() => pageFromHash());
   const [days, setDays] = useState(14);
   const [usersQuery, setUsersQuery] = useState("");
@@ -85,6 +87,13 @@ function Shell() {
 
   if (phase === "checking") return <LoadingView label="Memeriksa sesi…" />;
   if (phase === "login") return <LoginPage notice={loginNotice} onLogin={login} />;
+  /* MFA aktif & sesi belum terverifikasi: layar kode dulu, panel
+     (dan fetch admin apa pun) belum dirender. */
+  if (phase === "mfa") {
+    return (
+      <MfaVerifyPage me={me} onVerify={verifyMfa} onLogout={() => void logout()} />
+    );
+  }
 
   return (
     <div className="shell">
@@ -148,6 +157,8 @@ function Shell() {
           <CurriculumPage />
         ) : page === "audit" ? (
           <AuditPage />
+        ) : page === "security" ? (
+          <SecurityPage onMfaStateChange={refreshMe} />
         ) : (
           <SupportPage />
         )}

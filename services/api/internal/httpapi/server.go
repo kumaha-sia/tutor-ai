@@ -216,6 +216,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/me/push-status", s.auth(s.getPushStatus))
 	mux.HandleFunc("POST /v1/analytics/events", s.auth(s.postAnalyticsEvents))
 	mux.HandleFunc("GET /v1/admin/analytics", s.admin(s.adminAnalytics))
+	// MFA admin TOTP toggle (default off; step-up per sesi).
+	mux.HandleFunc("GET /v1/admin/mfa", s.adminMFAExempt(s.adminMFAStatus))
+	mux.HandleFunc("POST /v1/admin/mfa/enroll", s.admin(s.adminMFAEnroll))
+	mux.HandleFunc("POST /v1/admin/mfa/enroll/confirm", s.admin(s.adminMFAEnrollConfirm))
+	mux.HandleFunc("POST /v1/admin/mfa/verify", s.adminMFAExempt(s.adminMFAVerify))
+	mux.HandleFunc("POST /v1/admin/mfa/disable", s.admin(s.adminMFADisable))
+	mux.HandleFunc("POST /v1/admin/mfa/recovery-codes", s.admin(s.adminMFARecoveryCodes))
 	// The voice stream upgrades to WebSocket, which needs
 	// http.Hijacker; bufferedResponse (envelope wrapper) does not
 	// implement it, so the stream path bypasses that wrapper.
@@ -511,7 +518,22 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// admin adalah gerbang endpoint admin: auth + role admin + rate
+// limit + step-up MFA. Bila MFA admin itu aktif dan sesi ini belum
+// terverifikasi MFA, ditolak 403 MFA_REQUIRED — login tetap terbit
+// sesi, verifikasi kode adalah langkah terpisah per sesi.
 func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc {
+	return s.adminGate(next, true)
+}
+
+// adminMFAExempt sama seperti admin tanpa step-up MFA: hanya untuk
+// GET /v1/admin/mfa (status) dan POST /v1/admin/mfa/verify, supaya
+// admin yang belum terverifikasi bisa melihat status + verifikasi.
+func (s *Server) adminMFAExempt(next http.HandlerFunc) http.HandlerFunc {
+	return s.adminGate(next, false)
+}
+
+func (s *Server) adminGate(next http.HandlerFunc, requireMFA bool) http.HandlerFunc {
 	return s.auth(func(w http.ResponseWriter, r *http.Request) {
 		if claims(r).Role != "admin" {
 			writeErr(w, r, http.StatusForbidden, "FORBIDDEN", "Admin only", nil)
@@ -523,6 +545,18 @@ func (s *Server) admin(next http.HandlerFunc) http.HandlerFunc {
 			w.Header().Set("Retry-After", "60")
 			writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many admin requests", nil)
 			return
+		}
+		if requireMFA {
+			enabled, verified, err := s.mfaSessionState(r.Context(), claims(r).Subject, claims(r).SessionID)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			if enabled && !verified {
+				writeErr(w, r, http.StatusForbidden, "MFA_REQUIRED",
+					"MFA verification is required for this session", nil)
+				return
+			}
 		}
 		next(w, r)
 	})

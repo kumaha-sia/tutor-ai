@@ -245,26 +245,32 @@ export const assessmentQuestions: AssessmentQuestion[] = [
 ];
 
 export const plans: Plan[] = [
+  // Slugs/names/benefits mirror the API plans (premium /
+  // premium-annual) so demo and real mode tell the same story:
+  // 7-day trial from sign-up, then 20 voice minutes once on Free.
   { id: 'free', name: 'Free', tagline: 'Start learning every day', priceLabel: 'Rp0', amountMinor: 0, currency: 'IDR', interval: 'free',
-    benefits: ['All A1–C1 courses', '10 voice tutor minutes per month', '30 text messages per day', 'Placement test (retake every 14 days)'],
+    benefits: ['All A1–C1 courses', '20 voice tutor minutes once after your 7-day Premium trial', '30 text messages per day', 'Placement test (retake every 14 days)'],
     limits: [
-      { label: 'Tutor minutes', value: '10 / month' }, { label: 'Voice practice', value: 'Basic phrases' },
+      { label: 'Voice minutes', value: '20 once after trial' }, { label: 'Voice practice', value: 'Basic phrases' },
       { label: 'Courses', value: 'All A1–C1 courses' }, { label: 'Assessments', value: 'Placement + quizzes' },
       { label: 'Insights', value: 'Basic' }, { label: 'Your path', value: 'Goal-based path' },
+      { label: 'Streak freeze', value: '—' },
     ] },
-  { id: 'pro-monthly', name: 'Pro Monthly', tagline: 'Full practice, billed monthly', priceLabel: 'Rp49.000', amountMinor: 49000, currency: 'IDR', interval: 'month',
-    benefits: ['300 voice tutor minutes per month', 'Pro tutor modes (Interview, Workplace)', '300 text messages per day', '100 writing feedback per day'],
+  { id: 'premium', name: 'Premium Monthly', tagline: 'Full practice, billed monthly', priceLabel: 'Rp49.000', amountMinor: 49000, currency: 'IDR', interval: 'month',
+    benefits: ['300 voice tutor minutes per month', 'Premium tutor modes (Interview, Workplace)', '300 text messages per day', '100 writing feedback per day', '7-day free Premium trial for new accounts', '1 streak freeze per month (automatic)'],
     limits: [
-      { label: 'Tutor minutes', value: '300 / month' }, { label: 'Voice practice', value: 'Full sessions' },
+      { label: 'Voice minutes', value: '300 / month' }, { label: 'Voice practice', value: 'Full sessions' },
       { label: 'Courses', value: 'All A1–C1 courses' }, { label: 'Assessments', value: 'Placement + quizzes' },
       { label: 'Insights', value: 'Detailed trends' }, { label: 'Your path', value: 'Adaptive path' },
+      { label: 'Streak freeze', value: '1 / month (automatic)' },
     ] },
-  { id: 'pro-annual', name: 'Pro Annual', tagline: 'Best value, billed yearly', priceLabel: 'Rp399.000', amountMinor: 399000, currency: 'IDR', interval: 'year', recommended: true,
-    benefits: ['Everything in Pro Monthly', '300 voice tutor minutes every month', 'Pro tutor modes (Interview, Workplace)'],
+  { id: 'premium-annual', name: 'Premium Annual', tagline: 'Best value, billed yearly', priceLabel: 'Rp399.000', amountMinor: 399000, currency: 'IDR', interval: 'year', recommended: true,
+    benefits: ['Everything in Premium Monthly', '300 voice tutor minutes every month', 'Premium tutor modes (Interview, Workplace)', '7-day free Premium trial for new accounts', '1 streak freeze per month (automatic)'],
     limits: [
-      { label: 'Tutor minutes', value: '300 / month' }, { label: 'Voice practice', value: 'Full sessions' },
+      { label: 'Voice minutes', value: '300 / month' }, { label: 'Voice practice', value: 'Full sessions' },
       { label: 'Courses', value: 'All A1–C1 courses' }, { label: 'Assessments', value: 'Placement + quizzes' },
       { label: 'Insights', value: 'Detailed trends' }, { label: 'Your path', value: 'Adaptive path' },
+      { label: 'Streak freeze', value: '1 / month (automatic)' },
     ] },
 ];
 
@@ -303,7 +309,9 @@ export const faqs: FaqItem[] = [
   { id: 'f3', category: 'Voice', question: 'When is the microphone active?', answer: 'Only during a voice session you start, with a visible indicator. You can always choose text practice instead.' },
   { id: 'f4', category: 'Voice', question: 'Are my recordings kept?', answer: 'You control retention in Profile → Privacy and data. The default keeps audio only for the session.' },
   { id: 'f5', category: 'Subscription', question: 'How do I cancel Premium?', answer: 'Profile → Subscription → Cancel subscription. You keep Premium until the end of the paid period.' },
-  { id: 'f6', category: 'Subscription', question: 'What happens when I reach my voice minutes?', answer: 'Lessons, reviews, and saved words stay available. Voice minutes refill on the reset date shown in Usage and quota.' },
+  { id: 'f6', category: 'Subscription', question: 'What happens when I reach my voice minutes?', answer: 'Lessons, reviews, and saved words stay available. New accounts start with a 7-day Premium trial with 300 voice minutes. After the trial you get 20 voice minutes once — they do not refill monthly. Premium voice minutes refill monthly on the reset date shown in Usage; text and writing limits reset daily.' },
+  { id: 'f9', category: 'Subscription', question: 'How does the 7-day Premium trial work?', answer: 'Every new account gets Premium free for 7 days from sign-up, with the full 300 voice minutes. No card is asked and there is no automatic charge when the trial ends — it simply stops, and you then get 20 voice minutes once. Buying Premium during the trial extends your access from the end of the trial. The trial is once per account and cannot be cancelled because there is nothing to bill.' },
+  { id: 'f10', category: 'Learning', question: 'What is a streak freeze?', answer: 'Premium (including the trial) includes 1 streak freeze per calendar month in your timezone. If you miss a day, it is used automatically to keep your streak alive and you get a notification. Free accounts do not get a freeze.' },
   { id: 'f8', category: 'Subscription', question: 'How do I pay for Premium?', answer: 'Premium Monthly is Rp49.000 for one month. When checkout is configured, Plans opens a secure Midtrans page where you can pay by QRIS, e-wallet, virtual account, or card. Premium activates automatically after Midtrans confirms your payment to LERIVO; if checkout is not configured yet, the app says so and no payment is taken.' },
   { id: 'f7', category: 'Account', question: 'How do I export or delete my data?', answer: 'Profile → Privacy and data offers export and deletion requests with confirmation.' },
 ];

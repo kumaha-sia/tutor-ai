@@ -151,7 +151,7 @@ func TestPaymentAuditRenewalRefundQuota(t *testing.T) {
 	admin := setupGateway(t, s, ts, fake.server(t).URL)
 
 	// T2+T1: beli, perpanjang plan sama, refund perpanjangan.
-	access, _, _ := register(t, ts, "renew@lerivo.test")
+	access, _, renewUserID := register(t, ts, "renew@lerivo.test")
 	_, provider1 := buyAndSettle(t, ts, access, "premium")
 	sub := subscription(t, ts, access)
 	if sub["planId"] != "premium" || availableSeconds(sub) != 18000 {
@@ -178,11 +178,16 @@ func TestPaymentAuditRenewalRefundQuota(t *testing.T) {
 	if diff := periodEnd(t, sub).Sub(firstEnd); diff > time.Minute || diff < -time.Minute {
 		t.Fatalf("T1: periodEnd sesudah refund perpanjangan = %v, mau %v", periodEnd(t, sub), firstEnd)
 	}
-	// Refund order pertama: baru sekarang akses berakhir.
+	// Refund order pertama: akses berbayar berakhir, trial yang
+	// belum habis pulih (beli saat trial memperpanjang baris trial).
 	webhook(t, ts, provider1, "refund", "200", "49000.00",
 		map[string]any{"refund_amount": "49000.00", "transaction_id": "txn-refund-1"})
+	if sub = subscription(t, ts, access); sub["planId"] != "premium" || sub["status"] != "trial" {
+		t.Fatalf("refund order pertama tidak memulihkan trial: plan=%v status=%v", sub["planId"], sub["status"])
+	}
+	expireTrial(t, renewUserID)
 	if sub = subscription(t, ts, access); sub["planId"] != "free" {
-		t.Fatalf("refund order pertama tidak mencabut: %v", sub["planId"])
+		t.Fatalf("sesudah trial pulih berakhir harus free-once: %v", sub["planId"])
 	}
 
 	// T1 grant manual: grant 10 hari, beli premium (perpanjangan),
@@ -339,8 +344,8 @@ func TestPaymentAuditWebhookStates(t *testing.T) {
 	if order["status"] != "refunded" {
 		t.Fatalf("S3: akumulasi penuh status=%v", order["status"])
 	}
-	if sub := subscription(t, ts, access); sub["planId"] != "free" {
-		t.Fatalf("S3: refund penuh akumulasi tidak mencabut: %v", sub["planId"])
+	if sub := subscription(t, ts, access); sub["planId"] != "premium" || sub["status"] != "trial" {
+		t.Fatalf("S3: refund penuh tidak memulihkan trial: plan=%v status=%v", sub["planId"], sub["status"])
 	}
 	// Partial sesudah refunded tidak regresi; settlement sesudah
 	// refunded tidak menghidupkan lagi.
@@ -352,8 +357,8 @@ func TestPaymentAuditWebhookStates(t *testing.T) {
 	if order["status"] != "refunded" {
 		t.Fatalf("status regresi dari refunded: %v", order["status"])
 	}
-	if sub := subscription(t, ts, access); sub["planId"] != "free" {
-		t.Fatalf("settlement setelah refund menghidupkan akses: %v", sub["planId"])
+	if sub := subscription(t, ts, access); sub["status"] != "trial" || sub["source"] != "trial" {
+		t.Fatalf("settlement setelah refund menghidupkan akses berbayar: status=%v source=%v", sub["status"], sub["source"])
 	}
 
 	// Nominal eksak tanpa rounding: 48999.99 dan 49000.50 ditolak.
@@ -370,8 +375,8 @@ func TestPaymentAuditWebhookStates(t *testing.T) {
 			t.Fatalf("gross %s = %d %s, mau 400", gross, code, raw)
 		}
 	}
-	if sub := subscription(t, ts, access2); sub["planId"] != "free" {
-		t.Fatalf("nominal tidak eksak mengaktifkan: %v", sub["planId"])
+	if sub := subscription(t, ts, access2); sub["status"] != "trial" || sub["source"] != "trial" {
+		t.Fatalf("nominal tidak eksak mengaktifkan berbayar: status=%v source=%v", sub["status"], sub["source"])
 	}
 }
 

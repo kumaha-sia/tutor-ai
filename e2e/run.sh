@@ -84,15 +84,28 @@ if [ -n "${E2E_DATABASE_URL:-}" ]; then
   DATABASE_URL="$E2E_DATABASE_URL"
   echo "[e2e] memakai E2E_DATABASE_URL dari env (PG portable dilewati)"
 else
+  # Kandidat harus bisa dieksekusi user yang menjalankan Postgres:
+  # sebagai root itu nobody, dan $HOME di VM tidak traversable oleh
+  # nobody — ~/workspace/tools/postgres/bin ada tapi Permission
+  # denied (bug ditemukan QA 77). Uji sebagai nobody, jangan hanya
+  # test -x sebagai root.
+  pg_usable() {
+    [ -x "$1/initdb" ] && [ -x "$1/postgres" ] || return 1
+    if [ "$(id -u)" = "0" ]; then
+      su -s /bin/sh nobody -c "test -x '$1/initdb' && test -x '$1/postgres'" 2>/dev/null
+    fi
+  }
   PG_BIN="${E2E_PG_BIN:-}"
-  if [ -z "$PG_BIN" ] && command -v initdb >/dev/null; then PG_BIN="$(dirname "$(command -v initdb)")"; fi
+  if [ -z "$PG_BIN" ] && command -v initdb >/dev/null && pg_usable "$(dirname "$(command -v initdb)")"; then
+    PG_BIN="$(dirname "$(command -v initdb)")"
+  fi
   if [ -z "$PG_BIN" ]; then
     for cand in "$HOME/workspace/tools/postgres/bin" /usr/lib/postgresql/*/bin /var/tmp/lerivo-*/pg/bin; do
-      [ -x "$cand/initdb" ] && PG_BIN="$cand" && break
+      pg_usable "$cand" && PG_BIN="$cand" && break
     done
   fi
-  [ -n "$PG_BIN" ] && [ -x "$PG_BIN/initdb" ] || {
-    echo "[e2e] initdb tidak ditemukan. Set E2E_PG_BIN ke bin Postgres portable atau E2E_DATABASE_URL ke Postgres yang jalan." >&2
+  [ -n "$PG_BIN" ] && pg_usable "$PG_BIN" || {
+    echo "[e2e] initdb yang bisa dijalankan tidak ditemukan. Set E2E_PG_BIN ke bin Postgres portable atau E2E_DATABASE_URL ke Postgres yang jalan." >&2
     exit 1
   }
   echo "[e2e] PG portable: $PG_BIN ($("$PG_BIN/postgres" --version))"

@@ -633,6 +633,19 @@ func (s *Server) evaluateReminderNudges(ctx context.Context, userID string) erro
 		userID, dayStart, s.now()).Scan(&todaySeconds, &dueReviews); err != nil {
 		return err
 	}
+	// Streak freeze lazy di scheduler: kemarin terlewat diselamatkan
+	// sebelum streak-at-risk dihitung (notifikasi freeze terpisah).
+	if tx, err := s.pool.Begin(ctx); err == nil {
+		if _, ferr := s.maybeApplyStreakFreeze(ctx, tx, userID, loc); ferr != nil {
+			_ = tx.Rollback(ctx)
+			return ferr
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return err
+		}
+	} else {
+		return err
+	}
 	goalMet := todaySeconds >= goalMin*60
 	streak := 0
 	if !goalMet {
@@ -650,6 +663,9 @@ func (s *Server) evaluateReminderNudges(ctx context.Context, userID string) erro
 			}
 		}
 		rows.Close()
+		if err := freezeDates(ctx, s.pool, userID, activity); err != nil {
+			return err
+		}
 		if !activity[localDate] {
 			streak = streakDays(activity, s.now(), loc)
 		}

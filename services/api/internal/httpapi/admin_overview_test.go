@@ -150,7 +150,7 @@ func TestAdminOverviewAndUsers(t *testing.T) {
 	totals := body["totals"].(map[string]any)
 	wantTotals := map[string]float64{
 		"totalUsers": 7, "activeUsersToday": 2, "activeUsers7d": 3,
-		"premiumUsers": 2, "voiceMinutesToday": 3, "voiceMinutes7d": 4.5,
+		"premiumUsers": 2, "trialUsers": 1, "voiceMinutesToday": 3, "voiceMinutes7d": 4.5,
 		"voiceSessionsToday": 1, "voiceSessions7d": 2,
 		"estCostTodayMicroUsd": 1250, "estCost7dMicroUsd": 1950,
 	}
@@ -207,7 +207,8 @@ func TestAdminOverviewAndUsers(t *testing.T) {
 	if byEmail["a@example.com"]["plan"] != "premium" ||
 		byEmail["b@example.com"]["plan"] != "free" ||
 		byEmail["c@example.com"]["plan"] != "premium" ||
-		byEmail["d@example.com"]["plan"] != "free" {
+		byEmail["d@example.com"]["plan"] != "free" ||
+		byEmail["learner@example.com"]["plan"] != "trial" {
 		t.Errorf("plan recentUsers salah: %v", byEmail)
 	}
 	if byEmail["b@example.com"]["lastActiveAt"] != nil {
@@ -248,8 +249,13 @@ func TestAdminOverviewAndUsers(t *testing.T) {
 	if _, rows = users("/v1/admin/users?plan=premium"); len(rows) != 2 {
 		t.Fatalf("plan=premium len = %d, mau 2: %v", len(rows), rows)
 	}
-	if body, rows = users("/v1/admin/users?plan=free"); body["total"].(float64) != 5 || len(rows) != 5 {
+	// Learner terdaftar masuk trial: bukan premium berbayar, bukan free.
+	if body, rows = users("/v1/admin/users?plan=free"); body["total"].(float64) != 4 || len(rows) != 4 {
 		t.Fatalf("plan=free salah: %v", body)
+	}
+	if body, rows = users("/v1/admin/users?plan=trial"); body["total"].(float64) != 1 || len(rows) != 1 ||
+		rows[0].(map[string]any)["email"] != "learner@example.com" {
+		t.Fatalf("plan=trial salah: %v", body)
 	}
 	// Search case-insensitive di displayName dan email.
 	if _, rows = users("/v1/admin/users?q=PREMIUM"); len(rows) != 1 ||

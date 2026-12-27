@@ -4,6 +4,7 @@
 // grouping and copy follow the current app language (docs/bmad/53);
 // the default language is English, so unit tests see en-GB output.
 import { localeTag, t, tPhrase } from '../i18n/strings';
+import type { StreakFreezeState, SubscriptionState, VoiceQuotaKind } from './types';
 
 const DATE_OPTS: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
 
@@ -1381,6 +1382,17 @@ export function honestPlanBenefits(benefits: string[], planId: string): string[]
     if (low.trim() === 'all courses' || low.includes('all courses unlocked')) {
       return t('planHigherLimits');
     }
+    // Activation copy (27 Dec 2026): the new server phrases, plus
+    // the legacy Free "10 voice minutes per month" claim, which is
+    // no longer true — Free voice is 20 minutes once after the
+    // trial and never refills.
+    if (low.includes('streak freeze')) return t('benefitStreakFreeze');
+    if (low.includes('7-day') && low.includes('trial') && planId !== 'free') {
+      return t('benefitPremiumTrial7');
+    }
+    if (planId === 'free' && low.includes('voice') && low.includes('minutes')) {
+      return t('benefitFreeVoiceOnce');
+    }
     return tPhrase(b);
   });
   const deduped = [...new Set(mapped)];
@@ -1547,3 +1559,301 @@ export function parseLastVoiceSetup(raw: string | null | undefined): LastVoiceSe
     };
   } catch { return null; }
 }
+
+/* ---------- Activation: trial / one-time quota / streak freeze ----------
+ * Decisions locked 27 Dec 2026: speaking still needs an account;
+ * every new account gets a 7-day Premium trial from sign-up with no
+ * card and no automatic charge; after the trial, 20 free voice
+ * minutes once (never refills); Premium (incl. trial) gets 1
+ * automatic streak freeze per local month; legal stays draft.
+ * Pure view helpers so every surface tells the same story. */
+
+export interface SubscriptionLike {
+  planId: string;
+  status?: string;
+  isTrial?: boolean;
+  trialEndsAt?: string | null;
+  trialDaysLeft?: number;
+  usage?: {
+    voiceQuotaKind?: string;
+    resetDate?: string | null;
+  };
+}
+
+/** The free trial, however the payload spells it (status and/or
+ *  isTrial) — old snapshots may carry only one of the two. */
+export function isTrialSubscription(sub: SubscriptionLike | null | undefined): boolean {
+  if (!sub) return false;
+  return sub.isTrial === true || sub.status === 'trial';
+}
+
+/** Paid Premium (active or cancelled-but-still-in-period), never
+ *  the free trial and never Free. */
+export function isPaidPremium(sub: SubscriptionLike | null | undefined): boolean {
+  if (!sub || sub.planId === 'free') return false;
+  return !isTrialSubscription(sub);
+}
+
+/** "1 day" / "6 days" / "ends today" for the trial countdown. */
+export function trialDaysLeftLabel(daysLeft: number | undefined): string {
+  const days = Math.max(0, Math.floor(daysLeft ?? 0));
+  if (days <= 0) return t('trialEndsToday');
+  if (days === 1) return t('trialDayLeftOne');
+  return t('trialDaysLeftMany', { v0: days });
+}
+
+export interface TrialBannerView {
+  title: string;
+  body: string;
+  daysLeftLabel: string;
+  endsLabel: string;
+}
+
+/** Home trial banner copy; null outside the trial. The first-day
+ *  variant celebrates the start instead of counting down. */
+export function trialBannerView(
+  sub: SubscriptionLike | null | undefined,
+  opts?: { firstDay?: boolean },
+): TrialBannerView | null {
+  if (!sub || !isTrialSubscription(sub)) return null;
+  const endsLabel = sub.trialEndsAt ? formatDate(sub.trialEndsAt) : '';
+  const daysLeftLabel = trialDaysLeftLabel(sub.trialDaysLeft);
+  if (opts?.firstDay) {
+    return {
+      title: t('trialBannerFirstDayTitle'),
+      body: t('trialBannerFirstDayBody', { v0: endsLabel }),
+      daysLeftLabel,
+      endsLabel,
+    };
+  }
+  return {
+    title: t('trialBannerTitle', { v0: daysLeftLabel }),
+    body: t('trialBannerBody', { v0: endsLabel }),
+    daysLeftLabel,
+    endsLabel,
+  };
+}
+
+/** "Premium Trial until 3 Jan 2027" for Profile badge/subtitle. */
+export function premiumTrialUntilLabel(
+  sub: SubscriptionLike | null | undefined,
+): string | null {
+  if (!sub || !isTrialSubscription(sub)) return null;
+  const ends = sub.trialEndsAt ? formatDate(sub.trialEndsAt) : '';
+  return ends ? t('premiumTrialUntil', { v0: ends }) : t('premiumTrialBadge');
+}
+
+export type VoiceQuotaKindView = 'trial' | 'one-time' | 'monthly';
+
+/** Resolve the voice-quota regime: the server field wins; older
+ *  payloads derive it (trial status, else Free = one-time after the
+ *  trial era, paid = monthly) so copy never promises a refill the
+ *  backend will not give. */
+export function voiceQuotaKindOf(sub: SubscriptionLike | null | undefined): VoiceQuotaKindView {
+  const kind = sub?.usage?.voiceQuotaKind;
+  if (kind === 'trial' || kind === 'one-time' || kind === 'monthly') return kind;
+  if (isTrialSubscription(sub)) return 'trial';
+  if (!sub || sub.planId === 'free') return 'one-time';
+  return 'monthly';
+}
+
+export interface VoiceQuotaView {
+  kind: VoiceQuotaKindView;
+  /** Screen subtitle under "Usage and quota". */
+  subtitle: string;
+  /** Hero explanation under the minutes-left number. */
+  heroSubtitle: string;
+  /** Unit line for the voice row ("x of y <unit>"). */
+  unit: string;
+  /** "How usage counts" banner body. */
+  howBody: string;
+  /** Shown when the voice limit is reached. */
+  limitReachedNote: string;
+  /** True only when a refill/reset date may be promised. */
+  promisesRefill: boolean;
+}
+
+export function voiceQuotaView(sub: SubscriptionLike | null | undefined): VoiceQuotaView {
+  const kind = voiceQuotaKindOf(sub);
+  const resetDate = sub?.usage?.resetDate ?? null;
+  if (kind === 'trial') {
+    const ends = sub?.trialEndsAt ? formatDate(sub.trialEndsAt) : '';
+    return {
+      kind,
+      subtitle: ends ? t('usageSubtitleTrial', { v0: ends }) : t('dailyLimitsResetAtMidnight'),
+      heroSubtitle: t('usageVoiceTrialSub', { v0: ends }),
+      unit: t('usageVoiceTrialUnit'),
+      howBody: t('usageHowTrial'),
+      limitReachedNote: t('limitReachedLessonsReviewsAndSavedWords'),
+      promisesRefill: false,
+    };
+  }
+  if (kind === 'one-time') {
+    // The whole point of this branch: no reset/refill promise, ever.
+    return {
+      kind,
+      subtitle: t('usageSubtitleOneTime'),
+      heroSubtitle: t('usageVoiceOneTimeSub'),
+      unit: t('usageVoiceOneTimeUnit'),
+      howBody: t('usageHowOneTime'),
+      limitReachedNote: t('usageLimitReachedOneTime'),
+      promisesRefill: false,
+    };
+  }
+  return {
+    kind,
+    subtitle: resetDate
+      ? t('voiceQuotaResets', { v0: formatDate(resetDate) })
+      : t('dailyLimitsResetAtMidnight'),
+    heroSubtitle: t('usageVoiceMonthlySub'),
+    unit: t('usageVoiceMonthlyUnit'),
+    howBody: t('usageHowMonthly'),
+    limitReachedNote: t('limitReachedLessonsReviewsAndSavedWords'),
+    promisesRefill: true,
+  };
+}
+
+export interface StreakFreezeLike {
+  available: boolean;
+  usedThisMonth: boolean;
+  usedOn: string | null;
+  resetDate: string | null;
+}
+
+export interface StreakFreezeView {
+  state: 'available' | 'used' | 'free';
+  /** Short status ("Available this month" / "Used on …"). */
+  status: string;
+  /** One-line row subtitle for SubscriptionManage. */
+  rowSubtitle: string;
+  /** Reset line for the Milestones card; null on Free. */
+  resetLabel: string | null;
+  /** Automatic-behaviour explanation. */
+  note: string;
+}
+
+/** Streak-freeze copy for Milestones + SubscriptionManage. The
+ *  server state wins; a missing payload derives from Premium-ness
+ *  (available) vs Free (not included) instead of guessing usage. */
+export function streakFreezeView(
+  freeze: StreakFreezeLike | null | undefined,
+  premium: boolean,
+): StreakFreezeView {
+  if (!premium && !freeze?.available && !freeze?.usedThisMonth) {
+    return {
+      state: 'free',
+      status: t('streakFreezeFreeNote'),
+      rowSubtitle: t('streakFreezeRowFree'),
+      resetLabel: null,
+      note: t('streakFreezeFreeNote'),
+    };
+  }
+  const resetLabel = freeze?.resetDate
+    ? t('streakFreezeResetOn', { v0: formatDate(freeze.resetDate) })
+    : null;
+  if (freeze?.usedThisMonth) {
+    const usedLabel = freeze.usedOn
+      ? t('streakFreezeUsedOn', { v0: formatDate(freeze.usedOn) })
+      : t('streakFreezeUsedThisMonth');
+    return {
+      state: 'used',
+      status: usedLabel,
+      rowSubtitle: freeze.resetDate
+        ? t('streakFreezeRowUsed', { v0: formatDate(freeze.resetDate) })
+        : usedLabel,
+      resetLabel,
+      note: t('streakFreezeAutoNote'),
+    };
+  }
+  return {
+    state: 'available',
+    status: t('streakFreezeAvailable'),
+    rowSubtitle: t('streakFreezeRowAvailable'),
+    resetLabel,
+    note: t('streakFreezeAutoNote'),
+  };
+}
+
+/** Legal draft banner gate: any version that names itself a draft
+ *  ("0.3-draft", "0.1-draft", "draft-2") shows the banner; a final
+ *  version ("1.0", "0.3") or a missing version does not. */
+export function isDraftLegalVersion(version: string | null | undefined): boolean {
+  if (!version) return false;
+  return /(^|[-_\s.])draft($|[-_\s.])/i.test(version.trim());
+}
+
+/** premium_activated fires only on a real paid activation inside
+ *  the session: previous state known and not paid, next state paid.
+ *  The trial starting (Free -> trial, or first load already in
+ *  trial) is NOT an activation; trial -> paid IS (conversion). */
+export function isPremiumActivationTransition(
+  prev: SubscriptionLike | null | undefined,
+  next: SubscriptionLike | null | undefined,
+): boolean {
+  if (!prev || !next) return false;
+  return !isPaidPremium(prev) && isPaidPremium(next);
+}
+
+/** Normalise the streak-freeze block shared by subscription and
+ *  progress; anything malformed becomes the honest empty state. */
+export function normalizeStreakFreeze(raw: unknown): StreakFreezeState {
+  const v = (raw ?? {}) as Partial<StreakFreezeState>;
+  return {
+    available: v.available === true,
+    usedThisMonth: v.usedThisMonth === true,
+    usedOn: typeof v.usedOn === 'string' && v.usedOn ? v.usedOn : null,
+    resetDate: typeof v.resetDate === 'string' && v.resetDate ? v.resetDate : null,
+  };
+}
+
+const VOICE_QUOTA_KINDS: readonly string[] = ['trial', 'one-time', 'monthly'];
+
+/**
+ * Normalise GET /me/subscription (activation contract): status may
+ * be 'trial', isTrial/trialEndsAt/trialDaysLeft describe the free
+ * 7-day trial, usage.voiceQuotaKind names the quota regime and
+ * usage.resetDate is null for the one-time free quota. Older
+ * payloads/snapshots missing the new fields derive them from
+ * plan/status instead of crashing or promising a refill.
+ */
+export function normalizeSubscription(raw: SubscriptionState): SubscriptionState {
+  const planId = raw.planId || 'free';
+  const premium = planId !== 'free';
+  const isTrial = raw.isTrial === true || raw.status === 'trial';
+  const status: SubscriptionState['status'] = isTrial
+    ? 'trial'
+    : raw.status === 'active' || raw.status === 'cancelled' || raw.status === 'free'
+      ? raw.status
+      : premium ? 'active' : 'free';
+  const usage = raw.usage ?? ({} as SubscriptionState['usage']);
+  const kind = usage.voiceQuotaKind;
+  const voiceQuotaKind: VoiceQuotaKind = kind && VOICE_QUOTA_KINDS.includes(kind)
+    ? kind
+    : isTrial ? 'trial' : premium ? 'monthly' : 'one-time';
+  return {
+    ...raw,
+    planId,
+    status,
+    isTrial,
+    trialEndsAt: isTrial && typeof raw.trialEndsAt === 'string' && raw.trialEndsAt
+      ? raw.trialEndsAt
+      : null,
+    trialDaysLeft: isTrial && typeof raw.trialDaysLeft === 'number'
+      ? Math.max(0, Math.floor(raw.trialDaysLeft))
+      : 0,
+    streakFreeze: normalizeStreakFreeze(raw.streakFreeze),
+    renewalDate: raw.renewalDate ?? null,
+    accessUntil: raw.accessUntil ?? null,
+    billingSource: raw.billingSource ?? '',
+    usage: {
+      ...usage,
+      voiceQuotaKind,
+      // One-time quota has no reset date; never surface a stale one.
+      resetDate: voiceQuotaKind === 'one-time'
+        ? null
+        : typeof usage.resetDate === 'string' && usage.resetDate ? usage.resetDate : null,
+    },
+    invoices: raw.invoices ?? [],
+  };
+}
+

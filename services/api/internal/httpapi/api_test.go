@@ -133,7 +133,7 @@ func errCode(body map[string]any) string {
 
 func TestE2EFlow(t *testing.T) {
 	_, ts := reset(t)
-	access, _, _ := register(t, ts, "sari@example.com")
+	access, _, sariID := register(t, ts, "sari@example.com")
 
 	// Onboarding bertahap: sedang -> selesai (+10 XP sekali).
 	code, body, raw := do(t, ts, "PUT", "/v1/me/onboarding", access, map[string]any{"goal": "daily"}, nil)
@@ -224,15 +224,21 @@ func TestE2EFlow(t *testing.T) {
 		t.Fatalf("best score turun: %v", lessons)
 	}
 
-	// Quota free 600: reserve 600, kedua ditolak, heartbeat, settle 420 -> sisa 180.
+	// Akun baru trial Premium penuh; sesudah trial free-once 1200:
+	// reserve 900 (cap sesi), kedua ditolak, heartbeat, settle 420 -> sisa 780.
+	_, body, raw = do(t, ts, "GET", "/v1/me/subscription", access, nil, nil)
+	if body["status"] != "trial" || body["quota"].(map[string]any)["availableSeconds"].(float64) != 18000 {
+		t.Fatalf("subscription trial salah: %s", raw)
+	}
+	expireTrial(t, sariID)
 	_, body, raw = do(t, ts, "GET", "/v1/me/subscription", access, nil, nil)
 	quota := body["quota"].(map[string]any)
-	if body["planId"] != "free" || quota["availableSeconds"].(float64) != 600 {
-		t.Fatalf("subscription free salah: %s", raw)
+	if body["planId"] != "free" || quota["availableSeconds"].(float64) != 1200 {
+		t.Fatalf("subscription free-once salah: %s", raw)
 	}
 	code, body, raw = do(t, ts, "POST", "/v1/voice/reservations", access,
-		map[string]any{"requestedSeconds": 600}, map[string]string{"Idempotency-Key": "res-1"})
-	if code != 201 || body["reservedSeconds"].(float64) != 600 || body["providerKey"] != "gemini_live" {
+		map[string]any{"requestedSeconds": 900}, map[string]string{"Idempotency-Key": "res-1"})
+	if code != 201 || body["reservedSeconds"].(float64) != 900 || body["providerKey"] != "gemini_live" {
 		t.Fatalf("reserve %d %s", code, raw)
 	}
 	resID := body["id"].(string)
@@ -253,8 +259,8 @@ func TestE2EFlow(t *testing.T) {
 	}
 	code, body, raw = do(t, ts, "POST", "/v1/voice/reservations/"+resID+"/settle", access,
 		map[string]any{"usedSeconds": 420}, nil)
-	if code != 200 || body["releasedSeconds"].(float64) != 180 ||
-		body["quota"].(map[string]any)["availableSeconds"].(float64) != 180 {
+	if code != 200 || body["releasedSeconds"].(float64) != 480 ||
+		body["quota"].(map[string]any)["availableSeconds"].(float64) != 780 {
 		t.Fatalf("settle 420 %d %s", code, raw)
 	}
 	_, body, _ = do(t, ts, "GET", "/v1/me/quota/ledger?limit=10", access, nil, nil)
@@ -526,7 +532,8 @@ func TestAdminProviderBudgetKeyAndGrant(t *testing.T) {
 
 func TestWebhookSettleAndHeartbeatExpiry(t *testing.T) {
 	s, ts := reset(t)
-	access, _, _ := register(t, ts, "webhook@example.com")
+	access, _, webhookUserID := register(t, ts, "webhook@example.com")
+	expireTrial(t, webhookUserID)
 	_, body, _ := do(t, ts, "POST", "/v1/voice/reservations", access,
 		map[string]any{"requestedSeconds": 600}, nil)
 	resID := body["id"].(string)
@@ -561,7 +568,7 @@ func TestWebhookSettleAndHeartbeatExpiry(t *testing.T) {
 		}
 	}
 	_, body, _ = do(t, ts, "GET", "/v1/me/subscription", access, nil, nil)
-	if body["quota"].(map[string]any)["availableSeconds"].(float64) != 500 {
+	if body["quota"].(map[string]any)["availableSeconds"].(float64) != 1100 {
 		t.Fatalf("settle webhook dobel/salah: %v", body["quota"])
 	}
 
@@ -579,7 +586,7 @@ func TestWebhookSettleAndHeartbeatExpiry(t *testing.T) {
 	}
 	s.now = realNow
 	_, body, _ = do(t, ts, "GET", "/v1/me/subscription", access, nil, nil)
-	if body["quota"].(map[string]any)["availableSeconds"].(float64) != 500 {
+	if body["quota"].(map[string]any)["availableSeconds"].(float64) != 1100 {
 		t.Fatalf("sisa reservasi kedaluwarsa tidak kembali: %v", body["quota"])
 	}
 }

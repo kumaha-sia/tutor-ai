@@ -74,17 +74,20 @@ test('[API] learner ditolak dari endpoint admin', async () => {
 test('[UI] admin login + jelajah semua halaman', async ({ page }) => {
   test.setTimeout(120_000);
   await loginAdminUI(page, ADMIN_EMAIL, ADMIN_PASSWORD);
-  await expectText(page, /Dashboard/i, 20_000);
+  // Label admin Bahasa Indonesia (Sidebar PAGES); tes lama mencari
+  // "Dashboard/Analytics/..." dan gagal sejak label diganti.
+  await expectText(page, /Ringkasan/i, 20_000);
 
   const pages = [
-    ['Analytics', /Analytics|Funnel|Retensi|Retention/i],
-    ['Users', new RegExp(LEARNER.email.replace('.', '\\.'))],
-    ['AI Providers', /Gemini|Provider/i],
-    ['Payments', /Payment|Pembayaran|Midtrans/i],
-    ['Curriculum', /Kurikulum|Curriculum|A1/i],
-    ['Audit Log', /Audit/i],
-    ['Support', /E2E support message|Support/i],
-    ['Dashboard', /Dashboard|Premium|Pengguna/i],
+    ['Analitik', /Analitik|Funnel|Retensi/i],
+    ['Pengguna', new RegExp(LEARNER.email.replace('.', '\\.'))],
+    ['Penyedia AI', /Gemini|Penyedia/i],
+    ['Pembayaran', /Pembayaran|Midtrans/i],
+    ['Kurikulum', /Kurikulum|A1/i],
+    ['Log Audit', /Audit/i],
+    ['Keamanan', /Autentikasi dua faktor \(MFA\)/i],
+    ['Dukungan', /E2E support message|Dukungan/i],
+    ['Ringkasan', /Ringkasan|Premium|Pengguna/i],
   ];
   for (const [label, marker] of pages) {
     await page.getByRole('button', { name: new RegExp(`^${label}$`) }).first().click();

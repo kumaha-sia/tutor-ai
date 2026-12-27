@@ -49,6 +49,14 @@ func (s *Server) getMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user["profile"] = profileEN(*p)
+	enabled, verified, err := s.mfaSessionState(r.Context(), claims(r).Subject, claims(r).SessionID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	for k, v := range mfaFields(enabled, verified) {
+		user[k] = v
+	}
 	writeJSON(w, http.StatusOK, user)
 }
 

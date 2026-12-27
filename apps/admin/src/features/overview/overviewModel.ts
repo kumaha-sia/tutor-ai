@@ -11,6 +11,7 @@ export interface OverviewModel {
   voice7: unknown;
   costTodayMicro: unknown;
   premiumUsers: unknown;
+  trialUsers: unknown;
   totalUsers: unknown;
   revenue7Minor: unknown;
   revenueTodayMinor: unknown;
@@ -55,6 +56,8 @@ export function toOverviewModel(overview: Overview): OverviewModel {
       "estimatedCostMicroUsd",
     ]),
     premiumUsers: pickNested(overview, ["premiumUsers", "premiumUserCount", "premiumCount"]),
+    /* Trial aktif (belum berbayar) terpisah dari Premium berbayar. */
+    trialUsers: pickNested(overview, ["trialUsers", "trialUserCount", "trialCount"]),
     totalUsers: pickNested(overview, ["totalUsers", "usersTotal"]),
     revenue7Minor: pickNested(overview, ["revenue7dMinor"]),
     revenueTodayMinor: pickNested(overview, ["revenueTodayMinor"]),

@@ -24,3 +24,15 @@ test("overview lama tanpa revenue tidak mengarang angka", () => {
   assert.equal(model.revenue7Minor, undefined);
   assert.equal(model.revenueTodayMinor, undefined);
 });
+
+test("trialUsers terbaca dari totals, terpisah dari Premium berbayar", () => {
+  const model = toOverviewModel({
+    totals: { totalUsers: 10, premiumUsers: 2, trialUsers: 3 },
+    daily: [],
+    recentUsers: [],
+  });
+  assert.equal(model.trialUsers, 3);
+  assert.equal(model.premiumUsers, 2);
+  const lama = toOverviewModel({ totals: { totalUsers: 1 }, daily: [], recentUsers: [] });
+  assert.equal(lama.trialUsers, undefined);
+});

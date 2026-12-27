@@ -12,8 +12,7 @@ import {
 } from '../components/ui';
 import { useApp, useAsync, useStrings } from '../state/AppContext';
 import { DEMO_MODE, repository } from '../data/index';
-import { apiRequest } from '../data/httpClient';
-import { DataExportResult, errorMessage, fieldErrors, userApi } from '../data/api';
+import { DataExportResult, errorMessage, fieldErrors, legalApi, userApi } from '../data/api';
 import { Platform, Share } from 'react-native';
 import { formatNumber, t, tPhrase } from '../i18n/strings';
 import { pushCopyKey } from '../data/pushCore';
@@ -23,7 +22,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { emailError, formatDate, formatDateTime, formatDurationMinutes, formatTime, lessonRoute, ScreenProps, skillLabel } from './shared';
 import { DueReviewsCard, MasteryList } from './adaptive';
 import { masteryFor } from '../domain/adaptive';
-import { appearancePreview, avatarInitials, dayShortLabel, capProfileNameInput, deleteAccountErrorCopy, exportContentsLabel, formatBytes, goalCountLabel, inboxLabel, levelDisplayLabel, plural, PROFILE_NAME_MAX, profileFieldErrors, profileNameError, REMINDER_TIMES, SUPPORT_MESSAGE_MAX, SUPPORT_SENT_BODY_API, SUPPORT_SENT_BODY_DEMO, supportMessageError } from '../domain/format';
+import { appearancePreview, avatarInitials, dayShortLabel, capProfileNameInput, deleteAccountErrorCopy, exportContentsLabel, formatBytes, goalCountLabel, inboxLabel, isDraftLegalVersion, isTrialSubscription, levelDisplayLabel, plural, premiumTrialUntilLabel, PROFILE_NAME_MAX, profileFieldErrors, profileNameError, REMINDER_TIMES, streakFreezeView, SUPPORT_MESSAGE_MAX, SUPPORT_SENT_BODY_API, SUPPORT_SENT_BODY_DEMO, supportMessageError } from '../domain/format';
 
 /* ---------------- G1 Progress overview ---------------- */
 export function ProgressOverviewScreen({ nav }: ScreenProps) {
@@ -352,11 +351,30 @@ export function MilestonesScreen({ nav }: ScreenProps) {
     achieved: DEMO_MODE ? metricValue(m.metric) >= m.target : Boolean(m.achieved),
   }));
   const earned = rows.filter((m) => m.achieved);
+  // Streak freeze (Premium, automatic): progress payload wins,
+  // subscription payload is the fallback.
+  const freezeView = streakFreezeView(
+    state.progress.streakFreeze ?? state.subscription.streakFreeze,
+    state.subscription.planId !== 'free',
+  );
   const next = rows.filter((m) => !m.achieved)
     .sort((a, b) => (b.value / b.target) - (a.value / a.target))[0];
   return (
     <Page>
       <ScreenHeader title={t('milestones4AB6')} subtitle={t('encouragementNeverPressure')} onBack={nav.goBack} />
+      <Card tone="soft" style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <IconTile icon="snow" size={46} toneKey="streak-freeze" />
+        <View style={{ flex: 1, gap: 2 }}>
+          <AppText variant="bodyMedium" style={{ fontWeight: '800' }}>{t('streakFreezeTitle')}</AppText>
+          <AppText variant="caption" color="secondary">{freezeView.status}</AppText>
+          {freezeView.resetLabel ? (
+            <AppText variant="caption" color="tertiary">{freezeView.resetLabel}</AppText>
+          ) : null}
+          <AppText variant="caption" color="secondary">{freezeView.note}</AppText>
+        </View>
+        <Badge label={freezeView.state === 'available' ? '1' : '0'}
+          tone={freezeView.state === 'available' ? 'success' : 'soft'} />
+      </Card>
       {milestones.loading ? <LoadingList />
         : milestones.error ? <ErrorState message={milestones.error} onRetry={milestones.retry} />
         : (
@@ -412,7 +430,8 @@ export function ProfileOverviewScreen({ nav }: ScreenProps) {
         title={state.user.name} subtitle={state.user.email}>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           <Badge label={state.user.levelSource === 'none' ? t('levelNotPlacedYet') : t('est', { v0: levelDisplayLabel(state.user.estimatedLevel, state.user.levelSource) })} tone="white" />
-          <Badge label={state.subscription.planId === 'free' ? t('freePlan') : 'Premium'} tone="white" />
+          <Badge label={state.subscription.planId === 'free' ? t('freePlan')
+            : premiumTrialUntilLabel(state.subscription) ?? 'Premium'} tone="white" />
         </View>
         <AppText variant="caption" color="#EDE9FF">
           {t('goal')} {state.onboarding.goals.length ? state.onboarding.goals.map((g) => tPhrase(g[0].toUpperCase() + g.slice(1))).join(', ') : t('notSetYet')} ·
@@ -439,7 +458,9 @@ export function ProfileOverviewScreen({ nav }: ScreenProps) {
       <Card>
         <ListRow icon="ribbon-outline" title={t('subscription')}
           subtitle={state.subscription.planId === 'free' ? t('freePlan')
-            : `${state.subscription.planName ?? 'Premium'} · ${state.subscription.status === 'cancelled' ? t('cancelledAccessUntilPeriodEnd') : t('active')}`}
+            : isTrialSubscription(state.subscription)
+              ? (premiumTrialUntilLabel(state.subscription) ?? t('premiumTrialBadge'))
+              : `${state.subscription.planName ?? 'Premium'} · ${state.subscription.status === 'cancelled' ? t('cancelledAccessUntilPeriodEnd') : t('active')}`}
           onPress={() => nav.navigate({ name: 'SubscriptionManage' })} />
         <Divider />
         <ListRow icon="pie-chart-outline" title={t('usageAndQuota')}
@@ -1181,7 +1202,7 @@ export function LegalDocScreen({ nav, doc }: ScreenProps & { doc: 'terms' | 'pri
   const remote = useAsync(
     () => (DEMO_MODE
       ? Promise.resolve(null)
-      : apiRequest<{ version?: string; title?: string; body: string; updatedAt?: string }>(`/legal/${doc}`)),
+      : legalApi.get(doc)),
     [doc],
   );
   return (
@@ -1198,7 +1219,7 @@ export function LegalDocScreen({ nav, doc }: ScreenProps & { doc: 'terms' | 'pri
         : remote.error ? <ErrorState message={remote.error} onRetry={remote.retry} />
         : (
           <Card>
-            {remote.data?.version?.includes('draft') ? (
+            {isDraftLegalVersion(remote.data?.version) ? (
               <Banner tone="warning" icon="document-text-outline" title={t('draftDocument')}
                 body={t('thisTextIsAWorkingDraftAnd')} />
             ) : null}

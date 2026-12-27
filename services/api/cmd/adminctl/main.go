@@ -2,6 +2,8 @@
 //   - create-admin (ADMIN_EMAIL, ADMIN_PASSWORD env)
 //   - issue-reset-code <email>   one-time reset code, printed once
 //   - issue-verify-code <email>  one-time verify code, printed once
+//   - reset-mfa <email>          hapus MFA admin + cabut semua sesi
+//     (pemulihan operator, teraudit)
 //
 // The issue-* commands are the manual recovery path while no SMTP
 // mailbox exists (docs/bmad/20 §5.1): the operator delivers the code
@@ -21,7 +23,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		log.Fatal("usage: adminctl create-admin | issue-reset-code <email> | issue-verify-code <email>")
+		log.Fatal("usage: adminctl create-admin | issue-reset-code <email> | issue-verify-code <email> | reset-mfa <email>")
 	}
 	cfg, err := platform.LoadConfig()
 	if err != nil {
@@ -64,7 +66,19 @@ func main() {
 		}
 		// Printed exactly once, to the operator terminal only.
 		fmt.Printf("%s code for %s: %s\n", kind, os.Args[2], code)
+	case "reset-mfa":
+		if len(os.Args) < 3 {
+			log.Fatal("usage: adminctl reset-mfa <email>")
+		}
+		found, err := store.ResetAdminMFA(ctx, pool, os.Args[2])
+		if err != nil {
+			log.Fatalf("reset-mfa: %v", err)
+		}
+		if !found {
+			log.Fatal("reset-mfa: akun tidak ditemukan untuk email itu")
+		}
+		log.Printf("MFA direset untuk %s; semua sesi dicabut, login ulang tanpa MFA", os.Args[2])
 	default:
-		log.Fatal("usage: adminctl create-admin | issue-reset-code <email> | issue-verify-code <email>")
+		log.Fatal("usage: adminctl create-admin | issue-reset-code <email> | issue-verify-code <email> | reset-mfa <email>")
 	}
 }

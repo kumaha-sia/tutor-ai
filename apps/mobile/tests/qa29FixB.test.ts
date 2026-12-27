@@ -25,8 +25,8 @@ test('S2/DS6: assessments usage is cooldown-honest, never Unlimited', () => {
 });
 
 test('S2/DR6: demo plans use locked prices and honest course claims', () => {
-  const annual = plans.find((p) => p.id === 'pro-annual');
-  const monthly = plans.find((p) => p.id === 'pro-monthly');
+  const annual = plans.find((p) => p.id === 'premium-annual');
+  const monthly = plans.find((p) => p.id === 'premium');
   assert.equal(annual?.priceLabel, 'Rp399.000');
   assert.equal(annual?.amountMinor, 399000);
   assert.equal(monthly?.priceLabel, 'Rp49.000');
