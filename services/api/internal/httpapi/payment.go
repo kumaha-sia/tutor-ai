@@ -204,6 +204,12 @@ func (s *Server) paymentAdapter() paymentAdapter {
 // yang sama dan mencoba lagi ke gateway — bukan insert baru yang
 // menabrak unique index (500).
 func (s *Server) createCheckout(w http.ResponseWriter, r *http.Request) {
+	// Burst fence per akun+IP (docs/bmad/78): checkout memanggil
+	// gateway; 10/menit jauh di atas pemakaian sah (termasuk retry
+	// idempoten), bot order-spam kena 429.
+	if !s.rateLimitExpensive(w, r, "checkout", 10) {
+		return
+	}
 	var req struct {
 		PlanID string `json:"planId"`
 	}
@@ -481,6 +487,17 @@ func (s *Server) paymentWebhook(w http.ResponseWriter, r *http.Request) {
 	expected := midtransSignature(n.OrderID, n.StatusCode, n.GrossAmount, cfg.SignatureSecret)
 	if subtle.ConstantTimeCompare([]byte(expected),
 		[]byte(strings.ToLower(strings.TrimSpace(n.SignatureKey)))) != 1 {
+		// Tercatat untuk alert admin (docs/bmad/78): sebelumnya
+		// kegagalan signature tidak meninggalkan jejak di DB.
+		// Pagu 200/jam supaya penyerang tidak membanjiri audit_log.
+		ip, _ := ctx.Value(ctxClientIP).(string)
+		ua, _ := ctx.Value(ctxUserAgent).(string)
+		_, _ = s.pool.Exec(ctx, `INSERT INTO audit_log(id,actor_id,action,target,detail,ip_address,user_agent)
+			SELECT $1,NULL,'payment.webhook_invalid_signature',$2,'{}'::jsonb,$3,$4
+			WHERE (SELECT COUNT(*) FROM audit_log
+			       WHERE action='payment.webhook_invalid_signature'
+			         AND created_at > now() - interval '1 hour') < 200`,
+			platform.NewUUID(), n.OrderID, ip, ua)
 		writeErr(w, r, http.StatusForbidden, "INVALID_SIGNATURE", "Invalid payment signature", nil)
 		return
 	}

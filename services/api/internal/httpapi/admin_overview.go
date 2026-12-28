@@ -227,6 +227,13 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Alert pasif dari tabel nyata (docs/bmad/78); selalu array.
+	alerts, err := s.computeAlerts(ctx, now)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"generatedAt": iso(now),
 		"days":        days,
@@ -243,6 +250,7 @@ func (s *Server) adminOverview(w http.ResponseWriter, r *http.Request) {
 		},
 		"daily":       daily,
 		"recentUsers": recent,
+		"alerts":      alerts,
 	})
 }
 
