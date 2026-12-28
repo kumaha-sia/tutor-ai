@@ -270,9 +270,7 @@ func (s *Server) lookupSpeechIdem(ctx context.Context, tx pgx.Tx, userID, kind, 
 
 func (s *Server) assessPronunciation(w http.ResponseWriter, r *http.Request) {
 	userID := claims(r).Subject
-	if !s.rl.allow("pron:"+userID, 20, time.Minute, s.now()) {
-		w.Header().Set("Retry-After", "60")
-		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many requests", nil)
+	if !s.rateLimitExpensive(w, r, "pron", 20) {
 		return
 	}
 	var req struct {
@@ -389,9 +387,7 @@ func (s *Server) assessPronunciation(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) synthesizeTTS(w http.ResponseWriter, r *http.Request) {
 	userID := claims(r).Subject
-	if !s.rl.allow("tts:"+userID, 30, time.Minute, s.now()) {
-		w.Header().Set("Retry-After", "60")
-		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many requests", nil)
+	if !s.rateLimitExpensive(w, r, "tts", 30) {
 		return
 	}
 	var req struct {

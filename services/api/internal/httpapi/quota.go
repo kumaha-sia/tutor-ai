@@ -544,6 +544,11 @@ type reserveReq struct {
 }
 
 func (s *Server) createReservation(w http.ResponseWriter, r *http.Request) {
+	// Burst fence per akun+IP (docs/bmad/78). Heartbeat/settle
+	// sengaja tidak dibatasi: memutus sesi live yang sah lebih buruk.
+	if !s.rateLimitExpensive(w, r, "voice-reserve", 20) {
+		return
+	}
 	var req reserveReq
 	if r.ContentLength > 0 && !decode(w, r, &req) {
 		return

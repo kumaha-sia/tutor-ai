@@ -718,6 +718,22 @@ func (rl *rateLimiter) allow(key string, max int, window time.Duration, now time
 	return true
 }
 
+// rateLimitExpensive bounds costly provider/payment endpoints per
+// account AND per IP (SECURITY_GATE item 5, docs/bmad/78): a valid
+// account hammering voice/TTS/pronunciation/tutor/writing/checkout
+// hits 429 before burning provider budget, and many accounts behind
+// one IP (bot farm) hit the IP ceiling (3x the account ceiling).
+// Quota/budget remain the daily cost fence; this is the burst fence.
+func (s *Server) rateLimitExpensive(w http.ResponseWriter, r *http.Request, scope string, maxPerUser int) bool {
+	if !s.rl.allow(scope+":"+claims(r).Subject, maxPerUser, time.Minute, s.now()) ||
+		!s.rl.allow(scope+"-ip:"+s.clientIP(r), maxPerUser*3, time.Minute, s.now()) {
+		w.Header().Set("Retry-After", "60")
+		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many requests", nil)
+		return false
+	}
+	return true
+}
+
 // rateLimitUser is the shared per-account limiter for sensitive
 // password-bearing endpoints (change/export/delete/reauth).
 func (s *Server) rateLimitUser(w http.ResponseWriter, r *http.Request, scope, userID string, max int, window time.Duration) bool {
