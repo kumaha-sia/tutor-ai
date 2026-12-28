@@ -108,6 +108,13 @@ export interface RequestOptions {
   timeoutMs?: number;
   /** Internal: prevents refresh loops. */
   isRetry?: boolean;
+  /**
+   * Internal: when false, this request never drives the offline
+   * banner. Only the fire-and-forget warm-up ping sets it (doc 80):
+   * its result is intentionally ignored, and a ping that completes
+   * after a successful bootstrap must not light a stale banner.
+   */
+  reportConnectivity?: boolean;
 }
 
 async function rawRequest<T>(path: string, opts: RequestOptions): Promise<T> {
@@ -138,7 +145,7 @@ async function rawRequest<T>(path: string, opts: RequestOptions): Promise<T> {
       signal: controller.signal,
     });
   } catch {
-    connectivityHandler?.(false);
+    if (opts.reportConnectivity !== false) connectivityHandler?.(false);
     // Our own abort = timeout (host slow/waking), anything else =
     // unreachable. The copy must not blame the user's connection for
     // a server that simply did not answer in time.
@@ -151,7 +158,8 @@ async function rawRequest<T>(path: string, opts: RequestOptions): Promise<T> {
 
   // Gateway 502/503/504 without envelope is handled below as waking;
   // any other HTTP response means the API itself answered.
-  if (!(response.status >= 502 && response.status <= 504)) connectivityHandler?.(true);
+  if (!(response.status >= 502 && response.status <= 504)
+    && opts.reportConnectivity !== false) connectivityHandler?.(true);
   if (response.status === 204) return undefined as T;
   const text = await response.text().catch(() => '');
   let parsed: unknown = null;
@@ -166,7 +174,7 @@ async function rawRequest<T>(path: string, opts: RequestOptions): Promise<T> {
     // (e.g. provider not configured), which always carries an envelope.
     const gatewayWaking = !envelope
       && (response.status === 502 || response.status === 503 || response.status === 504);
-    connectivityHandler?.(!gatewayWaking);
+    if (opts.reportConnectivity !== false) connectivityHandler?.(!gatewayWaking);
     throw new RepositoryError(
       envelope?.code ?? (gatewayWaking ? 'SERVER_WAKING'
         : response.status === 404 ? 'NOT_FOUND' : 'SERVICE_UNAVAILABLE'),
@@ -279,6 +287,9 @@ let warmUpStarted = false;
  * Fire-and-forget health ping (web load): wakes a paused API host
  * early. Uses apiRequest so it inherits the GET retry/backoff; the
  * result is intentionally ignored — bootstrap surfaces real errors.
+ * It must not drive the offline banner either (doc 80): a ping that
+ * started before the host woke can finish failing after bootstrap
+ * already succeeded, which lit a stale banner on Welcome.
  */
 export function warmUpApi(): void {
   if (warmUpStarted || !API_BASE_URL) return;
@@ -286,7 +297,8 @@ export function warmUpApi(): void {
   // network console noise with no benefit).
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   warmUpStarted = true;
-  void apiRequest('/health', { auth: false }).catch(() => undefined);
+  void apiRequest('/health', { auth: false, reportConnectivity: false })
+    .catch(() => undefined);
 }
 
 /** Unwrap a cursor-paginated list, following nextCursor (bounded). */

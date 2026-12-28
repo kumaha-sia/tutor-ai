@@ -772,8 +772,10 @@ export function AppProvider({ children }: React.PropsWithChildren) {
         sessionNotice: t('yourSessionExpiredSoYouWereSigned'),
       }));
     });
-    // Any transport failure/success updates the offline banner (S8),
-    // including the cold-start health ping and signed-out screens.
+    // Any real request's transport failure/success updates the
+    // offline banner (S8), signed-out screens included. The
+    // cold-start health ping is excluded (doc 80): its ignored
+    // result finishing late must not light a stale banner.
     setConnectivityHandler((online) => {
       patch((s) => (s.offline === !online ? s : { ...s, offline: !online }));
     });

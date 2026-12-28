@@ -45,6 +45,11 @@ test('[API] tema default light + i18n ID/EN lewat preferences', async () => {
 
 test('[UI] home tampil terang (tema light default) untuk sesi baru', async ({ page }) => {
   await loginLearnerUI(page);
+  // Paku layar Home dulu (doc 80): loginLearnerUI bisa kembali saat
+  // input email hilang di transisi pasca-login, sebelum Home
+  // ter-render — tanpa ini luminansi bisa mengukur layar
+  // transisi/SignIn yang terang dan lulus palsu.
+  await expect(page.getByRole('tab').first()).toBeVisible({ timeout: 20_000 });
   // Luminansi latar body/root harus terang, bukan navy gelap.
   const luminance = await page.evaluate(() => {
     // Latar body/root sering transparan (gradien di anak); ambil elemen
