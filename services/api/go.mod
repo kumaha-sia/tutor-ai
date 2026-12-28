@@ -3,7 +3,7 @@ module github.com/kumaha-sia/tutor-ai/services/api
 go 1.26.0
 
 require (
-	github.com/coder/websocket v1.8.13
+	github.com/coder/websocket v1.8.17
 	github.com/jackc/pgx/v5 v5.9.2
 	golang.org/x/crypto v0.62.0
 )
