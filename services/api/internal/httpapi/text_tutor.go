@@ -852,7 +852,8 @@ func (s *Server) postConversationMessage(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	userID, convID := claims(r).Subject, r.PathValue("id")
-	if !s.rl.allow("text-msg:"+userID, 20, time.Minute, s.now()) {
+	if !s.rl.allow("text-msg:"+userID, 20, time.Minute, s.now()) ||
+		!s.rl.allow("text-msg-ip:"+s.clientIP(r), 60, time.Minute, s.now()) {
 		w.Header().Set("Retry-After", "60")
 		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Max 20 messages per minute", nil)
 		return
@@ -1213,9 +1214,7 @@ func (s *Server) writingFeedback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := claims(r).Subject
-	if !s.rl.allow("writing:"+userID, 20, time.Minute, s.now()) {
-		w.Header().Set("Retry-After", "60")
-		writeErr(w, r, http.StatusTooManyRequests, "RATE_LIMITED", "Too many requests", nil)
+	if !s.rateLimitExpensive(w, r, "writing", 20) {
 		return
 	}
 	idem := r.Header.Get("Idempotency-Key")
