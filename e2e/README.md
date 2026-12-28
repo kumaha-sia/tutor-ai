@@ -111,3 +111,11 @@ lain; `run.sh` mengarahkan temp build Go/Metro (`GOTMPDIR`/`TMPDIR`)
 ke `~/.cache/lerivo-e2e/` agar link tidak gagal "no space left".
 Folder kerja e2e sendiri ±100MB (bin Go + pgdata + build FE) dan
 dihapus saat sukses.
+
+Cache Metro di `~/.cache/lerivo-e2e/tmp` persisten antar-run dan
+cache key-nya tidak mencakup `EXPO_PUBLIC_*`; karena itu export
+learner di `run.sh` selalu `--clear` dan diikuti assertion bahwa
+`EXPO_PUBLIC_API_URL` ter-bake di bundle persis `/v1`. Tanpa itu,
+transform dari build lain yang berbagi `TMPDIR` (mis. build deploy)
+bisa membake URL API asing dan semua tes UI learner gagal "server
+tidak dapat dicapai" padahal API sehat (doc 79).

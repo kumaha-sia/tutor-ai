@@ -92,7 +92,9 @@ lewat connector (izin workflow 403) — lihat status push di bawah.
   sesi). Kegagalan yang sama ter-reproduksi di HEAD bersih sebelum
   slice ini (stash perubahan, jalankan spec 01: UI login tetap
   gagal), jadi ini kondisi VM hari ini, bukan regresi slice;
-  dicatat jujur, bukan diklaim 42/42.
+  dicatat jujur, bukan diklaim 42/42. (Root cause ditemukan dan
+  diperbaiki sesudahnya: cache Metro basi membake URL InstaBox ke
+  bundle learner e2e; suite kembali 42/42 — doc 79.)
 - SECURITY_GATE diperbarui: item 5 dan 22 tercentang dengan bukti;
   item 21 dan 23 dicatat sebagian dengan sisa persisnya.
 

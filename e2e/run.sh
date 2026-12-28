@@ -171,14 +171,42 @@ else
   ensure_deps "$ROOT/apps/mobile" mobile
   ensure_deps "$ROOT/apps/admin" admin
   echo "[e2e] expo export web (EXPO_PUBLIC_API_URL=/v1 same-origin)"
+  # --clear WAJIB: EXPO_PUBLIC_* di-inline saat transform Metro dan
+  # cache key Metro tidak mencakup env var. Tanpa --clear, transform
+  # config.ts dari build lain yang berbagi TMPDIR (mis. build deploy
+  # InstaBox 27 Des 2026) dipakai ulang dan bundle learner membake
+  # URL API asing — 8 tes UI learner gagal "server tidak dapat
+  # dicapai" padahal API sehat (doc 79). Assertion di bawah menjaga
+  # regresi ini gagal keras di build, bukan jadi timeout UI.
   (cd "$ROOT/apps/mobile" && CI=1 EXPO_PUBLIC_API_URL=/v1 \
-    npx expo export --platform web --output-dir "$WORK/learner" >"$WORK/logs/expo-export.log" 2>&1) \
+    npx expo export --platform web --clear --output-dir "$WORK/learner" >"$WORK/logs/expo-export.log" 2>&1) \
     || { tail -n 40 "$WORK/logs/expo-export.log" >&2; exit 1; }
   echo "[e2e] admin vite build --base=/admin/"
   (cd "$ROOT/apps/admin" && npx vite build --base=/admin/ --outDir "$WORK/admin" --emptyOutDir \
     >"$WORK/logs/admin-build.log" 2>&1) \
     || { tail -n 40 "$WORK/logs/admin-build.log" >&2; exit 1; }
 fi
+# Assertion anti-cache-basi (juga untuk E2E_REUSE_BUILD): nilai
+# EXPO_PUBLIC_API_URL yang ter-bake di bundle learner harus persis
+# "/v1" (same-origin gateway e2e). Format ter-compile saat ini:
+# normaliseBaseUrl(t){...}("/v1") — bila format berubah, assertion
+# gagal keras dan harus diperbarui, bukan diam-diam lolos.
+node -e '
+  const fs = require("fs"), path = require("path");
+  const dir = path.join(process.argv[1], "learner/_expo/static/js/web");
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith(".js"));
+  let baked = null;
+  for (const f of files) {
+    const src = fs.readFileSync(path.join(dir, f), "utf8");
+    const m = src.match(/normaliseBaseUrl[\s\S]{0,400}?\}\("([^"]*)"\)/);
+    if (m) { baked = m[1]; break; }
+  }
+  if (baked !== "/v1") {
+    console.error(`[e2e] GAGAL: EXPO_PUBLIC_API_URL ter-bake di bundle learner = ${JSON.stringify(baked)}, harus "/v1". Kemungkinan cache Metro basi (build tanpa --clear / TMPDIR berbagi build lain).`);
+    process.exit(1);
+  }
+  console.log("[e2e] bundle learner terverifikasi: EXPO_PUBLIC_API_URL=/v1");
+' "$WORK"
 ensure_deps "$E2E_DIR" e2e
 
 # --- jalankan stack ---
