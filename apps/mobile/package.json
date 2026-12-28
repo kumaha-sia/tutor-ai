@@ -55,7 +55,7 @@
     "@expo/vector-icons": "^14.0.4",
     "expo": "~52.0.0",
     "expo-asset": "~11.0.1",
-    "expo-constants": "17.0.8",
+    "expo-constants": "58.0.16",
     "expo-font": "~13.0.4",
     "expo-linear-gradient": "~14.0.2",
     "expo-notifications": "0.29.14",
