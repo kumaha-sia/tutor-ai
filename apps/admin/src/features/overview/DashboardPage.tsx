@@ -1,6 +1,7 @@
 import type { Overview } from "../../domain/types";
 import { flattenProviders } from "../../domain/providers";
 import { EmptyView, ErrorView, LoadingView, PlanBadge, UserCell, roleLabel } from "../../shared/components/ui";
+import { Icon } from "../../shared/components/Icon";
 import { fmtCompact, fmtDate, fmtDateTime, fmtNum, fmtUsdFromMicro, pick } from "../../shared/lib/format";
 import { ProviderHealthList } from "../providers/components/ProviderHealthList";
 import { KpiCard } from "./components/KpiCard";
@@ -13,7 +14,7 @@ export function DashboardPage({
   days: number;
   onDaysChange: (days: number) => void;
   onOverview: (data: Overview, days: number) => void;
-  onNavigate: (page: "users" | "providers") => void;
+  onNavigate: (page: "users" | "providers" | "payments" | "audit") => void;
 }) {
   const { loading, error, model, providers, providersError, reload } = useOverview(days, onOverview);
 
@@ -28,6 +29,30 @@ export function DashboardPage({
 
   return (
     <>
+      {/* Alert pasif dari server (docs/bmad/78): critical merah,
+          warning kuning; kosong = tidak ada banner. */}
+      {model.alerts.map((a) => (
+        <div
+          key={a.code + a.message}
+          className={a.severity === "critical" ? "alert error" : "warn-strip"}
+          role="alert"
+          style={a.severity === "critical" ? undefined : { marginBottom: 16 }}
+        >
+          <Icon name="warn" />
+          <span style={{ flex: 1 }}>
+            {a.message}
+            {a.window ? <span style={{ opacity: 0.75 }}> · {a.window}</span> : null}
+          </span>
+          {a.targetPage === "providers" || a.targetPage === "payments" || a.targetPage === "audit" ? (
+            <button
+              type="button" className="btn btn-ghost btn-sm"
+              onClick={() => onNavigate(a.targetPage as "providers" | "payments" | "audit")}
+            >
+              Lihat
+            </button>
+          ) : null}
+        </div>
+      ))}
       <div className="grid-kpi">
         <KpiCard
           cls="violet" icon="users" label="Pengguna aktif" value={fmtNum(model.active7)}

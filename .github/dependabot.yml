@@ -1,0 +1,26 @@
+# Pembaruan dependensi mingguan (SECURITY_GATE item 23, docs/bmad/78).
+# PR Dependabot tetap harus lulus gerbang CI (govulncheck + npm audit
+# high+) dan suite penuh sebelum merge; major Expo/React Native
+# ditangani manual per SDK, bukan auto-merge.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /services/api
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /apps/mobile
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /apps/admin
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /e2e
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

@@ -270,6 +270,7 @@ tbody tr:hover{background:rgba(99,102,241,.08)}
 .alert.error{background:rgba(244,63,94,.12);border:1px solid rgba(251,113,133,.45);color:#fecdd3}
 .alert.info{background:rgba(139,92,246,.14);border:1px solid rgba(167,139,250,.45);color:#ddd6fe}
 .alert.success{background:rgba(16,185,129,.12);border:1px solid rgba(52,211,153,.45);color:#a7f3d0}
+.alert svg{width:20px;height:20px;flex:0 0 20px;margin-top:1px}
 
 /* ---------- providers page ---------- */
 .cap-group{margin-bottom:26px}

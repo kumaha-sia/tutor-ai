@@ -1,7 +1,7 @@
 /* Pemetaan murni respons overview -> model tampilan (tanpa fetch/DOM).
    Pendapatan nyata dari payment_orders (net refund) di revenue*Minor;
    KPI Premium aktif tetap jumlah pengguna, bukan pendapatan. */
-import type { AdminUser, DailyPoint, Overview } from "../../domain/types.ts";
+import type { AdminAlert, AdminUser, DailyPoint, Overview } from "../../domain/types.ts";
 import { pick, pickNested } from "../../shared/lib/format.ts";
 
 export interface OverviewModel {
@@ -16,6 +16,7 @@ export interface OverviewModel {
   revenue7Minor: unknown;
   revenueTodayMinor: unknown;
   recentUsers: AdminUser[];
+  alerts: AdminAlert[];
 }
 
 export function normalizeDaily(overview: Overview): DailyPoint[] {
@@ -62,5 +63,23 @@ export function toOverviewModel(overview: Overview): OverviewModel {
     revenue7Minor: pickNested(overview, ["revenue7dMinor"]),
     revenueTodayMinor: pickNested(overview, ["revenueTodayMinor"]),
     recentUsers: Array.isArray(recent) ? (recent as AdminUser[]) : [],
+    alerts: normalizeAlerts(overview.alerts),
   };
+}
+
+/* Alert server diteruskan apa adanya (critical dulu); entri rusak
+   dibuang, bukan dikarang. Overview lama tanpa alerts = kosong. */
+export function normalizeAlerts(raw: unknown): AdminAlert[] {
+  if (!Array.isArray(raw)) return [];
+  const alerts = raw.filter(
+    (a): a is AdminAlert =>
+      typeof a === "object" && a !== null &&
+      typeof (a as AdminAlert).code === "string" &&
+      typeof (a as AdminAlert).message === "string" &&
+      ((a as AdminAlert).severity === "critical" ||
+        (a as AdminAlert).severity === "warning"),
+  );
+  return [...alerts].sort((a, b) =>
+    a.severity === b.severity ? 0 : a.severity === "critical" ? -1 : 1,
+  );
 }

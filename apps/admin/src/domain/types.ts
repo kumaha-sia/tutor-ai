@@ -111,6 +111,17 @@ export interface AdminUser {
   [key: string]: unknown;
 }
 
+/** Alert pasif overview (docs/bmad/78): dihitung server dari tabel
+    nyata; terlihat saat dashboard dibuka, bukan paging. */
+export interface AdminAlert {
+  code: string;
+  severity: "critical" | "warning";
+  message: string;
+  count: number;
+  window: string;
+  targetPage: string;
+}
+
 /** Respons GET /v1/admin/overview — KPI boleh di root/totals/kpis/summary. */
 export interface Overview {
   totals?: Record<string, unknown>;
@@ -123,6 +134,7 @@ export interface Overview {
   days?: OverviewDailyRaw[];
   recentUsers?: AdminUser[];
   latestUsers?: AdminUser[];
+  alerts?: AdminAlert[];
   [key: string]: unknown;
 }
 

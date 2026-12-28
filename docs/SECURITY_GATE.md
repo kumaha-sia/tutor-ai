@@ -15,8 +15,9 @@ mobile untrusted, AI mengusulkan — Go memvalidasi).
       bukan dipercaya dari mobile.
 - [ ] RBAC admin terpisah dari pengguna biasa; akses admin tercatat di
       audit log.
-- [ ] Rate limit pada login/register/reset dan endpoint mahal (voice,
-      AI) per IP dan per akun.
+- [x] Rate limit pada login/register/reset dan endpoint mahal (voice,
+      AI) per IP dan per akun. (docs/bmad/78: voice/TTS/pronunciation/
+      tutor/writing/checkout/reservasi per akun+IP, tes 429)
 
 ## Rahasia & konfigurasi
 
@@ -64,11 +65,19 @@ mobile untrusted, AI mengusulkan — Go memvalidasi).
 
 - [ ] Health check, log terstruktur tanpa rahasia/PII berlebih, dan
       alert untuk error rate, kegagalan webhook, dan lonjakan biaya
-      provider AI/voice.
-- [ ] Runbook insiden singkat: siapa dihubungi, cara mematikan fitur
+      provider AI/voice. (Sebagian, docs/bmad/78: alert pasif di
+      admin Ringkasan untuk budget/lonjakan biaya, webhook gagal,
+      kegagalan AI/voice, token reuse; paging keluar + alert backup
+      menunggu kanal pilihan Juragan + rumah produksi)
+- [x] Runbook insiden singkat: siapa dihubungi, cara mematikan fitur
       voice/AI (kill switch), cara mencabut kredensial provider.
+      (`docs/RUNBOOK_INSIDEN.md`; tabel kontak diisi Juragan)
 - [ ] Dependensi diperiksa kerentanannya; tidak ada kerentanan kritis
-      yang diketahui dibiarkan tanpa catatan keputusan.
+      yang diketahui dibiarkan tanpa catatan keputusan. (Sebagian,
+      docs/bmad/78: govulncheck bersih sesudah upgrade pgx/x-text/
+      x/crypto, gerbang CI govulncheck + npm audit high+ + Dependabot
+      terpasang; hasil npm audit pertama menunggu CI GitHub karena
+      registry VM memblokir endpoint audit)
 
 ## Verifikasi akhir
 

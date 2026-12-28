@@ -12,6 +12,9 @@ Selama tahap develop rumah tes tetap **InstaBox**; VPS + domain + TLS
 baru menjelang rilis publik (doc 41 Tahap 1). Runbook ini yang dipakai
 di kedua tempat; yang beda hanya reverse-proxy/TLS di depan port web.
 
+Insiden (kill switch, rotasi kredensial, komunikasi): lihat
+`docs/RUNBOOK_INSIDEN.md`. Dokumen ini fokus deploy/rollback/backup.
+
 ## Prasyarat
 
 - Docker + Compose plugin, `curl`, git.
