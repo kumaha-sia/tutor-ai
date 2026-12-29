@@ -1,0 +1,20 @@
+# Fingerprint false positive historis (SECURITY_GATE item 6, scan
+# riwayat 29 Des 2026: 136 commit, 8 temuan generic-api-key, semua
+# fixture test/QA/prosa, bukan rahasia asli). Format gitleaks:
+# commit:file:rule:line. Entri di sini hanya membungkam temuan persis
+# itu; rahasia baru di file yang sama tetap tertangkap. Jangan tambah
+# entri tanpa memastikan nilainya memang dummy.
+# Vektor uji TOTP RFC di test:
+69ab63a02d547d654d0de27b14d84758c7707972:services/api/internal/platform/totp_test.go:generic-api-key:13
+# Export env lokal e2e (nilai dibangkitkan saat runtime):
+429247ceddeee9717cd9af5b59b67f474ae03bc0:e2e/run.sh:generic-api-key:140
+# Prosa dokumen, bukan kredensial:
+2c4a067f5a4c83393099f6c5a37cd9c1cbf978fc:docs/bmad/41-rencana-production-ready.md:generic-api-key:25
+# Password akun QA screenshot lokal:
+5ec8aa8593429bb4b650d767c69c212cf073588d:apps/mobile/docs/screenshots/qa-voice/capture.mjs:generic-api-key:24
+# Secret dummy provider di test voice:
+657b5d6dddb5906af3d81a0c9f18d0dba8d659af:services/api/internal/httpapi/voice_test.go:generic-api-key:496
+# apiKey dummy skrip proof lokal:
+1fb1f9421db147c52487e3c4897f06120630660d:services/api/scripts/proof-curl.sh:generic-api-key:55
+# Master key + webhook secret fixture TestMain (2 temuan, 1 baris):
+1fb1f9421db147c52487e3c4897f06120630660d:services/api/internal/httpapi/api_test.go:generic-api-key:40

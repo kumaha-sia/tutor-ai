@@ -558,6 +558,12 @@ func (s *Server) adminGate(next http.HandlerFunc, requireMFA bool) http.HandlerF
 				return
 			}
 		}
+		if r.Method == http.MethodGet {
+			if action, ok := adminReadActions[r.URL.Path]; ok {
+				s.auditAdminRead(w, r, action, next)
+				return
+			}
+		}
 		next(w, r)
 	})
 }

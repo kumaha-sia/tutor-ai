@@ -8,13 +8,13 @@ mobile untrusted, AI mengusulkan — Go memvalidasi).
 
 ## Auth & akses
 
-- [ ] Register/login/refresh berjalan; refresh token berotasi dengan
-      deteksi reuse; logout mencabut sesi di server.
+- [x] Register/login/refresh berjalan; refresh token berotasi dengan
+      deteksi reuse; logout mencabut sesi di server. (docs/bmad/81: test dijalankan ulang 29 Des hijau — TestAuthRotationReuseAndGuards, TestAccessTokenExpiry, TestQA29BSessionsLabelAndRevokeAll)
 - [ ] Verifikasi email dan reset kata sandi berfungsi ujung ke ujung.
-- [ ] Semua endpoint deny-by-default; otorisasi diperiksa di server,
-      bukan dipercaya dari mobile.
-- [ ] RBAC admin terpisah dari pengguna biasa; akses admin tercatat di
-      audit log.
+- [x] Semua endpoint deny-by-default; otorisasi diperiksa di server,
+      bukan dipercaya dari mobile. (docs/bmad/81: TestSecurityGateRouteInventoryDenyByDefault — inventaris 125 rute, 111 non-publik diprobe tanpa token/token sampah 401, admin token learner 403)
+- [x] RBAC admin terpisah dari pengguna biasa; akses admin tercatat di
+      audit log. (docs/bmad/81: mutasi + baca admin tercatat audit_log, baca dikoalesensi 60 detik per admin+aksi anti-banjir, TestAdminReadAuditRecordedAndCoalesced)
 - [x] Rate limit pada login/register/reset dan endpoint mahal (voice,
       AI) per IP dan per akun. (docs/bmad/78: voice/TTS/pronunciation/
       tutor/writing/checkout/reservasi per akun+IP, tes 429)
@@ -22,11 +22,15 @@ mobile untrusted, AI mengusulkan — Go memvalidasi).
 ## Rahasia & konfigurasi
 
 - [ ] Tidak ada rahasia di repo, image, atau log; rahasia hanya dari
-      secret manager/vault, berbeda per environment.
-- [ ] Kredensial provider permanen tidak pernah ke mobile; mobile hanya
-      token realtime berumur pendek, terbatas scope dan sesi.
-- [ ] Konfigurasi production menolak nilai dev/placeholder (gagal
-      start, bukan jalan diam-diam).
+      secret manager/vault, berbeda per environment. (Sebagian,
+      docs/bmad/81: gitleaks v8.30.1 terpin+SHA256 di CI atas seluruh
+      riwayat, scan lokal 136 commit bersih sesudah 7 fingerprint
+      false-positive terjustifikasi di .gitleaksignore; sisa vault +
+      pemisahan per-environment di rumah produksi + jalan pertama CI)
+- [x] Kredensial provider permanen tidak pernah ke mobile; mobile hanya
+      token realtime berumur pendek, terbatas scope dan sesi. (docs/bmad/81: kunci AES-256-GCM server, admin masked, stream token 60 detik single-use, TestVoiceTokenExpiryReaperAndEncryptedKey)
+- [x] Konfigurasi production menolak nilai dev/placeholder (gagal
+      start, bukan jalan diam-diam). (docs/bmad/81: TestProductionConfigGuards + TestLoadConfigFailClosed hijau 29 Des)
 - [ ] TLS aktif di semua jalur publik; cookie/token memakai atribut
       aman yang sesuai.
 
@@ -36,21 +40,21 @@ mobile untrusted, AI mengusulkan — Go memvalidasi).
       pengguna tahu apa yang direkam dan berapa lama disimpan.
 - [ ] Retensi audio/transkrip/learner memory sesuai keputusan di
       `docs/KEPUTUSAN_TERBUKA.md`; penghapusan benar-benar menghapus.
-- [ ] Ekspor dan hapus akun berfungsi; hapus akun menghapus data
-      belajar, transkrip, dan memory, bukan hanya menonaktifkan login.
-- [ ] Bila segmen mencakup pengguna di bawah umur: persetujuan dan
-      perlindungan khusus usia terpasang sebelum rilis ke segmen itu.
-- [ ] Data ke provider AI/voice seminimal mungkin; tidak ada data
-      pengguna lain yang ikut terkirim sebagai konteks.
+- [x] Ekspor dan hapus akun berfungsi; hapus akun menghapus data
+      belajar, transkrip, dan memory, bukan hanya menonaktifkan login. (docs/bmad/81: TestWave6PrivacyExportDeleteSupport, TestExportBundlePurgedAndComplete, TestDeleteAccountVerifiesBeforeClosingSession, TestPushPrivacyExportDeletePurge)
+- [x] Bila segmen mencakup pengguna di bawah umur: persetujuan dan
+      perlindungan khusus usia terpasang sebelum rilis ke segmen itu. N/A + bukti: segmen terkunci 16+, age gate tanggal lahir wajib, TestAudit47RegisterAgeGate + TestAudit47AgeGateUnit (docs/bmad/81)
+- [x] Data ke provider AI/voice seminimal mungkin; tidak ada data
+      pengguna lain yang ikut terkirim sebagai konteks. (docs/bmad/81: TestProviderPayloadVoiceMinimal + TestProviderPayloadTextTutorMinimal — payload tangkapan fake provider tanpa email/nama/id/DOB/data pengguna lain)
 
 ## Pembayaran & quota
 
 - [ ] Verifikasi pembelian di server (receipt/webhook), bukan percaya
       klaim mobile; idempotency pada verifikasi dan pemberian
       entitlement.
-- [ ] Usage ledger append-only; reservasi quota voice atomik dan cutoff
-      tengah sesi terbukti dengan test.
-- [ ] Uang integer minor units; tidak ada perhitungan harga di mobile.
+- [x] Usage ledger append-only; reservasi quota voice atomik dan cutoff
+      tengah sesi terbukti dengan test. (docs/bmad/81: TestQuotaConcurrency, TestVoiceCutoffAndWrapUp, TestGenericReservationFences, TestParallelTextQuotaCannotBypass)
+- [x] Uang integer minor units; tidak ada perhitungan harga di mobile. (docs/bmad/81: amount_minor int64, TestParseMinorExact menolak pembulatan, mobile hanya memformat harga server)
 
 ## Data & backup
 
@@ -81,8 +85,8 @@ mobile untrusted, AI mengusulkan — Go memvalidasi).
 
 ## Verifikasi akhir
 
-- [ ] Test keamanan dasar lulus: akses lintas pengguna ditolak, token
+- [x] Test keamanan dasar lulus: akses lintas pengguna ditolak, token
       kedaluwarsa/dicabut ditolak, quota tidak bisa dilewati dari
-      mobile.
+      mobile. (docs/bmad/81: TestSecurityGateCrossUserMatrix percakapan/order/ekspor/voice/assessment/draft A diakses B ditolak/terisolasi + replay Idempotency-Key; kedaluwarsa/dicabut item 1, quota item 16)
 - [ ] Daftar keputusan terbuka yang memblokir deploy sudah kosong atau
       diterima risikonya secara tertulis oleh Juragan.
