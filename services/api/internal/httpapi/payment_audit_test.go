@@ -24,6 +24,7 @@ type fakeGateway struct {
 	failSnap   bool
 	evilURL    bool
 	failRefund bool
+	refundKeys []string
 }
 
 func (f *fakeGateway) server(t *testing.T) *httptest.Server {
@@ -46,8 +47,13 @@ func (f *fakeGateway) server(t *testing.T) *httptest.Server {
 		fmt.Fprintf(w, `{"token":"tok","redirect_url":%q}`, url)
 	})
 	mux.HandleFunc("POST /v2/{order}/refund", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			RefundKey string `json:"refund_key"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.mu.Lock()
 		fail := f.failRefund
+		f.refundKeys = append(f.refundKeys, body.RefundKey)
 		f.mu.Unlock()
 		if fail {
 			w.WriteHeader(500)
@@ -65,6 +71,12 @@ func (f *fakeGateway) set(failSnap, evilURL, failRefund bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.failSnap, f.evilURL, f.failRefund = failSnap, evilURL, failRefund
+}
+
+func (f *fakeGateway) keys() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.refundKeys...)
 }
 
 const paySigSecret = "sig-secret-test-123"

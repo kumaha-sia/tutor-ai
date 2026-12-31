@@ -82,7 +82,7 @@ func (s *Server) computeAlerts(ctx context.Context, now time.Time) ([]adminAlert
 
 	// 2) Sinyal pembayaran & keamanan dari tabel yang ada.
 	var unknownWebhook, pendingStale, refundStuck, invalidSig int64
-	var tokenReuse, mfaFailed int64
+	var amountMismatch, tokenReuse, mfaFailed int64
 	err = s.pool.QueryRow(ctx, `
 		SELECT
 		  (SELECT COUNT(*) FROM payment_webhook_events e
@@ -95,11 +95,13 @@ func (s *Server) computeAlerts(ctx context.Context, now time.Time) ([]adminAlert
 		  (SELECT COUNT(*) FROM audit_log
 		     WHERE action='payment.webhook_invalid_signature' AND created_at>=$1),
 		  (SELECT COUNT(*) FROM audit_log
+		     WHERE action='payment.webhook_amount_mismatch' AND created_at>=$1),
+		  (SELECT COUNT(*) FROM audit_log
 		     WHERE action='auth.token_reuse_detected' AND created_at>=$1),
 		  (SELECT COUNT(*) FROM audit_log
 		     WHERE action='admin_mfa.verify_failed' AND created_at>=$3)`,
 		dayAgo, now, hourAgo).Scan(
-		&unknownWebhook, &pendingStale, &refundStuck, &invalidSig, &tokenReuse, &mfaFailed)
+		&unknownWebhook, &pendingStale, &refundStuck, &invalidSig, &amountMismatch, &tokenReuse, &mfaFailed)
 	if err != nil {
 		return nil, err
 	}
@@ -138,6 +140,16 @@ func (s *Server) computeAlerts(ctx context.Context, now time.Time) ([]adminAlert
 			Code: "payment_webhook_invalid_signature", Severity: sev,
 			Message: fmt.Sprintf("%d webhook pembayaran gagal verifikasi signature", invalidSig),
 			Count:   invalidSig, Window: "24 jam", TargetPage: "audit"})
+	}
+	if amountMismatch >= 1 {
+		sev := "warning"
+		if amountMismatch >= 3 {
+			sev = "critical"
+		}
+		alerts = append(alerts, adminAlert{
+			Code: "payment_webhook_amount_mismatch", Severity: sev,
+			Message: fmt.Sprintf("%d webhook pembayaran sah tapi nominalnya tidak cocok dengan order (tidak diaktifkan, perlu dicek)", amountMismatch),
+			Count:   amountMismatch, Window: "24 jam", TargetPage: "payments"})
 	}
 	if tokenReuse >= 1 {
 		alerts = append(alerts, adminAlert{

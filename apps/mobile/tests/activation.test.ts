@@ -9,9 +9,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import {
   honestPlanBenefits, isDraftLegalVersion, isPremiumActivationTransition,
-  isTrialSubscription, normalizeStreakFreeze, normalizeSubscription,
-  premiumTrialUntilLabel, streakFreezeView, trialBannerView,
-  trialDaysLeftLabel, voiceQuotaKindOf, voiceQuotaView,
+  isTrialSubscription, monthlyPremiumPriceLabel, normalizeStreakFreeze,
+  normalizeSubscription, premiumTrialUntilLabel, streakFreezeView,
+  trialBannerBodyWithPrice, trialBannerView, trialDaysLeftLabel,
+  voiceQuotaKindOf, voiceQuotaView,
 } from '../src/domain/format';
 import { setCurrentLanguage, strings, tPhrase } from '../src/i18n/strings';
 import { plans } from '../src/data/seed';
@@ -233,4 +234,48 @@ test('i18n: activation keys exist in ID and EN with same slots', () => {
   assert.match(strings.id.premiumTrialUntil, /Premium Trial s\.d\./);
   assert.match(strings.id.welcomeTrialBody, /7 hari/);
   assert.match(strings.en.welcomeTrialBody, /Speaking practice needs an account/);
+});
+
+test('doc 83: Welcome/Create Account banner shows after-trial monthly price from plan data (ID/EN)', () => {
+  // Price comes from plan data, not hardcoded copy: seed/API monthly
+  // plan is Rp49.000; a changed plan price changes the banner.
+  assert.equal(monthlyPremiumPriceLabel(plans), 'Rp49.000');
+  assert.equal(monthlyPremiumPriceLabel([
+    { interval: 'free', amountMinor: 0, currency: 'IDR' },
+    { interval: 'year', amountMinor: 399000, currency: 'IDR' },
+    { interval: 'month', amountMinor: 59000, currency: 'IDR' },
+  ]), 'Rp59.000');
+  // No plan data -> no invented price, banner copy unchanged.
+  assert.equal(monthlyPremiumPriceLabel(null), null);
+  assert.equal(monthlyPremiumPriceLabel([]), null);
+  assert.equal(trialBannerBodyWithPrice(strings.en.welcomeTrialBody, null),
+    strings.en.welcomeTrialBody);
+
+  setCurrentLanguage('en');
+  const welcomeEn = trialBannerBodyWithPrice(strings.en.welcomeTrialBody, plans);
+  assert.match(welcomeEn, /Speaking practice needs an account/);
+  assert.match(welcomeEn, /After the trial, Premium is Rp49\.000\/month/);
+  const createEn = trialBannerBodyWithPrice(strings.en.createTrialNote, plans);
+  assert.match(createEn, /no automatic charge/);
+  assert.match(createEn, /Rp49\.000\/month/);
+
+  setCurrentLanguage('id');
+  const welcomeId = trialBannerBodyWithPrice(strings.id.welcomeTrialBody, plans);
+  assert.match(welcomeId, /tanpa tagihan otomatis/);
+  assert.match(welcomeId, /Sesudah trial, Premium Rp49\.000\/bulan/);
+  const createId = trialBannerBodyWithPrice(strings.id.createTrialNote, plans);
+  assert.match(createId, /Latihan bicara butuh akun ini/);
+  assert.match(createId, /Rp49\.000\/bulan/);
+  setCurrentLanguage('en');
+
+  // Both screens wire the price from repository plan data.
+  const onboarding = read('src/screens/onboarding.tsx');
+  assert.ok(onboarding.includes('trialBannerBodyWithPrice(t(\'welcomeTrialBody\'), plans.data)'));
+  assert.ok(onboarding.includes('repository.listPlans()'));
+  const auth = read('src/screens/auth.tsx');
+  assert.ok(auth.includes('trialBannerBodyWithPrice(t(\'createTrialNote\'), plans.data)'));
+  assert.ok(auth.includes('repository.listPlans()'));
+  // No hardcoded price in the banner copy itself.
+  assert.ok(!strings.en.trialPriceAfterNote.includes('49'));
+  assert.ok(!strings.id.trialPriceAfterNote.includes('49'));
 });

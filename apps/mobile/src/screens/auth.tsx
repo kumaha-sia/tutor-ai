@@ -9,12 +9,12 @@ import {
   AppText, Banner, BottomSheet, Button, Card, Dialog, Field, HeroCard, ListRow, LoadingList, LogoMark,
   IconTile, Illustration, Page, ProgressBar, ScreenHeader, SwitchRow,
 } from '../components/ui';
-import { useApp, useStrings } from '../state/AppContext';
+import { useApp, useAsync, useStrings } from '../state/AppContext';
 import { emailError, formatDateTime, passwordError, passwordStrength, ScreenProps } from './shared';
-import { DEMO_MODE } from '../data/index';
+import { DEMO_MODE, repository } from '../data/index';
 import { AuthSession, LegalDocument, authApi, errorMessage, fieldErrors, legalApi, userApi } from '../data/api';
 import { RepositoryError } from '../data/repository';
-import { capProfileNameInput, dateOfBirthError, isDraftLegalVersion, isoFromDobParts, parseRegisterDraft, serializeRegisterDraft } from '../domain/format';
+import { capProfileNameInput, dateOfBirthError, isDraftLegalVersion, isoFromDobParts, parseRegisterDraft, serializeRegisterDraft, trialBannerBodyWithPrice } from '../domain/format';
 import { clearDraft, readDraftSync, registerDraftKey, writeDraft } from '../data/localDrafts';
 import { t, tPhrase } from '../i18n/strings';
 
@@ -215,6 +215,9 @@ function LegalSheet({ doc, onClose }: {
 export function CreateAccountScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
   const t = useStrings();
+  // Harga Premium bulanan sesudah trial dari data plan (doc 83);
+  // belum termuat/gagal -> banner tanpa kalimat harga, bukan hardcode.
+  const plans = useAsync(() => repository.listPlans(), []);
   // Doc 75 (72 P1-9): day/month/year in Indonesian order, never raw
   // YYYY-MM-DD typing. The API still receives strict ISO.
   const [dobDay, setDobDay] = useState('');
@@ -322,7 +325,7 @@ export function CreateAccountScreen({ nav }: ScreenProps) {
       footer={<Button title={t('createAccountButton')} loading={loading} onPress={submit} />}>
       {errors.form ? <Banner tone="danger" icon="alert-circle-outline" title={t('couldNotCreateAccount')} body={errors.form} /> : null}
       <Banner tone="success" icon="ribbon-outline" title={t('welcomeTrialTitle')}
-        body={t('createTrialNote')} />
+        body={trialBannerBodyWithPrice(t('createTrialNote'), plans.data)} />
       {state.onboardingRestored && state.onboarding.completed ? (
         <Banner tone="info" icon="refresh-outline" title={t('yourPlanWasRestored')}
           body={t('yourOnboardingAnswersSurvivedTheRefreshAnd')} />

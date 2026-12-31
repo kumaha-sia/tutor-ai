@@ -5,12 +5,12 @@ import {
   AppText, Banner, Button, Card, Chip, ChoiceRow, HeroCard, IconTile, LogoMark,
   Illustration, LeriVoiceHero, Page, Screen, ScreenHeader, SpeechBubble, StepDots, Tagline, Waveform, Wordmark,
 } from '../components/ui';
-import { useApp, useStrings } from '../state/AppContext';
+import { useApp, useAsync, useStrings } from '../state/AppContext';
 import { onboardingOptions } from '../data/seed';
-import { API_BASE_URL, DEMO_MODE } from '../data/index';
+import { API_BASE_URL, DEMO_MODE, repository } from '../data/index';
 import { BOOT_GATE_TIMEOUT_MS } from '../data/startupGate';
 import { ScreenProps } from './shared';
-import { firstMissingOnboardingStep, onboardingReminderCopy, REMINDER_TIMES } from '../domain/format';
+import { firstMissingOnboardingStep, onboardingReminderCopy, REMINDER_TIMES, trialBannerBodyWithPrice } from '../domain/format';
 import { t, tPhrase } from '../i18n/strings';
 import { trackAnalyticsEvent } from '../data/analytics';
 
@@ -83,6 +83,9 @@ export function SplashScreen({ nav }: ScreenProps) {
 export function WelcomeScreen({ nav }: ScreenProps) {
   const { state, actions } = useApp();
   const t = useStrings();
+  // Harga Premium bulanan sesudah trial dari data plan (doc 83);
+  // belum termuat/gagal -> banner tanpa kalimat harga, bukan hardcode.
+  const plans = useAsync(() => repository.listPlans(), []);
   const { width } = useWindowDimensions();
   // Desktop web (audit 69 M7): the brand panel beside this column
   // already shows logo, Leri and the same headline — repeating them
@@ -133,7 +136,7 @@ export function WelcomeScreen({ nav }: ScreenProps) {
         <Chip label={t('cEFRPath')} icon="map-outline" /><Chip label={t('voicePractice')} icon="mic-outline" /><Chip label={t('dailyGoals')} icon="flag-outline" />
       </View>
       <Banner tone="success" icon="ribbon-outline" title={t('welcomeTrialTitle')}
-        body={t('welcomeTrialBody')} />
+        body={trialBannerBodyWithPrice(t('welcomeTrialBody'), plans.data)} />
       <SpeechBubble text="“I would like a coffee with oat milk, please.” — you, in week one." />
       <Card>
         <AppText variant="h4">{t('aSmarterWayToLearnEnglish')}</AppText>

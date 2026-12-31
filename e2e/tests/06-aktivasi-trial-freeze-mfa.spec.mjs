@@ -86,6 +86,9 @@ test('[UI+API] Welcome copy trial + speaking tanpa akun tertahan di Welcome/401'
   await page.goto('/');
   await expectText(page, /Premium 7 hari, gratis sejak daftar|7 days of Premium, free from sign-up/i);
   await expectText(page, /tanpa kartu, tanpa tagihan otomatis|no card, no automatic charge/i);
+  // Doc 83: harga Premium bulanan sesudah trial tampil di banner
+  // Welcome, dari data plan API (Rp49.000/bulan atau /month).
+  await expectText(page, /Sesudah trial, Premium Rp49\.000\/bulan|After the trial, Premium is Rp49\.000\/month/i);
   await page.getByText(/Premium 7 hari, gratis sejak daftar|7 days of Premium/i).first()
     .scrollIntoViewIfNeeded();
   // Footer CTA tetap menutupi isi banner: gulir lagi agar utuh.

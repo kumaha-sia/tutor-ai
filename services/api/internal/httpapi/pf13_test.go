@@ -75,8 +75,12 @@ func TestPF13AnnualQuotaWindowAndPrices(t *testing.T) {
 	}
 
 	// Simulate last month: backdate the grant, settle 60 minutes then.
+	// Tanggal 15 dipakai supaya AddDate tidak menormalisasi akhir
+	// bulan ke bulan yang sama (31 Des - 1 bulan = 1 Des di Go).
 	ctx := context.Background()
-	lastMonth := time.Now().UTC().AddDate(0, -1, 0)
+	nowUTC := time.Now().UTC()
+	lastMonth := time.Date(nowUTC.Year(), nowUTC.Month(), 15, 0, 0, 0, 0, time.UTC).
+		AddDate(0, -1, 0)
 	var entID string
 	if err := testPool.QueryRow(ctx, `SELECT id FROM entitlements
 		WHERE user_id=$1 AND plan_slug='premium-annual'`, userID).Scan(&entID); err != nil {

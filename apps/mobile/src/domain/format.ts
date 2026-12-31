@@ -1479,6 +1479,31 @@ export function isFirstDayHome(progress: {
     && progress.weeklyMinutes.every((d) => d.minutes <= 0);
 }
 
+/** Monthly Premium price label for the Welcome/Create Account trial
+ *  banners (doc 83): read from the plan data (API /plans, seed in
+ *  demo) — never a hardcoded price in copy. Null when plan data is
+ *  unavailable or has no paid monthly plan, so the banner simply
+ *  shows its trial copy without inventing a price. */
+export function monthlyPremiumPriceLabel(
+  plans: readonly { amountMinor?: number; currency?: string; interval?: string }[] | null | undefined,
+): string | null {
+  const monthly = (plans ?? []).find(
+    (p) => p.interval === 'month' && (p.amountMinor ?? 0) > 0 && p.currency);
+  if (!monthly) return null;
+  return formatPlanMoney(monthly.currency as string, monthly.amountMinor as number);
+}
+
+/** Trial banner body + after-trial monthly price when plan data is
+ *  available (doc 83). The trial/speaking wording itself is
+ *  unchanged; only the price sentence is appended. */
+export function trialBannerBodyWithPrice(
+  body: string,
+  plans: readonly { amountMinor?: number; currency?: string; interval?: string }[] | null | undefined,
+): string {
+  const price = monthlyPremiumPriceLabel(plans);
+  return price ? `${body} ${t('trialPriceAfterNote', { v0: price })}` : body;
+}
+
 /** Honest per-day framing for a paid IDR plan (doc 72 P1-8): the
  *  monthly price spread over 30 days / the yearly over 365, always
  *  stating the real one-time charge so it never reads as daily

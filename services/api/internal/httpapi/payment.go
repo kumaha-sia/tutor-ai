@@ -82,7 +82,11 @@ type checkoutResult struct{ Token, RedirectURL string }
 // first implementation, Xendit can slot in behind the same shape.
 type paymentAdapter interface {
 	CreateCheckout(ctx context.Context, cfg *paymentGatewayConfig, orderID string, amount int64, planName, email, name string) (*checkoutResult, error)
-	Refund(ctx context.Context, cfg *paymentGatewayConfig, orderID string, amount int64, reason string) error
+	// Refund menerima refundKey dari caller: key itu deterministik
+	// dan persisten per pengajuan (lihat adminRefundPayment), bukan
+	// dibuat acak di adapter, supaya retry sesudah timeout gateway
+	// tidak menjadi refund kedua di sisi gateway.
+	Refund(ctx context.Context, cfg *paymentGatewayConfig, orderID string, amount int64, reason, refundKey string) error
 }
 
 type midtransAdapter struct {
@@ -148,12 +152,13 @@ func (s *Server) validCheckoutURL(raw string) bool {
 	return false
 }
 
-func (a *midtransAdapter) Refund(ctx context.Context, cfg *paymentGatewayConfig, orderID string, amount int64, reason string) error {
-	// refund_key unik per pengajuan: refund parsial lalu refund sisa
-	// oleh admin adalah dua refund gateway yang berbeda. Pengajuan
-	// dobel dicegah state refund_requested di sisi kita (lihat
-	// adminRefundPayment), bukan oleh key ini.
-	refundKey := fmt.Sprintf("refund-%s-%d-%d", orderID, amount, time.Now().UnixNano())
+func (a *midtransAdapter) Refund(ctx context.Context, cfg *paymentGatewayConfig, orderID string, amount int64, reason, refundKey string) error {
+	// refund_key deterministik persisten per pengajuan, dipilih dan
+	// disimpan caller sebelum panggilan ini (adminRefundPayment):
+	// retry pengajuan yang sama (mis. timeout padahal gateway sudah
+	// memproses) memakai key yang sama sehingga gateway menolaknya
+	// sebagai duplikat, bukan refund kedua. Refund sisa berikutnya
+	// adalah pengajuan baru dengan key baru.
 	body, _ := json.Marshal(map[string]any{"refund_key": refundKey, "amount": amount, "reason": reason})
 	base := a.s.midtransBase(cfg.Environment)
 	// Core API refund lives on api(.sandbox).midtrans.com; the dev
@@ -447,9 +452,36 @@ func parseMinorExact(s string) (int64, bool) {
 	return v, err == nil
 }
 
+// canonicalAmount menormalisasi nominal gateway untuk dedupe:
+// "49000.00", "49000.0" dan "49000" adalah nominal yang sama.
+// Nominal tak sah dipertahankan apa adanya (trim) supaya tetap
+// membedakan event; penolakan nominal terjadi di cek order.
+func canonicalAmount(s string) string {
+	if v, ok := parseMinorExact(s); ok {
+		return strconv.FormatInt(v, 10)
+	}
+	return strings.TrimSpace(s)
+}
+
+// webhookDedupeKey adalah identitas kanonis satu notifikasi:
+// provider+order+status+transaction_id+nominal (gross dan refund),
+// ditambah status_code+fraud_status supaya capture challenge lalu
+// capture accept — tuple selebihnya identik — tidak ikut ter-dedupe
+// dan aktivasi tidak hilang. Berbeda dari hash raw bytes, replay
+// JSON dengan urutan field/whitespace berbeda menghasilkan key yang
+// sama, jadi refund parsial tidak terakumulasi dobel. Format tuple
+// ini juga dipakai backfill migrasi 0033; ubah keduanya bersama.
+func webhookDedupeKey(n midtransNotification) string {
+	return strings.Join([]string{
+		"midtrans", n.OrderID, n.TransactionStatus, n.StatusCode,
+		n.FraudStatus, n.TransactionID,
+		canonicalAmount(n.GrossAmount), canonicalAmount(n.RefundAmount),
+	}, "\x1f")
+}
+
 // paymentWebhook: POST /v1/webhooks/payments/midtrans (publik,
-// signature adalah autentikasinya). Idempoten: payload sama tidak
-// diproses dua kali, transisi paid hanya sekali.
+// signature adalah autentikasinya). Idempoten: notifikasi kanonis
+// sama tidak diproses dua kali, transisi paid hanya sekali.
 //
 // State machine (status tidak pernah regresi):
 //   - settlement/capture sah dari pending -> paid + aktivasi.
@@ -508,11 +540,16 @@ func (s *Server) paymentWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	hashSum := sha512.Sum512(raw)
+	// Dedupe kanonis, bukan raw bytes: insert ini juga pagar
+	// konkurensi — webhook paralel yang sama menunggu transaksi
+	// pertama commit lalu kena DO NOTHING, jadi tepat satu yang
+	// memproses (aktivasi/akumulasi refund tepat sekali).
 	tag, err := tx.Exec(ctx, `INSERT INTO payment_webhook_events
-		(id,provider,provider_order_id,transaction_status,fraud_status,payload_hash,payload)
-		VALUES($1,'midtrans',$2,$3,$4,$5,$6) ON CONFLICT (payload_hash) DO NOTHING`,
+		(id,provider,provider_order_id,transaction_status,fraud_status,payload_hash,payload,dedupe_key)
+		VALUES($1,'midtrans',$2,$3,$4,$5,$6,$7)
+		ON CONFLICT DO NOTHING`,
 		platform.NewUUID(), n.OrderID, n.TransactionStatus, n.FraudStatus,
-		hex.EncodeToString(hashSum[:]), raw)
+		hex.EncodeToString(hashSum[:]), raw, webhookDedupeKey(n))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -548,6 +585,28 @@ func (s *Server) paymentWebhook(w http.ResponseWriter, r *http.Request) {
 	// tanpa rounding.
 	gross, ok := parseMinorExact(n.GrossAmount)
 	if !ok || gross != amount {
+		// Nominal tidak cocok TIDAK di-rollback tanpa jejak: event
+		// webhook + audit dicommit supaya admin melihatnya (alert
+		// payment_webhook_amount_mismatch di overview) — signature
+		// sah tapi nominal beda berarti uang/gateway bermasalah.
+		// State order tidak diubah dan tidak ada aktivasi. Replay
+		// notifikasi yang sama kena dedupe kanonis, jadi audit
+		// tidak berlipat.
+		if err := audit(ctx, tx, "", "payment.webhook_amount_mismatch", orderID,
+			map[string]any{"providerOrderId": n.OrderID,
+				"transactionStatus": n.TransactionStatus,
+				"transactionId":     n.TransactionID,
+				"expectedMinor":     amount,
+				"receivedGross":     n.GrossAmount}); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if err := tx.Commit(ctx); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		s.log.Error("webhook nominal tidak cocok", "order", n.OrderID,
+			"expected", amount, "received", n.GrossAmount)
 		writeErr(w, r, http.StatusBadRequest, "AMOUNT_MISMATCH", "Payment amount does not match the order", nil)
 		return
 	}
@@ -761,8 +820,14 @@ func (s *Server) applyRefund(ctx context.Context, tx pgx.Tx, orderID, userID, pl
 	var entID *string
 	var segStart, segEnd, segPrevEnds, segPrevCancelled *time.Time
 	var segPrevPlan, segPrevSource *string
+	// Refund terkonfirmasi webhook mengonsumsi refund_key pengajuan
+	// admin: refund sisa berikutnya pengajuan baru (key baru dari
+	// refundedSoFar yang sudah berubah). Bila nominal parsial tidak
+	// diketahui, rumus deterministik menghasilkan key yang sama lagi
+	// untuk sisa yang sama, jadi tetap tidak dobel di gateway.
 	if err := tx.QueryRow(ctx, `UPDATE payment_orders SET status=$2,refund_amount_minor=$3,
-		refunded_at=$4,last_notification=$5,updated_at=now() WHERE id=$1
+		refunded_at=$4,last_notification=$5,refund_key='',refund_key_amount_minor=0,
+		updated_at=now() WHERE id=$1
 		RETURNING entitlement_id,entitlement_period_starts_at,entitlement_period_ends_at,
 		entitlement_prev_ends_at,entitlement_prev_plan_slug,entitlement_prev_source,
 		entitlement_prev_cancelled_at`,
@@ -1046,10 +1111,13 @@ func (s *Server) adminListPayments(w http.ResponseWriter, r *http.Request) {
 }
 
 // adminRefundPayment mengajukan refund sisa nominal order ke gateway.
-// State refund_requested + audit ditulis SEBELUM panggilan gateway:
-// pengajuan kedua (klik dobel / admin lain) ditolak 409, dan bila
-// gateway gagal state dikembalikan + audit kegagalan. Status final
-// tetap dari webhook refund gateway.
+// State refund_requested + audit + refund_key persisten ditulis
+// SEBELUM panggilan gateway: pengajuan kedua (klik dobel / admin
+// lain) ditolak 409, dan bila gateway gagal/timeout state
+// dikembalikan + audit kegagalan TETAPI refund_key dipertahankan —
+// retry admin memakai key yang sama, jadi gateway yang ternyata
+// sudah memproses refund pertama menolak retry sebagai duplikat,
+// bukan refund kedua. Status final tetap dari webhook refund.
 func (s *Server) adminRefundPayment(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Reason string `json:"reason"`
@@ -1084,11 +1152,13 @@ func (s *Server) adminRefundPayment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	var providerOrderID, status string
-	var amount, refundedSoFar int64
-	err = tx.QueryRow(ctx, `SELECT provider_order_id,status,amount_minor,refund_amount_minor
+	var providerOrderID, status, storedRefundKey string
+	var amount, refundedSoFar, storedRefundKeyAmount int64
+	err = tx.QueryRow(ctx, `SELECT provider_order_id,status,amount_minor,refund_amount_minor,
+		refund_key,refund_key_amount_minor
 		FROM payment_orders WHERE id=$1 FOR UPDATE`, orderID).
-		Scan(&providerOrderID, &status, &amount, &refundedSoFar)
+		Scan(&providerOrderID, &status, &amount, &refundedSoFar,
+			&storedRefundKey, &storedRefundKeyAmount)
 	if err != nil {
 		if isNoRows(err) {
 			s.fail(w, r, errNotFound)
@@ -1107,16 +1177,29 @@ func (s *Server) adminRefundPayment(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, http.StatusConflict, "CONFLICT", "Order is already fully refunded", nil)
 		return
 	}
+	// refund_key deterministik per pengajuan: order + yang sudah
+	// ter-refund + sisa yang diajukan. Retry sesudah timeout (state
+	// dikembalikan, refundedSoFar belum berubah) menghasilkan key
+	// yang sama; refund sisa sesudah refund parsial terkonfirmasi
+	// menghasilkan key berbeda karena refundedSoFar berubah. Key
+	// tersimpan dipakai ulang bila nominalnya sama (mis. baris lama
+	// dari pengajuan yang gagal).
+	refundKey := storedRefundKey
+	if refundKey == "" || storedRefundKeyAmount != remaining {
+		refundKey = fmt.Sprintf("refund-%s-%d-%d", providerOrderID, refundedSoFar, remaining)
+	}
 	now := s.now()
 	if _, err := tx.Exec(ctx, `UPDATE payment_orders SET status='refund_requested',
-		refund_requested_at=$2,refund_reason=$3,updated_at=now() WHERE id=$1`,
-		orderID, now, req.Reason); err != nil {
+		refund_requested_at=$2,refund_reason=$3,refund_key=$4,
+		refund_key_amount_minor=$5,updated_at=now() WHERE id=$1`,
+		orderID, now, req.Reason, refundKey, remaining); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	if err := audit(ctx, tx, adminID, "payment.refund_requested", orderID,
 		map[string]any{"providerOrderId": providerOrderID, "amountMinor": remaining,
-			"reason": req.Reason, "previousStatus": status}); err != nil {
+			"reason": req.Reason, "previousStatus": status,
+			"refundKey": refundKey}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -1124,16 +1207,18 @@ func (s *Server) adminRefundPayment(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if err := s.paymentAdapter().Refund(ctx, cfg, providerOrderID, remaining, req.Reason); err != nil {
+	if err := s.paymentAdapter().Refund(ctx, cfg, providerOrderID, remaining, req.Reason, refundKey); err != nil {
 		s.log.Error("midtrans refund gagal", "err", err, "order", providerOrderID)
-		// Gateway menolak: kembalikan state supaya admin bisa mencoba
-		// lagi, dan catat kegagalannya di audit.
+		// Gateway gagal/timeout: kembalikan state supaya admin bisa
+		// mencoba lagi, catat kegagalannya di audit, dan PERTAHANKAN
+		// refund_key — timeout bisa berarti gateway sudah memproses,
+		// retry dengan key sama tidak menjadi refund kedua.
 		if rtx, rerr := s.pool.Begin(ctx); rerr == nil {
 			_, _ = rtx.Exec(ctx, `UPDATE payment_orders SET status=$2,updated_at=now()
 				WHERE id=$1 AND status='refund_requested'`, orderID, status)
 			_ = audit(ctx, rtx, adminID, "payment.refund_request_failed", orderID,
 				map[string]any{"providerOrderId": providerOrderID, "amountMinor": remaining,
-					"reason": req.Reason})
+					"reason": req.Reason, "refundKey": refundKey})
 			_ = rtx.Commit(ctx)
 		}
 		writeErr(w, r, http.StatusBadGateway, "PAYMENT_GATEWAY_ERROR",
