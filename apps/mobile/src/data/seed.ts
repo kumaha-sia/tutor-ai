@@ -227,21 +227,27 @@ export const assessmentTypes: AssessmentType[] = [
   })),
 ];
 
+// Demo-only assessment bank (SECURITY_GATE item 20): these questions
+// exist ONLY in the explicit demo build and deliberately differ from
+// every server bank (placement aq1-aq10, level banks aq-<level>-<n>).
+// The demo build scores locally, so its keys ship in the bundle;
+// reusing server questions here would leak the real answer keys to
+// anyone who extracts the production bundle.
 export const assessmentQuestions: AssessmentQuestion[] = [
-  { id: 'aq1', kind: 'multiple-choice', skill: 'grammar', prompt: 'She ___ to work by train every day.', options: ['go', 'goes', 'going', 'gone'], correctIndex: 1, explanation: 'Third person singular present simple: goes.', points: 10 },
-  { id: 'aq2', kind: 'multiple-choice', skill: 'grammar', prompt: 'I have lived here ___ 2020.', options: ['for', 'from', 'since', 'at'], correctIndex: 2, explanation: 'Use “since” with a starting point in time.', points: 10 },
-  { id: 'aq3', kind: 'fill-in', skill: 'vocabulary', prompt: 'Complete: “The meeting was moved, so please check the new ___.” (a plan of times)', acceptedAnswers: ['schedule', 'timetable'], explanation: 'A schedule is a plan of times.', points: 10 },
-  { id: 'aq4', kind: 'multiple-choice', skill: 'vocabulary', prompt: '“Polite” is closest in meaning to…', options: ['rude', 'respectful', 'quiet', 'formal only'], correctIndex: 1, explanation: 'Polite means showing respect and good manners.', points: 10 },
-  { id: 'aq5', kind: 'listening', skill: 'listening', prompt: 'Listen to the announcement. Which platform does the train leave from?', transcript: 'Announcement: The train to Oxford now leaves from platform seven, not platform five. Please move to platform seven.', options: ['Platform five', 'Platform seven', 'Platform eleven'], correctIndex: 1, explanation: 'The announcement changes the platform to seven.', points: 10 },
-  { id: 'aq6', kind: 'reading', skill: 'reading', prompt: 'Read the notice. What should visitors do?', passage: 'Library notice: From Monday, the reading room opens at 8 a.m. Visitors must leave bags at the front desk. Food and drinks are not allowed inside.', options: ['Arrive after 10 a.m.', 'Leave bags at the front desk', 'Bring coffee inside'], correctIndex: 1, explanation: 'The notice says bags must be left at the front desk.', points: 10 },
-  { id: 'aq7', kind: 'matching', skill: 'vocabulary', prompt: 'Match each word with its meaning.', pairs: [
-    { left: 'deadline', right: 'latest finish time' },
-    { left: 'journey', right: 'travel from place to place' },
-    { left: 'suggest', right: 'offer an idea' },
-  ], explanation: 'Deadline = latest finish time; journey = travel; suggest = offer an idea.', points: 15 },
-  { id: 'aq8', kind: 'multiple-choice', skill: 'grammar', prompt: 'If I ___ more time, I would travel more.', options: ['have', 'had', 'will have', 'has'], correctIndex: 1, explanation: 'Second conditional: If + past simple, would + verb.', points: 10 },
-  { id: 'aq9', kind: 'spoken', skill: 'speaking', prompt: 'Say (or type) 2–3 sentences: What did you do last weekend?', explanation: 'Rubric: past forms, clear sequence, enough detail.', points: 15 },
-  { id: 'aq10', kind: 'writing', skill: 'writing', prompt: 'Write 2–3 sentences: invite a friend to practise English with you this week.', explanation: 'Rubric: clear invitation, time suggestion, polite tone.', points: 15 },
+  { id: 'demo-aq1', kind: 'multiple-choice', skill: 'grammar', prompt: 'Demo: They ___ football on Sundays.', options: ['plays', 'play', 'playing', 'played yesterday'], correctIndex: 1, explanation: 'Demo explanation: plural subject takes the base verb.', points: 10 },
+  { id: 'demo-aq2', kind: 'multiple-choice', skill: 'grammar', prompt: 'Demo: I have known her ___ 2019.', options: ['for', 'from', 'since', 'at'], correctIndex: 2, explanation: 'Demo explanation: use "since" with a starting point.', points: 10 },
+  { id: 'demo-aq3', kind: 'fill-in', skill: 'vocabulary', prompt: 'Demo: Complete: "Please put the meeting in my ___ so I do not forget." (a book of dates)', acceptedAnswers: ['diary', 'calendar'], explanation: 'Demo explanation: a diary/calendar holds dates.', points: 10 },
+  { id: 'demo-aq4', kind: 'multiple-choice', skill: 'vocabulary', prompt: 'Demo: "Brave" is closest in meaning to…', options: ['afraid', 'courageous', 'quiet', 'tired'], correctIndex: 1, explanation: 'Demo explanation: brave means courageous.', points: 10 },
+  { id: 'demo-aq5', kind: 'listening', skill: 'listening', prompt: 'Demo: Listen to the announcement. Which gate does the flight leave from?', transcript: 'Demo announcement: Flight demo leaves from gate nine, not gate four.', options: ['Gate four', 'Gate nine', 'Gate twelve'], correctIndex: 1, explanation: 'Demo explanation: the gate changed to nine.', points: 10 },
+  { id: 'demo-aq6', kind: 'reading', skill: 'reading', prompt: 'Demo: Read the notice. What should members do?', passage: 'Demo notice: Gym members must bring a towel and wipe equipment after use.', options: ['Bring a towel', 'Pay in cash only', 'Arrive before six'], correctIndex: 0, explanation: 'Demo explanation: the notice asks for a towel.', points: 10 },
+  { id: 'demo-aq7', kind: 'matching', skill: 'vocabulary', prompt: 'Demo: Match each word with its meaning.', pairs: [
+    { left: 'ancient', right: 'very old' },
+    { left: 'rapid', right: 'very fast' },
+    { left: 'borrow', right: 'take for a short time' },
+  ], explanation: 'Demo explanation: ancient = very old; rapid = very fast; borrow = take for a short time.', points: 15 },
+  { id: 'demo-aq8', kind: 'multiple-choice', skill: 'grammar', prompt: 'Demo: If it ___ tomorrow, we will stay home.', options: ['rain', 'rains', 'rained yesterday', 'raining'], correctIndex: 1, explanation: 'Demo explanation: first conditional uses present simple.', points: 10 },
+  { id: 'demo-aq9', kind: 'spoken', skill: 'speaking', prompt: 'Demo: Say (or type) 2–3 sentences: What is your favourite place in your town?', explanation: 'Demo rubric: clear place, reasons, enough detail.', points: 15 },
+  { id: 'demo-aq10', kind: 'writing', skill: 'writing', prompt: 'Demo: Write 2–3 sentences: thank a friend for helping you move house.', explanation: 'Demo rubric: clear thanks, specific help, polite tone.', points: 15 },
 ];
 
 export const plans: Plan[] = [

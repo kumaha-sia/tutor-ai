@@ -86,7 +86,7 @@ export function LevelCard({
           <dt>Impor terakhir</dt>
           <dd>
             {st.lastImport
-              ? `${fmtDateTime(st.lastImport.importedAt)} · ${st.lastImport.sourceFile} · hash ${shortHash(st.lastImport.contentHash)}`
+              ? `${fmtDateTime(st.lastImport.importedAt)} · ${st.lastImport.sourceFile} · versi ${st.lastImport.version} · hash ${shortHash(st.lastImport.contentHash)}`
               : "belum pernah"}
           </dd>
         </div>

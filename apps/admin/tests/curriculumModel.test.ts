@@ -24,7 +24,7 @@ function status(over: Partial<CurriculumLevelStatus> = {}): CurriculumLevelStatu
       assessmentTypeReady: true, assessmentQuestions: 20,
     },
     lastImport: {
-      sourceFile: "a1.json", contentHash: "abc",
+      sourceFile: "a1.json", contentHash: "abc", version: 1,
       counts: { modules: 4, lessons: 12, questions: 60, vocabulary: 60, pronunciation: 20, assessmentQuestions: 20 },
       importedAt: "2026-12-26T00:00:00Z",
     },

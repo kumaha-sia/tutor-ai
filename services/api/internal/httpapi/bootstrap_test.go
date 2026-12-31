@@ -74,10 +74,7 @@ func TestBootstrapEndpointsAfterRegister(t *testing.T) {
 	}
 
 	// Writing drafts only exist for writing lessons (QA29 T6).
-	if _, err := testPool.Exec(context.Background(),
-		`UPDATE lessons SET kind='writing' WHERE slug='l-a1-greetings'`); err != nil {
-		t.Fatal(err)
-	}
+	publishLessonKindAsNewVersion(t, "l-a1-greetings", "writing")
 
 	// Same-class write endpoints mobile already calls.
 	for _, tc := range []struct {
@@ -95,5 +92,27 @@ func TestBootstrapEndpointsAfterRegister(t *testing.T) {
 		if code != tc.want {
 			t.Fatalf("%s %s = %d %s, want %d", tc.method, tc.path, code, raw, tc.want)
 		}
+	}
+}
+
+// publishLessonKindAsNewVersion republishes a lesson with a new
+// kind the item-20 way: archive the published version, insert the
+// next version — never UPDATE published content in place.
+func publishLessonKindAsNewVersion(t *testing.T, slug, kind string) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := testPool.Exec(ctx, `UPDATE lessons SET status='archived'
+		WHERE slug=$1 AND status='published'`, slug); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := testPool.Exec(ctx, `INSERT INTO lessons
+		(slug,version,course_slug,module_slug,title,objective,level,sort_order,
+		 kind,skill,duration_minutes,xp_reward,vocabulary_ids,pro_only,status)
+		SELECT slug,version+1,course_slug,module_slug,title,objective,level,
+			sort_order,$2,skill,duration_minutes,xp_reward,vocabulary_ids,
+			pro_only,'published'
+		FROM lessons WHERE slug=$1 ORDER BY version DESC LIMIT 1`,
+		slug, kind); err != nil {
+		t.Fatal(err)
 	}
 }

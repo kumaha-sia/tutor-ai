@@ -40,10 +40,28 @@ type assessmentQuestion struct {
 	Points      int
 }
 
-func loadAssessmentQuestions(ctx context.Context, tx pgx.Tx, slugs []string) ([]assessmentQuestion, error) {
-	rows, err := tx.Query(ctx, `SELECT slug,kind,skill,prompt,passage,transcript,options,
+// loadAssessmentQuestions loads the attempt's questions. When the
+// attempt pinned question versions at start (question_versions,
+// migrasi 0032) those exact rows load even after a newer version is
+// published and the pinned one archived — grading/review always use
+// the key the learner saw. Legacy attempts without pins fall back
+// to the currently published version.
+func loadAssessmentQuestions(ctx context.Context, tx pgx.Tx, slugs []string,
+	versions map[string]int) ([]assessmentQuestion, error) {
+	query := `SELECT slug,kind,skill,prompt,passage,transcript,options,
 		correct_index,accepted_answers,pairs,explanation,points
-		FROM assessment_questions WHERE slug=ANY($1) AND status='published'`, slugs)
+		FROM assessment_questions WHERE slug=ANY($1) AND status='published'`
+	args := []any{slugs}
+	if len(versions) > 0 {
+		raw, _ := json.Marshal(versions)
+		query = `SELECT slug,kind,skill,prompt,passage,transcript,options,
+			correct_index,accepted_answers,pairs,explanation,points
+			FROM assessment_questions q WHERE q.slug=ANY($1) AND EXISTS (
+				SELECT 1 FROM jsonb_each_text($2::jsonb) kv
+				WHERE kv.key=q.slug AND kv.value::int=q.version)`
+		args = append(args, raw)
+	}
+	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -166,6 +184,29 @@ func publicQuestion(q assessmentQuestion, attemptID string, includeTranscript bo
 				j = -j
 			}
 			right[i], right[j] = right[j], right[i]
+		}
+		// Derange: no right item may sit at its pair's position, or
+		// position alone would leak (part of) the pairing.
+		if len(right) > 1 {
+			fixed := []int{}
+			for i, p := range q.Pairs {
+				if right[i] == p.Right {
+					fixed = append(fixed, i)
+				}
+			}
+			if len(fixed) == 1 {
+				j := (fixed[0] + 1) % len(right)
+				right[fixed[0]], right[j] = right[j], right[fixed[0]]
+			} else if len(fixed) > 1 {
+				// Rotate the fixed positions' values cyclically:
+				// every fixed item moves, none lands on its pair
+				// (pair values are distinct), odd counts included.
+				last := right[fixed[len(fixed)-1]]
+				for k := len(fixed) - 1; k > 0; k-- {
+					right[fixed[k]] = right[fixed[k-1]]
+				}
+				right[fixed[0]] = last
+			}
 		}
 		out["matchingLeft"] = left
 		out["matchingRight"] = right
@@ -290,13 +331,13 @@ func (s *Server) startAssessmentAttempt(w http.ResponseWriter, r *http.Request) 
 	// type. A closed attempt's questions are never handed out again
 	// (review has already opened the answer key).
 	var attemptID string
-	var questionSlugsRaw []byte
+	var questionSlugsRaw, questionVersionsRaw []byte
 	var deadline *time.Time
 	if idem != "" {
 		var idemType, idemStatus string
-		err := tx.QueryRow(ctx, `SELECT id,type_slug,status,question_slugs,deadline_at
+		err := tx.QueryRow(ctx, `SELECT id,type_slug,status,question_slugs,question_versions,deadline_at
 			FROM assessment_attempts WHERE user_id=$1 AND idempotency_key=$2 FOR UPDATE`,
-			userID, idem).Scan(&attemptID, &idemType, &idemStatus, &questionSlugsRaw, &deadline)
+			userID, idem).Scan(&attemptID, &idemType, &idemStatus, &questionSlugsRaw, &questionVersionsRaw, &deadline)
 		if err == nil {
 			if idemType != req.TypeID {
 				writeErr(w, r, http.StatusConflict, "CONFLICT",
@@ -320,9 +361,9 @@ func (s *Server) startAssessmentAttempt(w http.ResponseWriter, r *http.Request) 
 		// deadline has passed: then it closes as abandoned with no
 		// score and no cooldown (QA32 T1: only a submitted result
 		// starts the retake cooldown).
-		err := tx.QueryRow(ctx, `SELECT id,question_slugs,deadline_at FROM assessment_attempts
+		err := tx.QueryRow(ctx, `SELECT id,question_slugs,question_versions,deadline_at FROM assessment_attempts
 			WHERE user_id=$1 AND type_slug=$2 AND status='active' FOR UPDATE`,
-			userID, req.TypeID).Scan(&attemptID, &questionSlugsRaw, &deadline)
+			userID, req.TypeID).Scan(&attemptID, &questionSlugsRaw, &questionVersionsRaw, &deadline)
 		if err != nil && !isNoRows(err) {
 			s.fail(w, r, err)
 			return
@@ -334,7 +375,7 @@ func (s *Server) startAssessmentAttempt(w http.ResponseWriter, r *http.Request) 
 				s.fail(w, r, err)
 				return
 			}
-			attemptID, questionSlugsRaw, deadline = "", nil, nil
+			attemptID, questionSlugsRaw, questionVersionsRaw, deadline = "", nil, nil, nil
 		}
 	}
 	if attemptID == "" {
@@ -357,21 +398,24 @@ func (s *Server) startAssessmentAttempt(w http.ResponseWriter, r *http.Request) 
 				}
 			}
 		}
-		rows, err := tx.Query(ctx, `SELECT slug FROM assessment_questions
+		rows, err := tx.Query(ctx, `SELECT slug,version FROM assessment_questions
 			WHERE $1=ANY(type_slugs) AND status='published' ORDER BY sort_order,slug`, req.TypeID)
 		if err != nil {
 			s.fail(w, r, err)
 			return
 		}
 		var slugs []string
+		versions := map[string]int{}
 		for rows.Next() {
 			var slug string
-			if err := rows.Scan(&slug); err != nil {
+			var qVersion int
+			if err := rows.Scan(&slug, &qVersion); err != nil {
 				rows.Close()
 				s.fail(w, r, err)
 				return
 			}
 			slugs = append(slugs, slug)
+			versions[slug] = qVersion
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
@@ -386,6 +430,7 @@ func (s *Server) startAssessmentAttempt(w http.ResponseWriter, r *http.Request) 
 		slugs = shuffleSlugs(slugs)
 		attemptID = platform.NewUUID()
 		questionSlugsRaw, _ = json.Marshal(slugs)
+		questionVersionsRaw, _ = json.Marshal(versions)
 		var deadlineVal any
 		if timed {
 			d := s.now().Add(time.Duration(duration) * time.Minute)
@@ -397,16 +442,18 @@ func (s *Server) startAssessmentAttempt(w http.ResponseWriter, r *http.Request) 
 			idemKey = idem
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO assessment_attempts
-			(id,user_id,type_slug,question_slugs,deadline_at,idempotency_key)
-			VALUES($1,$2,$3,$4,$5,$6)`,
-			attemptID, userID, req.TypeID, questionSlugsRaw, deadlineVal, idemKey); err != nil {
+			(id,user_id,type_slug,question_slugs,question_versions,deadline_at,idempotency_key)
+			VALUES($1,$2,$3,$4,$5,$6,$7)`,
+			attemptID, userID, req.TypeID, questionSlugsRaw, questionVersionsRaw, deadlineVal, idemKey); err != nil {
 			s.fail(w, r, err)
 			return
 		}
 	}
 	var slugs []string
 	_ = json.Unmarshal(questionSlugsRaw, &slugs)
-	questions, err := loadAssessmentQuestions(ctx, tx, slugs)
+	versions := map[string]int{}
+	_ = json.Unmarshal(questionVersionsRaw, &versions)
+	questions, err := loadAssessmentQuestions(ctx, tx, slugs, versions)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -493,10 +540,10 @@ func (s *Server) saveAssessmentAnswer(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	var status string
-	var slugsRaw []byte
+	var slugsRaw, versionsRaw []byte
 	var deadline *time.Time
-	err = tx.QueryRow(ctx, `SELECT status,question_slugs,deadline_at FROM assessment_attempts
-		WHERE id=$1 AND user_id=$2 FOR UPDATE`, attemptID, userID).Scan(&status, &slugsRaw, &deadline)
+	err = tx.QueryRow(ctx, `SELECT status,question_slugs,question_versions,deadline_at FROM assessment_attempts
+		WHERE id=$1 AND user_id=$2 FOR UPDATE`, attemptID, userID).Scan(&status, &slugsRaw, &versionsRaw, &deadline)
 	if isNoRows(err) {
 		s.fail(w, r, errNotFound)
 		return
@@ -529,7 +576,9 @@ func (s *Server) saveAssessmentAnswer(w http.ResponseWriter, r *http.Request) {
 	// MCQ answers arrive as displayed (shuffled) indexes; store the
 	// canonical index so scoring/review stay order-independent.
 	{
-		questions, err := loadAssessmentQuestions(ctx, tx, []string{qid})
+		versions := map[string]int{}
+		_ = json.Unmarshal(versionsRaw, &versions)
+		questions, err := loadAssessmentQuestions(ctx, tx, []string{qid}, versions)
 		if err != nil {
 			s.fail(w, r, err)
 			return
@@ -749,12 +798,12 @@ func (s *Server) submitAssessmentAttempt(w http.ResponseWriter, r *http.Request)
 	}
 	defer tx.Rollback(ctx)
 	var typeSlug, status string
-	var slugsRaw, resultRaw []byte
+	var slugsRaw, versionsRaw, resultRaw []byte
 	var deadline *time.Time
 	var submitKey *string
-	err = tx.QueryRow(ctx, `SELECT type_slug,status,question_slugs,deadline_at,result,submit_idempotency_key
+	err = tx.QueryRow(ctx, `SELECT type_slug,status,question_slugs,question_versions,deadline_at,result,submit_idempotency_key
 		FROM assessment_attempts WHERE id=$1 AND user_id=$2 FOR UPDATE`, attemptID, userID).
-		Scan(&typeSlug, &status, &slugsRaw, &deadline, &resultRaw, &submitKey)
+		Scan(&typeSlug, &status, &slugsRaw, &versionsRaw, &deadline, &resultRaw, &submitKey)
 	if isNoRows(err) {
 		s.fail(w, r, errNotFound)
 		return
@@ -799,7 +848,9 @@ func (s *Server) submitAssessmentAttempt(w http.ResponseWriter, r *http.Request)
 	}
 	var slugs []string
 	_ = json.Unmarshal(slugsRaw, &slugs)
-	questions, err := loadAssessmentQuestions(ctx, tx, slugs)
+	versions := map[string]int{}
+	_ = json.Unmarshal(versionsRaw, &versions)
+	questions, err := loadAssessmentQuestions(ctx, tx, slugs, versions)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -1023,9 +1074,9 @@ func (s *Server) reviewAssessmentResult(w http.ResponseWriter, r *http.Request) 
 	}
 	defer tx.Rollback(ctx)
 	var status string
-	var slugsRaw []byte
-	err = tx.QueryRow(ctx, `SELECT status,question_slugs FROM assessment_attempts
-		WHERE id=$1 AND user_id=$2`, attemptID, userID).Scan(&status, &slugsRaw)
+	var slugsRaw, versionsRaw []byte
+	err = tx.QueryRow(ctx, `SELECT status,question_slugs,question_versions FROM assessment_attempts
+		WHERE id=$1 AND user_id=$2`, attemptID, userID).Scan(&status, &slugsRaw, &versionsRaw)
 	if isNoRows(err) {
 		s.fail(w, r, errNotFound)
 		return
@@ -1041,7 +1092,9 @@ func (s *Server) reviewAssessmentResult(w http.ResponseWriter, r *http.Request) 
 	}
 	var slugs []string
 	_ = json.Unmarshal(slugsRaw, &slugs)
-	questions, err := loadAssessmentQuestions(ctx, tx, slugs)
+	versions := map[string]int{}
+	_ = json.Unmarshal(versionsRaw, &versions)
+	questions, err := loadAssessmentQuestions(ctx, tx, slugs, versions)
 	if err != nil {
 		s.fail(w, r, err)
 		return

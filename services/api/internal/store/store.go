@@ -270,15 +270,10 @@ func Seed(ctx context.Context, pool *pgxpool.Pool) error {
 		ON CONFLICT DO NOTHING`); err != nil {
 		return err
 	}
-	// Existing installs seeded the old dev-facing description; replace
-	// exactly that legacy copy (never admin-edited text).
-	if _, err := tx.Exec(ctx, `UPDATE courses SET
-		description='Start from zero: greetings, introductions, numbers, family, daily routines, ordering food, and writing about your day — short lessons with instant feedback.',
-		prerequisites='None — start here if you are new to English.'
-		WHERE slug='english-a1-foundations'
-		AND description='Seed course proving the catalog pipeline; not the final curriculum.'`); err != nil {
-		return err
-	}
+	// Catatan: instalasi lama yang masih memuat deskripsi seed lama
+	// tidak lagi di-UPDATE di sini — konten published immutable
+	// (migrasi 0032); perbaikan copy masuk lewat impor kurikulum
+	// versi baru, bukan mutasi diam-diam saat deploy.
 	for i, m := range []struct{ slug, title string }{
 		{"m-a1-hello", "Hello and introductions"}, {"m-a1-daily", "Daily life"},
 	} {

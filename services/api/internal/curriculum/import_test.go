@@ -261,24 +261,43 @@ func TestImportUpdateRetiresRemovedContent(t *testing.T) {
 		result.ArchivedPronunciation != 1 || result.ArchivedAssessmentQuestions != 1 {
 		t.Fatalf("retired = %+v", result)
 	}
+	// Item 20: changed content is a new version; v1 stays archived
+	// and untouched, v2 is the only published row.
+	if result.Version != 2 {
+		t.Fatalf("version = %d, want 2", result.Version)
+	}
 	var title string
-	if err := pool.QueryRow(ctx, `SELECT title FROM courses WHERE slug='lerivo-a1'`).
+	if err := pool.QueryRow(ctx, `SELECT title FROM courses
+		WHERE slug='lerivo-a1' AND status='published'`).
 		Scan(&title); err != nil || title != "English A1 (revised)" {
 		t.Fatalf("course title = %q err=%v", title, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT title FROM courses
+		WHERE slug='lerivo-a1' AND version=1 AND status='archived'`).
+		Scan(&title); err != nil || title != "English A1" {
+		t.Fatalf("v1 course title mutated: %q err=%v", title, err)
 	}
 	if n := count(t, pool, `SELECT COUNT(*) FROM lessons
 		WHERE slug='l-a1-order-food' AND status='archived'`); n != 1 {
 		t.Fatalf("food lesson not archived: %d", n)
 	}
-	if n := count(t, pool, `SELECT COUNT(*) FROM modules WHERE slug='m-a1-everyday'`); n != 1 {
+	if n := count(t, pool, `SELECT COUNT(*) FROM modules
+		WHERE slug='m-a1-everyday' AND status='published'`); n != 1 {
 		t.Fatalf("module with remaining lesson removed: %d", n)
 	}
-	if n := count(t, pool, `SELECT COUNT(*) FROM exercises WHERE slug='l-a1-say-hello-q4'`); n != 0 {
-		t.Fatalf("stale exercise remains: %d", n)
+	// Dropped question: gone from the published lesson version,
+	// retained untouched on v1 for pinned attempts/history.
+	if n := count(t, pool, `SELECT COUNT(*) FROM exercises
+		WHERE slug='l-a1-say-hello-q4' AND lesson_version=2`); n != 0 {
+		t.Fatalf("stale exercise serves on v2: %d", n)
+	}
+	if n := count(t, pool, `SELECT COUNT(*) FROM exercises
+		WHERE slug='l-a1-say-hello-q4' AND lesson_version=1`); n != 1 {
+		t.Fatalf("v1 exercise deleted: %d", n)
 	}
 	if n := count(t, pool, `SELECT COUNT(*) FROM lesson_blocks
-		WHERE slug='l-a1-say-hello-q4-block'`); n != 0 {
-		t.Fatalf("stale question block remains: %d", n)
+		WHERE slug='l-a1-say-hello-q4-block' AND lesson_version=2`); n != 0 {
+		t.Fatalf("stale question block serves on v2: %d", n)
 	}
 	if n := count(t, pool, `SELECT COUNT(*) FROM pronunciation_phrases
 		WHERE slug='p-a1-6' AND status='archived'`); n != 1 {
@@ -288,9 +307,14 @@ func TestImportUpdateRetiresRemovedContent(t *testing.T) {
 		WHERE slug='aq-a1-11' AND status='archived'`); n != 1 {
 		t.Fatalf("stale assessment question not archived: %d", n)
 	}
-	// Vocabulary is never deleted by an import.
-	if n := count(t, pool, `SELECT COUNT(*) FROM vocabulary_items WHERE id LIKE 'v-a1-%'`); n != 10 {
-		t.Fatalf("vocabulary = %d", n)
+	// Vocabulary is versioned like everything else: 10 published
+	// (v2) + 10 archived (v1), nothing deleted.
+	if n := count(t, pool, `SELECT COUNT(*) FROM vocabulary_items
+		WHERE id LIKE 'v-a1-%' AND status='published'`); n != 10 {
+		t.Fatalf("published vocabulary = %d", n)
+	}
+	if n := count(t, pool, `SELECT COUNT(*) FROM vocabulary_items WHERE id LIKE 'v-a1-%'`); n != 20 {
+		t.Fatalf("vocabulary history = %d, want 20", n)
 	}
 }
 

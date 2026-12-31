@@ -183,7 +183,7 @@ func TestInterLevelGating(t *testing.T) {
 	if _, err := testPool.Exec(ctx, `INSERT INTO assessment_types
 		(slug,title,description,duration_minutes,skills,sort_order,status)
 		VALUES('level-a2','A2 assessment','desc',10,'[]',11,'published')
-		ON CONFLICT (slug) DO NOTHING`); err != nil {
+		ON CONFLICT (slug,version) DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := testPool.Exec(ctx, `INSERT INTO assessment_attempts
@@ -489,7 +489,7 @@ func TestPronunciationPhrasesLimit(t *testing.T) {
 		if _, err := testPool.Exec(ctx, `INSERT INTO pronunciation_phrases
 			(slug,phrase,focus,level,sort_order,status)
 			VALUES($1,$2,'focus','A1',$3,'published')
-			ON CONFLICT (slug) DO UPDATE SET status='published',sort_order=EXCLUDED.sort_order`,
+			ON CONFLICT (slug,version) DO NOTHING`,
 			"p-test-"+string(rune('a'+i)), "Phrase "+string(rune('A'+i)), 900+i); err != nil {
 			t.Fatal(err)
 		}

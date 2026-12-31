@@ -245,8 +245,9 @@ func (s *Server) loadPathLessons(r *http.Request, tx pgx.Tx, userID string) ([]p
 		       l.duration_minutes,l.xp_reward,l.pro_only,
 		       COALESCE(lp.state,''),COALESCE(lp.best_score,0)
 		FROM lessons l
-		LEFT JOIN modules m ON m.slug=l.module_slug
-			AND m.version=(SELECT MAX(version) FROM modules m2 WHERE m2.slug=m.slug)
+		LEFT JOIN modules m ON m.slug=l.module_slug AND m.status='published'
+			AND m.version=(SELECT MAX(version) FROM modules m2
+			               WHERE m2.slug=m.slug AND m2.status='published')
 		LEFT JOIN lesson_progress lp ON lp.user_id=$1 AND lp.lesson_slug=l.slug
 		WHERE l.status='published'
 		AND l.version=(SELECT MAX(version) FROM lessons l2
@@ -683,6 +684,7 @@ func (s *Server) loadDueReviews(r *http.Request, tx pgx.Tx, userID string,
 		       vr.due_at,vr.last_grade,vr.last_reviewed_at
 		FROM vocabulary_reviews vr
 		JOIN vocabulary_items v ON v.id=vr.vocabulary_id
+			AND v.version=(SELECT MAX(version) FROM vocabulary_items WHERE id=v.id)
 		WHERE vr.user_id=$1 AND vr.due_at<=$2
 		ORDER BY vr.due_at, v.word LIMIT $3`, userID, now, limit)
 	if err != nil {

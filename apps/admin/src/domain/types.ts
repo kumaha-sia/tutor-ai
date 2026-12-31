@@ -297,6 +297,7 @@ export interface CurriculumDatabaseStatus {
 export interface CurriculumLastImport {
   sourceFile: string;
   contentHash: string;
+  version: number;
   counts: CurriculumCounts;
   importedAt: string;
 }
@@ -328,9 +329,11 @@ export interface CurriculumImportResult {
   courseSlug: string;
   sourceFile: string;
   contentHash: string;
+  version: number;
   counts: CurriculumCounts;
   archivedLessons: number;
   removedModules: number;
+  archivedVocabulary: number;
   archivedPronunciation: number;
   archivedAssessmentQuestions: number;
   archivedSeedCourse: boolean;

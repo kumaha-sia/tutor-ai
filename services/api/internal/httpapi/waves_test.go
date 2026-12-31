@@ -178,10 +178,7 @@ func TestWave0ContractFixes(t *testing.T) {
 	if fmt.Sprint(bookmarks["lessonIds"]) != "[l-a1-greetings]" {
 		t.Fatalf("bookmarks GET: %v", bookmarks)
 	}
-	if _, err := testPool.Exec(context.Background(),
-		`UPDATE lessons SET kind='writing' WHERE slug='l-a1-greetings'`); err != nil {
-		t.Fatal(err)
-	}
+	publishLessonKindAsNewVersion(t, "l-a1-greetings", "writing")
 	do(t, ts, "PUT", "/v1/me/writing-drafts/l-a1-greetings", access,
 		map[string]any{"text": "I would like some rice."}, nil)
 	_, draft, _ := do(t, ts, "GET", "/v1/me/writing-drafts/l-a1-greetings", access, nil, nil)

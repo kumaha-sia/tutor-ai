@@ -62,8 +62,16 @@ mobile untrusted, AI mengusulkan — Go memvalidasi).
       enkripsi saat transit dan saat diam.
 - [ ] Backup terjadwal berjalan dan **restore drill** ke environment
       kosong terbukti berhasil sebelum deploy, bukan hanya backup ada.
-- [ ] Konten published berversi dan immutable; answer key tidak bocor
-      ke payload mobile.
+- [x] Konten published berversi dan immutable; answer key tidak bocor
+      ke payload mobile. (docs/bmad/82: impor berubah = versi baru +
+      arsip versi lama, trigger DB menolak UPDATE konten/DELETE,
+      snapshot dokumen append-only, attempt memaku versi soal;
+      TestSecurityGate20PublishedContentVersionedImmutable +
+      TestSecurityGate20AnswerKeyNeverInLearnerPayloadBeforeSubmit
+      sentinel semua kind + ekspor, mutation-check tertangkap;
+      kebocoran nyata seed demo bundle yang menduplikasi kunci
+      placement aq1–aq10 diganti bank demo-only + test mobile
+      test:gate20; gate 14/25, belum push/deploy)
 
 ## Monitoring & respons
 

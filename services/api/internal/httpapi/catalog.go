@@ -143,7 +143,8 @@ func (s *Server) getCourse(w http.ResponseWriter, r *http.Request) {
 		l.kind,l.skill,l.duration_minutes,l.xp_reward,l.pro_only
 		FROM modules m LEFT JOIN lessons l ON l.module_slug=m.slug AND l.status='published'
 			AND l.version=(SELECT MAX(version) FROM lessons l2 WHERE l2.slug=l.slug AND l2.status='published')
-		WHERE m.course_slug=$1 ORDER BY m.sort_order,l.sort_order`, slug)
+		WHERE m.course_slug=$1 AND m.status='published'
+		ORDER BY m.sort_order,l.sort_order`, slug)
 	if err != nil {
 		s.fail(w, r, err)
 		return

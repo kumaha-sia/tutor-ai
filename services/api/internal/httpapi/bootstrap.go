@@ -383,7 +383,7 @@ func (s *Server) listVocabulary(w http.ResponseWriter, r *http.Request) {
 	cursorWord, cursorID, _ := strings.Cut(cursor, "|")
 	rows, err := s.pool.Query(r.Context(),
 		`SELECT `+vocabCols+` FROM vocabulary_items
-		 WHERE ($1='' OR (word,id)>($1,$2))
+		 WHERE status='published' AND ($1='' OR (word,id)>($1,$2))
 		 ORDER BY word,id LIMIT $3`, cursorWord, cursorID, limit+1)
 	if err != nil {
 		s.fail(w, r, err)
@@ -414,7 +414,8 @@ func (s *Server) listVocabulary(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) getVocabulary(w http.ResponseWriter, r *http.Request) {
 	item, err := vocabJSON(s.pool.QueryRow(r.Context(),
-		`SELECT `+vocabCols+` FROM vocabulary_items WHERE id=$1`,
+		`SELECT `+vocabCols+` FROM vocabulary_items
+		WHERE id=$1 AND status='published'`,
 		r.PathValue("id")).Scan)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeErr(w, r, http.StatusNotFound, "NOT_FOUND", "Vocabulary not found", nil)
@@ -441,6 +442,7 @@ func (s *Server) listSavedVocabulary(w http.ResponseWriter, r *http.Request) {
 		SELECT v.id,v.word,v.part_of_speech,v.phonetic,v.definition,v.example,
 		       v.translation_id,v.related,v.level,sv.saved_at
 		FROM saved_vocabulary sv JOIN vocabulary_items v ON v.id = sv.vocabulary_id
+			AND v.version=(SELECT MAX(version) FROM vocabulary_items WHERE id=v.id)
 		WHERE sv.user_id=$1
 		AND ($2::timestamptz IS NULL OR (sv.saved_at, sv.vocabulary_id) < ($2::timestamptz, $3)
 		     OR ($3='' AND sv.saved_at < $2::timestamptz))
@@ -483,7 +485,7 @@ func (s *Server) listSavedVocabulary(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) putSavedVocabulary(w http.ResponseWriter, r *http.Request) {
 	var exists bool
-	if err := s.pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM vocabulary_items WHERE id=$1)`,
+	if err := s.pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM vocabulary_items WHERE id=$1 AND status='published')`,
 		r.PathValue("id")).Scan(&exists); err != nil {
 		s.fail(w, r, err)
 		return
