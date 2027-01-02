@@ -13,6 +13,7 @@ import type {
   AnalyticsDaily,
   AnalyticsEventCount,
   AnalyticsFunnel,
+  AnalyticsRegistrationSource,
   AnalyticsResponse,
   AnalyticsRetentionBucket,
 } from "./types";
@@ -278,6 +279,29 @@ export const pushStatusRows = (
 export const pushKindRows = (
   map: Record<string, number> | null | undefined,
 ): CountRow[] => countRows(map, PUSH_KIND_LABELS);
+
+/* ---------- pendaftaran per source UTM (doc 84) ---------- */
+
+/** Baris pendaftaran per source/medium/campaign dari data nyata
+    server. Source kosong dilabeli "Langsung / tanpa UTM" (bukan
+    nama source karangan); share dari total pendaftaran jendela. */
+export function registrationSourceRows(
+  rows: AnalyticsRegistrationSource[] | null | undefined,
+): CountRow[] {
+  const entries = (rows ?? []).map((r) => {
+    const source = (r.source ?? "").trim();
+    const medium = (r.medium ?? "").trim();
+    const campaign = (r.campaign ?? "").trim();
+    const key = [source, medium, campaign].join(" / ");
+    const label = source
+      ? [source, medium, campaign].filter(Boolean).join(" / ")
+      : "Langsung / tanpa UTM";
+    return { key, label, count: safeCount(r.registrations) };
+  });
+  entries.sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
+  const total = entries.reduce((s, r) => s + r.count, 0);
+  return entries.map((r) => ({ ...r, share: ratio(r.count, total) }));
+}
 
 /* ---------- keseluruhan ---------- */
 

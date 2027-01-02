@@ -13,6 +13,7 @@ import {
   pushKindRows,
   pushStatusRows,
   ratio,
+  registrationSourceRows,
   retentionDisplay,
 } from "../src/domain/analytics.ts";
 import { capLabel, providerLabel, providerStatus } from "../src/domain/providers.ts";
@@ -239,4 +240,19 @@ test("label provider push + status jujur", () => {
     providerStatus("tts", { ...base, ready: false, adapterRegistered: true, apiKeyConfigured: false }),
     { text: "API key belum diatur", cls: "warn" },
   );
+});
+
+test("pendaftaran per source UTM: label jujur + share dari total (doc 84)", () => {
+  const rows = registrationSourceRows([
+    { source: "", medium: "", campaign: "", registrations: 3 },
+    { source: "threads", medium: "social", campaign: "launch", registrations: 1 },
+  ]);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0]?.label, "Langsung / tanpa UTM");
+  assert.equal(rows[0]?.count, 3);
+  assert.equal(rows[0]?.share, 0.75);
+  assert.equal(rows[1]?.label, "threads / social / launch");
+  assert.equal(rows[1]?.share, 0.25);
+  assert.deepEqual(registrationSourceRows(undefined), []);
+  assert.deepEqual(registrationSourceRows([]), []);
 });

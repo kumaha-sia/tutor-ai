@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"regexp"
 	"strings"
@@ -89,6 +90,65 @@ type credentials struct {
 	// DateOfBirth (YYYY-MM-DD) is required at register for the 16+
 	// age gate; login ignores it.
 	DateOfBirth string `json:"dateOfBirth"`
+	// Attribution is the UTM first-touch captured by the landing
+	// page (doc 84); register stores it on the user, login ignores
+	// it. Optional: absent means direct/no campaign.
+	Attribution *attributionReq `json:"attribution"`
+}
+
+type attributionReq struct {
+	UTMSource   string `json:"utmSource"`
+	UTMMedium   string `json:"utmMedium"`
+	UTMCampaign string `json:"utmCampaign"`
+}
+
+// UnmarshalJSON is deliberately tolerant (audit landing 2 Jan 2027):
+// attribution must never block a signup, so a malformed shape —
+// non-object, non-string field, or an extra field such as utmTerm
+// from a future client — is dropped per field instead of failing
+// the whole register decode (DisallowUnknownFields + strict string
+// fields previously turned any of those into a 400).
+func (a *attributionReq) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil // bukan objek: atribusi kosong, bukan error
+	}
+	str := func(key string) string {
+		var v string
+		if b, ok := raw[key]; ok && json.Unmarshal(b, &v) == nil {
+			return v
+		}
+		return ""
+	}
+	a.UTMSource = str("utmSource")
+	a.UTMMedium = str("utmMedium")
+	a.UTMCampaign = str("utmCampaign")
+	return nil
+}
+
+// utmTokenRe is the only shape stored for UTM values (same pattern
+// as the client and the users_utm_*_token DB checks, migration
+// 0034): short structured tokens, never free text or PII.
+var utmTokenRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
+
+// cleanAttribution normalizes one UTM value. Invalid values become
+// "" (dropped) instead of failing registration: attribution must
+// never block a signup.
+func cleanAttribution(v string) string {
+	v = strings.TrimSpace(v)
+	if !utmTokenRe.MatchString(v) {
+		return ""
+	}
+	return v
+}
+
+func (a *attributionReq) cleaned() (source, medium, campaign string) {
+	if a == nil {
+		return "", "", ""
+	}
+	return cleanAttribution(a.UTMSource),
+		cleanAttribution(a.UTMMedium),
+		cleanAttribution(a.UTMCampaign)
 }
 
 func (c credentials) deviceLabel() string {
@@ -328,10 +388,12 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		locale = "en-US"
 	}
 	userID := platform.NewUUID()
-	if _, err := tx.Exec(ctx, `INSERT INTO users(id,email,password_hash,name,date_of_birth,locale)
-		VALUES($1,$2,$3,$4,$5::date,$6)`,
+	utmSource, utmMedium, utmCampaign := req.Attribution.cleaned()
+	if _, err := tx.Exec(ctx, `INSERT INTO users(id,email,password_hash,name,date_of_birth,locale,utm_source,utm_medium,utm_campaign)
+		VALUES($1,$2,$3,$4,$5::date,$6,$7,$8,$9)`,
 		userID, req.Email, hash, strings.TrimSpace(req.Name),
-		strings.TrimSpace(req.DateOfBirth), locale); err != nil {
+		strings.TrimSpace(req.DateOfBirth), locale,
+		utmSource, utmMedium, utmCampaign); err != nil {
 		if strings.Contains(err.Error(), "users_email_key") {
 			writeErr(w, r, http.StatusConflict, "CONFLICT", "An account with this email already exists", nil)
 			return

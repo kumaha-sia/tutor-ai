@@ -30,7 +30,9 @@ Yang terjadi, berurutan (`e2e/run.sh`):
    (`EXPO_PUBLIC_API_URL=/v1`) + `vite build --base=/admin/`, hasil di
    folder kerja — repo tidak dikotori.
 6. **Gateway same-origin** (`scripts/gateway.mjs`) meniru
-   `deploy/nginx.conf`: learner di `/`, admin di `/admin/`, `/v1`
+   `deploy/nginx.conf`: learner di `/`, landing statis di
+   `/landing/` (langsung dari `apps/landing`, tanpa build), admin di
+   `/admin/`, `/v1`
    di-proxy ke API (termasuk upgrade WebSocket voice). Ini wajib karena
    admin build produksi selalu same-origin (`?api=` hanya dev).
 7. **Playwright** (Chromium) menjalankan `tests/*.spec.mjs` serial,
@@ -62,6 +64,7 @@ dibangun bertahap):
 | `04-progress-subscription-profile` | progress/history/milestones/skill/quota, tema **light default** (API + luminansi UI), i18n ID/EN, push device+status (token tidak bocor), checkout fake Midtrans→webhook signature salah ditolak→settlement→Premium, inbox notifikasi + push terkirim ke fake Expo, cancel/uncancel, profil UI |
 | `05-admin` | support learner→admin, overview, users, providers (key tidak bocor), payments+gateway termasker, curriculum status+validate, analytics, audit log, learner ditolak 403 dari admin, login admin UI + jelajah 9 halaman (termasuk Keamanan) |
 | `06-aktivasi-trial-freeze-mfa` | aktivasi 27 Des 2026 (doc 77): Welcome copy trial + speaking tanpa akun tertahan Welcome/401, register langsung trial Premium 7 hari (banner Home, SubscriptionManage tanpa cancel, cancel API 422), trial berakhir (DB `ends_at` digeser) → Free 20 menit sekali tanpa reset/refill di Usage, streak freeze otomatis (DB `daily_activity` kemarin kosong), legal 0.3-draft banner draf, admin MFA on/off penuh lewat UI (secret + TOTP `node:crypto`, recovery codes, layar kode, kode salah/benar, disable, login tanpa kode). Screenshot bukti ditulis ke `docs/bmad/screenshots-77/`; manipulasi DB lewat `helpers/db.mjs` (klien wire Postgres minimal, tanpa psql/dependensi baru) |
+| `07-landing-utm` | landing publik `/landing/` (doc 84): hero koreksi Leri + skor 83 + harga Rp49.000/bulan di hero + tanpa testimoni, UTM first-touch tersimpan di localStorage dan tidak ditimpa kunjungan berikutnya, semua CTA meneruskan UTM ke learner `/`, mobile 390px tanpa overflow horizontal, register dengan `attribution` tersimpan di `users.utm_*` + agregat admin analytics per source/campaign (source kosong = langsung), attribution kotor dibuang tanpa menggagalkan register |
 
 Yang **tidak** diklaim suite ini: audio voice dua arah penuh (protokol
 PCM/barge-in diuji integrasi Go `voice_test.go`; di sini sesi dibuat dan

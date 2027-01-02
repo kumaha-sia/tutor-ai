@@ -1,5 +1,5 @@
 // Gateway statis+proxy suite e2e: meniru topologi deploy/nginx.conf
-// (learner di /, admin di /admin/, API same-origin /v1 -> api Go)
+// (learner di /, landing di /landing/, admin di /admin/, API same-origin /v1 -> api Go)
 // tanpa butuh nginx/Docker di VM maupun CI. Admin produksi memang
 // selalu same-origin (override ?api= hanya build dev), jadi proxy /v1
 // di sini wajib agar build produksi admin yang diuji apa adanya.
@@ -13,8 +13,9 @@ const port = Number(process.env.WEB_PORT || 18080);
 const apiPort = Number(process.env.API_PORT || 18081);
 const learnerDir = process.env.LEARNER_DIR;
 const adminDir = process.env.ADMIN_DIR;
-if (!learnerDir || !adminDir) {
-  console.error('gateway: LEARNER_DIR dan ADMIN_DIR wajib');
+const landingDir = process.env.LANDING_DIR;
+if (!learnerDir || !adminDir || !landingDir) {
+  console.error('gateway: LEARNER_DIR, ADMIN_DIR, dan LANDING_DIR wajib');
   process.exit(1);
 }
 
@@ -70,6 +71,8 @@ const server = createServer(async (req, res) => {
     if (path.startsWith('/v1/') || path === '/v1') return proxyHttp(req, res);
     if (path === '/admin') { res.writeHead(301, { location: '/admin/' }); return res.end(); }
     if (path.startsWith('/admin/')) return await serveStatic(req, res, adminDir, path.slice('/admin'.length));
+    if (path === '/landing') { res.writeHead(301, { location: '/landing/' }); return res.end(); }
+    if (path.startsWith('/landing/')) return await serveStatic(req, res, landingDir, path.slice('/landing'.length));
     return await serveStatic(req, res, learnerDir, path);
   } catch (err) {
     res.writeHead(500, { 'content-type': 'text/plain' });

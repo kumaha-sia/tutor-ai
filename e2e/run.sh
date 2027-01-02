@@ -217,7 +217,7 @@ APP_ENV=test "$WORK/bin/fakegemini" -addr "127.0.0.1:$FAKE_GEMINI_PORT" -mode no
 PIDS+=($!)
 "$WORK/bin/api" >"$WORK/logs/api.log" 2>&1 &
 PIDS+=($!)
-WEB_PORT="$WEB_PORT" API_PORT="$API_PORT" LEARNER_DIR="$WORK/learner" ADMIN_DIR="$WORK/admin" \
+WEB_PORT="$WEB_PORT" API_PORT="$API_PORT" LEARNER_DIR="$WORK/learner" ADMIN_DIR="$WORK/admin" LANDING_DIR="$ROOT/apps/landing" \
   node "$E2E_DIR/scripts/gateway.mjs" >"$WORK/logs/gateway.log" 2>&1 &
 PIDS+=($!)
 

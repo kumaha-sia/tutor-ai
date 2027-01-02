@@ -26,6 +26,7 @@ import {
   PushRegistrationPayload, PushServerStatus,
 } from './pushCore';
 import { AnalyticsEvent } from './analyticsCore';
+import { registrationAttribution } from './attribution';
 
 export type { CheckoutOrder } from '../domain/checkout';
 import { Platform } from 'react-native';
@@ -231,8 +232,12 @@ function thisDevice(): { deviceName: string; platform: string } {
 
 export const authApi = {
   async register(name: string, email: string, password: string, dateOfBirth: string): Promise<AuthSession> {
+    // Atribusi UTM first-touch dari landing (doc 84); undefined di
+    // native / tanpa kampanye — field tidak dikirim sama sekali.
+    const attribution = registrationAttribution();
     const session = await apiRequest<RawSession>('/auth/register', {
-      method: 'POST', auth: false, body: { name, email, password, dateOfBirth, ...thisDevice() },
+      method: 'POST', auth: false,
+      body: { name, email, password, dateOfBirth, ...thisDevice(), ...(attribution ? { attribution } : {}) },
       idempotencyKey: newIdempotencyKey(),
     });
     return storeSession(session);

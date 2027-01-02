@@ -2,7 +2,8 @@
 
 Artefak deploy reproduksibel (doc 41 Tahap 0). Satu stack Docker Compose:
 **postgres** (internal, tanpa port host) + **api** Go (internal) +
-**web** nginx yang mempublish satu port: learner di `/`, admin di
+**web** nginx yang mempublish satu port: learner di `/`, landing
+publik statis di `/landing/` (doc 84), admin di
 `/admin/`, API di-proxy same-origin `/v1/` → api (termasuk WebSocket
 voice). Admin produksi memang selalu same-origin — override `?api=`
 hanya hidup di build dev admin (target localhost), build produksi
@@ -45,7 +46,8 @@ systemd / `compose up` manual tanpa `IMAGE_TAG`), catat tag di
 `deploy/.state/` untuk rollback. `rollback.sh` menyamakan `:latest`
 dengan tag hasil rollback.
 
-Akses lokal: learner `http://127.0.0.1:8080/`, admin
+Akses lokal: learner `http://127.0.0.1:8080/`, landing
+`http://127.0.0.1:8080/landing/`, admin
 `http://127.0.0.1:8080/admin/` (port dari `HTTP_PORT`, bind default
 `127.0.0.1`). **Jangan publish port ini langsung ke internet**: taruh
 reverse-proxy ber-TLS di depannya (InstaBox/VPS) dan set

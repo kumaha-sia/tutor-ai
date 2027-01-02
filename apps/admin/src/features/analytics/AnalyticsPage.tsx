@@ -12,6 +12,7 @@ import {
   pctText,
   pushKindRows,
   pushStatusRows,
+  registrationSourceRows,
   retentionDisplay,
   safeCount,
   type CountRow,
@@ -108,6 +109,7 @@ export function AnalyticsPage() {
   const daily = normalizeDaily(data.daily);
   const statusRows = pushStatusRows(data.push?.deliveriesByStatus);
   const kindRows = pushKindRows(data.push?.byKind);
+  const sourceRows = registrationSourceRows(data.registrationsBySource);
   const rangeLabel = `${loadedDays ?? data.days ?? days} hari terakhir`;
 
   return (
@@ -283,6 +285,23 @@ export function AnalyticsPage() {
               text="Tidak ada event analitik pada rentang ini (event hanya dikirim bila persetujuan analitik pengguna aktif)."
             />
           )}
+        </section>
+
+        <section className="card" aria-label="Pendaftaran per source">
+          <div className="card-head">
+            <div className="grow">
+              <h2>Pendaftaran per source</h2>
+              <p>
+                Atribusi UTM first-touch dari landing saat daftar · {rangeLabel}.
+                “Langsung / tanpa UTM” berarti daftar tanpa kampanye.
+              </p>
+            </div>
+          </div>
+          <CountTable
+            title="Source / medium / campaign"
+            rows={sourceRows}
+            emptyText="Belum ada pendaftaran pada rentang ini."
+          />
         </section>
 
         <section className="card" aria-label="Push notifikasi">

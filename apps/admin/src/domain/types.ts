@@ -386,10 +386,20 @@ export interface AnalyticsPush {
   byKind: Record<string, number>;
 }
 
+/** Pendaftaran per atribusi UTM first-touch (doc 84). Source kosong
+    = langsung/tanpa kampanye. */
+export interface AnalyticsRegistrationSource {
+  source: string;
+  medium: string;
+  campaign: string;
+  registrations: number;
+}
+
 export interface AnalyticsResponse {
   generatedAt: string;
   days: number;
   funnel: AnalyticsFunnel;
+  registrationsBySource?: AnalyticsRegistrationSource[];
   retention: {
     d1: AnalyticsRetentionBucket;
     d7: AnalyticsRetentionBucket;

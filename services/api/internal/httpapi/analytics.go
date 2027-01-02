@@ -564,6 +564,40 @@ func (s *Server) adminAnalytics(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	// Pendaftaran per atribusi UTM first-touch (doc 84): grup nyata
+	// dari kolom users.utm_* dalam jendela yang sama dengan funnel.
+	// Source kosong = daftar langsung/tanpa kampanye (termasuk user
+	// sebelum migrasi 0034 dan pendaftaran native); UI melabelinya,
+	// server tidak mengarang nama source.
+	registrationsBySource := []map[string]any{}
+	rows, err = s.pool.Query(ctx, `SELECT utm_source,utm_medium,utm_campaign,COUNT(*)
+		FROM users
+		WHERE role='learner' AND created_at>=$1 AND created_at<=$2
+		GROUP BY utm_source,utm_medium,utm_campaign
+		ORDER BY COUNT(*) DESC, utm_source, utm_medium, utm_campaign`, from, now)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	for rows.Next() {
+		var source, medium, campaign string
+		var count int
+		if err := rows.Scan(&source, &medium, &campaign, &count); err != nil {
+			rows.Close()
+			s.fail(w, r, err)
+			return
+		}
+		registrationsBySource = append(registrationsBySource, map[string]any{
+			"source": source, "medium": medium, "campaign": campaign,
+			"registrations": count,
+		})
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
 	// Bentuk respons melayani kontrak docs/bmad/64 sekaligus
 	// pembacaan halaman admin (docs/bmad/66): funnel/retention
 	// sebagai objek hitungan + steps/buckets rinci di dalamnya.
@@ -592,6 +626,8 @@ func (s *Server) adminAnalytics(w http.ResponseWriter, r *http.Request) {
 		"events":      events,
 		"daily":       dailySeries,
 		"dailySeries": dailySeries,
+		// Doc 84: pendaftaran per source/medium/campaign UTM.
+		"registrationsBySource": registrationsBySource,
 		"push": map[string]any{
 			"configured":         anyPushReady(configs),
 			"providers":          providers,
@@ -612,6 +648,7 @@ func (s *Server) adminAnalytics(w http.ResponseWriter, r *http.Request) {
 			"Retensi exact-day dari daily_activity terhadap tanggal daftar UTC; kohort = hari ke-N jatuh dalam jendela; rate disupresi bila eligible < 5.",
 			"Event analitik hanya dari pengguna dengan consent analytics terkini saat event diterima; bukan denominator funnel.",
 			"Delivery skipped tidak pernah dikirim (mis. provider belum konfigurasi); sent = diterima provider, receipt error dicatat terpisah.",
+			"Pendaftaran per source = atribusi UTM first-touch dari landing saat register (doc 84); source kosong berarti langsung/tanpa kampanye, bukan data hilang yang dikarang.",
 		},
 	})
 }
